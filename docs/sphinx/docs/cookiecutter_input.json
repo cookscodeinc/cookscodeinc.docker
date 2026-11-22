@@ -16,7 +16,7 @@
     "_output_dir": "/home/user/projects/jcook3701.docker/docs/_tmp_docs",
     "_repo_dir": "/home/user/.cookiecutters/sphinx-cookiecutter",
     "_template": "https://github.com/jcook3701/sphinx-cookiecutter.git",
-    "author": "Jared Cook",
+    "author": "Jared W. Cook",
     "description": "Ansible Galaxy collection used to install docker packages.",
     "project_name": "docker",
     "project_slug": "jcook3701.docker",
