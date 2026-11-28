@@ -5,7 +5,8 @@ device agent in a restricted Docker container using the collection's shared
 `jcook3701.utils.container_engine` lifecycle role.
 
 The role optionally builds a dedicated development image containing Git,
-GitHub CLI, Python, and other development utilities.
+GitHub CLI, Python, and other development utilities. Git identity and
+GitHub CLI authentication can also be managed through Ansible.
 
 This is a host filesystem isolation deployment, not a general-purpose
 administrative access agent. The only host bind mount is `/home/agent`;
@@ -24,6 +25,8 @@ the container also has its own private `/tmp`.
 - The default Docker network permits outbound connections, potentially
   including private LAN services.
 - Attach only explicitly trusted services to the optional shared network.
+- Use a dedicated GitHub account with restricted repository access.
+- Store authentication tokens in Ansible Vault.
 - Container isolation is not a guarantee against kernel or container runtime
   vulnerabilities.
 
@@ -40,6 +43,7 @@ administration privileges.
 - Network access to npm and Desktop Commander's remote services.
 - Network access to Debian package repositories when building the optional
   development image.
+- Network access to GitHub when managing GitHub CLI authentication.
 
 The role does not install or reconfigure Docker or create host accounts.
 
@@ -52,15 +56,22 @@ desktop_commander_build_development_image: true
 desktop_commander_development_image: "desktop-commander-development:local"
 ```
 
-The image includes:
+The development image includes the following toolsets:
 
-- Node.js, npm, and npx.
-- Git and GitHub CLI.
-- OpenSSH client.
-- Python 3, pip, and virtual environment support.
-- GCC, Make, and standard compilation utilities.
-- curl, wget, jq, and ripgrep.
-- rsync and archive utilities.
+| Category | Tools |
+| :--- | :--- |
+| Runtime | Node.js, npm, npx, Bash |
+| Version control | Git, GitHub CLI, OpenSSH client |
+| Python | Python 3, pip, venv, pipx |
+| Compilation | GCC, Make, pkg-config, development libraries |
+| Networking | curl, wget, DNS utilities, iproute2, ping, netcat |
+| Security | OpenSSL, CA certificates |
+| Diagnostics | procps, lsof, file, tree |
+| Editing | nano, vim-tiny, less |
+| Source processing | ripgrep, diffutils, patch, jq |
+| Validation | ShellCheck, yamllint |
+| Databases | SQLite CLI and development libraries |
+| File management | rsync, zip, unzip, xz-utils |
 
 The image creates a non-root `agent` account matching the host account's
 UID and GID. Conflicting account identifiers cause the build to fail.
@@ -79,6 +90,78 @@ The container's root filesystem remains read-only.
 The private `/tmp` mount remains non-executable. If a trusted development
 operation requires executable temporary files, use a private temporary
 directory beneath `/home/agent` for that operation.
+
+Some network diagnostic commands may be restricted by the container's
+capability and privilege controls.
+
+## Git configuration
+
+Git configuration is optional and requires the development image.
+
+```yaml
+desktop_commander_manage_git: true
+desktop_commander_git_user_name: "Development Agent"
+desktop_commander_git_user_email: "development@example.com"
+desktop_commander_git_default_branch: "main"
+```
+
+The role manages the following global Git configuration settings:
+
+- `user.name`
+- `user.email`
+- `init.defaultBranch`
+
+The configuration tasks execute inside the running container using the
+dedicated non-root account.
+
+Existing unrelated Git configuration is preserved.
+
+Git configuration persists beneath `/home/agent`.
+
+## GitHub CLI configuration
+
+GitHub CLI configuration is optional and requires the development image.
+
+```yaml
+desktop_commander_manage_gh: true
+desktop_commander_gh_username: "development-agent"
+desktop_commander_gh_token: "{{ vault_desktop_commander_gh_token }}"
+```
+
+The role performs the following operations after deployment:
+
+1. Validate the supplied token against the expected GitHub username.
+2. Authenticate when the supplied token differs from the stored token.
+3. Verify the authenticated GitHub account.
+4. Configure HTTPS as the Git authentication protocol.
+5. Configure GitHub CLI as the Git credential helper.
+
+The token is supplied through standard input. Credential-related Ansible
+tasks suppress logging.
+
+The token is not included in the Dockerfile, image build context, generated
+Compose configuration, or persistent container environment variables.
+
+Use a token compatible with `gh auth login --with-token`, and restrict the
+dedicated account to approved repositories.
+
+When no token is supplied, existing GitHub authentication is preserved
+and verified against the expected username.
+
+```yaml
+desktop_commander_manage_gh: true
+desktop_commander_gh_username: "development-agent"
+desktop_commander_gh_token: ""
+```
+
+An empty token requires an already authenticated GitHub CLI account.
+
+Setting `desktop_commander_manage_gh` to `false` disables authentication
+management without deleting existing credentials.
+
+GitHub CLI may store credentials in plaintext when a system credential
+store is unavailable. Protect the dedicated account home directory and
+grant only the permissions required for development.
 
 ## Shared service networking
 
@@ -129,13 +212,20 @@ other applications may still depend on it.
 | `desktop_commander_state` | str | Choices: `present`, `absent`, `teardown`. | `present` |
 | `desktop_commander_debug_mode` | bool | Enable non-sensitive diagnostics. | `false` |
 | `desktop_commander_image` | str | Node.js runtime and development image base. | `docker.io/library/node:24-bookworm-slim` |
-| `desktop_commander_package_version` | str | Pinned Desktop Commander npm version. | `0.3.4` |
+| `desktop_commander_package_version` | str | Pinned stable Desktop Commander npm version. | `0.3.4` |
 | `desktop_commander_container_name` | str | Remote agent container name. | `desktop-commander` |
 | `desktop_commander_pull_policy` | str | Pull policy when not building locally. | `missing` |
 | `desktop_commander_pull_images` | bool | Force pulls when not building locally. | `false` |
 | `desktop_commander_restart_policy` | str | Container restart policy. | `unless-stopped` |
 | `desktop_commander_build_development_image` | bool | Build a local image with development utilities. | `false` |
 | `desktop_commander_development_image` | str | Local development image name and tag. | `desktop-commander-development:local` |
+| `desktop_commander_manage_git` | bool | Manage persistent Git configuration. | `false` |
+| `desktop_commander_git_user_name` | str | Git commit author name. | `""` |
+| `desktop_commander_git_user_email` | str | Git commit author email. | `""` |
+| `desktop_commander_git_default_branch` | str | Initial branch for new Git repositories. | `main` |
+| `desktop_commander_manage_gh` | bool | Manage GitHub CLI authentication. | `false` |
+| `desktop_commander_gh_username` | str | Expected authenticated GitHub username. | `""` |
+| `desktop_commander_gh_token` | str | Optional Vault-managed GitHub authentication token. | `""` |
 | `desktop_commander_base_dir` | path | Root-owned deployment directory; never mounted. | `/opt/desktop_commander` |
 | `desktop_commander_system_user` | str | Required dedicated Linux account. | `agent` |
 | `desktop_commander_host_home` | path | The only permitted host bind mount. | `/home/agent` |
@@ -147,16 +237,20 @@ other applications may still depend on it.
 The account, home path, Docker engine, and base directory are intentionally
 checked against fixed safe values.
 
+Git and GitHub CLI management require the optional development image.
+
 ## Lifecycle
 
 - `present`: validate the account and filesystem boundary, optionally
-  build the development image, configure networking, and deploy.
+  build the development image, configure networking, deploy, and manage
+  optional Git and GitHub CLI configuration.
 - `absent`: stop and remove the Compose stack while preserving deployment
   files, account data, and images.
 - `teardown`: remove the stack and its root-owned deployment directory.
 
 Neither uninstall nor teardown deletes `/home/agent`, saved device
-credentials, development repositories, or the shared network.
+credentials, development repositories, GitHub credentials, or the shared
+network.
 
 ## Example playbook
 
@@ -170,6 +264,13 @@ credentials, development repositories, or the shared network.
       vars:
         desktop_commander_state: "present"
         desktop_commander_build_development_image: true
+        desktop_commander_manage_git: true
+        desktop_commander_git_user_name: "Development Agent"
+        desktop_commander_git_user_email: "development@example.com"
+        desktop_commander_git_default_branch: "main"
+        desktop_commander_manage_gh: true
+        desktop_commander_gh_username: "development-agent"
+        desktop_commander_gh_token: "{{ vault_desktop_commander_gh_token }}"
         desktop_commander_shared_network: "desktop_commander_ai"
 ```
 
@@ -194,9 +295,10 @@ Do not commit or share these credentials.
 
 Existing pairing information is preserved across container rebuilds.
 
-## GitHub configuration
+## Manual GitHub configuration
 
-Authenticate GitHub CLI using a dedicated GitHub account:
+When automatic GitHub CLI authentication is disabled, authenticate using
+the dedicated GitHub account:
 
 ```bash
 sudo docker exec -it desktop-commander gh auth login
@@ -208,7 +310,8 @@ Configure Git to use GitHub CLI for authentication:
 sudo docker exec -it desktop-commander gh auth setup-git
 ```
 
-Configure the dedicated account's Git author identity:
+When Git identity management is disabled, configure the dedicated account's
+Git author identity manually:
 
 ```bash
 sudo docker exec -it desktop-commander \
@@ -222,8 +325,8 @@ GitHub configuration and Git settings persist beneath `/home/agent`.
 
 Grant the dedicated account access only to the repositories it needs.
 
-Never include authentication tokens in repository files or image build
-arguments.
+Never include unencrypted authentication tokens in repository files or
+image build arguments.
 
 ## Python development environment
 
@@ -262,6 +365,21 @@ sudo docker exec desktop-commander git --version
 sudo docker exec desktop-commander gh --version
 sudo docker exec desktop-commander python3 --version
 sudo docker exec desktop-commander node --version
+```
+
+Verify the managed Git identity:
+
+```bash
+sudo docker exec desktop-commander git config --global user.name
+sudo docker exec desktop-commander git config --global user.email
+sudo docker exec desktop-commander git config --global init.defaultBranch
+```
+
+Verify GitHub CLI authentication without displaying the token:
+
+```bash
+sudo docker exec desktop-commander gh api user --jq '.login'
+sudo docker exec desktop-commander gh auth status
 ```
 
 Confirm the persistent workspace and private temporary storage are writable:
@@ -310,6 +428,6 @@ rules.
 Host processes running directly as the dedicated account remain governed
 by host operating system permissions.
 
-## Author Information
-
-Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.
+GitHub credentials are accessible to the dedicated development account.
+Repository access and token permissions must therefore remain restricted
+to the intended development scope.
