@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Manage Apache Guacamole using Docker Compose."
+    options:
+      guacamole_state:
+        type: "str"
+        description: "Container lifecycle state."
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+      guacamole_debug:
+        type: "bool"
+        description: "Display non-sensitive configuration."
+        default: false
+      guacamole_container_engine:
+        type: "str"
+        description: "Supported Compose engine."
+        default: "docker"
+        choices: ["docker"]
+      guacamole_base_dir:
+        type: "path"
+        description: "Absolute role-owned deployment directory."
+        default: "/opt/guacamole"
+      guacamole_bind_ip:
+        type: "str"
+        description: "Host bind address for published ports."
+        default: "127.0.0.1"
+      guacamole_pull_images:
+        type: "bool"
+        description: "Pull images before starting the stack."
+        default: false
+      guacamole_restart_policy:
+        type: "str"
+        description: "Container restart policy."
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+      guacamole_docker_image:
+        type: "str"
+        description: "Guacamole web application image repository."
+        default: "guacamole/guacamole"
+      guacamole_docker_tag:
+        type: "str"
+        description: "Matching Guacamole and guacd release tag."
+        default: "1.6.0"
+      guacamole_guacd_image:
+        type: "str"
+        description: "guacd image repository."
+        default: "guacamole/guacd"
+      guacamole_db_image:
+        type: "str"
+        description: "PostgreSQL image."
+        default: "postgres:16-alpine"
+      guacamole_db_name:
+        type: "str"
+        description: "Database name."
+        default: "guacamole_db"
+      guacamole_db_user:
+        type: "str"
+        description: "Database user."
+        default: "guacamole_user"
+      guacamole_db_password:
+        type: "str"
+        description: "Required database password."
+        default: ""
+        no_log: true
+      guacamole_port:
+        type: "int"
+        description: "Published HTTP port."
+        default: 8080
+      guacamole_auth_type:
+        type: "str"
+        description: "Authentication selection; LDAP augments PostgreSQL."
+        default: "postgresql"
+        choices: ["postgresql", "ldap"]
+      guacamole_ldap:
+        type: "dict"
+        description: "LDAP host, base DN, port and TLS method."
+        default: {"hostname": "", "user_base_dn": "", "port": 636, "encryption_method": "ssl"}

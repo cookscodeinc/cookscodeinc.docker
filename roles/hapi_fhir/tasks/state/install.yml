@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate HAPI FHIR deployment settings
+  ansible.builtin.assert:
+    that:
+      - hapi_fhir_db_password | length >= 16
+      - hapi_fhir_db_name is match('^[A-Za-z0-9_]+$')
+      - hapi_fhir_db_user is match('^[A-Za-z0-9_]+$')
+  no_log: true
+
+- name: Configure HAPI FHIR
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Deploy HAPI FHIR with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ hapi_fhir_directory.base }}"
+    container_engine_platform_type: "{{ hapi_fhir_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ hapi_fhir_pull_images }}"
+  become: true
+  no_log: true

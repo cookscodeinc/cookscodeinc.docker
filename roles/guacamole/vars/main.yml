@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+guacamole_directory:
+  base: "{{ guacamole_base_dir | default('/opt/guacamole') }}"
+guacamole_file:
+  compose: "{{ guacamole_directory.base }}/compose.yml"
+  marker: "{{ guacamole_directory.base }}/.cookscodeinc-managed"
