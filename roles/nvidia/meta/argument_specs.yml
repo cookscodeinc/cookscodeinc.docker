@@ -16,14 +16,14 @@ argument_specs:
         default: docker
         description:
           - Container engine to configure for NVIDIA GPU access.
-        choices: ['docker', 'podman']
+        choices: ["docker", "podman"]
 
       nvidia_state:
         type: str
         default: present
         description:
           - Whether the NVIDIA Container Toolkit should be installed or removed.
-        choices: ['present', 'absent', 'teardown']
+        choices: ["present", "absent", "teardown"]
 
       nvidia_debug_mode:
         type: bool

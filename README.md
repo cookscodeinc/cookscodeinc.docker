@@ -1,64 +1,55 @@
 <!--
   Auto-generated file. Do not edit directly.
-  Edit /home/jcook/Documents/git_repo/jcook3701.docker/docs/jekyll/README.md instead.
+  Edit /home/jcook/Documents/git_repo/cookscodeinc/cookscodeinc.docker/docs/jekyll/README.md instead.
   Run ```make readme``` to regenerate this file
 -->
-<h1 id="docker">docker</h1>
+# docker
 
-<p><a href="LICENSE.md"><img src="https://img.shields.io/github/license/jcook3701/jcook3701.docker" alt="License" /></a></p>
+[![License](https://img.shields.io/github/license/cookscodeinc/cookscodeinc.docker)](https://github.com/cookscodeinc/cookscodeinc.docker/blob/main/LICENSE.md)
+[![Deploy website](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/jekyll-gh-pages.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/jekyll-gh-pages.yml)
 
-<p><strong>Author:</strong> Jared W. Cook<br />
-<strong>Version:</strong> 1.0.0</p>
+**Author:** Jared W. Cook
+**Version:** 1.0.0
+**Website:** [https://cookscodeinc.github.io/cookscodeinc.docker](https://cookscodeinc.github.io/cookscodeinc.docker)
 
-<h2 id="overview">Overview</h2>
+## Overview
 
-<p>Ansible Galaxy collection used to install docker packages.</p>
+Ansible Galaxy collection used to install docker packages.
 
-<hr />
+## Getting started
 
-<p>🛠️ <strong>CI/CD Check List:</strong></p>
+Install the collection from Ansible Galaxy once the new namespace is published:
 
-<ul>
-  <li><img src="https://github.com/jcook3701/jcook3701.docker/actions/workflows/dependency-check.yml/badge.svg" alt="dependency-check" /></li>
-  <li><img src="https://github.com/jcook3701/jcook3701.docker/actions/workflows/format-check.yml/badge.svg" alt="format-check" /></li>
-  <li><img src="https://github.com/jcook3701/jcook3701.docker/actions/workflows/lint-check.yml/badge.svg" alt="lint-check" /></li>
-  <li><img src="https://github.com/jcook3701/jcook3701.docker/actions/workflows/security-audit.yml/badge.svg" alt="security-audit" /></li>
-  <li><img src="https://github.com/jcook3701/jcook3701.docker/actions/workflows/spellcheck.yml/badge.svg" alt="spellcheck" /></li>
-  <li><img src="https://github.com/jcook3701/jcook3701.docker/actions/workflows/tests.yml/badge.svg" alt="tests" /></li>
-  <li><img src="https://github.com/jcook3701/jcook3701.docker/actions/workflows/typecheck.yml/badge.svg" alt="typecheck" /></li>
-</ul>
+```bash
+ansible-galaxy collection install cookscodeinc.docker
+```
 
-<hr />
-<!-- NOTE: This page is currently included in _copy_without_render which is why there are no raw or endraw tags. And no calls to . -->
-<!-- NOTE: On this page all links need to be from site.github_io_url and not jinja2 links -->
+- [Requirements](https://cookscodeinc.github.io/cookscodeinc.docker/manual/setup-guide/requirements)
+- [Installation guide](https://cookscodeinc.github.io/cookscodeinc.docker/manual/introduction/installation-guide)
 
-<h2 id="-getting-started">🌱 Getting Started</h2>
+## CI/CD checks
 
-<ul>
-  <li><a href="https://jcook3701.github.io/jcook3701.docker/manual/setup-guide/requirements">Requirements</a></li>
-  <li><a href="https://jcook3701.github.io/jcook3701.docker/manual/introduction/installation-guide">Installation guide</a></li>
-</ul>
+- [![dependency-check](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/dependency-check.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/dependency-check.yml)
+- [![format-check](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/format-check.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/format-check.yml)
+- [![lint-check](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/lint-check.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/lint-check.yml)
+- [![security-audit](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/security-audit.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/security-audit.yml)
+- [![spellcheck](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/spellcheck.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/spellcheck.yml)
+- [![tests](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/tests.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/tests.yml)
+- [![typecheck](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/typecheck.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/typecheck.yml)
 
-<h2 id="-documentation">📚 Documentation</h2>
+## Documentation
 
-<p>The docker documentation is available at <a href="https://jcook3701.github.io/jcook3701.docker">docs</a>.</p>
+The complete docker documentation is available on the [project website](https://cookscodeinc.github.io/cookscodeinc.docker).
 
-<h2 id="-contributing">🤝 Contributing</h2>
 
-<p>If you’re interested in contributing to the docker project:</p>
-<ul>
-  <li>Start by reading the <a href="https://jcook3701.github.io/jcook3701.docker/manual/developer-resources/contribute">contributing guide</a>.</li>
-  <li>Learn how to setup your local environment, in our <a href="https://jcook3701.github.io/jcook3701.docker/manual/contribute/developer-guide">developer guide</a>.</li>
-  <li>Look through our <a href="https://jcook3701.github.io/jcook3701.docker/manual/contribute/style-guides/index">style guide</a>.</li>
-</ul>
+## Contributing
 
-<h2 id="-authors-notes">🍹 Authors Notes</h2>
+Issues and pull requests are welcome in the [GitHub repository](https://github.com/cookscodeinc/cookscodeinc.docker).
 
-<h2 id="️-license">⚖️ License</h2>
+## License
 
-<p>Copyright (c) 2025-2026, Jared W. Cook</p>
+Copyright (c) 2025-2026, Jared W. Cook
 
-<p>This project is licensed under the <strong>AGPL-3.0-or-later License</strong>.<br />
-See the <a href="https://github.com/jcook3701/jcook3701.docker/blob/master/LICENSE.md">LICENSE</a> file for the full license text.</p>
+This project is licensed under the **AGPL-3.0-or-later License**. See the [LICENSE](https://github.com/cookscodeinc/cookscodeinc.docker/blob/main/LICENSE.md) file for the full license text.
 
-<p>SPDX-License-Identifier: AGPL-3.0-or-later</p>
+SPDX-License-Identifier: AGPL-3.0-or-later

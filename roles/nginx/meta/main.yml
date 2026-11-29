@@ -26,7 +26,7 @@ galaxy_info:
     - "networking"
 
 dependencies:
-  - role: "jcook3701.pkgs.docker_ce"
+  - role: "cookscodeinc.pkgs.docker_ce"
 
 collections:
   - "community.docker"

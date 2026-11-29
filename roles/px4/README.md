@@ -9,19 +9,19 @@ This Ansible role deploys and manages a containerized PX4 development environmen
 Setup **PX4-Autopilot** and install:
 
 ```shell
-$ ansible-playbook jcook3701.docker.px4.yml -K
+$ ansible-playbook cookscodeinc.docker.px4.yml -K
 ```
 
 Remove **PX4-Autopilot** containers without deleting persistent application data:
 
 ```shell
-$ ansible-playbook jcook3701.docker.px4.yml -K -e "px4_state=absent"
+$ ansible-playbook cookscodeinc.docker.px4.yml -K -e "px4_state=absent"
 ```
 
 Remove **PX4-Autopilot** containers and persistent application data:
 
 ```shell
-$ ansible-playbook jcook3701.docker.px4.yml -K -e "px4_state=teardown"
+$ ansible-playbook cookscodeinc.docker.px4.yml -K -e "px4_state=teardown"
 ```
 
 **Warning:** The `teardown` lifecycle is intended to remove the deployment and its persistent data. Back up important PX4 source code and workspaces before executing it.

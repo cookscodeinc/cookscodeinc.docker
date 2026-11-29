@@ -50,7 +50,7 @@
   tasks:
     - name: Install the Ollama backend and the LongMemory embedding model
       ansible.builtin.include_role:
-        name: "jcook3701.docker.ollama"
+        name: "cookscodeinc.docker.ollama"
       vars:
         ollama_state: "present"
         ollama_manage_web_ui: false
@@ -71,14 +71,14 @@
 
     - name: Install FreeLLMAPI
       ansible.builtin.include_role:
-        name: "jcook3701.docker.freellmapi"
+        name: "cookscodeinc.docker.freellmapi"
       vars:
         freellmapi_state: "present"
         freellmapi_shared_network: "{{ ai_stack_shared_network }}"
 
     - name: Install LongMemory
       ansible.builtin.include_role:
-        name: "jcook3701.docker.longmemory"
+        name: "cookscodeinc.docker.longmemory"
       vars:
         longmemory_state: "present"
         longmemory_shared_network: "{{ ai_stack_shared_network }}"
@@ -86,7 +86,7 @@
 
     - name: Install Docker MCP Gateway
       ansible.builtin.include_role:
-        name: "jcook3701.docker.docker_mcp_gateway"
+        name: "cookscodeinc.docker.docker_mcp_gateway"
       vars:
         docker_mcp_gateway_state: "present"
         docker_mcp_gateway_shared_network: "{{ ai_stack_shared_network }}"
@@ -97,14 +97,14 @@
 
     - name: Install SearXNG and Valkey for Open WebUI search
       ansible.builtin.include_role:
-        name: "jcook3701.docker.searxng"
+        name: "cookscodeinc.docker.searxng"
       vars:
         searxng_state: "present"
         searxng_shared_network: "{{ ai_stack_shared_network }}"
 
     - name: Install Open WebUI
       ansible.builtin.include_role:
-        name: "jcook3701.docker.open_webui"
+        name: "cookscodeinc.docker.open_webui"
       vars:
         open_webui_state: "present"
         open_webui_shared_network: "{{ ai_stack_shared_network }}"
@@ -114,19 +114,19 @@
 
     - name: Install Headroom
       ansible.builtin.include_role:
-        name: "jcook3701.docker.headroom"
+        name: "cookscodeinc.docker.headroom"
       vars:
         headroom_state: "present"
 
     - name: Install n8n
       ansible.builtin.include_role:
-        name: "jcook3701.docker.n8n"
+        name: "cookscodeinc.docker.n8n"
       vars:
         n8n_state: "present"
 
     - name: Install MCP Inspector with the gateway catalog entry
       ansible.builtin.include_role:
-        name: "jcook3701.docker.mcp_inspector"
+        name: "cookscodeinc.docker.mcp_inspector"
       vars:
         mcp_inspector_state: "present"
         mcp_inspector_shared_network: "{{ ai_stack_shared_network }}"

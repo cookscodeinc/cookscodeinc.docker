@@ -68,7 +68,7 @@ Include the role in an Ansible playbook:
   become: true
 
   roles:
-    - role: jcook3701.docker.skillspector
+    - role: cookscodeinc.docker.skillspector
       vars:
         skillspector_state: "present"
 ```
@@ -262,7 +262,7 @@ when stored outside the deployment directory.
 
 ### Docker Compose Integration
 
-This role follows the standard `jcook3701.docker` directory
+This role follows the standard `cookscodeinc.docker` directory
 structure and lifecycle conventions.
 
 The deployment configuration is generated using
@@ -277,7 +277,7 @@ automatically during normal Compose operations.
 The Docker image is built using `community.docker.docker_image`
 from the pinned upstream source checkout.
 
-The shared `jcook3701.utils.container_engine` role is used
+The shared `cookscodeinc.utils.container_engine` role is used
 for Compose removal during uninstall.
 
 ### Helpful Links
@@ -289,4 +289,4 @@ for Compose removal during uninstall.
 
 ## Author Information
 
-Maintained as part of the `jcook3701.docker` Ansible collection.
+Maintained as part of the `cookscodeinc.docker` Ansible collection.

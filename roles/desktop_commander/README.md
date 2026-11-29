@@ -1,8 +1,8 @@
 # Desktop Commander Docker role
 
-`jcook3701.docker.desktop_commander` deploys the Desktop Commander remote
+`cookscodeinc.docker.desktop_commander` deploys the Desktop Commander remote
 device agent in a restricted Docker container using the collection's shared
-`jcook3701.utils.container_engine` lifecycle role.
+`cookscodeinc.utils.container_engine` lifecycle role.
 
 The role optionally builds a dedicated development image containing Git,
 GitHub CLI, Python, and other development utilities. Git identity and
@@ -36,7 +36,7 @@ administration privileges.
 ## Requirements
 
 - Docker Engine and Docker Compose v2 on the target host.
-- The `jcook3701.utils.container_engine` role.
+- The `cookscodeinc.utils.container_engine` role.
 - The `community.docker` collection.
 - A dedicated `chat-gpt` account with `/home/chat-gpt` owned by that account
   and configured with mode `0700`.
@@ -260,7 +260,7 @@ network.
   hosts: "desktop_commander_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.desktop_commander"
+    - role: "cookscodeinc.docker.desktop_commander"
       vars:
         desktop_commander_state: "present"
         desktop_commander_build_development_image: true

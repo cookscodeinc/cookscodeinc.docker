@@ -1,7 +1,7 @@
 # n8n
 
 Deploy n8n through the collection's shared container engine.
-Docker Engine, Compose v2, `community.docker`, and `jcook3701.utils` are required.
+Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
 
 The default editor is `http://127.0.0.1:5678`. For remote HTTPS, configure the external URLs,
 secure cookies, and correctly scoped reverse proxy settings. For a migration, stop the bundled
@@ -53,7 +53,7 @@ dedicated to this role. Data stored outside it is retained.
   hosts: "n8n_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.n8n"
+    - role: "cookscodeinc.docker.n8n"
 ```
 
 ## Author Information

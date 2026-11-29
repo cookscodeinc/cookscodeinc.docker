@@ -3,7 +3,7 @@
 ---
 - name: Trigger SkillSpector container engine stack removal
   ansible.builtin.import_role:
-    name: jcook3701.utils.container_engine
+    name: cookscodeinc.utils.container_engine
   vars:
     container_engine_project_src: "{{ skillspector_directory.base | default('/opt/skillspector') }}"
     container_engine_platform_type: "{{ skillspector_container_engine | default('docker') }}"

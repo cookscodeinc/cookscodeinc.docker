@@ -8,4 +8,4 @@
   tasks:
     - name: Install headscale Docker Image
       ansible.builtin.include_role:
-        name: jcook3701.docker.headscale
+        name: cookscodeinc.docker.headscale

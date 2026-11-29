@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 - name: Ensure 'Hello World' is installed and configured
-  ansible.builtin.include_tasks:  state/install.yml
+  ansible.builtin.include_tasks: "state/install.yml"
   when: hello_world_state | default('present') == 'present'
 
 - name: Ensure 'Hello World' is uninstalled from system

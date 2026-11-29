@@ -20,12 +20,12 @@
     - headscale_headplane_existing.exists | default(false)
     - >-
       (headscale_headplane_existing.container.Config.Labels | default({})).get(
-      'com.jcook3701.docker.role', '') == 'headscale'
+      'com.cookscodeinc.docker.role', '') == 'headscale'
   become: true
 
 - name: Trigger Headscale container engine stack deployment
   ansible.builtin.import_role:
-    name: jcook3701.utils.container_engine
+    name: cookscodeinc.utils.container_engine
   vars:
     container_engine_project_src: "{{ headscale_directory.base | default('/opt/headscale') }}"
     container_engine_platform_type: "{{ headscale_container_engine | default('docker') }}"

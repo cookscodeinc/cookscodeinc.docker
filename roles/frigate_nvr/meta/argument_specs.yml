@@ -5,7 +5,7 @@ argument_specs:
   main:
     short_description: "Deploy Frigate NVR in Docker."
     description:
-      - "Deploy Frigate through jcook3701.utils.container_engine."
+      - "Deploy Frigate through cookscodeinc.utils.container_engine."
       - "Manage persistent configuration and recordings with safe lifecycle controls."
     author:
       - "Jared W. Cook"

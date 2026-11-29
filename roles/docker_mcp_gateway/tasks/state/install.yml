@@ -6,7 +6,7 @@
 
 - name: Deploy Docker MCP Gateway with the shared container engine
   ansible.builtin.import_role:
-    name: "jcook3701.utils.container_engine"
+    name: "cookscodeinc.utils.container_engine"
   vars:
     container_engine_project_src: "{{ docker_mcp_gateway_directory.base }}"
     container_engine_platform_type: "{{ docker_mcp_gateway_container_engine }}"

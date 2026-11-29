@@ -2,9 +2,9 @@
 
 [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) is a single-user
 OpenAI-compatible gateway and dashboard for routing requests across local and
-hosted model providers. The `jcook3701.docker.freellmapi` role deploys its
+hosted model providers. The `cookscodeinc.docker.freellmapi` role deploys its
 official container through the collection's established
-`jcook3701.utils.container_engine` lifecycle integration.
+`cookscodeinc.utils.container_engine` lifecycle integration.
 
 FreeLLMAPI is intentionally a separate role from `ollama`. It owns a dashboard,
 unified client keys, encrypted provider credentials, a SQLite database, and a
@@ -14,7 +14,7 @@ service can be installed, upgraded, stopped, or torn down independently.
 ## Requirements
 
 - Docker Engine and Docker Compose v2 on the target host.
-- The `jcook3701.utils.container_engine` role and `community.docker` collection.
+- The `cookscodeinc.utils.container_engine` role and `community.docker` collection.
 - Network access to GHCR for the pinned image on first deployment.
 - Network access from FreeLLMAPI to the selected model providers.
 
@@ -120,7 +120,7 @@ When changing `freellmapi_image`, verify the image's runtime UID/GID and update
   hosts: "freellmapi_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.freellmapi"
+    - role: "cookscodeinc.docker.freellmapi"
       vars:
         freellmapi_state: "present"
         freellmapi_encryption_key: "{{ vault_freellmapi_encryption_key }}"

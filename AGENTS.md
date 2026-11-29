@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This repository is the `jcook3701.docker` Ansible Galaxy collection.
+This repository is the `cookscodeinc.docker` Ansible Galaxy collection.
 
 It contains Ansible roles for deploying and managing containerized
 applications and related infrastructure.
@@ -92,7 +92,7 @@ Do not change the behavior or meaning of these states.
 Preserve the role's existing task delegation, inclusion, and import patterns.
 
 Container lifecycle management should continue using the established
-`jcook3701.utils.container_engine` integration where already implemented.
+`cookscodeinc.utils.container_engine` integration where already implemented.
 
 Do not replace that architecture with ad hoc container commands or a
 different orchestration framework.

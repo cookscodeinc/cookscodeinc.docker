@@ -4,7 +4,9 @@
 argument_specs:
   main:
     short_description: "Deploy and manage UniFi OS Server via Docker Compose."
-    description: "This role sets up the persistent storage, network configurations, port definitions, and JVM constraints for running UniFi OS Server containerized."
+    description: >-
+      This role sets up the persistent storage, network configurations, port definitions, and JVM constraints for
+      running UniFi OS Server containerized.
     author: "Jared W. Cook"
     options:
       unifi_os_server_container_engine:
@@ -16,7 +18,8 @@ argument_specs:
         type: str
         default: "present"
         choices: ["present", "absent", "teardown"]
-        description: "The target installation or cleanup baseline enforcement configuration layer profile state indicator."
+        description: >-
+          The target installation or cleanup baseline enforcement configuration layer profile state indicator.
       unifi_os_server_image:
         type: str
         default: "jacobalberty/unifi"
@@ -28,7 +31,8 @@ argument_specs:
       unifi_os_server_base_dir:
         type: str
         default: "/opt/unifi-os"
-        description: "The absolute base directory path on the host for all persistent container deployment subdirectories."
+        description: >-
+          The absolute base directory path on the host for all persistent container deployment subdirectories.
       unifi_os_server_data_dir:
         type: str
         default: "/opt/unifi-os/data"
@@ -65,28 +69,36 @@ argument_specs:
       unifi_os_server_port_portal:
         type: int
         default: 8843
-        description: "Port binding mapping routing processing structures handling secure guest access verification capture landings."
+        description: >-
+          Port binding mapping routing processing structures handling secure guest access verification capture landings.
       unifi_os_server_port_speedtest:
         type: int
         default: 6789
-        description: "Port binding mapping verifying link throughput capacity assessment check benchmarks metric collection tasks."
+        description: >-
+          Port binding mapping verifying link throughput capacity assessment check benchmarks metric collection tasks.
       unifi_os_server_port_stun:
         type: int
         default: 3478
-        description: "Port binding mapping managing session traversal validation echo signals communication routes network layers."
+        description: >-
+          Port binding mapping managing session traversal validation echo signals communication routes network layers.
       unifi_os_server_port_discovery:
         type: int
         default: 10001
-        description: "Port binding mapping handling automated broad layer component sweep broadcast discovery resolution loops."
+        description: >-
+          Port binding mapping handling automated broad layer component sweep broadcast discovery resolution loops.
       unifi_os_server_port_syslog:
         type: int
         default: 5514
-        description: "Port binding mapping routing structural remote infrastructure tracking event telemetry daemon relays downstream."
+        description: >-
+          Port binding mapping routing structural remote infrastructure tracking event telemetry daemon relays
+          downstream.
       unifi_os_server_jvm_init_xms:
         type: str
         default: "1024m"
-        description: "The initial execution block environment memory reservation metric requested by runtime applications."
+        description: >-
+          The initial execution block environment memory reservation metric requested by runtime applications.
       unifi_os_server_jvm_max_xmx:
         type: str
         default: "2048m"
-        description: "The ceiling constraint limit memory processing block standard boundary context parameter values allowed."
+        description: >-
+          The ceiling constraint limit memory processing block standard boundary context parameter values allowed.

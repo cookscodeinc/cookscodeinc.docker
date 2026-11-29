@@ -1,14 +1,14 @@
 # LongMemory
 
 Deploy [LongMemory](https://github.com/CaviraOSS/LongMemory) using the collection's
-`jcook3701.utils.container_engine` lifecycle, modeled on `freellmapi` in `feat-001`.
+`cookscodeinc.utils.container_engine` lifecycle, modeled on `freellmapi` in `feat-001`.
 The role is independent of FreeLLMAPI and Ollama. It provides an authenticated
 memory REST/MCP endpoint and optional dashboard. Clients must explicitly retrieve
 and store memories; deploying this role does not inject memory into every request.
 
 ## Requirements
 
-Docker Engine, Compose v2, `community.docker`, `jcook3701.utils.container_engine`,
+Docker Engine, Compose v2, `community.docker`, `cookscodeinc.utils.container_engine`,
 Git for local image builds, and an accessible Ollama instance with `nomic-embed-text`.
 Run `docker exec ollama ollama pull nomic-embed-text` before deployment.
 
@@ -81,7 +81,7 @@ file to still exist. Data removal deletes the external volume and deployment roo
   hosts: "longmemory_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.longmemory"
+    - role: "cookscodeinc.docker.longmemory"
       vars:
         longmemory_api_key: "{{ vault_longmemory_api_key }}"
 ```

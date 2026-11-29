@@ -8,4 +8,4 @@
   tasks:
     - name: Install timesketch Docker Image
       ansible.builtin.include_role:
-        name: jcook3701.docker.timesketch
+        name: cookscodeinc.docker.timesketch

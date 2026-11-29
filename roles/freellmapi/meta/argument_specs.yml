@@ -5,7 +5,7 @@ argument_specs:
   main:
     short_description: "Deploy the FreeLLMAPI single-user AI gateway in Docker."
     description:
-      - "Deploy FreeLLMAPI through jcook3701.utils.container_engine."
+      - "Deploy FreeLLMAPI through cookscodeinc.utils.container_engine."
       - "Preserve the SQLite database and stable encryption key across normal lifecycle operations."
     author:
       - "Jared W. Cook"

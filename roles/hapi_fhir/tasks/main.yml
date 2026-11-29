@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate HAPI FHIR lifecycle inputs
+  ansible.builtin.assert:
+    that:
+      - hapi_fhir_state in ['present', 'absent', 'teardown']
+      - hapi_fhir_container_engine == 'docker'
+      - hapi_fhir_base_dir is match('^/[^/]+/.+')
+      - hapi_fhir_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
+      - "'..' not in hapi_fhir_base_dir.split('/')"
+      - hapi_fhir_base_dir[-1] != '/'
+
+- name: Display HAPI FHIR configuration
+  ansible.builtin.debug:
+    msg:
+      state: "{{ hapi_fhir_state }}"
+      directory: "{{ hapi_fhir_directory.base }}"
+  when: hapi_fhir_debug | bool
+
+- name: Install HAPI FHIR
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: hapi_fhir_state == 'present'
+
+- name: Remove HAPI FHIR
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: hapi_fhir_state == 'absent'
+
+- name: Teardown HAPI FHIR
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: hapi_fhir_state == 'teardown'

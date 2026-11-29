@@ -11,24 +11,24 @@ The initial deployment does not automatically migrate clients from a Tailscale-h
 Deploy **Headscale**:
 
 ```shell
-ansible-playbook jcook3701.docker.headscale.yml -K
+ansible-playbook cookscodeinc.docker.headscale.yml -K
 ```
 
 Stop and remove the containers while preserving persistent data:
 
 ```shell
-ansible-playbook jcook3701.docker.headscale.yml -K -e "headscale_state=absent"
+ansible-playbook cookscodeinc.docker.headscale.yml -K -e "headscale_state=absent"
 ```
 
 Remove the containers and the entire persistent deployment directory:
 
 ```shell
-ansible-playbook jcook3701.docker.headscale.yml -K -e "headscale_state=teardown"
+ansible-playbook cookscodeinc.docker.headscale.yml -K -e "headscale_state=teardown"
 ```
 
 **Warning:** `teardown` removes the SQLite database, private keys, Headplane API key, session secret, and other deployment data under `/opt/headscale`. Back up this directory before purging it.
 
-The lifecycle follows the existing `jcook3701.utils.container_engine` task pattern.
+The lifecycle follows the existing `cookscodeinc.utils.container_engine` task pattern.
 
 ## Required Settings Before Client Registration
 

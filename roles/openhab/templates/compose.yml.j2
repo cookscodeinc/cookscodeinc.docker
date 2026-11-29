@@ -1,0 +1,28 @@
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{% macro docker_compose() -%}
+name: "cookscodeinc-openhab"
+services:
+  openhab:
+    image: {{ openhab_image | to_json }}
+    restart: {{ openhab_restart_policy | to_json }}
+    environment:
+      USER_ID: "{{ openhab_uid }}"
+      GROUP_ID: "{{ openhab_gid }}"
+      TZ: {{ openhab_timezone | to_json }}
+{% if openhab_host_network | bool %}
+    network_mode: host
+{% else %}
+    ports:
+      - "{{ openhab_bind_ip }}:{{ openhab_http_port }}:8080"
+      - "{{ openhab_bind_ip }}:{{ openhab_https_port }}:8443"
+{% endif %}
+    volumes:
+      - addons:/openhab/addons
+      - conf:/openhab/conf
+      - userdata:/openhab/userdata
+volumes:
+  addons:
+  conf:
+  userdata:
+{% endmacro %}
+{{- docker_compose() -}}

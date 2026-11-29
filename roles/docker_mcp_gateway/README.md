@@ -1,7 +1,7 @@
 # Docker MCP Gateway
 
 Deploy Docker MCP Gateway through the collection's shared container engine.
-Docker Engine, Compose v2, `community.docker`, and `jcook3701.utils` are required.
+Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
 
 The default listener is `http://127.0.0.1:8811/mcp` and clients send the gateway's bearer token.
 The role stores its generated token in a private deployment file. The gateway's writable
@@ -31,7 +31,7 @@ Ollama, FreeLLMAPI, LongMemory, and Headroom. Add your Docker host to the
 `ai_stack_hosts` inventory group, then run:
 
 ```bash
-ansible-playbook -i inventory jcook3701.docker.ai_stack
+ansible-playbook -i inventory cookscodeinc.docker.ai_stack
 ```
 
 The playbook creates the shared Docker network, configures Open WebUI to use
@@ -102,7 +102,7 @@ dedicated to this role. Data stored outside it is retained.
   hosts: "docker_mcp_gateway_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.docker_mcp_gateway"
+    - role: "cookscodeinc.docker.docker_mcp_gateway"
 ```
 
 ## Author Information

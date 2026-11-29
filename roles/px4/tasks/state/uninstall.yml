@@ -20,7 +20,7 @@
 - name: Remove px4-up alias from Ansible aliases file
   ansible.builtin.lineinfile:
     path: "{{ px4_bash_alias_file }}"
-    regexp: '^alias px4-up='
+    regexp: "^alias px4-up="
     state: absent
   become: true
   become_user: "{{ sudo_user }}"
@@ -29,7 +29,7 @@
 - name: Remove px4-down alias from Ansible aliases file
   ansible.builtin.lineinfile:
     path: "{{ px4_bash_alias_file }}"
-    regexp: '^alias px4-down='
+    regexp: "^alias px4-down="
     state: absent
   become: true
   become_user: "{{ sudo_user }}"

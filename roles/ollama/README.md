@@ -1,14 +1,14 @@
 # Ollama
 
 [Ollama](https://ollama.com/) runs open-source models locally. This Ansible role
-(`jcook3701.docker.ollama`) deploys a Docker Compose stack with optional
+(`cookscodeinc.docker.ollama`) deploys a Docker Compose stack with optional
 [Open WebUI](https://docs.openwebui.com/), [n8n](https://docs.n8n.io/),
 [Docker MCP Gateway](https://github.com/docker/mcp-gateway),
 [MCP Inspector](https://github.com/modelcontextprotocol/inspector), and
 [SearXNG](https://docs.searxng.org/) with Valkey.
 
 The role preserves the original `present`, `absent`, and `teardown` structure and
-calls `jcook3701.utils.container_engine`. Docker Compose is the tested target
+calls `cookscodeinc.utils.container_engine`. Docker Compose is the tested target
 of this role; Podman support remains experimental, and Docker MCP Gateway
 requires a Docker daemon and socket.
 
@@ -27,7 +27,7 @@ ollama_manage_searxng: true
 
 1. Keep the existing persistent `/opt/ollama` directory and Compose stack
    until you have backed them up.
-2. Update the Ollama role files in `jcook3701.docker`.
+2. Update the Ollama role files in `cookscodeinc.docker`.
 3. Run your existing playbook with `ollama_state: present`.
 4. Check `docker compose -f /opt/ollama/compose.yml ps` and verify the
    service health checks.
@@ -377,7 +377,7 @@ Docker and the NVIDIA Container Toolkit must already support GPU access.
 
 Always back up `/opt/ollama` before using the destructive override.
 
-The shared `jcook3701.utils.container_engine` currently requests recreation
+The shared `cookscodeinc.utils.container_engine` currently requests recreation
 on every `present` deployment; avoiding unnecessary recreation would
 require a separate change to that utility role.
 

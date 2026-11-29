@@ -2,9 +2,9 @@
 
 [Headroom](https://github.com/headroomlabs-ai/headroom) compresses tool output,
 logs, files, RAG content, and conversation history before they reach an LLM.
-The `jcook3701.docker.headroom` role deploys its persistent HTTP proxy in a
+The `cookscodeinc.docker.headroom` role deploys its persistent HTTP proxy in a
 restricted Docker container through the collection's established
-`jcook3701.utils.container_engine` lifecycle integration.
+`cookscodeinc.utils.container_engine` lifecycle integration.
 
 This role deliberately manages the proxy only. It does not install Headroom's
 host wrapper, modify Codex or Claude configuration, or deploy the optional
@@ -13,7 +13,7 @@ Qdrant and Neo4j memory stack.
 ## Requirements
 
 - Docker Engine and Docker Compose v2 on the target host.
-- The `jcook3701.utils.container_engine` role and `community.docker` collection.
+- The `cookscodeinc.utils.container_engine` role and `community.docker` collection.
 - Network access to GHCR for the pinned image on first deployment.
 - Network access from the proxy to the LLM providers used by its clients.
 
@@ -104,7 +104,7 @@ is immutable by version but can be pinned further to a tested digest.
   hosts: "headroom_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.headroom"
+    - role: "cookscodeinc.docker.headroom"
       vars:
         headroom_state: "present"
 ```

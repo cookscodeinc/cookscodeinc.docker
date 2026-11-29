@@ -29,9 +29,9 @@ galaxy_info:
     - "video"
 
 dependencies:
-  - role: "jcook3701.pkgs.docker_ce"
+  - role: "cookscodeinc.pkgs.docker_ce"
 
 collections:
-  - "jcook3701.utils"
+  - "cookscodeinc.utils"
   - "community.docker"
   - "containers.podman"

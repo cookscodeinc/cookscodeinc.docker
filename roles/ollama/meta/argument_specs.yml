@@ -6,7 +6,7 @@ argument_specs:
     short_description: "Install and configure Ollama and optional supporting services"
     description:
       - "Deploy Ollama, Open WebUI, n8n, Docker MCP Gateway, MCP Inspector, SearXNG and Valkey."
-      - "Manage a persistent Compose stack through jcook3701.utils.container_engine."
+      - "Manage a persistent Compose stack through cookscodeinc.utils.container_engine."
     author:
       - "Jared W. Cook"
 
