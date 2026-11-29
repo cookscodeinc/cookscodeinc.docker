@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - Implement GitLab, Guacamole, HAPI FHIR, LibreChat, Mirth Connect and openHAB Compose lifecycles.
+  - Validate role defaults and rendered Compose configurations.
+breaking_changes:
+  - The newly completed roles use explicit credentials and role-owned deployment directories.
+  - Existing manually deployed stacks require a reviewed migration before adoption.

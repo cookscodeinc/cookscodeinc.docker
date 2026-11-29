@@ -1,0 +1,29 @@
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{% macro docker_compose() -%}
+name: "cookscodeinc-gitlab"
+services:
+  web:
+    image: {{ gitlab_image | to_json }}
+    restart: {{ gitlab_restart_policy | to_json }}
+    hostname: {{ gitlab_hostname | to_json }}
+    shm_size: "256m"
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url {{ gitlab_external_url | to_json }}
+        nginx['listen_port'] = {{ gitlab_http_port }}
+        nginx['listen_https'] = false
+        letsencrypt['enable'] = false
+        gitlab_rails['gitlab_shell_ssh_port'] = {{ gitlab_ssh_port }}
+    ports:
+      - "{{ gitlab_bind_ip }}:{{ gitlab_http_port }}:{{ gitlab_http_port }}"
+      - "{{ gitlab_bind_ip }}:{{ gitlab_ssh_port }}:22"
+    volumes:
+      - config:/etc/gitlab
+      - logs:/var/log/gitlab
+      - data:/var/opt/gitlab
+volumes:
+  config:
+  logs:
+  data:
+{% endmacro %}
+{{- docker_compose() -}}

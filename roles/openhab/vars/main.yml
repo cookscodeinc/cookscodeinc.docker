@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+openhab_directory:
+  base: "{{ openhab_base_dir | default('/opt/openhab') }}"
+openhab_file:
+  compose: "{{ openhab_directory.base }}/compose.yml"
+  marker: "{{ openhab_directory.base }}/.cookscodeinc-managed"
