@@ -54,4 +54,9 @@ jobs:
 
       - name: Run Ansible Lint Check
         run: |
+          # Migration bootstrap: use the reviewed unpublished dependency commits.
+          .venv/bin/ansible-galaxy collection install --no-deps -p "$RUNNER_TEMP/collection-lint" \
+            "git+https://github.com/cookscodeinc/cookscodeinc.utils.git,cd37f5e64e81a06971e715cd553814a685fa830e" \
+            "git+https://github.com/cookscodeinc/cookscodeinc.pkgs.git,5c0d56b19d1a16a3861180a0fd6c579d05a7e00e"
+          eval "$(make -s galaxy-dev-env GALAXY_DEV_PATH="$RUNNER_TEMP/collection-lint")"
           make ansible-lint-check  # Check formatting with ansible-lint
