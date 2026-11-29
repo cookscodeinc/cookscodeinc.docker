@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate LibreChat lifecycle inputs
+  ansible.builtin.assert:
+    that:
+      - libre_chat_state in ['present', 'absent', 'teardown']
+      - libre_chat_container_engine == 'docker'
+      - libre_chat_base_dir is match('^/[^/]+/.+')
+      - libre_chat_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
+      - "'..' not in libre_chat_base_dir.split('/')"
+      - libre_chat_base_dir[-1] != '/'
+
+- name: Display LibreChat configuration
+  ansible.builtin.debug:
+    msg:
+      state: "{{ libre_chat_state }}"
+      directory: "{{ libre_chat_directory.base }}"
+  when: libre_chat_debug | bool
+
+- name: Install LibreChat
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: libre_chat_state == 'present'
+
+- name: Remove LibreChat
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: libre_chat_state == 'absent'
+
+- name: Teardown LibreChat
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: libre_chat_state == 'teardown'

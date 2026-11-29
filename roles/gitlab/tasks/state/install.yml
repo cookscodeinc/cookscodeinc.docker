@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate GitLab CE deployment settings
+  ansible.builtin.assert:
+    that:
+      - gitlab_external_url is match('^https?://[A-Za-z0-9.-]+(:[0-9]+)?$')
+      - gitlab_hostname is match('^[A-Za-z0-9.-]+$')
+      - gitlab_http_port | int > 0
+      - gitlab_ssh_port | int > 0
+  no_log: true
+
+- name: Configure GitLab CE
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Deploy GitLab CE with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ gitlab_directory.base }}"
+    container_engine_platform_type: "{{ gitlab_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ gitlab_pull_images }}"
+  become: true
+  no_log: true
