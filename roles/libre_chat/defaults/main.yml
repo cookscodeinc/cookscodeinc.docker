@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+libre_chat_state: "present"
+libre_chat_debug: false
+libre_chat_container_engine: "docker"
+libre_chat_base_dir: "/opt/libre_chat"
+libre_chat_bind_ip: "127.0.0.1"
+libre_chat_pull_images: false
+libre_chat_restart_policy: "unless-stopped"
+libre_chat_image: "registry.librechat.ai/librechat-ai/librechat-api:latest"
+libre_chat_mongo_image: "mongo:8.0"
+libre_chat_port: 3080
+libre_chat_url: "http://localhost:3080"
+libre_chat_allow_registration: false
+libre_chat_creds_key: ""
+libre_chat_creds_iv: ""
+libre_chat_jwt_secret: ""
+libre_chat_jwt_refresh_secret: ""
+libre_chat_environment: {}

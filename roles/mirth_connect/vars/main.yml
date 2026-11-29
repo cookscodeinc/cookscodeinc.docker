@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+mirth_connect_directory:
+  base: "{{ mirth_connect_base_dir | default('/opt/mirth-gateway') }}"
+mirth_connect_file:
+  compose: "{{ mirth_connect_directory.base }}/compose.yml"
+  marker: "{{ mirth_connect_directory.base }}/.cookscodeinc-managed"
