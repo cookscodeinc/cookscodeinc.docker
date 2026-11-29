@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect existing LibreChat deployment directory
+  ansible.builtin.stat:
+    path: "{{ libre_chat_directory.base }}"
+    follow: false
+  register: libre_chat_base_stat
+  become: true
+
+- name: Inspect the role ownership marker
+  ansible.builtin.stat:
+    path: "{{ libre_chat_file.marker }}"
+    follow: false
+  register: libre_chat_marker_stat
+  become: true
+
+- name: Refuse to adopt an existing unmanaged deployment directory
+  ansible.builtin.assert:
+    that:
+      - >-
+        not libre_chat_base_stat.stat.exists or
+        (libre_chat_base_stat.stat.isdir and not libre_chat_base_stat.stat.islnk)
+      - not libre_chat_base_stat.stat.exists or
+        libre_chat_marker_stat.stat.isreg | default(false)
+    fail_msg: "Existing directory is not managed by this role. Migrate or choose a new base directory."
+
+- name: Read the existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ libre_chat_file.marker }}"
+  register: libre_chat_marker_content
+  become: true
+  when: libre_chat_marker_stat.stat.isreg | default(false)
+
+- name: Validate existing ownership marker
+  ansible.builtin.assert:
+    that:
+      - (libre_chat_marker_content.content | b64decode | trim) == 'cookscodeinc.docker.libre_chat'
+  when: libre_chat_marker_stat.stat.isreg | default(false)
+
+- name: Create the role-owned deployment directory
+  ansible.builtin.file:
+    path: "{{ libre_chat_directory.base }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: Record role ownership of the deployment directory
+  ansible.builtin.copy:
+    content: "cookscodeinc.docker.libre_chat\n"
+    dest: "{{ libre_chat_file.marker }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: Write LibreChat Compose configuration
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ libre_chat_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  no_log: true

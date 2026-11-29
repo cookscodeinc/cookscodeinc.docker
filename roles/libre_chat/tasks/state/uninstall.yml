@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect the role ownership marker
+  ansible.builtin.stat:
+    path: "{{ libre_chat_file.marker }}"
+    follow: false
+  register: libre_chat_marker_stat
+  become: true
+
+- name: Inspect the deployment directory
+  ansible.builtin.stat:
+    path: "{{ libre_chat_directory.base }}"
+    follow: false
+  register: libre_chat_base_stat
+  become: true
+
+- name: Validate the managed directory
+  ansible.builtin.assert:
+    that:
+      - not libre_chat_base_stat.stat.exists or
+        (libre_chat_base_stat.stat.isdir and not libre_chat_base_stat.stat.islnk)
+      - not libre_chat_base_stat.stat.exists or
+        libre_chat_marker_stat.stat.isreg | default(false)
+    fail_msg: "Refusing to remove an unmanaged deployment directory."
+
+- name: Read the existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ libre_chat_file.marker }}"
+  register: libre_chat_marker_content
+  become: true
+  when: libre_chat_marker_stat.stat.isreg | default(false)
+
+- name: Validate existing ownership marker
+  ansible.builtin.assert:
+    that:
+      - (libre_chat_marker_content.content | b64decode | trim) == 'cookscodeinc.docker.libre_chat'
+  when: libre_chat_marker_stat.stat.isreg | default(false)
+
+- name: Remove the LibreChat stack preserving data
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ libre_chat_directory.base }}"
+    container_engine_platform_type: "{{ libre_chat_container_engine }}"
+    container_engine_desired_state: "absent"
+    container_engine_trigger_condition: "{{ libre_chat_marker_stat.stat.isreg | default(false) }}"
+  become: true
+  no_log: true

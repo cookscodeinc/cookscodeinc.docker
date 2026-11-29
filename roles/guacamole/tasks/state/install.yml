@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate Apache Guacamole deployment settings
+  ansible.builtin.assert:
+    that:
+      - guacamole_db_password | length >= 16
+      - guacamole_auth_type != 'ldap' or guacamole_ldap.hostname | default('') | length > 0
+      - guacamole_auth_type != 'ldap' or guacamole_ldap.user_base_dn | default('') | length > 0
+      - guacamole_auth_type != 'ldap' or guacamole_ldap.encryption_method | default('ssl') in ['ssl', 'starttls']
+  no_log: true
+
+- name: Configure Apache Guacamole
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Deploy Apache Guacamole with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ guacamole_directory.base }}"
+    container_engine_platform_type: "{{ guacamole_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ guacamole_pull_images }}"
+  become: true
+  no_log: true
