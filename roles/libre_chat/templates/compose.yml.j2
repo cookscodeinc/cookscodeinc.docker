@@ -1,0 +1,45 @@
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{% macro docker_compose() -%}
+name: "cookscodeinc-libre-chat"
+services:
+  api:
+    image: {{ libre_chat_image | to_json }}
+    restart: {{ libre_chat_restart_policy | to_json }}
+    depends_on:
+      - mongodb
+    ports:
+      - "{{ libre_chat_bind_ip }}:{{ libre_chat_port }}:3080"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3080"
+      NODE_ENV: "production"
+      MONGO_URI: "mongodb://mongodb:27017/LibreChat"
+      DOMAIN_CLIENT: {{ libre_chat_url | to_json }}
+      DOMAIN_SERVER: {{ libre_chat_url | to_json }}
+      ALLOW_REGISTRATION: "{{ libre_chat_allow_registration | bool | lower }}"
+      SEARCH: "false"
+      CREDS_KEY: {{ libre_chat_creds_key | to_json }}
+      CREDS_IV: {{ libre_chat_creds_iv | to_json }}
+      JWT_SECRET: {{ libre_chat_jwt_secret | replace('$', '$$') | to_json }}
+      JWT_REFRESH_SECRET: {{ libre_chat_jwt_refresh_secret | replace('$', '$$') | to_json }}
+{% for key, value in libre_chat_environment.items() %}
+      {{ key | to_json }}: {{ value | string | replace('$', '$$') | to_json }}
+{% endfor %}
+    volumes:
+      - images:/app/client/public/images
+      - uploads:/app/uploads
+      - logs:/app/api/logs
+      - appdata:/app/data
+  mongodb:
+    image: {{ libre_chat_mongo_image | to_json }}
+    restart: {{ libre_chat_restart_policy | to_json }}
+    volumes:
+      - database:/data/db
+volumes:
+  images:
+  uploads:
+  logs:
+  appdata:
+  database:
+{% endmacro %}
+{{- docker_compose() -}}

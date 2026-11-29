@@ -1,53 +1,50 @@
-# {{ site.title }}
+# docker
 
-[![License](https://img.shields.io/github/license/{{ site.github_username }}{{ site.baseurl }})](LICENSE.md)
+[![License](https://img.shields.io/github/license/cookscodeinc/cookscodeinc.docker)](https://github.com/cookscodeinc/cookscodeinc.docker/blob/main/LICENSE.md)
+[![Deploy website](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/jekyll-gh-pages.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/jekyll-gh-pages.yml)
 
-**Author:** {{ site.author }}  
-**Version:** {{ site.version }}  
+**Author:** Jared W. Cook
+**Version:** 1.0.0
+**Website:** [https://cookscodeinc.github.io/cookscodeinc.docker](https://cookscodeinc.github.io/cookscodeinc.docker)
 
 ## Overview
 
-{{ site.description }}  
+Ansible Galaxy collection used to install docker packages.
 
-***
+## Getting started
 
-🛠️ **CI/CD Check List:**
+Install the collection from Ansible Galaxy once the new namespace is published:
 
-* ![dependency-check]({{ site.repo_url }}/actions/workflows/dependency-check.yml/badge.svg)
-* ![format-check]({{ site.repo_url }}/actions/workflows/format-check.yml/badge.svg)
-* ![lint-check]({{ site.repo_url }}/actions/workflows/lint-check.yml/badge.svg)
-* ![security-audit]({{ site.repo_url }}/actions/workflows/security-audit.yml/badge.svg)
-* ![spellcheck]({{ site.repo_url }}/actions/workflows/spellcheck.yml/badge.svg)
-* ![tests]({{ site.repo_url }}/actions/workflows/tests.yml/badge.svg)
-* ![typecheck]({{ site.repo_url }}/actions/workflows/typecheck.yml/badge.svg)
+```bash
+ansible-galaxy collection install cookscodeinc.docker
+```
 
-***
-<!-- NOTE: This page is currently included in _copy_without_render which is why there are no raw or endraw tags. And no calls to {{ cookiecutter.etc }}. -->
-<!-- NOTE: On this page all links need to be from site.github_io_url and not jinja2 links -->
+- [Requirements](https://cookscodeinc.github.io/cookscodeinc.docker/manual/setup-guide/requirements)
+- [Installation guide](https://cookscodeinc.github.io/cookscodeinc.docker/manual/introduction/installation-guide)
 
-## 🌱 Getting Started
+## CI/CD checks
 
-* [Requirements]({{ site.github_io_url }}/manual/setup-guide/requirements)
-* [Installation guide]({{ site.github_io_url }}/manual/introduction/installation-guide)  
+- [![dependency-check](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/dependency-check.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/dependency-check.yml)
+- [![format-check](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/format-check.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/format-check.yml)
+- [![lint-check](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/lint-check.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/lint-check.yml)
+- [![security-audit](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/security-audit.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/security-audit.yml)
+- [![spellcheck](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/spellcheck.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/spellcheck.yml)
+- [![tests](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/tests.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/tests.yml)
+- [![typecheck](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/typecheck.yml/badge.svg)](https://github.com/cookscodeinc/cookscodeinc.docker/actions/workflows/typecheck.yml)
 
-## 📚 Documentation
+## Documentation
 
-The {{ site.title }} documentation is available at [docs]({{ site.github_io_url }}).  
+The complete docker documentation is available on the [project website](https://cookscodeinc.github.io/cookscodeinc.docker).
 
-## 🤝 Contributing
 
-If you're interested in contributing to the {{ site.title }} project:  
-* Start by reading the [contributing guide]({{ site.github_io_url }}/manual/developer-resources/contribute).  
-* Learn how to setup your local environment, in our [developer guide]({{ site.github_io_url }}/manual/contribute/developer-guide).  
-* Look through our [style guide]({{ site.github_io_url }}/manual/contribute/style-guides/index).  
+## Contributing
 
-## 🍹 Authors Notes
+Issues and pull requests are welcome in the [GitHub repository](https://github.com/cookscodeinc/cookscodeinc.docker).
 
-## ⚖️ License
+## License
 
-{{ site.copyright }}  
+Copyright (c) 2025-2026, Jared W. Cook
 
-This project is licensed under the **{{ site.license }} License**.  
-See the [LICENSE]({{ site.repo_blob }}/LICENSE.md) file for the full license text.  
+This project is licensed under the **AGPL-3.0-or-later License**. See the [LICENSE](https://github.com/cookscodeinc/cookscodeinc.docker/blob/main/LICENSE.md) file for the full license text.
 
-SPDX-License-Identifier: {{ site.license }}  
+SPDX-License-Identifier: AGPL-3.0-or-later

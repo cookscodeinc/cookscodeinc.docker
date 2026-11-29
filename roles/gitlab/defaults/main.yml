@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+gitlab_state: "present"
+gitlab_debug: false
+gitlab_container_engine: "docker"
+gitlab_base_dir: "/opt/gitlab"
+gitlab_bind_ip: "127.0.0.1"
+gitlab_pull_images: false
+gitlab_restart_policy: "unless-stopped"
+gitlab_image: "gitlab/gitlab-ce:latest"
+gitlab_hostname: "gitlab.example.com"
+gitlab_external_url: "http://gitlab.example.com:8929"
+gitlab_http_port: 8929
+gitlab_ssh_port: 2222
