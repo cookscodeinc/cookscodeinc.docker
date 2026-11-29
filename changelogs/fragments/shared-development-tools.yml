@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - Use the shared Cook's Code spelling dictionary and align development dependencies with the collection template.
+bugfixes:
+  - Use role-specific result variable names in the Hello World and Nvidia container checks.
