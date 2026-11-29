@@ -48,21 +48,21 @@ inform forwarding are enabled by default.**
 
 ## Installation
 
-Use the same role lifecycle convention as other `jcook3701.docker` roles:
+Use the same role lifecycle convention as other `cookscodeinc.docker` roles:
 
 ```yaml
 ---
 - name: "Deploy the shared Nginx reverse proxy"
   hosts: "proxy_hosts"
   roles:
-    - role: "jcook3701.docker.nginx"
+    - role: "cookscodeinc.docker.nginx"
       vars:
         nginx_state: "present"
 ```
 
 The role creates `/opt/nginx`, renders `config/nginx.conf` and `compose.yml`,
 creates the `jcook3701_proxy` Docker bridge network, and uses
-`jcook3701.utils.container_engine` to deploy the Nginx Compose service.
+`cookscodeinc.utils.container_engine` to deploy the Nginx Compose service.
 
 The default ports are **HTTP 8080** and **HTTPS 8443**, not 80 and 443.
 The role does not install or configure a host-level Nginx service.
@@ -240,8 +240,8 @@ nginx_state: "teardown"
 ### Integration
 
 This role follows the same Compose-based directory structure and
-`present`/`absent`/`teardown` lifecycle as other `jcook3701.docker` roles. It
-uses `jcook3701.utils.container_engine` for Compose lifecycle operations.
+`present`/`absent`/`teardown` lifecycle as other `cookscodeinc.docker` roles. It
+uses `cookscodeinc.utils.container_engine` for Compose lifecycle operations.
 
 The role does not automatically modify or proxy any other application's Compose
 configuration, and never enables routes merely because a backend is installed.
@@ -254,4 +254,4 @@ configuration, and never enables routes merely because a backend is installed.
 
 ## Author Information
 
-Maintained as part of the `jcook3701.docker` Ansible collection.
+Maintained as part of the `cookscodeinc.docker` Ansible collection.

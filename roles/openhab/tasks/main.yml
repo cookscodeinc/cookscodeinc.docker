@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate openHAB lifecycle inputs
+  ansible.builtin.assert:
+    that:
+      - openhab_state in ['present', 'absent', 'teardown']
+      - openhab_container_engine == 'docker'
+      - openhab_base_dir is match('^/[^/]+/.+')
+      - openhab_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
+      - "'..' not in openhab_base_dir.split('/')"
+      - openhab_base_dir[-1] != '/'
+
+- name: Display openHAB configuration
+  ansible.builtin.debug:
+    msg:
+      state: "{{ openhab_state }}"
+      directory: "{{ openhab_directory.base }}"
+  when: openhab_debug | bool
+
+- name: Install openHAB
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: openhab_state == 'present'
+
+- name: Remove openHAB
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: openhab_state == 'absent'
+
+- name: Teardown openHAB
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: openhab_state == 'teardown'

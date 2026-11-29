@@ -1,3 +1,31 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Validate Mirth Connect lifecycle inputs
+  ansible.builtin.assert:
+    that:
+      - mirth_connect_state in ['present', 'absent', 'teardown']
+      - mirth_connect_container_engine == 'docker'
+      - mirth_connect_base_dir is match('^/[^/]+/.+')
+      - mirth_connect_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
+      - "'..' not in mirth_connect_base_dir.split('/')"
+      - mirth_connect_base_dir[-1] != '/'
+
+- name: Display Mirth Connect configuration
+  ansible.builtin.debug:
+    msg:
+      state: "{{ mirth_connect_state }}"
+      directory: "{{ mirth_connect_directory.base }}"
+  when: mirth_connect_debug | bool
+
+- name: Install Mirth Connect
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: mirth_connect_state == 'present'
+
+- name: Remove Mirth Connect
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: mirth_connect_state == 'absent'
+
+- name: Teardown Mirth Connect
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: mirth_connect_state == 'teardown'

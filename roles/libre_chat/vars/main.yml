@@ -1,3 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+libre_chat_directory:
+  base: "{{ libre_chat_base_dir | default('/opt/libre_chat') }}"
+libre_chat_file:
+  compose: "{{ libre_chat_directory.base }}/compose.yml"
+  marker: "{{ libre_chat_directory.base }}/.cookscodeinc-managed"

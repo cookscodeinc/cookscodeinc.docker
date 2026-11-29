@@ -1,63 +1,40 @@
-{#
-# docker-compose.yml.j2 for jcook3701.docker.mirth_connect
-#
-# SPDX-FileCopyrightText: Jared W. Cook
-# SPDX-License-Identifier: AGPL-3.0-or-later
-#
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU Affero General Public License as
-# published by the Free Software Foundation, either version 3 of the
-# License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU Affero General Public License for more details.
-#
-# You should have received a copy of the GNU Affero General Public License
-# along with this program.  If not, see <https://www.gnu.org/licenses/>.
-#}
-
-{% macro docker_compose() %}
-version: '3.8'
-
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{% macro docker_compose() -%}
+name: "cookscodeinc-mirth-connect"
 services:
-  mirth-db:
-    image: postgres:15-alpine
-    container_name: mirth_postgres
-    restart: always
-    environment:
-      POSTGRES_USER: "{{ mirth_db_user }}"
-      POSTGRES_PASSWORD: "{{ mirth_db_password }}"
-      POSTGRES_DB: "{{ mirth_db_name }}"
-    volumes:
-      - "{{ mirth_project_dir }}/db_data:/var/lib/postgresql/data"
-    networks:
-      - mirth-network
+  database:
+    image: {{ mirth_connect_db_image | to_json }}
+    restart: {{ mirth_connect_restart_policy | to_json }}
 
-  mirth-app:
-    image: nextgenhealthcare/mirth-connect:latest
-    container_name: mirth_connect
-    restart: always
+    environment:
+      POSTGRES_DB: {{ mirth_connect_db_name | string | replace('$', '$$') | to_json }}
+      POSTGRES_USER: {{ mirth_connect_db_user | string | replace('$', '$$') | to_json }}
+      POSTGRES_PASSWORD: {{ mirth_connect_db_password | string | replace('$', '$$') | to_json }}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: "10s"
+      timeout: "5s"
+      retries: 12
+    volumes:
+      - database:/var/lib/postgresql/data
+  app:
+    image: {{ mirth_connect_image | to_json }}
+    restart: {{ mirth_connect_restart_policy | to_json }}
     depends_on:
-      - mirth-db
-    ports:
-      - "8443:8443"  # Mirth Administrator GUI (HTTPS)
-      - "{{ edan_mllp_port }}:{{ edan_mllp_port }}"  # Dedicated port for Edan iM3 HL7 stream
+      database:
+        condition: service_healthy
     environment:
-      - DATABASE=postgres
-      - DATABASE_URL=jdbc:postgresql://mirth-db:5432/{{ mirth_db_name }}
-      - DATABASE_USERNAME={{ mirth_db_user }}
-      - DATABASE_PASSWORD={{ mirth_db_password }}
-      - VMOPTIONS=-Xmx1024m
+      DATABASE: "postgres"
+      DATABASE_URL: "jdbc:postgresql://database:5432/{{ mirth_connect_db_name }}"
+      DATABASE_USERNAME: {{ mirth_connect_db_user | string | replace('$', '$$') | to_json }}
+      DATABASE_PASSWORD: {{ mirth_connect_db_password | string | replace('$', '$$') | to_json }}
+    ports:
+      - "{{ mirth_connect_bind_ip }}:{{ mirth_connect_web_port }}:8443"
+      - "{{ mirth_connect_bind_ip }}:{{ mirth_connect_mllp_port }}:{{ mirth_connect_mllp_port }}"
     volumes:
-      - "{{ mirth_project_dir }}/app_data:/opt/mirth-connect/appdata"
-    networks:
-      - mirth-network
-
-networks:
-  mirth-network:
-    driver: bridge
+      - appdata:/opt/connect/appdata
+volumes:
+  database:
+  appdata:
 {% endmacro %}
-
 {{- docker_compose() -}}

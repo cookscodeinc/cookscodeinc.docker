@@ -1,21 +1,21 @@
 # Frigate NVR
 
 [Frigate](https://frigate.video/) is a local network video recorder with
-real-time object detection. The `jcook3701.docker.frigate_nvr` role renders its
+real-time object detection. The `cookscodeinc.docker.frigate_nvr` role renders its
 configuration and Docker Compose stack, then uses the collection's established
-`jcook3701.utils.container_engine` integration to manage the service lifecycle.
+`cookscodeinc.utils.container_engine` integration to manage the service lifecycle.
 
 ## Requirements
 
 - Docker Engine and Docker Compose v2 on the target host. Podman remains an
   experimental option through the shared container engine integration.
-- The `jcook3701.utils.container_engine` role and `community.docker` collection.
+- The `cookscodeinc.utils.container_engine` role and `community.docker` collection.
 - Network access to GHCR on the first image pull.
 - Camera stream URLs and any required accelerator devices supplied through
   inventory or Ansible Vault.
 
 The role does not install camera drivers, accelerator drivers, or an MQTT
-broker. Its existing `jcook3701.pkgs.docker_ce` dependency provides Docker.
+broker. Its existing `cookscodeinc.pkgs.docker_ce` dependency provides Docker.
 
 ## Configuration ownership
 
@@ -125,7 +125,7 @@ replace that camera's `enabled`, `ffmpeg`, `detect`, or `zones` blocks.
   hosts: "frigate_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.frigate_nvr"
+    - role: "cookscodeinc.docker.frigate_nvr"
       vars:
         frigate_nvr_state: "present"
         frigate_nvr_timezone: "America/Los_Angeles"

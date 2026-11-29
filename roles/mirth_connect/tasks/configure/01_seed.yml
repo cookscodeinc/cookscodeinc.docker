@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect existing Mirth Connect deployment directory
+  ansible.builtin.stat:
+    path: "{{ mirth_connect_directory.base }}"
+    follow: false
+  register: mirth_connect_base_stat
+  become: true
+
+- name: Inspect the role ownership marker
+  ansible.builtin.stat:
+    path: "{{ mirth_connect_file.marker }}"
+    follow: false
+  register: mirth_connect_marker_stat
+  become: true
+
+- name: Refuse to adopt an existing unmanaged deployment directory
+  ansible.builtin.assert:
+    that:
+      - >-
+        not mirth_connect_base_stat.stat.exists or
+        (mirth_connect_base_stat.stat.isdir and not mirth_connect_base_stat.stat.islnk)
+      - not mirth_connect_base_stat.stat.exists or
+        mirth_connect_marker_stat.stat.isreg | default(false)
+    fail_msg: "Existing directory is not managed by this role. Migrate or choose a new base directory."
+
+- name: Read the existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ mirth_connect_file.marker }}"
+  register: mirth_connect_marker_content
+  become: true
+  when: mirth_connect_marker_stat.stat.isreg | default(false)
+
+- name: Validate existing ownership marker
+  ansible.builtin.assert:
+    that:
+      - (mirth_connect_marker_content.content | b64decode | trim) == 'cookscodeinc.docker.mirth_connect'
+  when: mirth_connect_marker_stat.stat.isreg | default(false)
+
+- name: Create the role-owned deployment directory
+  ansible.builtin.file:
+    path: "{{ mirth_connect_directory.base }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: Record role ownership of the deployment directory
+  ansible.builtin.copy:
+    content: "cookscodeinc.docker.mirth_connect\n"
+    dest: "{{ mirth_connect_file.marker }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: Write Mirth Connect Compose configuration
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ mirth_connect_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  no_log: true

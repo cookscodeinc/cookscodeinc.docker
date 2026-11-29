@@ -1,3 +1,17 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+openhab_state: "present"
+openhab_debug: false
+openhab_container_engine: "docker"
+openhab_base_dir: "/opt/openhab"
+openhab_bind_ip: "127.0.0.1"
+openhab_pull_images: false
+openhab_restart_policy: "unless-stopped"
+openhab_image: "openhab/openhab:latest"
+openhab_http_port: 8080
+openhab_https_port: 8443
+openhab_uid: 9001
+openhab_gid: 9001
+openhab_host_network: false
+openhab_timezone: "UTC"

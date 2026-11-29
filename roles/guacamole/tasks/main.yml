@@ -1,19 +1,31 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Collect running user facts
-  ansible.builtin.include_role:
-    name: jcook3701.utils.general
-    tasks_from: sudo_user_facts.yml
-  when: sudo_user is not defined
+- name: Validate Apache Guacamole lifecycle inputs
+  ansible.builtin.assert:
+    that:
+      - guacamole_state in ['present', 'absent', 'teardown']
+      - guacamole_container_engine == 'docker'
+      - guacamole_base_dir is match('^/[^/]+/.+')
+      - guacamole_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
+      - "'..' not in guacamole_base_dir.split('/')"
+      - guacamole_base_dir[-1] != '/'
 
-- name: Create guacamole configuration directories
-  ansible.builtin.include_tasks: directory-creation.yml
+- name: Display Apache Guacamole configuration
+  ansible.builtin.debug:
+    msg:
+      state: "{{ guacamole_state }}"
+      directory: "{{ guacamole_directory.base }}"
+  when: guacamole_debug | bool
 
-- name: Route to uninstall tasks if requested
-  ansible.builtin.include_tasks: uninstall.yml
-  when: action | default('install') == 'uninstall'
+- name: Install Apache Guacamole
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: guacamole_state == 'present'
 
-- name: Route to install tasks if requested
-  ansible.builtin.include_tasks: install.yml
-  when: action | default('install') == 'install'
+- name: Remove Apache Guacamole
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: guacamole_state == 'absent'
+
+- name: Teardown Apache Guacamole
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: guacamole_state == 'teardown'

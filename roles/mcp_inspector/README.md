@@ -1,7 +1,7 @@
 # MCP Inspector
 
 Deploy MCP Inspector through the collection's shared container engine.
-Docker Engine, Compose v2, `community.docker`, and `jcook3701.utils` are required.
+Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
 
 The default Inspector UI is `http://127.0.0.1:6274`. The Apps sandbox and app origin also
 use their published loopback ports. Keep the UI private and use its built-in authentication.
@@ -50,7 +50,7 @@ dedicated to this role. Data stored outside it is retained.
   hosts: "mcp_inspector_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.mcp_inspector"
+    - role: "cookscodeinc.docker.mcp_inspector"
 ```
 
 ## Author Information

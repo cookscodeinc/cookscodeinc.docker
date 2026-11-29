@@ -72,7 +72,7 @@ argument_specs:
 
       timesketch_listen_port:
         type: "int"
-        default: 8444
+        default: 5000
         description: "The host network adapter ingress network tracking port allocation number mapping target."
 
       timesketch_network_name:

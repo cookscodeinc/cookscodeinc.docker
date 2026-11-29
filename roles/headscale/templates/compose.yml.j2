@@ -1,5 +1,5 @@
 {#
-# docker-compose.j2 for jcook3701.docker.headscale
+# docker-compose.j2 for cookscodeinc.docker.headscale
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -84,7 +84,7 @@ services:
     image: {{ headscale_headplane_image | default('ghcr.io/tale/headplane:0.8.1') | to_json }}
     container_name: {{ headscale_headplane_container_name | default('headplane') | to_json }}
     labels:
-      com.jcook3701.docker.role: "headscale"
+      com.cookscodeinc.docker.role: "headscale"
     pull_policy: {{ headscale_pull_policy | default('always') | to_json }}
     restart: {{ headscale_restart_policy | default('unless-stopped') | to_json }}
     user: "0:0"

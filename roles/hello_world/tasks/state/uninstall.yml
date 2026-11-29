@@ -5,4 +5,4 @@
   community.docker.docker_image:
     name: hello-world
     state: absent
-    force: true
+    force_absent: true

@@ -50,7 +50,7 @@ def test_freellmapi_uses_shared_container_engine() -> None:
             encoding="utf-8"
         )
 
-        assert "jcook3701.utils.container_engine" in content
+        assert "cookscodeinc.utils.container_engine" in content
 
 
 def test_freellmapi_compose_security_controls() -> None:

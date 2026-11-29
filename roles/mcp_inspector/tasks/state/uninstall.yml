@@ -3,7 +3,7 @@
 ---
 - name: Stop MCP Inspector and retain persistent configuration
   ansible.builtin.import_role:
-    name: "jcook3701.utils.container_engine"
+    name: "cookscodeinc.utils.container_engine"
   vars:
     container_engine_project_src: "{{ mcp_inspector_directory.base }}"
     container_engine_platform_type: "{{ mcp_inspector_container_engine }}"

@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 import yaml
+from jinja2 import Environment, StrictUndefined, meta
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 ROLES_DIRECTORY = REPOSITORY_ROOT / "roles"
@@ -84,6 +85,33 @@ def test_role_argument_specs_are_valid(role: Path) -> None:
     assert "options" in specifications["argument_specs"]["main"]
 
 
+def resolve_default(
+    variable: str, defaults: dict[str, Any], visited: frozenset[str] = frozenset()
+) -> Any:
+    """Resolve derived string defaults using only the role's default values."""
+    assert variable not in visited, f"Circular default reference: {variable}"
+    value = defaults[variable]
+    if not isinstance(value, str) or "{{" not in value:
+        return value
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    references = meta.find_undeclared_variables(env.parse(value))
+    context = {
+        ref: resolve_default(ref, defaults, visited | {variable}) for ref in references
+    }
+    return env.from_string(value).render(context)
+
+
+def test_resolve_derived_path_defaults() -> None:
+    """Resolve nested default paths without silently accepting mismatches."""
+    defaults = {
+        "base": "/opt/example",
+        "workspace": "{{ base }}/workspace",
+        "reports": "{{ workspace }}/reports",
+    }
+    assert resolve_default("reports", defaults) == "/opt/example/workspace/reports"
+    assert resolve_default("reports", defaults) != "/opt/wrong/reports"
+
+
 @pytest.mark.parametrize("role", SPECIFIED_ROLES, ids=lambda role: role.name)
 def test_role_argument_defaults_are_consistent(role: Path) -> None:
     """Keep documented argument defaults synchronized with role defaults."""
@@ -95,9 +123,11 @@ def test_role_argument_defaults_are_consistent(role: Path) -> None:
         if variable not in defaults or "default" not in specification:
             continue
 
-        assert (
-            defaults[variable] == specification["default"]
-        ), f"{role.name}: inconsistent default for {variable}"
+        expected = specification["default"]
+        actual = defaults[variable]
+        if isinstance(expected, str) and "{{" not in expected:
+            actual = resolve_default(variable, defaults)
+        assert actual == expected, f"{role.name}: inconsistent default for {variable}"
 
 
 @pytest.mark.parametrize("role", SPECIFIED_ROLES, ids=lambda role: role.name)

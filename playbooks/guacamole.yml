@@ -8,4 +8,4 @@
   tasks:
     - name: Install guacamole server
       ansible.builtin.include_role:
-        name: jcook3701.docker.guacamole
+        name: cookscodeinc.docker.guacamole

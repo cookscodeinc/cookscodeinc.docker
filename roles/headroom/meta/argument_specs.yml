@@ -5,7 +5,7 @@ argument_specs:
   main:
     short_description: "Deploy the Headroom optimization proxy in Docker."
     description:
-      - "Deploy a persistent Headroom proxy through jcook3701.utils.container_engine."
+      - "Deploy a persistent Headroom proxy through cookscodeinc.utils.container_engine."
       - "Preserve application state and require authentication for non-loopback publication."
     author:
       - "Jared W. Cook"

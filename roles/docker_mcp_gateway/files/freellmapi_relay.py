@@ -6,6 +6,7 @@ import json
 import os
 import sys
 from http.client import HTTPConnection, HTTPException, HTTPResponse, HTTPSConnection
+from typing import Any
 from urllib.parse import urlsplit
 
 FREELLMAPI_TOOLS = frozenset({"ask_freellmapi", "list_models", "healthcheck"})
@@ -15,7 +16,7 @@ RPC_METHODS = frozenset(
 MAX_MESSAGE = 8 * 1024 * 1024
 
 
-def rpc_error(request_id: object, code: int, message: str) -> dict:
+def rpc_error(request_id: object, code: int, message: str) -> dict[str, Any]:
     """Return a compact JSON-RPC error without exposing upstream secrets."""
     return {
         "jsonrpc": "2.0",
@@ -24,7 +25,7 @@ def rpc_error(request_id: object, code: int, message: str) -> dict:
     }
 
 
-def read_event(response: HTTPResponse, request_id: object) -> dict:
+def read_event(response: HTTPResponse, request_id: object) -> dict[str, Any]:
     """Read the matching SSE event without waiting for the stream to close."""
     remaining = MAX_MESSAGE
     event = []
@@ -44,8 +45,11 @@ def read_event(response: HTTPResponse, request_id: object) -> dict:
 
 
 def read_response(
-    response: HTTPResponse, message: dict, service: str, tool_names: frozenset[str]
-) -> dict | None:
+    response: HTTPResponse,
+    message: dict[str, Any],
+    service: str,
+    tool_names: frozenset[str],
+) -> dict[str, Any] | None:
     """Validate the upstream response and limit the exposed tool list."""
     request_id = message.get("id")
     if response.status == 202 and "id" not in message:
@@ -79,8 +83,12 @@ def read_response(
 
 
 def relay(
-    message: dict, endpoint: str, api_key: str, service: str, tool_names: frozenset[str]
-) -> dict | None:
+    message: dict[str, Any],
+    endpoint: str,
+    api_key: str,
+    service: str,
+    tool_names: frozenset[str],
+) -> dict[str, Any] | None:
     """Send one request to the fixed endpoint. Never follow redirects."""
     request_id = message.get("id")
     method = message.get("method")
@@ -98,7 +106,10 @@ def relay(
         connection_type = (
             HTTPSConnection if upstream.scheme == "https" else HTTPConnection
         )
-        connection = connection_type(upstream.hostname, upstream.port, timeout=120)
+        hostname = upstream.hostname
+        if hostname is None:
+            raise ValueError("Invalid upstream hostname")
+        connection = connection_type(hostname, upstream.port, timeout=120)
         connection.request(
             "POST",
             "/mcp",

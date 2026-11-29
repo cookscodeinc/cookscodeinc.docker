@@ -10,6 +10,6 @@
   tasks:
     - name: Install hello-world Docker Image
       ansible.builtin.include_role:
-        name: jcook3701.docker.hello_world
+        name: cookscodeinc.docker.hello_world
       vars:
         hello_world_state: "{{ state | default('present') }}"

@@ -6,7 +6,7 @@
 
 - name: Remove LongMemory images only when explicitly requested
   ansible.builtin.import_role:
-    name: "jcook3701.utils.container_engine"
+    name: "cookscodeinc.utils.container_engine"
   vars:
     container_engine_project_src: "{{ longmemory_directory.base }}"
     container_engine_platform_type: "{{ longmemory_container_engine }}"

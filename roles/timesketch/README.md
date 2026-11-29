@@ -18,7 +18,7 @@
 | **timesketch_upload_dir** | `path` | Target location storing uploaded binary evidence files processed by analyzer routines. | `"{{ timesketch_base_dir }}/upload"` |
 | **timesketch_postgres_data_dir** | `path` | Target location mapping backing blocks for relational database state preservation files. | `"{{ timesketch_base_dir }}/postgres_data"` |
 | **timesketch_opensearch_data_dir** | `path` | Target location mapping persistent structural document stores for search records. | `"{{ timesketch_base_dir }}/opensearch_data"` |
-| **timesketch_listen_port** | `int` | The host network adapter ingress network tracking port allocation number mapping target. | `8444` |
+| **timesketch_listen_port** | `int` | The host network adapter ingress network tracking port allocation number mapping target. | `5000` |
 | **timesketch_network_name** | `str` | The custom bridge isolated local runtime container virtual interface mapping name identifier. | `"timesketch_net"` |
 | **timesketch_admin_user** | `str` | The primary administrative credential control user account login handle access name. | `"admin"` |
 | **timesketch_admin_password** | `str` | The primary administrative control profile login pass phrase token authorization key string. *(Sensitive information masked)* | `"SetSecurePasswordHere"` |

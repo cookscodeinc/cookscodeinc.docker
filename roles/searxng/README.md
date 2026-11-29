@@ -1,7 +1,7 @@
 # SearXNG
 
 Deploy SearXNG through the collection's shared container engine.
-Docker Engine, Compose v2, `community.docker`, and `jcook3701.utils` are required.
+Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
 
 The default web and JSON endpoint is `http://127.0.0.1:8081`. The dedicated Valkey service
 shares the Compose project's private network. Ansible owns the generated search configuration.
@@ -50,7 +50,7 @@ dedicated to this role. Data stored outside it is retained.
   hosts: "searxng_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.searxng"
+    - role: "cookscodeinc.docker.searxng"
 ```
 
 ## Author Information

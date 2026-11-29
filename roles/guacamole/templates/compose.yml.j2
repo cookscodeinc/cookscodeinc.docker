@@ -1,0 +1,48 @@
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{% macro docker_compose() -%}
+name: "cookscodeinc-guacamole"
+services:
+  guacd:
+    image: "{{ guacamole_guacd_image }}:{{ guacamole_docker_tag }}"
+    restart: {{ guacamole_restart_policy | to_json }}
+  postgres:
+    image: {{ guacamole_db_image | to_json }}
+    restart: {{ guacamole_restart_policy | to_json }}
+    environment:
+      POSTGRES_DB: {{ guacamole_db_name | to_json }}
+      POSTGRES_USER: {{ guacamole_db_user | to_json }}
+      POSTGRES_PASSWORD: {{ guacamole_db_password | replace('$', '$$') | to_json }}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./initdb.sql:/docker-entrypoint-initdb.d/10-guacamole.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: "10s"
+      timeout: "5s"
+      retries: 12
+  guacamole:
+    image: "{{ guacamole_docker_image }}:{{ guacamole_docker_tag }}"
+    restart: {{ guacamole_restart_policy | to_json }}
+    depends_on:
+      guacd:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    environment:
+      GUACD_HOSTNAME: "guacd"
+      POSTGRESQL_HOSTNAME: "postgres"
+      POSTGRESQL_DATABASE: {{ guacamole_db_name | to_json }}
+      POSTGRESQL_USERNAME: {{ guacamole_db_user | to_json }}
+      POSTGRESQL_PASSWORD: {{ guacamole_db_password | replace('$', '$$') | to_json }}
+{% if guacamole_auth_type == 'ldap' %}
+      LDAP_HOSTNAME: {{ guacamole_ldap.hostname | to_json }}
+      LDAP_PORT: "{{ guacamole_ldap.port | default(636) }}"
+      LDAP_ENCRYPTION_METHOD: {{ guacamole_ldap.encryption_method | default('ssl') | to_json }}
+      LDAP_USER_BASE_DN: {{ guacamole_ldap.user_base_dn | to_json }}
+{% endif %}
+    ports:
+      - "{{ guacamole_bind_ip }}:{{ guacamole_port }}:8080"
+volumes:
+  database:
+{% endmacro %}
+{{- docker_compose() -}}

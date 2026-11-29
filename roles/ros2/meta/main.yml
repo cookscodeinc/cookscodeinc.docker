@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 galaxy_info:
-  author: Jared W. Cook
+  author: "Jared W. Cook"
   description: "This role executes the Docker ROS2 container,
     captures output, and handles image teardown."
   company: "Cook's Code, Inc."
@@ -29,9 +29,9 @@ galaxy_info:
     - apps
 
 dependencies:
-  -role: jcook3701.pkgs.docker_ce
+  - role: "cookscodeinc.pkgs.docker_ce"
 
 collections:
-  - jcook3701.utils
+  - cookscodeinc.utils
   - community.docker
   - containers.podman

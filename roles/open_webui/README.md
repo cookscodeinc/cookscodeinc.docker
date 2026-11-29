@@ -1,7 +1,7 @@
 # Open WebUI
 
 Deploy Open WebUI through the collection's shared container engine.
-Docker Engine, Compose v2, `community.docker`, and `jcook3701.utils` are required.
+Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
 
 The default web endpoint is `http://127.0.0.1:3000`. Configure a reachable Ollama URL.
 Enable web search and supply a reachable SearXNG query URL together to use SearXNG.
@@ -53,7 +53,7 @@ dedicated to this role. Data stored outside it is retained.
   hosts: "open_webui_hosts"
   become: true
   roles:
-    - role: "jcook3701.docker.open_webui"
+    - role: "cookscodeinc.docker.open_webui"
 ```
 
 ## Author Information

@@ -8,4 +8,4 @@
   tasks:
     - name: Install unifi_os_server Docker Image
       ansible.builtin.include_role:
-        name: jcook3701.docker.unifi_os_server
+        name: cookscodeinc.docker.unifi_os_server

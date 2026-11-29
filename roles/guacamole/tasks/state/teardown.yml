@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Stop the managed Apache Guacamole stack
+  ansible.builtin.include_tasks: "uninstall.yml"
+
+- name: Purge the managed Apache Guacamole deployment
+  when: guacamole_marker_stat.stat.isreg | default(false)
+  become: true
+  block:
+    - name: Inspect managed Compose file
+      ansible.builtin.stat:
+        path: "{{ guacamole_file.compose }}"
+        follow: false
+      register: guacamole_compose_stat
+
+    - name: Require the managed Compose file before removing volumes
+      ansible.builtin.assert:
+        that:
+          - guacamole_compose_stat.stat.isreg | default(false)
+
+    - name: Remove role-owned Compose volumes
+      community.docker.docker_compose_v2:
+        project_src: "{{ guacamole_directory.base }}"
+        state: "absent"
+        remove_volumes: true
+      no_log: true
+
+    - name: Remove the role-owned directory
+      ansible.builtin.file:
+        path: "{{ guacamole_directory.base }}"
+        state: "absent"

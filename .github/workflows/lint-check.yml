@@ -1,4 +1,4 @@
-# lint-check.yml for jcook3701.docker
+# lint-check.yml for cookscodeinc.docker
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -20,19 +20,16 @@ name: lint-check
 
 on: [push, pull_request]
 
-permissions:
-  contents: read
-
 jobs:
   lint-check:
     name: Lint Check
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -53,8 +50,7 @@ jobs:
           make yaml-lint-check  # Check formatting with yamllint
 
       - name: Run GitHub Actions Lint Check
-        run: |
-          make actionlint-check  # Validate GitHub Actions workflow semantics
+        run: make actionlint-check
 
       - name: Run Ansible Lint Check
         run: |

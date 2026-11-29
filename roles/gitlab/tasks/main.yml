@@ -1,4 +1,31 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# sudo docker compose up -d
+- name: Validate GitLab CE lifecycle inputs
+  ansible.builtin.assert:
+    that:
+      - gitlab_state in ['present', 'absent', 'teardown']
+      - gitlab_container_engine == 'docker'
+      - gitlab_base_dir is match('^/[^/]+/.+')
+      - gitlab_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
+      - "'..' not in gitlab_base_dir.split('/')"
+      - gitlab_base_dir[-1] != '/'
+
+- name: Display GitLab CE configuration
+  ansible.builtin.debug:
+    msg:
+      state: "{{ gitlab_state }}"
+      directory: "{{ gitlab_directory.base }}"
+  when: gitlab_debug | bool
+
+- name: Install GitLab CE
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: gitlab_state == 'present'
+
+- name: Remove GitLab CE
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: gitlab_state == 'absent'
+
+- name: Teardown GitLab CE
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: gitlab_state == 'teardown'
