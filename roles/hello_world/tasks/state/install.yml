@@ -8,8 +8,8 @@
     state: started
     detach: false
     cleanup: true
-  register: container_result
+  register: hello_world_container_result
 
 - name: Display 'Hello World' console output
   ansible.builtin.debug:
-    msg: "{{ container_result.container.Output.split('\n') }}"
+    msg: "{{ hello_world_container_result.container.Output.split('\n') }}"
