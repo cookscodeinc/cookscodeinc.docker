@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+guacamole_state: "present"
+guacamole_debug: false
+guacamole_container_engine: "docker"
+guacamole_base_dir: "/opt/guacamole"
+guacamole_bind_ip: "127.0.0.1"
+guacamole_pull_images: false
+guacamole_restart_policy: "unless-stopped"
+guacamole_docker_image: "guacamole/guacamole"
+guacamole_docker_tag: "1.6.0"
+guacamole_guacd_image: "guacamole/guacd"
+guacamole_db_image: "postgres:16-alpine"
+guacamole_db_name: "guacamole_db"
+guacamole_db_user: "guacamole_user"
+guacamole_db_password: ""
+guacamole_port: 8080
+guacamole_auth_type: "postgresql"
+guacamole_ldap: {"hostname": "", "user_base_dn": "", "port": 636, "encryption_method": "ssl"}

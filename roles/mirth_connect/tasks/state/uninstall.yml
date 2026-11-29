@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect the role ownership marker
+  ansible.builtin.stat:
+    path: "{{ mirth_connect_file.marker }}"
+    follow: false
+  register: mirth_connect_marker_stat
+  become: true
+
+- name: Inspect the deployment directory
+  ansible.builtin.stat:
+    path: "{{ mirth_connect_directory.base }}"
+    follow: false
+  register: mirth_connect_base_stat
+  become: true
+
+- name: Validate the managed directory
+  ansible.builtin.assert:
+    that:
+      - not mirth_connect_base_stat.stat.exists or
+        (mirth_connect_base_stat.stat.isdir and not mirth_connect_base_stat.stat.islnk)
+      - not mirth_connect_base_stat.stat.exists or
+        mirth_connect_marker_stat.stat.isreg | default(false)
+    fail_msg: "Refusing to remove an unmanaged deployment directory."
+
+- name: Read the existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ mirth_connect_file.marker }}"
+  register: mirth_connect_marker_content
+  become: true
+  when: mirth_connect_marker_stat.stat.isreg | default(false)
+
+- name: Validate existing ownership marker
+  ansible.builtin.assert:
+    that:
+      - (mirth_connect_marker_content.content | b64decode | trim) == 'cookscodeinc.docker.mirth_connect'
+  when: mirth_connect_marker_stat.stat.isreg | default(false)
+
+- name: Remove the Mirth Connect stack preserving data
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ mirth_connect_directory.base }}"
+    container_engine_platform_type: "{{ mirth_connect_container_engine }}"
+    container_engine_desired_state: "absent"
+    container_engine_trigger_condition: "{{ mirth_connect_marker_stat.stat.isreg | default(false) }}"
+  become: true
+  no_log: true

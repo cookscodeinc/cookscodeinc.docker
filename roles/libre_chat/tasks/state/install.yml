@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate LibreChat deployment settings
+  ansible.builtin.assert:
+    that:
+      - libre_chat_creds_key is match('^[a-fA-F0-9]{64}$')
+      - libre_chat_creds_iv is match('^[a-fA-F0-9]{32}$')
+      - libre_chat_jwt_secret | length >= 32
+      - libre_chat_jwt_refresh_secret | length >= 32
+      - libre_chat_jwt_secret != libre_chat_jwt_refresh_secret
+      - >-
+        libre_chat_environment.keys() | list | intersect(
+          ['HOST', 'PORT', 'MONGO_URI', 'CREDS_KEY', 'CREDS_IV', 'JWT_SECRET',
+           'JWT_REFRESH_SECRET', 'ALLOW_REGISTRATION', 'SEARCH', 'DOMAIN_CLIENT',
+           'DOMAIN_SERVER', 'NODE_ENV']) | length == 0
+  no_log: true
+
+- name: Configure LibreChat
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Deploy LibreChat with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ libre_chat_directory.base }}"
+    container_engine_platform_type: "{{ libre_chat_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ libre_chat_pull_images }}"
+  become: true
+  no_log: true

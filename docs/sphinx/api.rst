@@ -1,5 +1,5 @@
 docker documentation
-====================================
+====================
 
 .. toctree::
    :maxdepth: 2

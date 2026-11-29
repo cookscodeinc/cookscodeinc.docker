@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Manage LibreChat using Docker Compose."
+    options:
+      libre_chat_state:
+        type: "str"
+        description: "Container lifecycle state."
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+      libre_chat_debug:
+        type: "bool"
+        description: "Display non-sensitive configuration."
+        default: false
+      libre_chat_container_engine:
+        type: "str"
+        description: "Supported Compose engine."
+        default: "docker"
+        choices: ["docker"]
+      libre_chat_base_dir:
+        type: "path"
+        description: "Absolute role-owned deployment directory."
+        default: "/opt/libre_chat"
+      libre_chat_bind_ip:
+        type: "str"
+        description: "Host bind address for published ports."
+        default: "127.0.0.1"
+      libre_chat_pull_images:
+        type: "bool"
+        description: "Pull images before starting the stack."
+        default: false
+      libre_chat_restart_policy:
+        type: "str"
+        description: "Container restart policy."
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+      libre_chat_image:
+        type: "str"
+        description: "Official stable-channel API image; pin a tested release."
+        default: "registry.librechat.ai/librechat-ai/librechat-api:latest"
+      libre_chat_mongo_image:
+        type: "str"
+        description: "MongoDB image; requires supported CPU."
+        default: "mongo:8.0"
+      libre_chat_port:
+        type: "int"
+        description: "Published web port."
+        default: 3080
+      libre_chat_url:
+        type: "str"
+        description: "Browser-facing URL."
+        default: "http://localhost:3080"
+      libre_chat_allow_registration:
+        type: "bool"
+        description: "Permit new user registration; enable initially to create the first account."
+        default: false
+      libre_chat_creds_key:
+        type: "str"
+        description: "Required 64-character hexadecimal encryption key."
+        default: ""
+        no_log: true
+      libre_chat_creds_iv:
+        type: "str"
+        description: "Required 32-character hexadecimal IV."
+        default: ""
+        no_log: true
+      libre_chat_jwt_secret:
+        type: "str"
+        description: "Required JWT secret."
+        default: ""
+        no_log: true
+      libre_chat_jwt_refresh_secret:
+        type: "str"
+        description: "Required refresh-token secret."
+        default: ""
+        no_log: true
+      libre_chat_environment:
+        type: "dict"
+        description: "Additional API environment variables, supplied explicitly."
+        default: {}
+        no_log: true

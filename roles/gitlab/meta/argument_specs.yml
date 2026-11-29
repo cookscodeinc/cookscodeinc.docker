@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Manage GitLab CE using Docker Compose."
+    options:
+      gitlab_state:
+        type: "str"
+        description: "Container lifecycle state."
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+      gitlab_debug:
+        type: "bool"
+        description: "Display non-sensitive configuration."
+        default: false
+      gitlab_container_engine:
+        type: "str"
+        description: "Supported Compose engine."
+        default: "docker"
+        choices: ["docker"]
+      gitlab_base_dir:
+        type: "path"
+        description: "Absolute role-owned deployment directory."
+        default: "/opt/gitlab"
+      gitlab_bind_ip:
+        type: "str"
+        description: "Host bind address for published ports."
+        default: "127.0.0.1"
+      gitlab_pull_images:
+        type: "bool"
+        description: "Pull images before starting the stack."
+        default: false
+      gitlab_restart_policy:
+        type: "str"
+        description: "Container restart policy."
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+      gitlab_image:
+        type: "str"
+        description: "GitLab CE image; pin a supported release before production use."
+        default: "gitlab/gitlab-ce:latest"
+      gitlab_hostname:
+        type: "str"
+        description: "GitLab container hostname."
+        default: "gitlab.example.com"
+      gitlab_external_url:
+        type: "str"
+        description: "External GitLab URL; HTTP port must match the published port."
+        default: "http://gitlab.example.com:8929"
+      gitlab_http_port:
+        type: "int"
+        description: "HTTP host and container port."
+        default: 8929
+      gitlab_ssh_port:
+        type: "int"
+        description: "Published SSH port."
+        default: 2222
