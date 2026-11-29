@@ -14,8 +14,8 @@
         capabilities:
           - [gpu]
     command: nvidia-smi
-  register: container_result
+  register: nvidia_container_result
 
 - name: Display Nvidia console output
   ansible.builtin.debug:
-    msg: "{{ container_result.container.Output.split('\n') }}"
+    msg: "{{ nvidia_container_result.container.Output.split('\n') }}"
