@@ -77,6 +77,36 @@ def desktop_commander_context() -> dict[str, Any]:
     }
 
 
+def test_desktop_commander_process_limit_defaults() -> None:
+    """Keep the default process limit finite and aligned with argument specs."""
+    defaults = load_defaults(DESKTOP_COMMANDER_ROLE)
+    specs = yaml.safe_load(
+        (DESKTOP_COMMANDER_ROLE / "meta" / "argument_specs.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    option = specs["argument_specs"]["main"]["options"]["desktop_commander_pids_limit"]
+
+    assert defaults["desktop_commander_pids_limit"] == 512
+    assert option["default"] == 512
+    assert option["type"] == "int"
+
+
+@pytest.mark.parametrize("limit", [128, 512, 768])
+def test_desktop_commander_renders_finite_process_limit(limit: int) -> None:
+    """Honor explicit finite limits without changing the security settings."""
+    context = desktop_commander_context()
+    context["desktop_commander_pids_limit"] = limit
+    service = render_compose(DESKTOP_COMMANDER_ROLE, context)["services"][
+        "desktop_commander"
+    ]
+
+    assert service["pids_limit"] == limit
+    assert service["cap_drop"] == ["ALL"]
+    assert service["read_only"] is True
+    assert service["security_opt"] == ["no-new-privileges:true"]
+
+
 def test_development_image_is_opt_in() -> None:
     """Preserve the original minimal deployment by default."""
     defaults = load_defaults(DESKTOP_COMMANDER_ROLE)
