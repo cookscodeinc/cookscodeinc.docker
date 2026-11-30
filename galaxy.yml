@@ -71,7 +71,7 @@ build_ignore:
 repository: >-
   https://github.com/cookscodeinc/cookscodeinc.docker
 documentation: >-
-  https://github.com/cookscodeinc/cookscodeinc.docker/blob/master/README.md
+  https://cookscodeinc.github.io/cookscodeinc.docker/
 homepage: >-
   https://github.com/cookscodeinc/cookscodeinc.docker
 issues: >-
