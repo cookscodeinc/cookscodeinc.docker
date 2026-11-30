@@ -232,7 +232,7 @@ other applications may still depend on it.
 | `desktop_commander_shared_network` | str | Optional internal Docker network. | `""` |
 | `desktop_commander_tmpfs_size` | str | Private `/tmp` size. | `256m` |
 | `desktop_commander_memory_limit` | str | Container memory limit. | `1g` |
-| `desktop_commander_pids_limit` | int | Container process limit. | `128` |
+| `desktop_commander_pids_limit` | int | Container process limit. | `512` |
 
 The account, home path, Docker engine, and base directory are intentionally
 checked against fixed safe values.
