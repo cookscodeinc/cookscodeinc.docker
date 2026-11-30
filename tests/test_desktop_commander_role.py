@@ -222,6 +222,8 @@ def test_development_image_contains_required_tools() -> None:
         "file",
         "gh",
         "git",
+        "gnupg",
+        "google-cloud-cli",
         "iproute2",
         "iputils-ping",
         "jq",
@@ -259,6 +261,31 @@ def test_development_image_contains_required_tools() -> None:
     assert required_tools.issubset(set(dockerfile.split()))
     assert "USER chat-gpt" in dockerfile
     assert dockerfile.rstrip().endswith("USER chat-gpt")
+
+
+def test_google_cloud_cli_uses_repository_scoped_package_trust() -> None:
+    """Install the CLI during image build without granting cloud access."""
+    dockerfile = render_template(
+        DESKTOP_COMMANDER_ROLE,
+        "Dockerfile.j2",
+        desktop_commander_context(),
+    )
+
+    keyring = "/usr/share/keyrings/google-cloud-sdk.gpg"
+    assert "https://packages.cloud.google.com/apt/doc/apt-key.gpg" in dockerfile
+    assert f"--output {keyring}" in dockerfile
+    assert f"signed-by={keyring}" in dockerfile
+    assert "https://packages.cloud.google.com/apt cloud-sdk main" in dockerfile
+    assert (
+        "apt-get install --yes --no-install-recommends google-cloud-cli" in dockerfile
+    )
+    assert "apt-key add" not in dockerfile
+    assert "apt-key --keyring" not in dockerfile
+    assert "trusted=yes" not in dockerfile
+    assert "CLOUDSDK_CORE_DISABLE_USAGE_REPORTING" in dockerfile
+    assert "CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK" in dockerfile
+    assert "gcloud auth" not in dockerfile
+    assert "GOOGLE_APPLICATION_CREDENTIALS" not in dockerfile
 
 
 @pytest.mark.parametrize(
