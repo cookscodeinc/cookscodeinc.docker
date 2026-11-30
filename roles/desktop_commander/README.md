@@ -5,8 +5,8 @@ device agent in a restricted Docker container using the collection's shared
 `cookscodeinc.utils.container_engine` lifecycle role.
 
 The role optionally builds a dedicated development image containing Git,
-GitHub CLI, Python, and other development utilities. Git identity and
-GitHub CLI authentication can also be managed through Ansible.
+GitHub CLI, Google Cloud CLI, Python, and other development utilities.
+Git identity and GitHub CLI authentication can also be managed through Ansible.
 
 This is a host filesystem isolation deployment, not a general-purpose
 administrative access agent. The only host bind mount is `/home/chat-gpt`;
@@ -41,8 +41,8 @@ administration privileges.
 - A dedicated `chat-gpt` account with `/home/chat-gpt` owned by that account
   and configured with mode `0700`.
 - Network access to npm and Desktop Commander's remote services.
-- Network access to Debian package repositories when building the optional
-  development image.
+- Network access to Debian and Google Cloud package repositories when building
+  the optional development image.
 - Network access to GitHub when managing GitHub CLI authentication.
 
 The role does not install or reconfigure Docker or create host accounts.
@@ -62,10 +62,11 @@ The development image includes the following toolsets:
 | :--- | :--- |
 | Runtime | Node.js, npm, npx, Bash |
 | Version control | Git, GitHub CLI, OpenSSH client |
+| Cloud administration | Google Cloud CLI (gcloud) |
 | Python | Python 3, pip, venv, pipx |
 | Compilation | GCC, Make, pkg-config, development libraries |
 | Networking | curl, wget, DNS utilities, iproute2, ping, netcat |
-| Security | OpenSSL, CA certificates |
+| Security | OpenSSL, GnuPG, CA certificates |
 | Diagnostics | procps, lsof, file, tree |
 | Editing | nano, vim-tiny, less |
 | Source processing | ripgrep, diffutils, patch, jq |
@@ -93,6 +94,21 @@ directory beneath `/home/chat-gpt` for that operation.
 
 Some network diagnostic commands may be restricted by the container's
 capability and privilege controls.
+
+## Google Cloud CLI
+
+The optional development image installs the official `google-cloud-cli`
+package using Google's HTTPS APT repository and a repository-specific
+signing key. The minimal image is unchanged. CLI usage reporting and
+component update checks are disabled; package updates require an
+operator-controlled image rebuild.
+
+Installation does not authenticate a Google account, grant IAM permissions,
+create cloud resources, or enable billing. Authenticate separately using a
+dedicated, least-privilege identity. Do not copy a personal administrator's
+credentials or service account keys into the container. The CLI configuration
+directory defaults to `/home/chat-gpt/.config/gcloud` and persists through
+the existing home mount. Protect that directory as credential storage.
 
 ## Git configuration
 
