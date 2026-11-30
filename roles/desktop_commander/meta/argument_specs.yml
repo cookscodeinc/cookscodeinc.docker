@@ -118,5 +118,5 @@ argument_specs:
         description: "Container memory limit."
       desktop_commander_pids_limit:
         type: "int"
-        default: 128
+        default: 512
         description: "Maximum number of processes allowed in the container."
