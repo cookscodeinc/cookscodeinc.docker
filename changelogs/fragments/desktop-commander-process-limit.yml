@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - Increase the Desktop Commander default process limit to 512 while retaining a finite configurable limit.
