@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - >-
+    desktop_commander - Install the Google Cloud CLI in the development image using a scoped signing key.
