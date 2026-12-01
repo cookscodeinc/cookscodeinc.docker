@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    Add optional connected-controller signed image and baseline preparation
+    to the combined isolated guest lifecycle.
