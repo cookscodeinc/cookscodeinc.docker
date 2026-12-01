@@ -125,6 +125,15 @@
     mode: "0700"
   become: true
 
+- name: "Deploy fixed Paperclip ingress proxy configuration"
+  ansible.builtin.template:
+    src: "nginx.conf.j2"
+    dest: "{{ paperclip_file.ingress }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+
 - name: "Deploy private Paperclip Compose configuration"
   ansible.builtin.template:
     src: "compose.yml.j2"

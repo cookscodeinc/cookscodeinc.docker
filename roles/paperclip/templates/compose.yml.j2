@@ -24,8 +24,6 @@ services:
       PAPERCLIP_DEPLOYMENT_EXPOSURE: "private"
       PAPERCLIP_PUBLIC_URL: {{ paperclip_public_url | to_json }}
       PAPERCLIP_ALLOWED_HOSTNAMES: {{ paperclip_allowed_hostnames | join(",") | to_json }}
-    ports:
-      - {{ (published_ip ~ ':' ~ paperclip_external_port ~ ':3100') | to_json }}
     volumes:
       - {{ (paperclip_directory.data ~ ':/paperclip') | to_json }}
     pids_limit: {{ paperclip_pids_limit | int }}
@@ -48,7 +46,41 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+  ingress:
+    image: {{ paperclip_ingress_image | to_json }}
+    pull_policy: {{ ("always" if paperclip_pull_images | bool else "missing") | to_json }}
+    restart: {{ paperclip_restart_policy | to_json }}
+    user: "101:101"
+    entrypoint: ["nginx"]
+    command: ["-e", "stderr", "-g", "daemon off;", "-c", "/etc/nginx/nginx.conf"]
+    read_only: true
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777"
+    volumes:
+      - {{ (paperclip_file.ingress ~ ':/etc/nginx/nginx.conf:ro') | to_json }}
+    ports:
+      - {{ (published_ip ~ ':' ~ paperclip_external_port ~ ':8080') | to_json }}
+    networks:
+      - "paperclip"
+      - "ingress"
+    depends_on:
+      paperclip:
+        condition: "service_healthy"
+    pids_limit: 64
+    mem_limit: "128m"
+    cpus: "0.5"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 networks:
+  ingress:
+    driver: "bridge"
   paperclip:
     driver: "bridge"
     internal: true

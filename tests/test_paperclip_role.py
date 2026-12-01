@@ -17,7 +17,10 @@ def render(**overrides: Any) -> dict[str, Any]:
     variables = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
     variables.update(overrides)
     variables["paperclip_directory"] = {"data": "/opt/paperclip/data"}
-    variables["paperclip_file"] = {"secrets": "/opt/paperclip/.env"}
+    variables["paperclip_file"] = {
+        "secrets": "/opt/paperclip/.env",
+        "ingress": "/opt/paperclip/nginx.conf",
+    }
     env = Environment(undefined=StrictUndefined, autoescape=False, trim_blocks=True)
     env.filters["to_json"] = json.dumps
     env.filters["bool"] = bool
@@ -29,9 +32,27 @@ def render(**overrides: Any) -> dict[str, Any]:
 
 def test_private_management_defaults() -> None:
     config = render()
-    assert config["networks"] == {"paperclip": {"driver": "bridge", "internal": True}}
+    assert config["networks"] == {
+        "paperclip": {"driver": "bridge", "internal": True},
+        "ingress": {"driver": "bridge"},
+    }
     service = config["services"]["paperclip"]
-    assert service["ports"] == ["127.0.0.1:3100:3100"]
+    assert "ports" not in service
+    assert service["networks"] == ["paperclip"]
+    ingress = config["services"]["ingress"]
+    assert ingress["ports"] == ["127.0.0.1:3100:8080"]
+    assert ingress["networks"] == ["paperclip", "ingress"]
+    assert ingress["user"] == "101:101"
+    assert ingress["read_only"] is True
+    assert ingress["cap_drop"] == ["ALL"]
+    assert ingress["security_opt"] == ["no-new-privileges:true"]
+    assert ingress["volumes"] == ["/opt/paperclip/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    assert "env_file" not in ingress
+    assert "environment" not in ingress
+    assert "privileged" not in ingress
+    assert "extra_hosts" not in ingress
+    assert ingress["depends_on"] == {"paperclip": {"condition": "service_healthy"}}
+    assert "@sha256:" in ingress["image"]
     assert service["user"] == "1000:1000"
     assert service["cap_drop"] == ["ALL"]
     assert service["security_opt"] == ["no-new-privileges:true"]
@@ -53,7 +74,8 @@ def test_explicit_existing_proxy_network() -> None:
         paperclip_bind_ip="::1",
     )
     service = config["services"]["paperclip"]
-    assert service["ports"] == ["[::1]:3100:3100"]
+    assert "ports" not in service
+    assert config["services"]["ingress"]["ports"] == ["[::1]:3100:8080"]
     assert service["networks"] == ["paperclip", "shared"]
     assert config["networks"]["shared"] == {"external": True, "name": "trusted-proxy"}
     assert (
@@ -86,3 +108,24 @@ def test_architecture_asset_mirror() -> None:
     assert (ROLE / "docs/architecture.svg").read_bytes() == (
         ROOT / "docs/jekyll/assets/images/paperclip-architecture.svg"
     ).read_bytes()
+
+
+def test_fixed_ingress_proxy_contract() -> None:
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    config = env.from_string((ROLE / "templates/nginx.conf.j2").read_text()).render()
+    assert "listen 8080;" in config
+    assert "set $paperclip_upstream http://paperclip:3100;" in config
+    assert "proxy_pass $paperclip_upstream;" in config
+    assert "resolver 127.0.0.11 valid=10s ipv6=off;" in config
+    assert "proxy_set_header Host $http_host;" in config
+    assert "proxy_set_header Upgrade $http_upgrade;" in config
+    assert 'proxy_set_header Forwarded "";' in config
+    assert "proxy_buffering off;" in config
+    assert "pid /tmp/nginx.pid;" in config
+    assert "error_log stderr warn;" in config
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    verify = next(task for task in tasks if "ansible.builtin.uri" in task)
+    assert "/api/health" in verify["ansible.builtin.uri"]["url"]
+    assert verify["ansible.builtin.uri"]["use_proxy"] is False
+    assert verify["ansible.builtin.uri"]["status_code"] == 200
+    assert verify["when"] == "not ansible_check_mode"
