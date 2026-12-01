@@ -56,7 +56,7 @@ jobs:
         run: |
           # Migration bootstrap: use the reviewed unpublished dependency commits.
           .venv/bin/ansible-galaxy collection install --no-deps -p "$RUNNER_TEMP/collection-lint" \
-            "git+https://github.com/cookscodeinc/cookscodeinc.utils.git,cd37f5e64e81a06971e715cd553814a685fa830e" \
-            "git+https://github.com/cookscodeinc/cookscodeinc.pkgs.git,5c0d56b19d1a16a3861180a0fd6c579d05a7e00e"
+            "git+https://github.com/cookscodeinc/cookscodeinc.utils.git,af0c40fa57343dad271b218f8d61055c65700db0" \
+            "git+https://github.com/cookscodeinc/cookscodeinc.pkgs.git,9b7837650c881ac5b7ea3eeee244b555c5f2d4c7"
           eval "$(make -s galaxy-dev-env GALAXY_DEV_PATH="$RUNNER_TEMP/collection-lint")"
           make ansible-lint-check  # Check formatting with ansible-lint
