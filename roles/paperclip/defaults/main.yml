@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runtime lifecycle
+paperclip_container_engine: "docker"
+paperclip_state: "present"
+paperclip_debug_mode: false
+paperclip_teardown_remove_data: false
+paperclip_teardown_remove_images: false
+
+# Immutable official release 2026.1117.0
+paperclip_image: "ghcr.io/paperclipai/paperclip@sha256:bdf38d10544dc6c831e16dc027f23ad586353ef3be1a1b2c6979e63b956aceb1"
+paperclip_pull_images: false
+paperclip_restart_policy: "unless-stopped"
+
+# Private persistent state and independent authentication secrets
+paperclip_base_dir: "/opt/paperclip"
+paperclip_auth_secret: ""
+paperclip_tool_signing_secret: ""
+
+# Authenticated private management UI; existing reverse proxy optional
+paperclip_bind_ip: "127.0.0.1"
+paperclip_external_port: 3100
+paperclip_public_url: "http://localhost:3100"
+paperclip_allowed_hostnames: []
+paperclip_shared_network: ""
+
+# Resource bounds
+paperclip_memory_limit: "4g"
+paperclip_cpu_limit: "2.0"
+paperclip_pids_limit: 512
