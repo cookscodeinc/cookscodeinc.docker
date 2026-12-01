@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+paperclip_directory:
+  base: "{{ paperclip_base_dir | default('/opt/paperclip') }}"
+  data: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/data' }}"
+paperclip_file:
+  compose: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/compose.yml' }}"
+  secrets: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.env' }}"

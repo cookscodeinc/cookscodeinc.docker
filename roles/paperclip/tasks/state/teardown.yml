@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Display non-sensitive Paperclip teardown configuration
+  ansible.builtin.debug:
+    msg:
+      - "Paperclip base directory: {{ paperclip_directory.base }}"
+      - "Remove Paperclip images: {{ paperclip_teardown_remove_images }}"
+      - "Remove Paperclip data and authentication secrets: {{ paperclip_teardown_remove_data }}"
+  when: paperclip_debug_mode | bool
+
+- name: Stop Paperclip stack
+  ansible.builtin.include_tasks: "uninstall.yml"
+
+- name: Remove Paperclip image only when explicitly requested
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ paperclip_directory.base }}"
+    container_engine_platform_type: "{{ paperclip_container_engine }}"
+    container_engine_desired_state: "teardown"
+    container_engine_trigger_condition: true
+  when: paperclip_teardown_remove_images | bool
+  become: true
+
+- name: Remove Paperclip Compose configuration while retaining secrets and data
+  ansible.builtin.file:
+    path: "{{ paperclip_file.compose }}"
+    state: "absent"
+  become: true
+  when: not (paperclip_teardown_remove_data | bool)
+
+- name: Remove Paperclip data and authentication secrets only when explicitly requested
+  ansible.builtin.file:
+    path: "{{ paperclip_directory.base }}"
+    state: "absent"
+  become: true
+  when: paperclip_teardown_remove_data | bool
