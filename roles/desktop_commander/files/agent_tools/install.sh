@@ -33,7 +33,9 @@ printf '%s  %s\n' "$digest" "$tmp" | sha256sum --check --status
 install -m 0755 "$tmp" /usr/local/bin/gwscli
 install -m 0755 agent_connect.py /usr/local/bin/agent-connect
 install -m 0755 agent_social.py /usr/local/bin/agent-social
-chmod 0755 agent_mcp.mjs
+chmod 0755 agent_mcp.mjs google_workspace_mcp.mjs
+chmod 0644 google_workspace_broker.py
+ln -sfn "$PWD/google_workspace_mcp.mjs" /usr/local/bin/google-workspace-mcp
 ln -sfn "$PWD/agent_mcp.mjs" /usr/local/bin/agent-mcp
 cf --version
 wrangler --version

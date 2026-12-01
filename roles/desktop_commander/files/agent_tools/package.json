@@ -7,6 +7,6 @@
   },
   "private": true,
   "scripts": {
-    "test": "node --test test_mcp.mjs"
+    "test": "node --test test_mcp.mjs test_google_workspace_mcp.mjs"
   }
 }
