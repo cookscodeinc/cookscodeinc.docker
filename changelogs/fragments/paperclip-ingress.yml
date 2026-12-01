@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - "Publish Paperclip through a dedicated loopback Nginx ingress while retaining its internal backend network."
