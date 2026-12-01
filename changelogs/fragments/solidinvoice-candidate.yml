@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - "Add an explicitly approved private SolidInvoice offline acceptance role with persistent state preservation."
