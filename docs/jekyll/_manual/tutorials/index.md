@@ -13,3 +13,5 @@ has_children: true
 * [Nutri-Matic]({% link _manual/tutorials/nutri-matic.md %})
 
 * [Private Paperclip Management]({% link _manual/tutorials/paperclip.md %})
+
+* [Private SolidInvoice acceptance]({% link _manual/tutorials/solidinvoice.md %})

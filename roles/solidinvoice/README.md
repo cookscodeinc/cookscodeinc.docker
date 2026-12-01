@@ -1,0 +1,83 @@
+# SolidInvoice
+
+Private, offline invoicing acceptance candidate using the official
+SolidInvoice 3.1.3 image and a dedicated loopback Nginx ingress. This role
+does not create a Stripe account, process payments, send email, issue
+invoices, provision a public endpoint, or enable an agent integration.
+It is an opt-in candidate, not an accepted production billing deployment.
+
+## Requirements and acceptance
+
+Use Docker Engine 28 or newer, Docker Compose v2, Python 3, the
+`community.docker` collection and the matching Utils collection.
+The role does not install system packages. Use the Packages Docker CE
+role or an independently reviewed installation.
+
+The official [3.1.3 release](https://github.com/SolidInvoice/SolidInvoice/releases/tag/3.1.3)
+resolves to commit `e31ed879865aed3f4d75b9960a5fbae555329d84`.
+The image index and amd64 manifest/config digests were independently
+checked against the registry. The image does not declare a non-root
+user; this candidate explicitly selects numeric UID/GID 1000, a
+read-only container root, bounded resources and a private writable data
+directory. The exact runtime compatibility of those settings still
+requires testing. Do not fall back to root or expose the service if
+startup fails.
+
+The bundled executable extracts its application into its user's home
+directory. HOME and the configuration directory are both within the
+dedicated persistent mount. The setup wizard must be verified to keep
+SQLite and all application state in that mount; do not connect an
+external database for this offline acceptance. Background messenger
+workers are disabled. The application has no published port and is on
+an internal network. Only the bounded ingress publishes a loopback
+port; it rejects non-local hostnames and MCP/OAuth discovery routes.
+Network separation is not a substitute for live denied-access testing.
+
+After a separately approved disposable deployment, open
+`http://localhost:8765` on the target host, use synthetic data and verify
+the first-run wizard, account authentication, expected SQLite path,
+persistent data, restart and backup restoration. The health endpoint
+only indicates web server reachability, not completed installation or
+database readiness. Do not enter real customer information or payment
+credentials. Do not connect financial tools or activate online billing.
+
+The role intentionally uses no automatic restart policy until the
+candidate is accepted. Later payment and messaging connectivity must
+be designed and approved separately. SolidInvoice owns invoice records;
+Stripe is an external processor, not an invoice database.
+
+## Role Variables
+
+| Variable | Type | Default | Description |
+| --- | --- | --- | --- |
+| `solidinvoice_container_engine` | str | `docker` | Supported engine. |
+| `solidinvoice_state` | str | `present` | Prepare, stop or remove configuration. |
+| `solidinvoice_debug_mode` | bool | `false` | Non-sensitive diagnostics. |
+| `solidinvoice_deployment_approved` | bool | `false` | Explicit offline fixture lifecycle approval. |
+| `solidinvoice_base_dir` | path | `/opt/solidinvoice` | Dedicated root-owned path. |
+| `solidinvoice_image` | str | See defaults | Exact reviewed image digest. |
+| `solidinvoice_ingress_image` | str | See defaults | Reviewed Nginx image digest. |
+| `solidinvoice_pull_images` | bool | `false` | Request explicit image pulls. |
+| `solidinvoice_external_port` | int | `8765` | Loopback ingress port. |
+| `solidinvoice_memory_limit` | str | `3g` | Application memory bound. |
+| `solidinvoice_cpu_limit` | str | `2.0` | Application CPU bound. |
+| `solidinvoice_pids_limit` | int | `256` | Application process bound. |
+
+## Lifecycle and ownership
+
+Check mode performs read-only path validation. Normal operations
+require explicit approval. The role refuses unmarked deployment
+directories, unsafe ancestors, symlinks and conflicting Compose
+resources. It does not adopt existing unrelated installations. Use a
+single authorized lifecycle controller; path and resource checks are
+not a concurrency lock against other privileged host administrators.
+
+Both absent and teardown retain all persistent data and the ownership
+marker. Teardown removes only the two managed configuration files.
+No automated deletion of data or secrets is implemented. Back up and
+verify restoration before retiring the instance or changing the image.
+
+Review the exact application and image contract before using the role.
+The upstream Compose quick start publishes unrestricted ports and
+allows an empty database password; do not use it as a production
+security configuration.

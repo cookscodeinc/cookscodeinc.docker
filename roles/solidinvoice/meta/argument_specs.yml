@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Prepare a private offline SolidInvoice acceptance deployment."
+    author:
+      - "Jared W. Cook"
+    options:
+      solidinvoice_container_engine:
+        type: "str"
+        choices: ["docker"]
+        default: "docker"
+        description: "Supported container engine."
+      solidinvoice_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: "Prepare, stop, or remove deployment configuration while preserving data."
+      solidinvoice_debug_mode:
+        type: "bool"
+        default: false
+        description: "Show non-sensitive deployment information."
+      solidinvoice_deployment_approved:
+        type: "bool"
+        default: false
+        description: "Explicitly authorize the offline fixture lifecycle operation."
+      solidinvoice_base_dir:
+        type: "path"
+        default: "/opt/solidinvoice"
+        description: "Dedicated root-owned deployment directory."
+      solidinvoice_image:
+        type: "str"
+        default: >-
+          docker.io/solidinvoice/solidinvoice@sha256:403430b6a731b337d980c69db98ce55b57ff7c3eae04cb6d26498df3e17562b9
+        description: "Reviewed immutable SolidInvoice image."
+      solidinvoice_ingress_image:
+        type: "str"
+        default: >-
+          docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+        description: "Reviewed immutable Nginx image."
+      solidinvoice_pull_images:
+        type: "bool"
+        default: false
+        description: "Request explicit image pulls through the shared engine."
+      solidinvoice_external_port:
+        type: "int"
+        default: 8765
+        description: "Host loopback ingress port."
+      solidinvoice_memory_limit:
+        type: "str"
+        default: "3g"
+        description: "Application container memory limit."
+      solidinvoice_cpu_limit:
+        type: "str"
+        default: "2.0"
+        description: "Application CPU limit."
+      solidinvoice_pids_limit:
+        type: "int"
+        default: 256
+        description: "Application process limit."

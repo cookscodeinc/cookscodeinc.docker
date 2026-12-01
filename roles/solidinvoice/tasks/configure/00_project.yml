@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Inspect only containers belonging to the fixed project"
+  community.docker.docker_host_info:
+    containers: true
+    containers_all: true
+    verbose_output: true
+    containers_filters:
+      label: "com.docker.compose.project=cookscodeinc-solidinvoice"
+  register: solidinvoice_project_containers
+  become: true
+
+- name: "Require a vacant project for a fresh deployment"
+  ansible.builtin.assert:
+    that:
+      - >-
+        solidinvoice_path_check.stdout == "owned"
+        or solidinvoice_project_containers.containers | length == 0
+    fail_msg: "Existing project resources require an independently reviewed ownership marker."
+
+- name: "Require the existing containers to belong to the owned deployment"
+  ansible.builtin.assert:
+    that:
+      - >-
+        solidinvoice_container.Labels.get("com.docker.compose.project.working_dir", "")
+        == solidinvoice_directory.base
+      - solidinvoice_container.Labels.get("com.docker.compose.service", "") in ["solidinvoice", "ingress"]
+      - solidinvoice_container.Labels.get("com.docker.compose.oneoff", "") | lower == "false"
+    fail_msg: "Conflicting project container; no lifecycle action taken."
+  loop: "{{ solidinvoice_project_containers.containers }}"
+  loop_control:
+    loop_var: solidinvoice_container
+    label: "{{ solidinvoice_container.Id[:12] }}"
+
+- name: "List only networks matching the dedicated project prefix"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "network"
+      - "ls"
+      - "--filter"
+      - "name=cookscodeinc-solidinvoice_"
+      - "--format"
+      - "{% raw %}{{.Name}}{% endraw %}"
+  register: solidinvoice_network_names
+  changed_when: false
+  become: true
+
+- name: "Reject unexpected or unowned network names"
+  ansible.builtin.assert:
+    that:
+      - >-
+        solidinvoice_network_names.stdout_lines
+        | difference(["cookscodeinc-solidinvoice_invoice", "cookscodeinc-solidinvoice_ingress"])
+        | length == 0
+      - solidinvoice_path_check.stdout == "owned" or solidinvoice_network_names.stdout_lines | length == 0
+
+- name: "List networks labeled for the fixed project"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "network"
+      - "ls"
+      - "--filter"
+      - "label=com.docker.compose.project=cookscodeinc-solidinvoice"
+      - "--format"
+      - "{% raw %}{{.Name}}{% endraw %}"
+  register: solidinvoice_labeled_networks
+  changed_when: false
+  become: true
+
+- name: "Inspect the managed Compose configuration"
+  ansible.builtin.stat:
+    path: "{{ solidinvoice_file.compose }}"
+    follow: false
+  register: solidinvoice_compose_status
+  become: true
+
+- name: "Reject incomplete ownership and unexpected project networks"
+  ansible.builtin.assert:
+    that:
+      - >-
+        solidinvoice_labeled_networks.stdout_lines | sort
+        == solidinvoice_network_names.stdout_lines | sort
+      - >-
+        (solidinvoice_project_containers.containers | length == 0
+        and solidinvoice_network_names.stdout_lines | length == 0)
+        or solidinvoice_compose_status.stat.exists
+    fail_msg: "Unexpected network labels or missing managed Compose configuration."
+
+- name: "Inspect the owned project networks"
+  ansible.builtin.command:
+    argv: ["docker", "network", "inspect", "{{ solidinvoice_network_name }}"]
+  loop: "{{ solidinvoice_network_names.stdout_lines }}"
+  loop_control:
+    loop_var: solidinvoice_network_name
+    label: "{{ solidinvoice_network_name }}"
+  register: solidinvoice_network_details
+  changed_when: false
+  become: true
+
+- name: "Require expected network identities and membership"
+  ansible.builtin.assert:
+    that:
+      - solidinvoice_network.Driver == "bridge"
+      - solidinvoice_network.Labels.get("com.docker.compose.project", "") == "cookscodeinc-solidinvoice"
+      - >-
+        solidinvoice_network.Labels.get("com.docker.compose.network", "")
+        == (solidinvoice_network_result.solidinvoice_network_name | regex_replace("^cookscodeinc-solidinvoice_", ""))
+      - >-
+        solidinvoice_network.Internal
+        == (solidinvoice_network_result.solidinvoice_network_name == "cookscodeinc-solidinvoice_invoice")
+      - >-
+        (solidinvoice_network.Containers | default({}, true)).keys() | list
+        | difference(solidinvoice_project_containers.containers | map(attribute="Id") | list)
+        | length == 0
+    fail_msg: "Unexpected project network or membership; no lifecycle action taken."
+  vars:
+    solidinvoice_network: "{{ (solidinvoice_network_result.stdout | from_json)[0] }}"
+  loop: "{{ solidinvoice_network_details.results }}"
+  loop_control:
+    loop_var: solidinvoice_network_result
+    label: "{{ solidinvoice_network_result.solidinvoice_network_name }}"

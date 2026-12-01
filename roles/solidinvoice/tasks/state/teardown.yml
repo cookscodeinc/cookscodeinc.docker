@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Stop the owned SolidInvoice fixture"
+  ansible.builtin.include_tasks: "uninstall.yml"
+
+- name: "Remove configuration files and preserve all persistent data"
+  ansible.builtin.file:
+    path: "{{ solidinvoice_config_file }}"
+    state: "absent"
+  loop:
+    - "{{ solidinvoice_file.compose }}"
+    - "{{ solidinvoice_file.ingress }}"
+  loop_control:
+    loop_var: solidinvoice_config_file
+    label: "{{ solidinvoice_config_file }}"
+  become: true
