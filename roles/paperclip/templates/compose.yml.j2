@@ -1,0 +1,61 @@
+{# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{%- macro compose() -%}
+{%- set published_ip = ('[' ~ paperclip_bind_ip ~ ']') if ':' in paperclip_bind_ip else paperclip_bind_ip -%}
+---
+name: "cookscodeinc-paperclip"
+services:
+  paperclip:
+    image: {{ paperclip_image | to_json }}
+    pull_policy: {{ ("always" if paperclip_pull_images | bool else "missing") | to_json }}
+    restart: {{ paperclip_restart_policy | to_json }}
+    user: "1000:1000"
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    env_file:
+      - {{ paperclip_file.secrets | to_json }}
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3100"
+      PAPERCLIP_HOME: "/paperclip"
+      PAPERCLIP_DEPLOYMENT_MODE: "authenticated"
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: "private"
+      PAPERCLIP_PUBLIC_URL: {{ paperclip_public_url | to_json }}
+      PAPERCLIP_ALLOWED_HOSTNAMES: {{ paperclip_allowed_hostnames | join(",") | to_json }}
+    ports:
+      - {{ (published_ip ~ ':' ~ paperclip_external_port ~ ':3100') | to_json }}
+    volumes:
+      - {{ (paperclip_directory.data ~ ':/paperclip') | to_json }}
+    pids_limit: {{ paperclip_pids_limit | int }}
+    mem_limit: {{ paperclip_memory_limit | to_json }}
+    cpus: {{ paperclip_cpu_limit | to_json }}
+    stop_grace_period: "90s"
+    networks:
+      - "paperclip"
+{% if paperclip_shared_network | length > 0 %}
+      - "shared"
+{% endif %}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: "30s"
+      timeout: "5s"
+      start_period: "90s"
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+networks:
+  paperclip:
+    driver: "bridge"
+    internal: true
+{% if paperclip_shared_network | length > 0 %}
+  shared:
+    external: true
+    name: {{ paperclip_shared_network | to_json }}
+{% endif %}
+{%- endmacro %}
+{{- compose() -}}
