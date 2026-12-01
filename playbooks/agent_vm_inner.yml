@@ -1,0 +1,233 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Manage a disposable disconnected guest on one isolated lab"
+  hosts: "agent_vm_labs"
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  vars:
+    agent_inner_action: "{{ agent_vm_inner_action | default('inspect') }}"
+    agent_inner_name: "{{ agent_vm_inner_name | default('agent-disposable') }}"
+    agent_inner_approved: "{{ agent_vm_inner_approved | default(false) }}"
+    agent_inner_uuid: "{{ agent_vm_inner_uuid | default('') }}"
+    agent_inner_image_sha: "{{ agent_vm_inner_image_sha256 | default('') }}"
+    agent_inner_source_directory: "/var/lib/libvirt/images/agent-verified-source"
+    agent_inner_source: "{{ agent_inner_source_directory }}/ubuntu-{{ agent_inner_image_sha }}.img"
+  pre_tasks:
+    - name: "Require an explicitly identified isolated lab"
+      ansible.builtin.assert:
+        that:
+          - groups["agent_vm_labs"] | length == 1
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts["distribution"] == "Ubuntu"
+          - ansible_facts["distribution_version"] == "22.04"
+          - ansible_facts["architecture"] == "x86_64"
+          - ansible_facts["virtualization_role"] == "guest"
+          - ansible_facts["virtualization_type"] == "kvm"
+          - ansible_connection | default("ssh") == "ssh"
+          - agent_vm_lab_uuid is defined
+          - agent_vm_lab_uuid is match("^[0-9a-f-]{36}$")
+          - ansible_facts["product_uuid"] | lower == agent_vm_lab_uuid
+          - agent_inner_action in ["inspect", "present", "teardown", "rebuild"]
+          - agent_inner_approved is boolean
+          - agent_inner_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+          - agent_inner_name != "agent-verified-source"
+          - agent_inner_action == "present" or agent_inner_uuid is match("^[0-9a-f-]{36}$")
+    - name: "Verify isolated host routes and inactive internal networks"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - |
+            import json
+            import subprocess
+            for family in ("-4", "-6"):
+                routes = json.loads(subprocess.check_output(
+                    ["ip", "-j", family, "route", "show", "table", "all"], text=True))
+                if any(r.get("dst") in ("default", "0.0.0.0/0", "::/0")
+                       or "gateway" in r or "via" in r for r in routes):
+                    raise SystemExit("Unexpected lab route")
+            if subprocess.check_output(
+                ["virsh", "-r", "-c", "qemu:///system", "net-list", "--name"], text=True).strip():
+                raise SystemExit("Active internal network")
+      changed_when: false
+      check_mode: false
+    - name: "Require explicit approval before changing a fixture"
+      ansible.builtin.meta: end_play
+      when: agent_inner_action != "inspect" and (not agent_inner_approved | bool or ansible_check_mode)
+
+  tasks:
+    - name: "Prepare verified source and prerequisites before any retirement"
+      when: agent_inner_action in ["present", "rebuild"]
+      block:
+        - name: "Validate source, public key and creation settings"
+          ansible.builtin.assert:
+            that:
+              - agent_vm_inner_image_file is defined
+              - agent_vm_inner_image_file is match("^/")
+              - agent_inner_image_sha is match("^[0-9a-f]{64}$")
+              - agent_vm_inner_ssh_public_key is defined
+              - agent_vm_inner_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
+              - agent_vm_inner_vcpus | default(2) | int >= 1
+              - agent_vm_inner_vcpus | default(2) | int <= 8
+              - agent_vm_inner_memory_mib | default(2048) | int >= 2048
+              - agent_vm_inner_memory_mib | default(2048) | int <= 16384
+              - agent_vm_inner_disk_gib | default(16) | int >= 16
+              - agent_vm_inner_disk_gib | default(16) | int <= 128
+        - name: "Inspect the locally verified source image"
+          ansible.builtin.stat:
+            path: "{{ agent_vm_inner_image_file }}"
+            follow: false
+            checksum_algorithm: "sha256"
+          delegate_to: "localhost"
+          become: false
+          register: agent_inner_local_source
+        - name: "Require the reviewed signed-image digest"
+          ansible.builtin.assert:
+            that:
+              - agent_inner_local_source.stat.isreg | default(false)
+              - not agent_inner_local_source.stat.islnk | default(true)
+              - agent_inner_local_source.stat.nlink == 1
+              - agent_inner_local_source.stat.checksum == agent_inner_image_sha
+        - name: "Verify lab prerequisites before modifying storage"
+          ansible.builtin.command:
+            argv:
+              - "/usr/bin/python3"
+              - "-c"
+              - |
+                import pathlib
+                import shutil
+                import stat
+                import subprocess
+                for tool in ("qemu-img", "virt-install", "cloud-localds", "virt-xml-validate", "xmllint"):
+                    if shutil.which(tool) is None:
+                        raise SystemExit("Install the Libvirt package role first: " + tool)
+                subprocess.run(["xmllint", "--version"], check=True)
+                if not pathlib.Path("/usr/share/libvirt/schemas/domain.rng").is_file():
+                    raise SystemExit("Missing installed Libvirt domain schema")
+                root = pathlib.Path("/var/lib/libvirt/images")
+                for path in (root, *root.parents):
+                    info = path.lstat()
+                    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                        raise SystemExit("Unsafe image storage")
+                if not stat.S_ISCHR(pathlib.Path("/dev/kvm").stat().st_mode):
+                    raise SystemExit("Missing KVM device")
+          changed_when: false
+          check_mode: false
+        - name: "Inspect dedicated verified source directory"
+          ansible.builtin.stat:
+            path: "{{ agent_inner_source_directory }}"
+            follow: false
+          register: agent_inner_source_dir
+        - name: "Reject existing unsafe source directory"
+          ansible.builtin.assert:
+            that:
+              - >-
+                not agent_inner_source_dir.stat.exists
+                or (agent_inner_source_dir.stat.isdir | default(false)
+                and agent_inner_source_dir.stat.uid == 0
+                and agent_inner_source_dir.stat.mode == "0700")
+        - name: "Prepare private source directory"
+          ansible.builtin.file:
+            path: "{{ agent_inner_source_directory }}"
+            state: "directory"
+            owner: "root"
+            group: "root"
+            mode: "0700"
+            follow: false
+        - name: "Inspect cached source image"
+          ansible.builtin.stat:
+            path: "{{ agent_inner_source }}"
+            follow: false
+            checksum_algorithm: "sha256"
+          register: agent_inner_cached_source
+        - name: "Reject changed or unsafe cached source"
+          ansible.builtin.assert:
+            that:
+              - >-
+                not agent_inner_cached_source.stat.exists
+                or (agent_inner_cached_source.stat.isreg | default(false)
+                and agent_inner_cached_source.stat.uid == 0
+                and agent_inner_cached_source.stat.nlink == 1
+                and agent_inner_cached_source.stat.mode == "0600"
+                and agent_inner_cached_source.stat.checksum == agent_inner_image_sha)
+        - name: "Copy only the verified image without replacement"
+          ansible.builtin.copy:
+            src: "{{ agent_vm_inner_image_file }}"
+            dest: "{{ agent_inner_source }}"
+            owner: "root"
+            group: "root"
+            mode: "0600"
+            force: false
+            follow: false
+          when: not agent_inner_cached_source.stat.exists
+        - name: "Verify copied source identity before retirement"
+          ansible.builtin.stat:
+            path: "{{ agent_inner_source }}"
+            follow: false
+            checksum_algorithm: "sha256"
+          register: agent_inner_verified_source
+        - name: "Require the exact private verified source"
+          ansible.builtin.assert:
+            that:
+              - agent_inner_verified_source.stat.isreg | default(false)
+              - not agent_inner_verified_source.stat.islnk | default(true)
+              - agent_inner_verified_source.stat.uid == 0
+              - agent_inner_verified_source.stat.nlink == 1
+              - agent_inner_verified_source.stat.mode == "0600"
+              - agent_inner_verified_source.stat.checksum == agent_inner_image_sha
+        - name: "Verify cached source image format and capacity before retirement"
+          ansible.builtin.command:
+            argv: ["qemu-img", "info", "-f", "qcow2", "--output=json", "{{ agent_inner_source }}"]
+          register: agent_inner_source_info
+          changed_when: false
+        - name: "Reject a backing chain or source larger than the requested disk"
+          ansible.builtin.assert:
+            that:
+              - (agent_inner_source_info.stdout | from_json).format == "qcow2"
+              - >-
+                "backing-filename" not in (agent_inner_source_info.stdout | from_json)
+                and "full-backing-filename" not in (agent_inner_source_info.stdout | from_json)
+              - >-
+                "data-file" not in (agent_inner_source_info.stdout | from_json)
+                and "data-file" not in ((agent_inner_source_info.stdout | from_json)
+                .get("format-specific", {}).get("data", {}))
+              - not ((agent_inner_source_info.stdout | from_json).get("encrypted", false) | bool)
+              - >-
+                (agent_inner_source_info.stdout | from_json)["virtual-size"]
+                <= (agent_vm_inner_disk_gib | default(16) | int * 1073741824)
+    - name: "Inspect or retire the exact identified fixture"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+      vars:
+        libvirt_guest_state: "{{ 'inspect' if agent_inner_action == 'inspect' else 'teardown' }}"
+        libvirt_guest_name: "{{ agent_inner_name }}"
+        libvirt_guest_expected_uuid: "{{ agent_inner_uuid }}"
+        libvirt_guest_expected_host_uuid: "{{ agent_vm_lab_uuid }}"
+        libvirt_guest_teardown_approved: "{{ agent_inner_approved }}"
+        libvirt_guest_network: ""
+        libvirt_guest_nested_virtualization: false
+      when: agent_inner_action in ["inspect", "teardown", "rebuild"]
+    - name: "Create an inactive disconnected fixture"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+      vars:
+        libvirt_guest_state: "present"
+        libvirt_guest_create_approved: true
+        libvirt_guest_define_only: true
+        libvirt_guest_name: "{{ agent_inner_name }}"
+        libvirt_guest_image_path: "{{ agent_inner_source }}"
+        libvirt_guest_image_sha256: "{{ agent_inner_image_sha }}"
+        libvirt_guest_ssh_public_key: "{{ agent_vm_inner_ssh_public_key }}"
+        libvirt_guest_network: ""
+        libvirt_guest_vcpus: "{{ agent_vm_inner_vcpus | default(2) }}"
+        libvirt_guest_memory_mib: "{{ agent_vm_inner_memory_mib | default(2048) }}"
+        libvirt_guest_disk_gib: "{{ agent_vm_inner_disk_gib | default(16) }}"
+        libvirt_guest_ubuntu_version: "22.04"
+        libvirt_guest_nested_virtualization: false
+      when: agent_inner_action in ["present", "rebuild"]
+    - name: "Report inactive fixture identity for subsequent lifecycle operations"
+      ansible.builtin.debug:
+        msg: "Reviewed stopped domain UUID: {{ libvirt_guest_reviewed_uuid }}. No boot authorized."
+      when: agent_inner_action in ["present", "rebuild"]
