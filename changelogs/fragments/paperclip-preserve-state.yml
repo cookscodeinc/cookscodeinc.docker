@@ -1,0 +1,3 @@
+---
+security_fixes:
+  - "Reject automated deletion of Paperclip persistent state until a verified retirement procedure is available."

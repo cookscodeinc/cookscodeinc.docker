@@ -148,3 +148,30 @@ def test_engine_floor_precedes_configuration_and_publication() -> None:
     )
     assert "when" not in guard
     assert configure["ansible.builtin.include_tasks"] == "configure/main.yml"
+
+
+def test_destructive_state_removal_is_rejected_before_lifecycle() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    names = [task["name"] for task in tasks]
+    guard = names.index("Reject automated removal of Paperclip persistent state")
+    assert tasks[guard]["ansible.builtin.assert"]["that"] == [
+        "not paperclip_teardown_remove_data | bool"
+    ]
+    assert "when" not in tasks[guard]
+    assert all(
+        guard < index
+        for index, task in enumerate(tasks)
+        if "ansible.builtin.include_tasks" in task
+    )
+    teardown = yaml.safe_load((ROLE / "tasks/state/teardown.yml").read_text())
+    deletions = [
+        task
+        for task in teardown
+        if task.get("ansible.builtin.file", {}).get("state") == "absent"
+    ]
+    assert len(deletions) == 1
+    assert deletions[0]["loop"] == [
+        "{{ paperclip_file.compose }}",
+        "{{ paperclip_file.ingress }}",
+    ]
+    assert deletions[0]["ansible.builtin.file"]["path"] == "{{ paperclip_config_file }}"
