@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - "Require Docker Engine 28 or newer before publishing the private Paperclip ingress."
+minor_changes:
+  - "Document Paperclip deployment, initial administrator setup, verification and recovery."
