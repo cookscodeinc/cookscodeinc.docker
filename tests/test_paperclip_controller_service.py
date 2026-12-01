@@ -213,5 +213,6 @@ def test_packaged_acceptance() -> None:
         "durability": True,
         "idempotency": True,
         "restartRecovery": True,
+        "officeProbeStatus": True,
         "workerAuthorized": False,
     }
