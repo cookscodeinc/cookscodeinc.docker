@@ -14,3 +14,4 @@ cubicle_ingress_image: >-
 cubicle_company: "Agent office"
 cubicle_agents: {}
 cubicle_pull_images: false
+cubicle_acceptance_approved: false
