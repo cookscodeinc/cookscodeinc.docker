@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    paperclip - Package authenticated local controller probes, durable run state
+    and an independent opt-in controller acceptance playbook.

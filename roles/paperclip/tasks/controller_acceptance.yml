@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicitly approved local controller acceptance"
+  ansible.builtin.assert:
+    that:
+      - ansible_connection == "local"
+      - not ansible_check_mode
+      - paperclip_controller_acceptance_approved | default(false) | bool
+
+- name: "Check the packaged controller with isolated temporary state"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "-m"
+      - "paperclip_controller.acceptance"
+    chdir: "{{ role_path }}/files"
+  become: false
+  changed_when: false
+  register: paperclip_controller_acceptance_result
+
+- name: "Report controller acceptance results"
+  ansible.builtin.debug:
+    msg: "{{ paperclip_controller_acceptance_result.stdout | from_json }}"
