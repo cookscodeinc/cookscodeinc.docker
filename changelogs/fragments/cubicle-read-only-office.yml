@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    Add the opt-in Cubicle virtual office using pinned static assets,
+    a status-only renderer, and private loopback ingress.

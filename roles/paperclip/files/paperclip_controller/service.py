@@ -30,6 +30,7 @@ from .controller_run_contract import (
     terminal_http_result,
 )
 from .controller_run_store import Store
+from .office_status import OfficeStatus
 
 MAX_REQUEST = 16384
 PROBE = "/v1/controller-probe"
@@ -93,7 +94,13 @@ def tick() -> int:
 class Controller:
     """One process owns the durable state; pending prior runs expire on restart."""
 
-    def __init__(self, directory: Path, registry: dict[str, str], token: str) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        registry: dict[str, str],
+        token: str,
+        office: OfficeStatus | None = None,
+    ) -> None:
         require(
             directory.is_absolute() and directory.resolve() == directory,
             "Noncanonical state directory",
@@ -113,6 +120,11 @@ class Controller:
         require(re.fullmatch(r"[0-9a-f]{64}", token) is not None, "Invalid token")
         self.registry = dict(registry)
         self.token = token
+        require(
+            office is None or set(office.aliases) <= set(registry),
+            "Office alias not in controller registry",
+        )
+        self.office = office
         self.lock_fd = os.open(
             directory / "controller.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600
         )
@@ -128,11 +140,15 @@ class Controller:
             fcntl.flock(self.lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.store = Store(directory, secrets.token_hex(16))
             self.store.recover(tick())
+            if self.office is not None:
+                self.office.open()
         except BaseException:
             os.close(self.lock_fd)
             raise
 
     def close(self) -> None:
+        if self.office is not None:
+            self.office.close()
         os.close(self.lock_fd)
 
     def authorize(self, headers: list[str]) -> bool:
@@ -160,12 +176,16 @@ class Controller:
             deadline,
         )
         if run.state not in TERMINAL:
+            if self.office is not None:
+                self.office.publish(run)
             # Never resume a partially executed job, even in the same process.
             if run.state == State.RUNNING:
                 run = self.store.advance(run_id, agent, State.FAILED, tick())
             else:
                 run = self.store.advance(run_id, agent, State.RUNNING, tick())
                 if run.state == State.RUNNING:
+                    if self.office is not None:
+                        self.office.publish(run)
                     try:
                         self.store.check_health()
                         digest = sha256(
@@ -187,6 +207,10 @@ class Controller:
         require(
             verified is not None and verified == run, "Terminal result not verified"
         )
+        if self.office is not None and (
+            previous is None or previous.state not in TERMINAL
+        ):
+            self.office.publish(run)
         status = terminal_http_result(run)
         return status, {
             "runId": run.run_id,

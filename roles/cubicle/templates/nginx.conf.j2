@@ -1,0 +1,34 @@
+{# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+worker_processes 1;
+pid /tmp/nginx.pid;
+error_log stderr warn;
+events { worker_connections 128; }
+http {
+    access_log off;
+    client_body_temp_path /tmp/client_body;
+    proxy_temp_path /tmp/proxy;
+    fastcgi_temp_path /tmp/fastcgi;
+    uwsgi_temp_path /tmp/uwsgi;
+    scgi_temp_path /tmp/scgi;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    server {
+        listen 8080;
+        server_name _;
+        client_max_body_size 1k;
+        location / {
+            limit_except GET { deny all; }
+            set $office_upstream http://office:8080;
+            proxy_pass $office_upstream;
+            proxy_set_header Host $http_host;
+            proxy_set_header Authorization "";
+            proxy_set_header Cookie "";
+            proxy_set_header Forwarded "";
+            proxy_set_header X-Forwarded-For "";
+            proxy_set_header X-Forwarded-Host "";
+            proxy_set_header X-Forwarded-Proto "";
+            proxy_connect_timeout 5s;
+            proxy_read_timeout 10s;
+        }
+    }
+}

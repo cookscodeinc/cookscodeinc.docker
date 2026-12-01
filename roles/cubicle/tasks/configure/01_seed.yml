@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Prepare root-owned office directories"
+  ansible.builtin.file:
+    path: "{{ cubicle_path }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+    follow: false
+  loop:
+    - "{{ cubicle_directory.base }}"
+    - "{{ cubicle_directory.assets }}"
+    - "{{ cubicle_directory.status }}"
+  loop_control:
+    loop_var: "cubicle_path"
+    label: "{{ cubicle_path }}"
+  become: true
+
+- name: "Retrieve the pinned Cubicle static asset distribution"
+  ansible.builtin.get_url:
+    url: "https://registry.npmjs.org/@caglarutkuguler/cubicle/-/cubicle-0.38.2.tgz"
+    dest: "{{ cubicle_file.archive }}"
+    checksum: "sha256:8a5d43239fe5223379bf18c27c2188b3140dbcffe5fcad68f5a64ff247021793"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    force: false
+    timeout: 30
+  become: true
+
+- name: "Extract only the reviewed static UI and license"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/prepare_assets.py') }}"
+      - "{{ cubicle_file.archive }}"
+      - "{{ cubicle_directory.assets }}"
+  register: cubicle_static_assets
+  changed_when: cubicle_static_assets.stdout == "changed"
+  become: true
+
+- name: "Deploy the read-only status renderer"
+  ansible.builtin.copy:
+    src: "status_server.py"
+    dest: "{{ cubicle_file.server }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    follow: false
+  become: true
+
+- name: "Deploy only the approved public display registry"
+  ansible.builtin.copy:
+    content: "{{ {'company': cubicle_company, 'agents': cubicle_agents} | to_nice_json }}
+"
+    dest: "{{ cubicle_file.registry }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    follow: false
+  become: true
+
+- name: "Deploy the private loopback ingress configuration"
+  ansible.builtin.template:
+    src: "nginx.conf.j2"
+    dest: "{{ cubicle_file.ingress }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    follow: false
+  become: true
+
+- name: "Deploy the isolated office Compose configuration"
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ cubicle_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    follow: false
+  become: true

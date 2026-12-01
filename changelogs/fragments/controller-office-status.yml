@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    Validate atomic publication of sanitized synthetic controller status
+    to the read-only Cubicle feed format.

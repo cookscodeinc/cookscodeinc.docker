@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy a read-only private virtual office."
+    options:
+      cubicle_container_engine:
+        type: "str"
+        choices: ["docker"]
+        default: "docker"
+        description: "Supported container engine."
+      cubicle_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: "Deploy, stop, or remove configuration while preserving status and assets."
+      cubicle_debug_mode:
+        type: "bool"
+        default: false
+        description: "Display non-sensitive configuration diagnostics."
+      cubicle_deploy_approved:
+        type: "bool"
+        default: false
+        description: "Explicitly approve the local read-only office lifecycle action."
+      cubicle_base_dir:
+        type: "path"
+        default: "/opt/cubicle"
+        description: "Dedicated absolute deployment directory below an existing trusted parent."
+      cubicle_external_port:
+        type: "int"
+        default: 3200
+        description: "IPv4 host loopback port."
+      cubicle_image:
+        type: "str"
+        default: >-
+          docker.io/library/python@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
+        description: "Immutable official Python runtime image."
+      cubicle_ingress_image:
+        type: "str"
+        default: >-
+          docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+        description: "Immutable official Nginx loopback ingress image."
+      cubicle_company:
+        type: "str"
+        default: "Agent office"
+        description: "Approved non-sensitive display alias."
+      cubicle_agents:
+        type: "dict"
+        default: {}
+        description: "Approved public aliases with name and role; no project or task information."
+      cubicle_pull_images:
+        type: "bool"
+        default: false
+        description: "Pull digest-pinned runtime images explicitly."
