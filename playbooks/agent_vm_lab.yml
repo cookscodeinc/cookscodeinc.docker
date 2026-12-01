@@ -1,0 +1,143 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Bootstrap and validate the trusted nested hypervisor lab"
+  hosts: agent_vm_labs
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  vars:
+    agent_vm_lab_effective_approved: "{{ agent_vm_lab_install_approved | default(false) }}"
+  pre_tasks:
+    - name: "Require one explicitly selected isolated KVM guest"
+      ansible.builtin.assert:
+        that:
+          - groups["agent_vm_labs"] | length == 1
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts["distribution"] == "Ubuntu"
+          - ansible_facts["distribution_version"] == "22.04"
+          - ansible_facts["architecture"] == "x86_64"
+          - ansible_facts["virtualization_role"] == "guest"
+          - ansible_facts["virtualization_type"] == "kvm"
+          - agent_vm_lab_uuid is defined
+          - agent_vm_lab_uuid is match("^[0-9a-fA-F-]{36}$")
+          - ansible_facts["product_uuid"] | lower == agent_vm_lab_uuid | lower
+          - agent_vm_lab_effective_approved is boolean
+          - ansible_connection | default("ssh") == "ssh"
+
+    - name: "Verify nested KVM device"
+      ansible.builtin.stat:
+        path: "/dev/kvm"
+      register: agent_vm_lab_kvm
+
+    - name: "Require nested KVM hardware"
+      ansible.builtin.assert:
+        that:
+          - agent_vm_lab_kvm.stat.ischr | default(false)
+
+    - name: "Require no default routes on the isolated lab"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - |
+            import json
+            import subprocess
+            for family in ("-4", "-6"):
+                routes = json.loads(subprocess.check_output(
+                    ["ip", "-j", family, "route", "show", "table", "all"], text=True))
+                if any(route.get("dst") == "default" for route in routes):
+                    raise SystemExit("Unexpected default route")
+      changed_when: false
+      check_mode: false
+
+    - name: "Stop before installation unless explicitly approved"
+      ansible.builtin.meta: end_play
+      when: not (agent_vm_lab_effective_approved | bool) or ansible_check_mode
+
+  tasks:
+    - name: "Install the authenticated offline virtualization packages"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.pkgs.libvirt"
+      vars:
+        libvirt_state: "present"
+        libvirt_offline: true
+        libvirt_offline_bundle_dir: "{{ agent_vm_lab_bundle_dir }}"
+        libvirt_offline_baseline: "{{ agent_vm_lab_baseline }}"
+        libvirt_offline_manifest_sha256: "{{ agent_vm_lab_manifest_sha256 }}"
+        libvirt_offline_guest_uuid: "{{ agent_vm_lab_uuid }}"
+
+    - name: "Ensure the lab Libvirt daemon is running"
+      ansible.builtin.systemd_service:
+        name: "libvirtd"
+        state: "started"
+
+    - name: "Verify the local Libvirt hypervisor"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "qemu:///system", "version"]
+      register: agent_vm_lab_libvirt
+      changed_when: false
+
+    - name: "Execute a bounded networkless nested KVM boot probe"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - |
+            import pathlib
+            import subprocess
+            import tempfile
+
+            # A boot sector that exits through the QEMU test device. The
+            # success status requires execution of actual L2 instructions.
+            program = bytes.fromhex("baf400b02aee f4ebfd")
+            boot = program.ljust(510, b"\x00") + b"\x55\xaa"
+            with tempfile.TemporaryDirectory(prefix="nested-kvm-probe-") as temp:
+                disk = pathlib.Path(temp) / "boot.img"
+                disk.write_bytes(boot.ljust(1440 * 1024, b"\x00"))
+                result = subprocess.run([
+                    "/usr/bin/qemu-system-x86_64",
+                    "-no-user-config", "-nodefaults", "-accel", "kvm",
+                    "-m", "128", "-smp", "1", "-display", "none",
+                    "-monitor", "none", "-serial", "none", "-nic", "none",
+                    "-no-reboot", "-boot", "a",
+                    "-drive", f"file={disk},if=floppy,format=raw,readonly=on",
+                    "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                ], timeout=45, check=False, capture_output=True, text=True)
+                if result.returncode != 85:
+                    raise SystemExit(f"Nested KVM boot probe failed: {result.returncode}: {result.stderr}")
+                print("PASS: Actual nested KVM instruction execution; no network or persistent inner disk.")
+      register: agent_vm_lab_nested_probe
+      changed_when: false
+
+    - name: "Collect package and firewall backend versions"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/dpkg-query"
+          - "-W"
+          - "-f=${Package} ${Version}\n"
+          - "libvirt-daemon-system"
+          - "qemu-system-x86"
+          - "nftables"
+          - "iptables"
+          - "ebtables"
+          - "ufw"
+          - "tcpdump"
+      register: agent_vm_lab_versions
+      changed_when: false
+
+    - name: "Inspect lab firewall backend"
+      ansible.builtin.command:
+        argv: ["iptables", "--version"]
+      register: agent_vm_lab_iptables
+      changed_when: false
+
+    - name: "Report nested lab bootstrap acceptance"
+      ansible.builtin.debug:
+        msg:
+          - "{{ agent_vm_lab_libvirt.stdout_lines }}"
+          - "{{ agent_vm_lab_nested_probe.stdout }}"
+          - "{{ agent_vm_lab_versions.stdout_lines }}"
+          - "{{ agent_vm_lab_iptables.stdout }}"
+          - "SUCCESS: Offline lab bootstrap and nested KVM probe passed."
+          - "Full inner guest and firewall lifecycle acceptance remain separate gates."
