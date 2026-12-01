@@ -53,3 +53,35 @@ Verify the effective guest CPU features, clean cloud initialization,
 and actual nested KVM execution before testing the lifecycle. The lab
 has no package egress; stage verified prerequisites separately.
 A nested lab is not production isolation approval.
+
+## Automated offline lab bootstrap
+
+After the outer fixture has passed host identity, cloud initialization
+and isolation acceptance, use the separate entry point
+`cookscodeinc.docker.agent_vm_lab` with one host in
+`agent_vm_labs`. Supply the verified guest product UUID and the
+controller-staged authenticated package manifest, baseline and archives.
+
+```yaml
+agent_vm_lab_install_approved: false
+agent_vm_lab_uuid: "<reviewed guest UUID>"
+agent_vm_lab_bundle_dir: "<controller offline bundle directory>"
+agent_vm_lab_baseline: "<controller baseline package database>"
+agent_vm_lab_manifest_sha256: "<trusted manifest SHA-256>"
+```
+
+Use the dedicated fixture SSH key and an independently verified
+known-hosts file. Keep strict host-key checking enabled. Do not enable
+agent forwarding, use the production inventory, or target the physical
+hypervisor. Set the installation approval explicitly only after
+reviewing the fixture. The playbook verifies the KVM guest identity,
+hardware and absence of default routes, then invokes the Pkgs Libvirt
+role's offline installation path. It starts the lab's Libvirt daemon,
+checks the local connection, executes a small networkless KVM-only boot
+probe with a temporary read-only boot image, and reports versions.
+No emulation fallback or persistent inner disk is used. An exit from
+the boot probe demonstrates execution of inner guest instructions; it
+does not establish a full inner Linux boot or firewall lifecycle
+acceptance. Package maintainer scripts may start lab services and create
+a default internal network. Do not weaken the outer firewall or give
+the lab package-download egress.
