@@ -227,3 +227,22 @@ A missing marker or shutdown timeout fails acceptance, with no forced
 stop or worker execution. A timeout may leave the isolated guest
 running; preserve it for explicitly reviewed recovery. No provider
 credentials, host mounts, network attachment or agent login are added.
+
+
+### Fixed offline worker acceptance
+
+On an empty isolated lab, use `agent_vm_inner_action: "worker_probe"`
+with `agent_vm_inner_worker_probe_approved: true` and a fresh unique
+64-character lowercase hexadecimal `agent_vm_inner_worker_probe_nonce`.
+Supply the same verified source and bounded guest sizing inputs as for
+normal preparation. This action refuses an occupied lab before copying
+the source or preparing storage. It does not retire any guest. The
+public role defines a new standalone disconnected guest, then observes
+the fixed unprivileged computation and graceful shutdown of that exact
+new domain. It reports `fixed_worker_probe_verified` only after matching
+the expected run-specific serial marker, boot and shutdown evidence.
+The stopped fixture is retained for inspection. Do not automatically
+rerun or retire failed fixtures; use separate scoped retirement approval.
+The existing accepted boot fixture remains untouched. This is a fixed
+trusted-image test, not a general execution adapter or proof against
+malicious guests. No provider credentials or real project code are used.

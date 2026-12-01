@@ -11,6 +11,8 @@
     agent_inner_name: "{{ agent_vm_inner_name | default('agent-disposable') }}"
     agent_inner_approved: "{{ agent_vm_inner_approved | default(false) }}"
     agent_inner_boot_approved: "{{ agent_vm_inner_boot_approved | default(false) }}"
+    agent_inner_worker_probe_approved: "{{ agent_vm_inner_worker_probe_approved | default(false) }}"
+    agent_inner_worker_probe_nonce: "{{ agent_vm_inner_worker_probe_nonce | default('') }}"
     agent_inner_uuid: "{{ agent_vm_inner_uuid | default('') }}"
     agent_inner_image_sha: >-
       {{ hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export.image_sha256
@@ -35,12 +37,16 @@
           - agent_vm_lab_uuid is defined
           - agent_vm_lab_uuid is match("^[0-9a-f-]{36}$")
           - ansible_facts["product_uuid"] | lower == agent_vm_lab_uuid
-          - agent_inner_action in ["inspect", "present", "teardown", "rebuild", "boot"]
+          - agent_inner_action in ["inspect", "present", "teardown", "rebuild", "boot", "worker_probe"]
           - agent_inner_approved is boolean
           - agent_inner_boot_approved is boolean
+          - agent_inner_worker_probe_approved is boolean
+          - >-
+            agent_inner_action != "worker_probe"
+            or agent_inner_worker_probe_nonce is match("^[0-9a-f]{64}$")
           - agent_inner_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
           - agent_inner_name != "agent-verified-source"
-          - agent_inner_action == "present" or agent_inner_uuid is match("^[0-9a-f-]{36}$")
+          - agent_inner_action in ["present", "worker_probe"] or agent_inner_uuid is match("^[0-9a-f-]{36}$")
     - name: "Verify isolated host routes and inactive internal networks"
       ansible.builtin.command:
         argv:
@@ -63,14 +69,31 @@
     - name: "Require explicit approval before changing a fixture"
       ansible.builtin.meta: end_play
       when: >-
-        (agent_inner_action not in ["inspect", "boot"]
+        (agent_inner_action not in ["inspect", "boot", "worker_probe"]
          and (not agent_inner_approved | bool or ansible_check_mode))
+        or (agent_inner_action == "worker_probe"
+            and (not agent_inner_worker_probe_approved | bool or ansible_check_mode))
         or (agent_inner_action == "boot" and (not agent_inner_boot_approved | bool or ansible_check_mode))
 
   tasks:
     - name: "Prepare verified source and prerequisites before any retirement"
-      when: agent_inner_action in ["present", "rebuild"]
+      when: agent_inner_action in ["present", "rebuild", "worker_probe"]
       block:
+        - name: "Check the empty lab before preparing the worker probe"
+          ansible.builtin.command:
+            argv: ["virsh", "-r", "-c", "qemu:///system", "list", "--all", "--uuid"]
+          register: agent_inner_worker_existing_domains
+          changed_when: false
+          check_mode: false
+          when: agent_inner_action == "worker_probe"
+
+        - name: "Preserve all existing guests instead of replacing them"
+          ansible.builtin.assert:
+            that:
+              - agent_inner_worker_existing_domains.stdout | trim == ""
+            fail_msg: "Worker probe requires an empty isolated lab; existing guests are preserved."
+          when: agent_inner_action == "worker_probe"
+
         - name: "Require the same-run verified image export when selected"
           ansible.builtin.assert:
             that:
@@ -232,6 +255,11 @@
         libvirt_guest_state: "present"
         libvirt_guest_create_approved: true
         libvirt_guest_define_only: true
+        libvirt_guest_expected_host_uuid: "{{ agent_vm_lab_uuid }}"
+        libvirt_guest_worker_probe_approved: >-
+          {{ agent_inner_action == 'worker_probe' and agent_inner_worker_probe_approved }}
+        libvirt_guest_worker_probe_nonce: >-
+          {{ agent_inner_worker_probe_nonce if agent_inner_action == 'worker_probe' else '' }}
         libvirt_guest_name: "{{ agent_inner_name }}"
         libvirt_guest_image_path: "{{ agent_inner_source }}"
         libvirt_guest_image_sha256: "{{ agent_inner_image_sha }}"
@@ -242,12 +270,35 @@
         libvirt_guest_disk_gib: "{{ agent_vm_inner_disk_gib | default(16) }}"
         libvirt_guest_ubuntu_version: "22.04"
         libvirt_guest_nested_virtualization: false
-      when: agent_inner_action in ["present", "rebuild"]
+      when: agent_inner_action in ["present", "rebuild", "worker_probe"]
     - name: "Report inactive fixture identity for subsequent lifecycle operations"
       ansible.builtin.debug:
         msg: "Reviewed stopped domain UUID: {{ libvirt_guest_reviewed_uuid }}. No boot authorized."
       when: agent_inner_action in ["present", "rebuild"]
 
+
+    - name: "Run the fixed worker probe on the newly defined disconnected fixture"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+      vars:
+        libvirt_guest_state: "boot"
+        libvirt_guest_boot_approved: "{{ agent_inner_worker_probe_approved }}"
+        libvirt_guest_worker_probe_approved: "{{ agent_inner_worker_probe_approved }}"
+        libvirt_guest_worker_probe_nonce: "{{ agent_inner_worker_probe_nonce }}"
+        libvirt_guest_name: "{{ agent_inner_name }}"
+        libvirt_guest_expected_uuid: "{{ libvirt_guest_reviewed_uuid }}"
+        libvirt_guest_expected_host_uuid: "{{ agent_vm_lab_uuid }}"
+        libvirt_guest_network: ""
+        libvirt_guest_nested_virtualization: false
+        libvirt_guest_vcpus: "{{ agent_vm_inner_vcpus | default(2) }}"
+        libvirt_guest_memory_mib: "{{ agent_vm_inner_memory_mib | default(2048) }}"
+        libvirt_guest_disk_gib: "{{ agent_vm_inner_disk_gib | default(16) }}"
+        libvirt_guest_boot_timeout: "{{ agent_vm_inner_boot_timeout | default(300) }}"
+        libvirt_guest_shutdown_timeout: "{{ agent_vm_inner_shutdown_timeout | default(90) }}"
+      when:
+        - agent_inner_action == "worker_probe"
+        - agent_inner_worker_probe_approved | bool
+        - not ansible_check_mode
 
     - name: "Boot-test only the reviewed disconnected fixture"
       ansible.builtin.include_role:
