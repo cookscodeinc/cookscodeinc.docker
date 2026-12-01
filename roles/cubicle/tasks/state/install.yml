@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require Docker Engine with corrected loopback publication"
+  ansible.builtin.command:
+    argv: ["docker", "version", "--format", "{% raw %}{{.Server.Version}}{% endraw %}"]
+  register: cubicle_engine_version
+  changed_when: false
+  become: true
+
+- name: "Check supported Docker Engine version"
+  ansible.builtin.assert:
+    that:
+      - cubicle_engine_version.stdout is match("^[0-9]+[.][0-9]+[.][0-9]+")
+      - cubicle_engine_version.stdout.split(".")[0] | int >= 28
+
+- name: "Prepare the office configuration"
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: "Start the isolated read-only virtual office"
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ cubicle_directory.base }}"
+    container_engine_platform_type: "{{ cubicle_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ cubicle_pull_images }}"
+  become: true
+
+- name: "Verify the local office status endpoint"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ cubicle_external_port }}/api/feed/0"
+    use_proxy: false
+    follow_redirects: "none"
+    status_code: 200
+    timeout: 5
+  register: cubicle_health
+  until: cubicle_health.status | default(0) == 200
+  retries: 10
+  delay: 3

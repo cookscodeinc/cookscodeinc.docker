@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+cubicle_container_engine: "docker"
+cubicle_state: "present"
+cubicle_debug_mode: false
+cubicle_deploy_approved: false
+cubicle_base_dir: "/opt/cubicle"
+cubicle_external_port: 3200
+cubicle_image: >-
+  docker.io/library/python@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
+cubicle_ingress_image: >-
+  docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+cubicle_company: "Agent office"
+cubicle_agents: {}
+cubicle_pull_images: false
