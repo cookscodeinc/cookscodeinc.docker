@@ -62,9 +62,12 @@
       vars:
         libvirt_state: "present"
         libvirt_offline: true
-        libvirt_offline_bundle_dir: "{{ agent_vm_lab_bundle_dir }}"
+        libvirt_offline_auto_prepare: "{{ agent_vm_lab_auto_prepare | default(false) }}"
+        libvirt_offline_workspace: "{{ agent_vm_lab_workspace | default('') }}"
+        libvirt_offline_baseline_sha256: "{{ agent_vm_lab_baseline_sha256 | default('') }}"
+        libvirt_offline_bundle_dir: "{{ agent_vm_lab_bundle_dir | default('') }}"
         libvirt_offline_baseline: "{{ agent_vm_lab_baseline }}"
-        libvirt_offline_manifest_sha256: "{{ agent_vm_lab_manifest_sha256 }}"
+        libvirt_offline_manifest_sha256: "{{ agent_vm_lab_manifest_sha256 | default('') }}"
         libvirt_offline_guest_uuid: "{{ agent_vm_lab_uuid }}"
 
     - name: "Ensure the lab Libvirt daemon is running"
