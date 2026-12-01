@@ -129,3 +129,22 @@ def test_fixed_ingress_proxy_contract() -> None:
     assert verify["ansible.builtin.uri"]["use_proxy"] is False
     assert verify["ansible.builtin.uri"]["status_code"] == 200
     assert verify["when"] == "not ansible_check_mode"
+
+
+def test_engine_floor_precedes_configuration_and_publication() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    read, guard, configure = tasks[:3]
+    assert read["ansible.builtin.command"]["argv"][:3] == [
+        "docker",
+        "version",
+        "--format",
+    ]
+    assert read["changed_when"] is False
+    assert read["check_mode"] is False
+    assert read["register"] == "paperclip_engine_version"
+    assert any(
+        "int >= 28" in condition
+        for condition in guard["ansible.builtin.assert"]["that"]
+    )
+    assert "when" not in guard
+    assert configure["ansible.builtin.include_tasks"] == "configure/main.yml"
