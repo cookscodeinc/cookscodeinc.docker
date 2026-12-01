@@ -14,3 +14,19 @@
     container_engine_trigger_condition: true
     container_engine_pull_images: "{{ paperclip_pull_images }}"
   become: true
+
+- name: Verify Paperclip through its published loopback ingress
+  ansible.builtin.uri:
+    url: >-
+      http://{{ "[::1]" if paperclip_bind_ip == "::1" else "127.0.0.1" }}:{{ paperclip_external_port }}/api/health
+    headers:
+      Host: "{{ paperclip_public_url | urlsplit('netloc') }}"
+    status_code: 200
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 5
+  register: paperclip_ingress_health
+  until: paperclip_ingress_health.status | default(0) == 200
+  retries: 30
+  delay: 5
+  when: not ansible_check_mode
