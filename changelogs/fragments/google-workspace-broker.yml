@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    desktop_commander - Add an optional local read-only Google Workspace MCP
+    bridge with a separately operated review broker.

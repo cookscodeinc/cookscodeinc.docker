@@ -98,6 +98,14 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+{% if desktop_commander_install_agent_tools | default(false) | bool %}
+# ---------------------------------------------------------------------------
+# Optional portable local agent integrations
+# ---------------------------------------------------------------------------
+COPY agent_tools/ /opt/cookscodeinc/agent-tools/
+RUN bash /opt/cookscodeinc/agent-tools/install.sh
+{% endif %}
+
 # ---------------------------------------------------------------------------
 # Dedicated Non-root Development Account
 # ---------------------------------------------------------------------------

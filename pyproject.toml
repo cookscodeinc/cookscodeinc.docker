@@ -180,6 +180,7 @@ skip = [
   "*.css",
   "*.html",
   "*.lock",
+  "./roles/desktop_commander/files/agent_tools/package-lock.json",
 ]
 
 # words to ignore globally

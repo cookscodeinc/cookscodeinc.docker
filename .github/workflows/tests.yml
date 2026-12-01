@@ -44,3 +44,22 @@ jobs:
 
       - name: Verify Molecule role contracts
         run: make molecule-contracts
+
+      - name: Set up Node.js for agent integration tests
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "roles/desktop_commander/files/agent_tools/package-lock.json"
+
+      - name: Verify locked agent tools and local MCP protocol
+        working-directory: "roles/desktop_commander/files/agent_tools"
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          node_modules/.bin/cf --version
+          node_modules/.bin/wrangler --version
+
+      - name: Build and smoke-test the isolated integration image
+        timeout-minutes: 15
+        run: bash tests/smoke_desktop_commander_image.sh

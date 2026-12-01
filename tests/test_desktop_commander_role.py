@@ -425,3 +425,44 @@ def test_github_authentication_does_not_log_credentials() -> None:
     ]
     assert len(authentication) == 1
     assert authentication[0]["no_log"] is True
+
+
+def test_local_integrations_are_opt_in_and_do_not_render_secrets() -> None:
+    """Preserve minimal image and container boundary when integrations are enabled."""
+    context = desktop_commander_context()
+    assert context["desktop_commander_install_agent_tools"] is False
+    assert context["desktop_commander_manage_cloudflare"] is False
+    assert context["desktop_commander_manage_spaceship"] is False
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY agent_tools/" not in disabled
+    context.update(
+        desktop_commander_build_development_image=True,
+        desktop_commander_install_agent_tools=True,
+        desktop_commander_cloudflare_api_token="synthetic-cloudflare-token",
+        desktop_commander_spaceship_api_key="synthetic-registrar-key",
+        desktop_commander_spaceship_api_secret="synthetic-registrar-secret",
+    )
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY agent_tools/" in enabled
+    assert "RUN bash /opt/cookscodeinc/agent-tools/install.sh" in enabled
+    compose = render_template(DESKTOP_COMMANDER_ROLE, "compose.yml.j2", context)
+    for field in ("cloudflare_api_token", "spaceship_api_key", "spaceship_api_secret"):
+        assert context["desktop_commander_" + field] not in enabled + compose
+    service = yaml.safe_load(compose)["services"]["desktop_commander"]
+    assert service["read_only"] is True
+    assert len(service["volumes"]) == 1
+    assert service["cap_drop"] == ["ALL"]
+
+
+def test_local_integration_secret_tasks_are_redacted() -> None:
+    """Credentials are passed to the dedicated user only via redacted stdin."""
+    tasks = yaml.safe_load(
+        (DESKTOP_COMMANDER_ROLE / "tasks/configure/04_agent_tools.yml").read_text()
+    )
+    assert len(tasks) == 2
+    for task in tasks:
+        assert task["no_log"] is True
+        invocation = task["community.docker.docker_container_exec"]
+        assert "stdin" in invocation
+        assert invocation["argv"][-1] == "configure"
+        assert "env" not in invocation
