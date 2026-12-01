@@ -84,7 +84,7 @@ def test_offline_lab_entry_point_is_guest_only() -> None:
     assert lab["pre_tasks"][-1]["when"] == (
         "not (agent_vm_lab_effective_approved | bool) or ansible_check_mode"
     )
-    task = lab["tasks"][0]
+    task = next(t for t in lab["tasks"] if "ansible.builtin.include_role" in t)
     assert task["ansible.builtin.include_role"]["name"] == "cookscodeinc.pkgs.libvirt"
     assert task["vars"]["libvirt_offline"] is True
     assert task["vars"]["libvirt_offline_guest_uuid"] == "{{ agent_vm_lab_uuid }}"
@@ -147,6 +147,10 @@ def test_combined_lifecycle_reuses_collection_playbooks() -> None:
     plays = yaml.safe_load((ROOT / "playbooks/agent_vm_lifecycle.yml").read_text())
     assert plays == [
         {
+            "name": "Prepare authenticated source inputs on the connected controller",
+            "ansible.builtin.import_playbook": "agent_vm_prepare_offline.yml",
+        },
+        {
             "name": "Prepare authenticated lab prerequisites",
             "ansible.builtin.import_playbook": "agent_vm_lab.yml",
         },
@@ -155,3 +159,33 @@ def test_combined_lifecycle_reuses_collection_playbooks() -> None:
             "ansible.builtin.import_playbook": "agent_vm_inner.yml",
         },
     ]
+
+
+def test_connected_preparation_uses_public_roles() -> None:
+    play = yaml.safe_load(
+        (ROOT / "playbooks/agent_vm_prepare_offline.yml").read_text()
+    )[0]
+    assert play["hosts"] == "agent_vm_image_controllers"
+    assert play["become"] is False
+    assert play["gather_facts"] is False
+    assert play["pre_tasks"][0]["ansible.builtin.meta"] == "end_play"
+    assert "ansible_check_mode" in play["pre_tasks"][0]["when"]
+    roles = [t for t in play["tasks"] if "ansible.builtin.include_role" in t]
+    assert [t["ansible.builtin.include_role"]["name"] for t in roles] == [
+        "cookscodeinc.pkgs.libvirt",
+        "cookscodeinc.utils.cloud_image",
+    ]
+    assert roles[0]["vars"]["libvirt_offline"] is False
+    assert roles[0]["vars"]["libvirt_image_inspection"] is True
+    assert roles[1]["vars"]["cloud_image_export_offline"] is True
+    lab = yaml.safe_load((ROOT / "playbooks/agent_vm_lab.yml").read_text())[0]
+    install = next(t for t in lab["tasks"] if "ansible.builtin.include_role" in t)
+    assert (
+        "cloud_image_offline_export.baseline_sha256"
+        in install["vars"]["libvirt_offline_baseline_sha256"]
+    )
+    inner = yaml.safe_load((ROOT / "playbooks/agent_vm_inner.yml").read_text())[0]
+    assert (
+        "cloud_image_offline_export.image"
+        in inner["vars"]["agent_inner_controller_image"]
+    )
