@@ -10,6 +10,8 @@ paperclip_teardown_remove_images: false
 
 # Immutable official release 2026.1117.0
 paperclip_image: "ghcr.io/paperclipai/paperclip@sha256:bdf38d10544dc6c831e16dc027f23ad586353ef3be1a1b2c6979e63b956aceb1"
+paperclip_ingress_image: >-
+  docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
 paperclip_pull_images: false
 paperclip_restart_policy: "unless-stopped"
 

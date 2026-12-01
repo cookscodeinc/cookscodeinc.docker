@@ -15,6 +15,7 @@ the embedded database and two independent application secrets.
 | `paperclip_teardown_remove_data` | bool | Explicitly remove persistent data and secrets. | `false` |
 | `paperclip_teardown_remove_images` | bool | Explicitly request image removal. | `false` |
 | `paperclip_image` | str | Immutable official image digest. | See defaults |
+| `paperclip_ingress_image` | str | Immutable official Nginx image digest. | See defaults |
 | `paperclip_pull_images` | bool | Pull the selected image. | `false` |
 | `paperclip_restart_policy` | str | Container restart policy. | `unless-stopped` |
 | `paperclip_base_dir` | path | Dedicated deployment path. | `/opt/paperclip` |
@@ -33,9 +34,14 @@ the embedded database and two independent application secrets.
 
 Use a dedicated Docker host and the existing shared container-engine role.
 The application starts with a non-root UID and no Linux capabilities.
-The default deployment has an internal bridge, a loopback-only published
-port, authenticated private exposure, and no socket mounts, host home,
-agent SSH keys or provider credentials. An explicitly configured external
+The default deployment keeps Paperclip on an internal bridge with no
+published application ports. A dedicated non-root Nginx ingress publishes
+only the loopback port and forwards to the fixed Paperclip service over
+the internal bridge. The ingress has a separate bridge for publication,
+a read-only root filesystem and no credentials or host sockets. Docker
+does not reliably publish ports from an internal-only network. The role
+now verifies HTTP health through the actual published endpoint. No host
+home, agent SSH keys or provider credentials are mounted. An explicitly configured external
 proxy network changes network reachability; review its membership and
 network policy before connecting it. Use HTTPS at the proxy, and specify
 its canonical origin and accepted hostnames. Claim the initial administrator
@@ -55,6 +61,10 @@ rejected; normal redeployment does not rotate keys. Absent stops the
 application, teardown retains data by default. Only explicit destructive
 teardown removes persistent state. Do not use teardown to repair a failed
 startup. Inspect the application and healthcheck logs first.
+
+Existing deployments can rerun the role with the same base path and secrets
+to add the ingress; the application container is recreated without removing
+its persistent data. Do not attach a worker or an untrusted network.
 
 Source-level image metadata, entrypoint and configuration were reviewed
 against the upstream release. Live container startup, authentication,

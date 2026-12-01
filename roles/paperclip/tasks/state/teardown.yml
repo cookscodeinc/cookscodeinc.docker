@@ -23,10 +23,16 @@
   when: paperclip_teardown_remove_images | bool
   become: true
 
-- name: Remove Paperclip Compose configuration while retaining secrets and data
+- name: Remove Paperclip configuration while retaining secrets and data
   ansible.builtin.file:
-    path: "{{ paperclip_file.compose }}"
+    path: "{{ paperclip_config_file }}"
     state: "absent"
+  loop:
+    - "{{ paperclip_file.compose }}"
+    - "{{ paperclip_file.ingress }}"
+  loop_control:
+    loop_var: "paperclip_config_file"
+    label: "{{ paperclip_config_file }}"
   become: true
   when: not (paperclip_teardown_remove_data | bool)
 

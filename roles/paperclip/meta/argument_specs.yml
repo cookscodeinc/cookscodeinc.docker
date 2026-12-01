@@ -36,6 +36,11 @@ argument_specs:
         type: "str"
         default: "ghcr.io/paperclipai/paperclip@sha256:bdf38d10544dc6c831e16dc027f23ad586353ef3be1a1b2c6979e63b956aceb1"
         description: "Immutable official Paperclip container digest."
+      paperclip_ingress_image:
+        type: "str"
+        default: >-
+          docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+        description: "Immutable official Nginx ingress image digest."
       paperclip_pull_images:
         type: "bool"
         default: false

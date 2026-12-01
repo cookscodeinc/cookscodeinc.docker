@@ -12,8 +12,12 @@ parent: "Tutorials"
 
 Use the `cookscodeinc.docker.paperclip` role for the management interface.
 By default it uses an immutable official image, authenticated private mode,
-a loopback port, non-root application UID, internal Docker network, resource
-limits and persistent state with independent authentication secrets.
+a non-root application UID, internal Docker network, resource limits and
+persistent state with independent authentication secrets. A dedicated
+non-root Nginx ingress publishes the loopback port using a separate bridge;
+Paperclip itself has no published ports. The role checks the actual host
+HTTP endpoint after deployment. Reapply to the same base path to migrate
+existing deployments without replacing their data or secrets.
 
 The optional existing reverse proxy network is a separate trust boundary.
 Use HTTPS and an explicit browser origin for proxy access. Keep the initial

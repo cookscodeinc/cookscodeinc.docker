@@ -7,3 +7,4 @@ paperclip_directory:
 paperclip_file:
   compose: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/compose.yml' }}"
   secrets: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.env' }}"
+  ingress: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/nginx.conf' }}"

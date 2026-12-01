@@ -8,6 +8,7 @@
       - paperclip_state in ["present", "absent", "teardown"]
       - paperclip_base_dir is match("^/([A-Za-z0-9_-]+/)*paperclip$")
       - paperclip_image is match("^ghcr[.]io/paperclipai/paperclip@sha256:[0-9a-f]{64}$")
+      - paperclip_ingress_image is match("^docker[.]io/library/nginx@sha256:[0-9a-f]{64}$")
       - paperclip_bind_ip in ["127.0.0.1", "::1"]
       - paperclip_external_port | int >= 1
       - paperclip_external_port | int <= 65535
