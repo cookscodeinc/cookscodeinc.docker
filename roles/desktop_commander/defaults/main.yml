@@ -40,6 +40,17 @@ desktop_commander_gh_username: ""
 desktop_commander_gh_token: ""
 
 # ---------------------------------------------------------------------------
+# Optional Local Agent Integration Tools
+# ---------------------------------------------------------------------------
+desktop_commander_install_agent_tools: false
+desktop_commander_manage_cloudflare: false
+desktop_commander_cloudflare_account_id: ""
+desktop_commander_cloudflare_api_token: ""
+desktop_commander_manage_spaceship: false
+desktop_commander_spaceship_api_key: ""
+desktop_commander_spaceship_api_secret: ""
+
+# ---------------------------------------------------------------------------
 # Fixed Host Filesystem Security Boundary
 # ---------------------------------------------------------------------------
 # Installation fails closed if these paths or this account are changed.

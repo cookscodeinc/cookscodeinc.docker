@@ -92,6 +92,37 @@ argument_specs:
           Optional Vault-managed GitHub personal access token.
           An empty value preserves and validates existing authentication.
         no_log: true
+      desktop_commander_install_agent_tools:
+        type: "bool"
+        default: false
+        description: "Install the optional pinned Cloudflare and Google Workspace tools in the development image."
+      desktop_commander_manage_cloudflare:
+        type: "bool"
+        default: false
+        description: "Provision an explicitly assigned Cloudflare account token."
+      desktop_commander_cloudflare_account_id:
+        type: "str"
+        default: ""
+        description: "Cloudflare account identifier for token verification."
+      desktop_commander_cloudflare_api_token:
+        type: "str"
+        default: ""
+        description: "Vault-managed account-owned Cloudflare API token with task-specific permissions."
+        no_log: true
+      desktop_commander_manage_spaceship:
+        type: "bool"
+        default: false
+        description: "Provision an explicitly assigned registrar API credential."
+      desktop_commander_spaceship_api_key:
+        type: "str"
+        default: ""
+        description: "Vault-managed Spaceship API key."
+        no_log: true
+      desktop_commander_spaceship_api_secret:
+        type: "str"
+        default: ""
+        description: "Vault-managed Spaceship API secret."
+        no_log: true
       desktop_commander_base_dir:
         type: "path"
         default: "/opt/desktop_commander"
