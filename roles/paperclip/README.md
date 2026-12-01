@@ -74,7 +74,7 @@ and its worker isolation.
 | `paperclip_container_engine` | str | Supported engine. | `docker` |
 | `paperclip_state` | str | Present deploys, absent stops, teardown removes configuration. | `present` |
 | `paperclip_debug_mode` | bool | Non-sensitive diagnostics. | `false` |
-| `paperclip_teardown_remove_data` | bool | Explicitly remove persistent data and secrets. | `false` |
+| `paperclip_teardown_remove_data` | bool | Reserved compatibility flag; true is rejected. | `false` |
 | `paperclip_teardown_remove_images` | bool | Explicitly request image removal. | `false` |
 | `paperclip_image` | str | Immutable official image digest. | See defaults |
 | `paperclip_ingress_image` | str | Immutable official Nginx image digest. | See defaults |
@@ -120,11 +120,11 @@ The root-owned secret file stores independent authentication and signing
 keys. Back up both with consistent application state; restore matching
 secrets before reusing existing data. Existing secret mismatches are
 rejected; normal redeployment does not rotate keys. Absent stops the
-application, teardown retains data by default. Explicit destructive teardown
-can remove persistent state. Do not use destructive teardown until the
-deployment path and backup have been independently verified. Do not use
-teardown to repair a failed startup. Inspect the application and healthcheck
-logs first.
+application, and teardown retains data and authentication secrets. The
+legacy data removal flag is rejected before any lifecycle action. Retire
+persistent state only through a separately reviewed procedure with verified
+ownership and a tested backup. Do not use teardown to repair a failed startup.
+Inspect the application and healthcheck logs first.
 
 Existing deployments can rerun the role with the same base path and secrets
 to add the ingress; the application container is recreated without removing

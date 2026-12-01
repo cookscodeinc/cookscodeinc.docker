@@ -26,6 +26,14 @@
     fail_msg: "Require a private authenticated Paperclip deployment with safe paths, digest and resource bounds."
   no_log: true
 
+- name: "Reject automated removal of Paperclip persistent state"
+  ansible.builtin.assert:
+    that:
+      - not paperclip_teardown_remove_data | bool
+    fail_msg: >-
+      Automated deletion of Paperclip data and authentication secrets is not supported.
+      Preserve the state and use a separately reviewed backup and retirement procedure.
+
 - name: "Display non-sensitive Paperclip configuration"
   ansible.builtin.debug:
     msg:
