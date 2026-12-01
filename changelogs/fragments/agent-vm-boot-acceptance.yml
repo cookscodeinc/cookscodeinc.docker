@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    Expose separately approved bounded disconnected boot acceptance through
+    the public agent VM lifecycle playbook.
