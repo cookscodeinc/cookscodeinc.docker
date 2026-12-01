@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    desktop_commander - Add optional portable Cloudflare, Workspace, and registrar integration tools
+    with separate explicitly assigned credentials.

@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "cf": "1.0.0-rc.7",
+    "wrangler": "4.168.0",
+    "zod": "4.6.7"
+  },
+  "private": true,
+  "scripts": {
+    "test": "node --test test_mcp.mjs test_google_workspace_mcp.mjs"
+  }
+}

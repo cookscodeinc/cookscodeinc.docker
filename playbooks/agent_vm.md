@@ -85,3 +85,126 @@ does not establish a full inner Linux boot or firewall lifecycle
 acceptance. Package maintainer scripts may start lab services and create
 a default internal network. Do not weaken the outer firewall or give
 the lab package-download egress.
+
+### One-command connected-controller preparation
+
+For a new isolated lab, the combined lifecycle can verify the signed image,
+extract its package baseline read-only, resolve authenticated offline
+packages and define the disconnected guest. Add a local controller to the
+private inventory and opt in to each authorized stage:
+
+```yaml
+all:
+  children:
+    agent_vm_image_controllers:
+      hosts:
+        localhost:
+          ansible_connection: "local"
+          agent_vm_prepare_offline_approved: false
+          agent_vm_prepare_workspace: "/path/to/private/workspace"
+          agent_vm_prepare_image_release: "<reviewed YYYYMMDD>"
+          agent_vm_prepare_image_sha256: "<reviewed signed SHA-256>"
+    agent_vm_labs:
+      hosts:
+        example-lab:
+          ansible_host: "<private isolated lab address>"
+          ansible_connection: "ssh"
+          agent_vm_lab_uuid: "<reviewed lab product UUID>"
+          agent_vm_use_prepared_image: true
+          agent_vm_lab_install_approved: false
+          agent_vm_inner_action: "present"
+          agent_vm_inner_approved: false
+          agent_vm_inner_ssh_public_key: "<dedicated Ed25519 public key>"
+```
+
+Use verified SSH host keys, a trusted local Ubuntu controller and authorized
+privilege escalation. The image preparation stage is disabled by default.
+When approved it installs the optional image inspection tools via Pkgs,
+verifies the signed release through Utils and exports the exact image and
+package baseline to the private normal-user workspace. When selected, the
+subsequent lab and inner guest stages consume the same-run export.
+No internet access is granted to the isolated lab. A mismatched existing
+package baseline stops rather than upgrading packages; use the retained
+accepted bundle for repeat installations or disable installation on an
+already prepared lab. No existing fixture is destroyed unless a separately
+approved, UUID-bound rebuild or teardown is requested. The outer lab and
+its network isolation must already have been accepted.
+
+### Optional automatic offline package preparation
+
+The lab playbook can prepare the authenticated offline archives using the
+public Pkgs role on the connected controller. Set:
+
+```yaml
+agent_vm_lab_auto_prepare: true
+agent_vm_lab_workspace: "/path/to/private/controller-workspace"
+agent_vm_lab_baseline: "/path/to/verified-dpkg-status"
+agent_vm_lab_baseline_sha256: "<independently reviewed baseline SHA-256>"
+```
+
+The workspace must already exist with mode 0700, and the baseline must be
+the private, independently verified Ubuntu 22.04 amd64 image package
+database. The controller needs APT, dpkg tools, gpgv and the official
+Ubuntu archive keyring. No private agent scripts or package egress
+from the isolated guest are needed. The role reports the retained bundle
+and manifest digest; disable automatic preparation and use those values
+for subsequent runs against the same baseline. An incompatible or stale
+baseline stops without permitting upgrades or removals.
+
+## Disconnected inner fixture lifecycle
+
+For an already isolated lab, the combined entry point optionally
+installs the authenticated offline prerequisites and then manages the
+inner fixture using the same private inventory:
+
+```shell
+ansible-playbook -i inventory.yml cookscodeinc.docker.agent_vm_lifecycle
+```
+
+Lab package installation and fixture changes have separate approval
+variables and default to disabled. First establish trusted outer lab
+isolation and SSH host identity; this entry point never creates or
+replaces the outer lab or its firewall.
+
+For fixture management without a package installation stage, use:
+
+```shell
+ansible-playbook -i inventory.yml cookscodeinc.docker.agent_vm_inner
+```
+
+Set the following in your own private inventory (example values are
+placeholders; use your independently verified lab and image identity).
+No files from an AI agent workspace are needed by this entry point.
+
+```yaml
+agent_vm_lab_uuid: "<reviewed lab product UUID>"
+agent_vm_inner_action: "present"
+agent_vm_inner_approved: false
+agent_vm_inner_name: "agent-disposable"
+agent_vm_inner_image_file: "/path/to/verified-ubuntu-image.img"
+agent_vm_inner_image_sha256: "<reviewed signed SHA-256>"
+agent_vm_inner_ssh_public_key: "<dedicated Ed25519 public key without comment>"
+agent_vm_inner_vcpus: 2
+agent_vm_inner_memory_mib: 2048
+agent_vm_inner_disk_gib: 16
+agent_vm_inner_uuid: "<reviewed existing domain UUID for inspect or retirement>"
+```
+
+Prepare the image using the Utils cloud image role on a connected
+trusted system; this entry point checks the supplied signed-image digest
+and copies the verified bytes into a dedicated cache without replacement.
+The isolated lab never downloads packages or images. Use its existing
+strict SSH host-key verification and authorized privilege escalation.
+
+The default action is inspect. Supply the expected existing guest UUID
+for inspection, teardown, or rebuild. Inspection is read-only. Present,
+teardown, and rebuild require explicit approval and do nothing in check
+mode. Rebuild verifies source and tooling first, retires the exact stopped
+fixture, then creates a fresh inactive definition. It never restarts the
+outer lab, attaches a network, boots a guest, or removes shared source
+images. Existing foreign or incomplete fixtures fail closed; only
+exclusive management of the isolated lab is supported. A new UUID is
+reported after successful creation. Record it in private inventory.
+The package and utility collections must contain the corresponding
+offline prerequisites and lifecycle interfaces. Existing published
+1.0.0 releases may not contain them; use matching reviewed candidates.

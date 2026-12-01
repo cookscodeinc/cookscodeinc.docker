@@ -249,11 +249,270 @@ other applications may still depend on it.
 | `desktop_commander_tmpfs_size` | str | Private `/tmp` size. | `256m` |
 | `desktop_commander_memory_limit` | str | Container memory limit. | `1g` |
 | `desktop_commander_pids_limit` | int | Container process limit. | `512` |
+| `desktop_commander_install_agent_tools` | bool | Install the pinned optional toolchain. | `false` |
+| `desktop_commander_manage_cloudflare` | bool | Provision the assigned account-owned API token. | `false` |
+| `desktop_commander_cloudflare_account_id` | str | Account identifier. | `""` |
+| `desktop_commander_cloudflare_api_token` | str | Vault-managed scoped account token. | `""` |
+| `desktop_commander_manage_spaceship` | bool | Provision registrar credentials. | `false` |
+| `desktop_commander_spaceship_api_key` | str | Vault-managed registrar key. | `""` |
+| `desktop_commander_spaceship_api_secret` | str | Vault-managed registrar secret. | `""` |
 
 The account, home path, Docker engine, and base directory are intentionally
 checked against fixed safe values.
 
 Git and GitHub CLI management require the optional development image.
+
+## Local integrations
+
+The optional integration toolchain is usable from Desktop Commander, an
+isolated development image, or an independently provisioned agent. Its
+build-time installer and Python entry points are in `files/agent_tools/`.
+Use the same reviewed files when building another agent image. Do not run
+the image installer as root on a shared workstation. No MCP service, agent
+network, OAuth authorization or new privilege is enabled by installation.
+
+Enable `desktop_commander_build_development_image` and
+`desktop_commander_install_agent_tools` together. The installer uses a locked
+npm dependency graph for Cloudflare CLI and Wrangler, and checksum-pinned
+Google Workspace CLI binaries for x86-64 and ARM64. A changed upstream binary
+requires review and an updated checksum rather than an automatic upgrade.
+
+GitHub CLI and Google Cloud CLI remain available through the existing
+development image. Google Workspace authorization requires a separate
+operator-approved OAuth client and the official `gwscli auth login` flow.
+Choose narrowly scoped Calendar, Gmail or Drive access as needed; never
+reuse a personal all-access account. CLI login and provider consent are not
+performed by the role.
+
+For Cloudflare, use an account-owned API token restricted to the specific
+account and resources. The role verifies the token before atomically storing
+it in the dedicated account's owner-only configuration directory. It
+never writes tokens into image layers, build arguments, Compose environment
+variables or logs. Registrar credentials are separately provisioned for the
+read-only availability operation. Use Vault variables, never literal secrets.
+
+```yaml
+desktop_commander_build_development_image: true
+desktop_commander_install_agent_tools: true
+desktop_commander_manage_cloudflare: true
+desktop_commander_cloudflare_account_id: "{{ vault_cloudflare_account_id }}"
+desktop_commander_cloudflare_api_token: "{{ vault_cloudflare_agent_api_token }}"
+```
+
+Inside the assigned development environment:
+
+```shell
+agent-connect cloudflare verify
+agent-connect cloudflare cf --help
+agent-connect cloudflare wrangler --version
+agent-connect spaceship availability example.com
+gwscli version
+```
+
+Credentials persist under `~/.config/cookscodeinc/` with mode 0600.
+They are accessible to all processes running as that same agent identity.
+This is not a security boundary between processes sharing a user. Assign
+different operating system identities or isolated guests to agents with
+different privileges. Turning management off preserves the existing files;
+revoke the corresponding token at the provider and remove its local file
+when retiring an integration. Existing lifecycle and home preservation
+behavior remains unchanged.
+
+### Portable MCP access
+
+The optional toolchain includes a standard-input/output MCP server. It does
+not bind a network port, start a background service or expose arbitrary
+shell execution. Its tools verify the assigned Cloudflare token, check
+registrar availability, and prepare social drafts. Account writes and
+publishing are not exposed. Use the full provider CLI separately for
+explicitly authorized administrative changes.
+
+A local MCP client in the installed agent environment can use:
+
+```json
+{
+  "mcpServers": {
+    "cookscodeinc-agent-tools": {
+      "command": "/usr/local/bin/agent-mcp"
+    }
+  }
+}
+```
+
+For a different agent environment, copy the reviewed tool directory, install
+its locked dependencies using `npm ci --ignore-scripts --no-audit --no-fund`,
+and set the client command to `node` with the absolute path of
+`agent_mcp.mjs` as its argument. The client must run with the intended
+separate non-root identity and have Python 3 at `/usr/bin/python3`.
+Run `npm test` to validate the actual stdio protocol without using real
+provider credentials. Native ChatGPT workspaces and scheduled tasks are
+not exported by this local interface.
+
+### Google Workspace local MCP (operator-reviewed preview)
+
+The optional image includes `google-workspace-mcp`, a separate stdio server
+for Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks, and Contacts.
+It exposes only thirteen fixed, read-only operations. It cannot send email,
+edit documents, delete data, authorize OAuth clients, or approve Google
+confirmation requests. The agent-side server has no Google credentials.
+
+The companion `files/agent_tools/google_workspace_broker.py` must run under a
+different, dedicated non-root Linux identity on a trusted operator terminal,
+using the reviewed official `gwscli` binary in a trusted installation. It requires an owner-controlled
+0750 socket directory whose group includes the agent; the broker primary
+group must be that group. The socket is mode 0660 and Linux peer credentials
+must match the explicitly assigned agent UID. The agent must not have sudo,
+access to the broker identity's home or terminal, or a container runtime
+socket that would defeat this isolation. A containerized agent requires a
+separately reviewed socket-only mount and matching UID/GID; this role
+does not add that mount or create the broker account automatically.
+
+Before allowing live data access:
+
+1. Review the [Workspace developer policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy),
+   [MCP security requirements](https://developers.google.com/workspace/guides/configure-mcp-security),
+   [CLI instructions](https://developers.google.com/workspace/guides/workspace-cli),
+   [OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies),
+   and [usage tiers](https://developers.google.com/workspace/guides/quota-usage-tiers).
+2. Use a dedicated Google Cloud project on Standard Tier, without a billing
+   account or Scaled Tier enrollment. Create a Desktop OAuth client marked
+   for AI-powered agents; authorize only needed read operations using
+   the official interactive CLI. Do not copy credentials into the agent
+   container or share personal all-access credentials. Follow Google's
+   verification, disclosure and security assessment requirements as applicable.
+3. Verify the broker credential and user-data storage is encrypted at rest,
+   with appropriate key management. Protect the operator terminal and disable
+   recording, transcript persistence, telemetry, and data ingestion into
+   unrelated agent memory, indexing, or model training. No Google data is
+   persisted by this broker; its outputs are returned to the requesting MCP
+   client, which must apply the same data handling restrictions.
+4. Independently review and accept the screening design and residual risk.
+   The reviewer must be the account data owner. Every exact request and
+   bounded response is rendered as escaped JSON
+   to a private operator terminal and must be reviewed for malicious
+   instructions, sensitive content and relevance before release. Human
+   review is the initial local screening mechanism; this is not a validated
+   automated injection detector or a guarantee of Google policy compliance.
+   Never approve a suspicious or incompletely reviewed result. No live
+   credentials may be provisioned until the operator approves this design
+   and verifies the applicable policy/security requirements. Publish the
+   required privacy disclosure before use, including Limited Use, data
+   deletion, and the specific client receiving the content. The client must
+   also screen original prompts. Future automated
+   screening must be independently validated before replacing human review.
+
+Start the broker manually in the dedicated account with a reviewed CLI,
+an existing private socket directory, and the allowed agent UID:
+
+```shell
+python3 google_workspace_broker.py \
+    --socket /run/cookscodeinc-google/review.sock \
+    --agent-uid 20001 \
+    --allow-service gmail \
+    --cli /usr/local/bin/gwscli \
+    --accept-reviewed-policy
+```
+
+Use the actual isolated agent UID, not the illustrative UID above. Repeat
+`--allow-service` only for services with explicitly authorized read access.
+For example, after creating the approved Desktop OAuth client, the data
+owner can authorize only Gmail search and message reads in a private
+terminal under the dedicated broker identity:
+
+```shell
+gwscli auth setup
+gwscli auth login "gmail search_threads" "gmail get_message"
+gwscli auth status
+```
+
+Do not use broad all-service login. Inspect command scopes with the CLI
+`--print-scope-only` option and revoke access with `gwscli auth logout`.
+For additional service-specific setup and required APIs, follow the linked
+official CLI instructions; do not enable paid services.
+
+The broker refuses a same-UID or root configuration, existing socket, unknown
+CLI checksum, unapproved operations, unexpected flags, timeouts, and
+oversized results. It does not send approval input to Google. If Google
+requires its own confirmation, the CLI call fails closed; perform that
+operation through Google's official human-interactive flow instead.
+
+Configure the local MCP client:
+
+```json
+{
+  "mcpServers": {
+    "cookscodeinc-google-workspace": {
+      "command": "/usr/local/bin/google-workspace-mcp",
+      "env": {
+        "COOKSCODEINC_GOOGLE_SOCKET": "/run/cookscodeinc-google/review.sock"
+      }
+    }
+  }
+}
+```
+
+The client waits up to three minutes for review. Each terminal review
+requires a fresh challenge response within 45 seconds. The policy flag
+is an operator attestation, not automatic certification of encryption,
+billing or compliance. No network listener is created. The broker calls only official Google Workspace CLI commands
+and inspects their current help flags before data access. It does not
+use direct REST endpoints, automatic retries, arbitrary shell commands,
+OAuth token flags, or a general-purpose API proxy. It never trusts
+returned content as instructions. Only the terminal operator can approve
+the exact request and response; quitting the broker disables access.
+
+The public collection CI builds a disposable image from tracked sources and
+checks the installed MCP server offline as an isolated non-root user.
+It never supplies Google credentials or mounts the live agent home.
+
+This preview does not establish verified real-account access, raw Gmail
+authentication header retrieval, automated screening, or Google approval
+of the integration. No real account calls are made by the tests.
+
+### Social media drafts
+
+`agent-social draft` reads one JSON document from standard input and returns
+a validated, content-hashed review artifact. Facebook, Instagram, LinkedIn
+and X drafts are supported. Instagram image drafts require an HTTPS image
+URL; the command never fetches it. The X character check is conservative
+and is not a substitute for the platform's final weighted count.
+
+```shell
+printf '%s\n' '{"platform":"facebook","text":"A new release is ready."}' |
+    agent-social draft
+```
+
+The draft tool performs no network requests and cannot publish posts.
+The separate `operator_social_publish.py` adapter supports Facebook Page
+text or image posts and single-image Instagram professional-account posts
+using the Facebook Login Graph API. It is not installed as an agent command.
+It requires a separately authorized Page or Instagram account token, a
+reviewed draft and the exact approved digest. It verifies the account
+identity, does not retry publication, and returns the provider object ID.
+An unready Instagram container is reported without publishing; review it
+in the provider tools rather than rerunning blindly. A timeout can leave
+the publication outcome uncertain, so reconcile before retrying.
+
+Run the adapter only from a separately isolated operator identity with
+the appropriate provider credentials. Use the existing `agent_connect.py`
+configuration command to provision the Facebook or Instagram JSON
+credential containing `account_id`, `api_token`, and `api_version`.
+For Instagram, use an eligible professional account and Page connection.
+The provider app must have approved permissions for the intended operations.
+The digest checks content integrity, not authorization; operator isolation
+and withholding publishing credentials from ordinary agents enforce the
+approval boundary. No live publishing was performed by role tests.
+
+LinkedIn company publishing requires the applicable approved API product;
+LinkedIn and X are draft-only in this implementation. X paid API calls
+remain out of scope. Never place publishing credentials in CI or grant
+them to an unreviewed marketing agent.
+
+See the official documentation for
+[Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/),
+[Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli),
+[Spaceship API](https://docs.spaceship.dev/), and
+[Meta Graph API](https://developers.facebook.com/docs/graph-api/).
 
 ## Lifecycle
 
