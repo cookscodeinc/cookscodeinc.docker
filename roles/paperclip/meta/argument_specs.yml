@@ -27,7 +27,7 @@ argument_specs:
       paperclip_teardown_remove_data:
         type: "bool"
         default: false
-        description: "Explicitly remove persistent data and authentication secrets during teardown."
+        description: "Reserved compatibility flag; true is rejected to protect persistent state."
       paperclip_teardown_remove_images:
         type: "bool"
         default: false
