@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+cubicle_directory:
+  base: "{{ cubicle_base_dir | default('/opt/cubicle') }}"
+  assets: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/assets' }}"
+  status: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/status' }}"
+cubicle_file:
+  compose: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/compose.yml' }}"
+  archive: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/cubicle-0.38.2.tgz' }}"
+  server: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/status_server.py' }}"
+  ingress: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/nginx.conf' }}"
+  registry: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/status/registry.json' }}"

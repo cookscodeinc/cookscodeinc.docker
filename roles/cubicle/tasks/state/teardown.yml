@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Stop the office stack"
+  ansible.builtin.include_tasks: "uninstall.yml"
+
+- name: "Remove only reviewed office deployment files"
+  ansible.builtin.file:
+    path: "{{ cubicle_config_file }}"
+    state: "absent"
+  loop:
+    - "{{ cubicle_file.compose }}"
+    - "{{ cubicle_file.ingress }}"
+    - "{{ cubicle_file.server }}"
+  loop_control:
+    loop_var: "cubicle_config_file"
+    label: "{{ cubicle_config_file }}"
+  when: cubicle_compose_stat.stat.exists
+  become: true
