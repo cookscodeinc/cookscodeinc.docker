@@ -56,17 +56,32 @@
       when: not (agent_vm_lab_effective_approved | bool) or ansible_check_mode
 
   tasks:
+    - name: "Require the same-run verified image export when selected"
+      ansible.builtin.assert:
+        that:
+          - groups.get("agent_vm_image_controllers", []) | length == 1
+          - hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export is defined
+      when: agent_vm_use_prepared_image | default(false) | bool
+
     - name: "Install the authenticated offline virtualization packages"
       ansible.builtin.include_role:
         name: "cookscodeinc.pkgs.libvirt"
       vars:
         libvirt_state: "present"
         libvirt_offline: true
-        libvirt_offline_auto_prepare: "{{ agent_vm_lab_auto_prepare | default(false) }}"
-        libvirt_offline_workspace: "{{ agent_vm_lab_workspace | default('') }}"
-        libvirt_offline_baseline_sha256: "{{ agent_vm_lab_baseline_sha256 | default('') }}"
+        libvirt_offline_auto_prepare: >-
+          {{ true if agent_vm_use_prepared_image | default(false) | bool
+             else agent_vm_lab_auto_prepare | default(false) }}
+        libvirt_offline_workspace: >-
+          {{ (hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export.baseline | dirname)
+             if agent_vm_use_prepared_image | default(false) | bool else agent_vm_lab_workspace | default("") }}
+        libvirt_offline_baseline_sha256: >-
+          {{ hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export.baseline_sha256
+             if agent_vm_use_prepared_image | default(false) | bool else agent_vm_lab_baseline_sha256 | default("") }}
         libvirt_offline_bundle_dir: "{{ agent_vm_lab_bundle_dir | default('') }}"
-        libvirt_offline_baseline: "{{ agent_vm_lab_baseline }}"
+        libvirt_offline_baseline: >-
+          {{ hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export.baseline
+             if agent_vm_use_prepared_image | default(false) | bool else agent_vm_lab_baseline }}
         libvirt_offline_manifest_sha256: "{{ agent_vm_lab_manifest_sha256 | default('') }}"
         libvirt_offline_guest_uuid: "{{ agent_vm_lab_uuid }}"
 

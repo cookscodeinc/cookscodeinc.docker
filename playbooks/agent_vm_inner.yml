@@ -11,7 +11,12 @@
     agent_inner_name: "{{ agent_vm_inner_name | default('agent-disposable') }}"
     agent_inner_approved: "{{ agent_vm_inner_approved | default(false) }}"
     agent_inner_uuid: "{{ agent_vm_inner_uuid | default('') }}"
-    agent_inner_image_sha: "{{ agent_vm_inner_image_sha256 | default('') }}"
+    agent_inner_image_sha: >-
+      {{ hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export.image_sha256
+         if agent_vm_use_prepared_image | default(false) | bool else agent_vm_inner_image_sha256 | default("") }}
+    agent_inner_controller_image: >-
+      {{ hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export.image
+         if agent_vm_use_prepared_image | default(false) | bool else agent_vm_inner_image_file | default("") }}
     agent_inner_source_directory: "/var/lib/libvirt/images/agent-verified-source"
     agent_inner_source: "{{ agent_inner_source_directory }}/ubuntu-{{ agent_inner_image_sha }}.img"
   pre_tasks:
@@ -61,11 +66,17 @@
     - name: "Prepare verified source and prerequisites before any retirement"
       when: agent_inner_action in ["present", "rebuild"]
       block:
+        - name: "Require the same-run verified image export when selected"
+          ansible.builtin.assert:
+            that:
+              - groups.get("agent_vm_image_controllers", []) | length == 1
+              - hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export is defined
+          when: agent_vm_use_prepared_image | default(false) | bool
+
         - name: "Validate source, public key and creation settings"
           ansible.builtin.assert:
             that:
-              - agent_vm_inner_image_file is defined
-              - agent_vm_inner_image_file is match("^/")
+              - agent_inner_controller_image is match("^/")
               - agent_inner_image_sha is match("^[0-9a-f]{64}$")
               - agent_vm_inner_ssh_public_key is defined
               - agent_vm_inner_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
@@ -77,7 +88,7 @@
               - agent_vm_inner_disk_gib | default(16) | int <= 128
         - name: "Inspect the locally verified source image"
           ansible.builtin.stat:
-            path: "{{ agent_vm_inner_image_file }}"
+            path: "{{ agent_inner_controller_image }}"
             follow: false
             checksum_algorithm: "sha256"
           delegate_to: "localhost"
@@ -154,7 +165,7 @@
                 and agent_inner_cached_source.stat.checksum == agent_inner_image_sha)
         - name: "Copy only the verified image without replacement"
           ansible.builtin.copy:
-            src: "{{ agent_vm_inner_image_file }}"
+            src: "{{ agent_inner_controller_image }}"
             dest: "{{ agent_inner_source }}"
             owner: "root"
             group: "root"

@@ -86,6 +86,50 @@ acceptance. Package maintainer scripts may start lab services and create
 a default internal network. Do not weaken the outer firewall or give
 the lab package-download egress.
 
+### One-command connected-controller preparation
+
+For a new isolated lab, the combined lifecycle can verify the signed image,
+extract its package baseline read-only, resolve authenticated offline
+packages and define the disconnected guest. Add a local controller to the
+private inventory and opt in to each authorized stage:
+
+```yaml
+all:
+  children:
+    agent_vm_image_controllers:
+      hosts:
+        localhost:
+          ansible_connection: "local"
+          agent_vm_prepare_offline_approved: false
+          agent_vm_prepare_workspace: "/path/to/private/workspace"
+          agent_vm_prepare_image_release: "<reviewed YYYYMMDD>"
+          agent_vm_prepare_image_sha256: "<reviewed signed SHA-256>"
+    agent_vm_labs:
+      hosts:
+        example-lab:
+          ansible_host: "<private isolated lab address>"
+          ansible_connection: "ssh"
+          agent_vm_lab_uuid: "<reviewed lab product UUID>"
+          agent_vm_use_prepared_image: true
+          agent_vm_lab_install_approved: false
+          agent_vm_inner_action: "present"
+          agent_vm_inner_approved: false
+          agent_vm_inner_ssh_public_key: "<dedicated Ed25519 public key>"
+```
+
+Use verified SSH host keys, a trusted local Ubuntu controller and authorized
+privilege escalation. The image preparation stage is disabled by default.
+When approved it installs the optional image inspection tools via Pkgs,
+verifies the signed release through Utils and exports the exact image and
+package baseline to the private normal-user workspace. When selected, the
+subsequent lab and inner guest stages consume the same-run export.
+No internet access is granted to the isolated lab. A mismatched existing
+package baseline stops rather than upgrading packages; use the retained
+accepted bundle for repeat installations or disable installation on an
+already prepared lab. No existing fixture is destroyed unless a separately
+approved, UUID-bound rebuild or teardown is requested. The outer lab and
+its network isolation must already have been accepted.
+
 ### Optional automatic offline package preparation
 
 The lab playbook can prepare the authenticated offline archives using the
