@@ -1,6 +1,27 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Read Docker Engine version for private port publication
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "version"
+      - "--format"
+      - "{% raw %}{{.Server.Version}}{% endraw %}"
+  register: paperclip_engine_version
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: Require Docker Engine with loopback publication security fixes
+  ansible.builtin.assert:
+    that:
+      - paperclip_engine_version.stdout | trim is match("^[0-9]+[.][0-9]+[.][0-9]+")
+      - (paperclip_engine_version.stdout | trim).split(".")[0] | int >= 28
+    fail_msg: >-
+      Docker Engine 28 or newer is required for private loopback publication.
+      Upgrade the engine separately before deploying Paperclip.
+
 - name: Execute Paperclip configuration tasks
   ansible.builtin.include_tasks: "configure/main.yml"
 
