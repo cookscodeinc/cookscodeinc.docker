@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Validate the private virtual office configuration"
+  ansible.builtin.assert:
+    that:
+      - cubicle_container_engine == "docker"
+      - cubicle_state in ["present", "absent", "teardown"]
+      - cubicle_base_dir is match("^/opt/([A-Za-z0-9_-]+/)*cubicle$")
+      - cubicle_external_port | int >= 1024
+      - cubicle_external_port | int <= 65535
+      - cubicle_image is match("^docker[.]io/library/python@sha256:[0-9a-f]{64}$")
+      - cubicle_ingress_image is match("^docker[.]io/library/nginx@sha256:[0-9a-f]{64}$")
+      - cubicle_company is match("^[A-Za-z0-9][A-Za-z0-9 .,'-]{0,63}$")
+      - cubicle_agents | length <= 128
+
+- name: "Validate each approved display alias"
+  ansible.builtin.assert:
+    that:
+      - cubicle_agent.key is match("^[a-z0-9-]{1,64}$")
+      - cubicle_agent.value.keys() | sort == ["name", "role"]
+      - cubicle_agent.value.name is match("^[A-Za-z0-9][A-Za-z0-9 .,'-]{0,63}$")
+      - cubicle_agent.value.role in ["engineering", "security", "operations"]
+  loop: "{{ cubicle_agents | dict2items }}"
+  loop_control:
+    loop_var: "cubicle_agent"
+    label: "{{ cubicle_agent.key }}"
+
+- name: "Report the private office endpoint"
+  ansible.builtin.debug:
+    msg: "Cubicle {{ cubicle_state }} at http://localhost:{{ cubicle_external_port }}"
+  when: cubicle_debug_mode | bool
+
+- name: "Verify the dedicated deployment paths before any lifecycle operation"
+  ansible.builtin.include_tasks: "configure/00_validate.yml"
+  when:
+    - cubicle_deploy_approved | bool
+    - not ansible_check_mode
+
+- name: "Deploy the private read-only office"
+  ansible.builtin.include_tasks: "state/install.yml"
+  when:
+    - cubicle_deploy_approved | bool
+    - not ansible_check_mode
+    - cubicle_state == "present"
+
+- name: "Stop the private office"
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when:
+    - cubicle_deploy_approved | bool
+    - not ansible_check_mode
+    - cubicle_state == "absent"
+
+- name: "Retire only office configuration"
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when:
+    - cubicle_deploy_approved | bool
+    - not ansible_check_mode
+    - cubicle_state == "teardown"

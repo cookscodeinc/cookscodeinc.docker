@@ -1,0 +1,65 @@
+{# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+{%- macro compose() -%}
+---
+name: "cookscodeinc-cubicle"
+services:
+  office:
+    image: {{ cubicle_image | to_json }}
+    pull_policy: {{ ("always" if cubicle_pull_images | bool else "missing") | to_json }}
+    restart: "unless-stopped"
+    user: "65534:65534"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    command: ["python", "-I", "-B", "/app/server.py", "--assets", "/app/assets",
+              "--status", "/app/status", "--public-port", "{{ cubicle_external_port }}"]
+    labels:
+      org.cookscodeinc.cubicle.registry: {{ ({"company": cubicle_company, "agents": cubicle_agents} | to_json | hash('sha256')) | to_json }}
+      org.cookscodeinc.cubicle.renderer: {{ (lookup('ansible.builtin.file', role_path + '/files/status_server.py') | hash('sha256')) | to_json }}
+    volumes:
+      - {{ (cubicle_file.server ~ ':/app/server.py:ro') | to_json }}
+      - {{ (cubicle_directory.assets ~ ':/app/assets:ro') | to_json }}
+      - {{ (cubicle_directory.status ~ ':/app/status:ro') | to_json }}
+    networks: ["office"]
+    pids_limit: 32
+    mem_limit: "128m"
+    cpus: "0.5"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "2"
+  ingress:
+    image: {{ cubicle_ingress_image | to_json }}
+    pull_policy: {{ ("always" if cubicle_pull_images | bool else "missing") | to_json }}
+    restart: "unless-stopped"
+    user: "101:101"
+    entrypoint: ["nginx"]
+    command: ["-e", "stderr", "-g", "daemon off;", "-c", "/etc/nginx/nginx.conf"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777"]
+    volumes:
+      - {{ (cubicle_file.ingress ~ ':/etc/nginx/nginx.conf:ro') | to_json }}
+    ports:
+      - {{ ("127.0.0.1:" ~ cubicle_external_port ~ ":8080") | to_json }}
+    networks: ["office", "ingress"]
+    depends_on: ["office"]
+    pids_limit: 32
+    mem_limit: "64m"
+    cpus: "0.5"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "2"
+networks:
+  office:
+    driver: "bridge"
+    internal: true
+  ingress:
+    driver: "bridge"
+{%- endmacro -%}
+{{- compose() -}}
