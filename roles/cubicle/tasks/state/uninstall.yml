@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Inspect existing office Compose configuration"
+  ansible.builtin.stat:
+    path: "{{ cubicle_file.compose }}"
+    follow: false
+  register: cubicle_compose_stat
+  become: true
+
+- name: "Refuse an unexpected configuration object"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not cubicle_compose_stat.stat.exists
+        or (cubicle_compose_stat.stat.isreg and cubicle_compose_stat.stat.uid == 0
+        and cubicle_compose_stat.stat.nlink == 1 and cubicle_compose_stat.stat.mode == "0600")
+
+- name: "Stop office without deleting data"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ cubicle_directory.base }}"
+    container_engine_platform_type: "{{ cubicle_container_engine }}"
+    container_engine_desired_state: "absent"
+    container_engine_trigger_condition: true
+  when: cubicle_compose_stat.stat.exists
+  become: true
