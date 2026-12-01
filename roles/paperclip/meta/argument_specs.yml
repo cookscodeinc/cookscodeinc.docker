@@ -98,3 +98,10 @@ argument_specs:
         type: "int"
         default: 512
         description: "Maximum container process count."
+  controller_acceptance:
+    short_description: "Validate the packaged controller without deploying workers."
+    options:
+      paperclip_controller_acceptance_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval to exercise the local controller with temporary state."
