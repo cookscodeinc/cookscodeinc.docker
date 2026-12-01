@@ -1,0 +1,135 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Inspect Paperclip deployment directory before configuration"
+  ansible.builtin.stat:
+    path: "{{ paperclip_directory.base }}"
+    follow: false
+  register: paperclip_base_stat
+  become: true
+
+- name: "Require a dedicated root-owned Paperclip directory"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not paperclip_base_stat.stat.exists
+        or (paperclip_base_stat.stat.isdir and not paperclip_base_stat.stat.islnk
+        and paperclip_base_stat.stat.uid == 0)
+    fail_msg: "Existing Paperclip base directory is not an owned deployment directory."
+
+- name: "Create private Paperclip deployment directory"
+  ansible.builtin.file:
+    path: "{{ paperclip_directory.base }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0750"
+  become: true
+
+- name: "Inspect Paperclip persistent state and secret paths"
+  ansible.builtin.stat:
+    path: "{{ paperclip_path }}"
+    follow: false
+  loop:
+    - "{{ paperclip_directory.data }}"
+    - "{{ paperclip_file.secrets }}"
+  loop_control:
+    loop_var: "paperclip_path"
+    label: "{{ paperclip_path }}"
+  register: paperclip_paths
+  become: true
+
+- name: "Require expected persistent state and secret object types"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not paperclip_paths.results[0].stat.exists
+        or (paperclip_paths.results[0].stat.isdir and not paperclip_paths.results[0].stat.islnk
+        and paperclip_paths.results[0].stat.uid == 1000)
+      - >-
+        not paperclip_paths.results[1].stat.exists
+        or (paperclip_paths.results[1].stat.isreg and not paperclip_paths.results[1].stat.islnk
+        and paperclip_paths.results[1].stat.uid == 0 and paperclip_paths.results[1].stat.nlink == 1)
+      - not paperclip_paths.results[0].stat.exists or paperclip_paths.results[1].stat.exists
+    fail_msg: "Restore matching Paperclip secrets before using an existing data directory."
+
+- name: "Read persistent Paperclip authentication secrets"
+  ansible.builtin.slurp:
+    src: "{{ paperclip_file.secrets }}"
+  register: paperclip_existing_secrets
+  become: true
+  no_log: true
+  when: paperclip_paths.results[1].stat.exists
+
+- name: "Validate existing authentication and signing secrets"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (paperclip_existing_secrets.content | b64decode).splitlines() | length == 2
+      - >-
+        (paperclip_existing_secrets.content | b64decode)
+        is search("(?m)^BETTER_AUTH_SECRET=[0-9a-fA-F]{64}$")
+      - >-
+        (paperclip_existing_secrets.content | b64decode)
+        is search("(?m)^PAPERCLIP_TOOL_ACTION_SIGNING_SECRET=[0-9a-fA-F]{64}$")
+      - >-
+        (paperclip_existing_secrets.content | b64decode).splitlines()
+        | map("regex_replace", "^[^=]+=", "") | unique | list | length == 2
+      - >-
+        paperclip_auth_secret == ""
+        or ("BETTER_AUTH_SECRET=" ~ paperclip_auth_secret)
+        in (paperclip_existing_secrets.content | b64decode).splitlines()
+      - >-
+        paperclip_tool_signing_secret == ""
+        or ("PAPERCLIP_TOOL_ACTION_SIGNING_SECRET=" ~ paperclip_tool_signing_secret)
+        in (paperclip_existing_secrets.content | b64decode).splitlines()
+    fail_msg: "Existing Paperclip secrets are invalid or do not match the supplied values."
+  when: paperclip_paths.results[1].stat.exists
+  no_log: true
+
+- name: "Initialize independent stable Paperclip secrets"
+  ansible.builtin.copy:
+    content: |
+      BETTER_AUTH_SECRET={{
+        paperclip_auth_secret if paperclip_auth_secret | length > 0
+        else lookup("ansible.builtin.password", "/dev/null length=64 chars=hexdigits")
+      }}
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET={{
+        paperclip_tool_signing_secret if paperclip_tool_signing_secret | length > 0
+        else lookup("ansible.builtin.password", "/dev/null length=64 chars=hexdigits")
+      }}
+    dest: "{{ paperclip_file.secrets }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    force: false
+  become: true
+  no_log: true
+
+- name: "Enforce private Paperclip secret file permissions"
+  ansible.builtin.file:
+    path: "{{ paperclip_file.secrets }}"
+    state: "file"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  no_log: true
+
+- name: "Create persistent Paperclip state owned by the non-root container"
+  ansible.builtin.file:
+    path: "{{ paperclip_directory.data }}"
+    state: "directory"
+    owner: "1000"
+    group: "1000"
+    mode: "0700"
+  become: true
+
+- name: "Deploy private Paperclip Compose configuration"
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ paperclip_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true

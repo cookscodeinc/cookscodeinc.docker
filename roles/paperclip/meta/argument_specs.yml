@@ -1,0 +1,95 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy the authenticated private Paperclip management interface."
+    description:
+      - "Deploy a digest-pinned management interface using the shared container engine."
+      - "Preserve database and authentication secrets; no worker execution is provisioned."
+    author:
+      - "Jared W. Cook"
+    options:
+      paperclip_container_engine:
+        type: "str"
+        choices: ["docker"]
+        default: "docker"
+        description: "Supported container engine."
+      paperclip_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: "Deploy, stop, or remove deployment configuration."
+      paperclip_debug_mode:
+        type: "bool"
+        default: false
+        description: "Display non-sensitive role diagnostics."
+      paperclip_teardown_remove_data:
+        type: "bool"
+        default: false
+        description: "Explicitly remove persistent data and authentication secrets during teardown."
+      paperclip_teardown_remove_images:
+        type: "bool"
+        default: false
+        description: "Ask the shared container engine to remove images during teardown."
+      paperclip_image:
+        type: "str"
+        default: "ghcr.io/paperclipai/paperclip@sha256:bdf38d10544dc6c831e16dc027f23ad586353ef3be1a1b2c6979e63b956aceb1"
+        description: "Immutable official Paperclip container digest."
+      paperclip_pull_images:
+        type: "bool"
+        default: false
+        description: "Ask the shared container engine to pull images."
+      paperclip_restart_policy:
+        type: "str"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+        default: "unless-stopped"
+        description: "Container restart policy."
+      paperclip_base_dir:
+        type: "path"
+        default: "/opt/paperclip"
+        description: "Absolute dedicated base path for deployment and persistent state."
+      paperclip_auth_secret:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Initial 64-character hexadecimal authentication secret; empty generates one."
+      paperclip_tool_signing_secret:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Independent 64-character hexadecimal tool-action signing secret; empty generates one."
+      paperclip_bind_ip:
+        type: "str"
+        choices: ["127.0.0.1", "::1"]
+        default: "127.0.0.1"
+        description: "Loopback interface for private host access."
+      paperclip_external_port:
+        type: "int"
+        default: 3100
+        description: "Host loopback port for the management interface."
+      paperclip_public_url:
+        type: "str"
+        default: "http://localhost:3100"
+        description: "Canonical browser origin; use HTTPS for non-loopback proxy access."
+      paperclip_allowed_hostnames:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Explicit additional accepted hostnames."
+      paperclip_shared_network:
+        type: "str"
+        default: ""
+        description: "Optional existing trusted reverse proxy network; not a worker network."
+      paperclip_memory_limit:
+        type: "str"
+        default: "4g"
+        description: "Container memory limit."
+      paperclip_cpu_limit:
+        type: "str"
+        default: "2.0"
+        description: "Container CPU limit."
+      paperclip_pids_limit:
+        type: "int"
+        default: 512
+        description: "Maximum container process count."
