@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Verify and configure the assigned Cloudflare account token"
+  community.docker.docker_container_exec:
+    container: "{{ desktop_commander_container_name }}"
+    user: >-
+      {{ (getent_passwd[desktop_commander_system_user][1] | string)
+         ~ ":" ~ (getent_passwd[desktop_commander_system_user][2] | string) }}
+    argv:
+      - "/usr/local/bin/agent-connect"
+      - "cloudflare"
+      - "configure"
+    stdin: >-
+      {{ {"account_id": desktop_commander_cloudflare_account_id,
+          "api_token": desktop_commander_cloudflare_api_token} | to_json }}
+    stdin_add_newline: true
+  register: desktop_commander_cloudflare_configured
+  changed_when: desktop_commander_cloudflare_configured.stdout | default("") | trim == "changed"
+  failed_when: desktop_commander_cloudflare_configured.rc | default(1) != 0
+  when: desktop_commander_manage_cloudflare | bool
+  no_log: true
+  become: true
+
+- name: "Configure the assigned Spaceship registrar credential"
+  community.docker.docker_container_exec:
+    container: "{{ desktop_commander_container_name }}"
+    user: >-
+      {{ (getent_passwd[desktop_commander_system_user][1] | string)
+         ~ ":" ~ (getent_passwd[desktop_commander_system_user][2] | string) }}
+    argv:
+      - "/usr/local/bin/agent-connect"
+      - "spaceship"
+      - "configure"
+    stdin: >-
+      {{ {"api_key": desktop_commander_spaceship_api_key,
+          "api_secret": desktop_commander_spaceship_api_secret} | to_json }}
+    stdin_add_newline: true
+  register: desktop_commander_spaceship_configured
+  changed_when: desktop_commander_spaceship_configured.stdout | default("") | trim == "changed"
+  failed_when: desktop_commander_spaceship_configured.rc | default(1) != 0
+  when: desktop_commander_manage_spaceship | bool
+  no_log: true
+  become: true

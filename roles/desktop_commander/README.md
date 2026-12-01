@@ -249,11 +249,149 @@ other applications may still depend on it.
 | `desktop_commander_tmpfs_size` | str | Private `/tmp` size. | `256m` |
 | `desktop_commander_memory_limit` | str | Container memory limit. | `1g` |
 | `desktop_commander_pids_limit` | int | Container process limit. | `512` |
+| `desktop_commander_install_agent_tools` | bool | Install the pinned optional toolchain. | `false` |
+| `desktop_commander_manage_cloudflare` | bool | Provision the assigned account-owned API token. | `false` |
+| `desktop_commander_cloudflare_account_id` | str | Account identifier. | `""` |
+| `desktop_commander_cloudflare_api_token` | str | Vault-managed scoped account token. | `""` |
+| `desktop_commander_manage_spaceship` | bool | Provision registrar credentials. | `false` |
+| `desktop_commander_spaceship_api_key` | str | Vault-managed registrar key. | `""` |
+| `desktop_commander_spaceship_api_secret` | str | Vault-managed registrar secret. | `""` |
 
 The account, home path, Docker engine, and base directory are intentionally
 checked against fixed safe values.
 
 Git and GitHub CLI management require the optional development image.
+
+## Local integrations
+
+The optional integration toolchain is usable from Desktop Commander, an
+isolated development image, or an independently provisioned agent. Its
+build-time installer and Python entry points are in `files/agent_tools/`.
+Use the same reviewed files when building another agent image. Do not run
+the image installer as root on a shared workstation. No MCP service, agent
+network, OAuth authorization or new privilege is enabled by installation.
+
+Enable `desktop_commander_build_development_image` and
+`desktop_commander_install_agent_tools` together. The installer uses a locked
+npm dependency graph for Cloudflare CLI and Wrangler, and checksum-pinned
+Google Workspace CLI binaries for x86-64 and ARM64. A changed upstream binary
+requires review and an updated checksum rather than an automatic upgrade.
+
+GitHub CLI and Google Cloud CLI remain available through the existing
+development image. Google Workspace authorization requires a separate
+operator-approved OAuth client and the official `gwscli auth login` flow.
+Choose narrowly scoped Calendar, Gmail or Drive access as needed; never
+reuse a personal all-access account. CLI login and provider consent are not
+performed by the role.
+
+For Cloudflare, use an account-owned API token restricted to the specific
+account and resources. The role verifies the token before atomically storing
+it in the dedicated account's owner-only configuration directory. It
+never writes tokens into image layers, build arguments, Compose environment
+variables or logs. Registrar credentials are separately provisioned for the
+read-only availability operation. Use Vault variables, never literal secrets.
+
+```yaml
+desktop_commander_build_development_image: true
+desktop_commander_install_agent_tools: true
+desktop_commander_manage_cloudflare: true
+desktop_commander_cloudflare_account_id: "{{ vault_cloudflare_account_id }}"
+desktop_commander_cloudflare_api_token: "{{ vault_cloudflare_agent_api_token }}"
+```
+
+Inside the assigned development environment:
+
+```shell
+agent-connect cloudflare verify
+agent-connect cloudflare cf --help
+agent-connect cloudflare wrangler --version
+agent-connect spaceship availability example.com
+gwscli version
+```
+
+Credentials persist under `~/.config/cookscodeinc/` with mode 0600.
+They are accessible to all processes running as that same agent identity.
+This is not a security boundary between processes sharing a user. Assign
+different operating system identities or isolated guests to agents with
+different privileges. Turning management off preserves the existing files;
+revoke the corresponding token at the provider and remove its local file
+when retiring an integration. Existing lifecycle and home preservation
+behavior remains unchanged.
+
+### Portable MCP access
+
+The optional toolchain includes a standard-input/output MCP server. It does
+not bind a network port, start a background service or expose arbitrary
+shell execution. Its tools verify the assigned Cloudflare token, check
+registrar availability, and prepare social drafts. Account writes and
+publishing are not exposed. Use the full provider CLI separately for
+explicitly authorized administrative changes.
+
+A local MCP client in the installed agent environment can use:
+
+```json
+{
+  "mcpServers": {
+    "cookscodeinc-agent-tools": {
+      "command": "/usr/local/bin/agent-mcp"
+    }
+  }
+}
+```
+
+For a different agent environment, copy the reviewed tool directory, install
+its locked dependencies using `npm ci --ignore-scripts --no-audit --no-fund`,
+and set the client command to `node` with the absolute path of
+`agent_mcp.mjs` as its argument. The client must run with the intended
+separate non-root identity and have Python 3 at `/usr/bin/python3`.
+Run `npm test` to validate the actual stdio protocol without using real
+provider credentials. Native ChatGPT workspaces and scheduled tasks are
+not exported by this local interface.
+
+### Social media drafts
+
+`agent-social draft` reads one JSON document from standard input and returns
+a validated, content-hashed review artifact. Facebook, Instagram, LinkedIn
+and X drafts are supported. Instagram image drafts require an HTTPS image
+URL; the command never fetches it. The X character check is conservative
+and is not a substitute for the platform's final weighted count.
+
+```shell
+printf '%s\n' '{"platform":"facebook","text":"A new release is ready."}' |
+    agent-social draft
+```
+
+The draft tool performs no network requests and cannot publish posts.
+The separate `operator_social_publish.py` adapter supports Facebook Page
+text or image posts and single-image Instagram professional-account posts
+using the Facebook Login Graph API. It is not installed as an agent command.
+It requires a separately authorized Page or Instagram account token, a
+reviewed draft and the exact approved digest. It verifies the account
+identity, does not retry publication, and returns the provider object ID.
+An unready Instagram container is reported without publishing; review it
+in the provider tools rather than rerunning blindly. A timeout can leave
+the publication outcome uncertain, so reconcile before retrying.
+
+Run the adapter only from a separately isolated operator identity with
+the appropriate provider credentials. Use the existing `agent_connect.py`
+configuration command to provision the Facebook or Instagram JSON
+credential containing `account_id`, `api_token`, and `api_version`.
+For Instagram, use an eligible professional account and Page connection.
+The provider app must have approved permissions for the intended operations.
+The digest checks content integrity, not authorization; operator isolation
+and withholding publishing credentials from ordinary agents enforce the
+approval boundary. No live publishing was performed by role tests.
+
+LinkedIn company publishing requires the applicable approved API product;
+LinkedIn and X are draft-only in this implementation. X paid API calls
+remain out of scope. Never place publishing credentials in CI or grant
+them to an unreviewed marketing agent.
+
+See the official documentation for
+[Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/),
+[Google Workspace CLI](https://developers.google.com/workspace/guides/workspace-cli),
+[Spaceship API](https://docs.spaceship.dev/), and
+[Meta Graph API](https://developers.facebook.com/docs/graph-api/).
 
 ## Lifecycle
 
