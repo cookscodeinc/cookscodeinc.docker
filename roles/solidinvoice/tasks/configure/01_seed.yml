@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Reserve a new private SolidInvoice deployment directory"
+  ansible.builtin.command:
+    argv: ["mkdir", "--mode=0700", "--", "{{ solidinvoice_directory.base }}"]
+  changed_when: true
+  become: true
+  when: solidinvoice_path_check.stdout == "vacant"
+
+- name: "Create the new deployment ownership marker"
+  ansible.builtin.copy:
+    content: "cookscodeinc.docker.solidinvoice:v1\n"
+    dest: "{{ solidinvoice_file.marker }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    force: false
+  become: true
+  when: solidinvoice_path_check.stdout == "vacant"
+
+- name: "Create private application data storage"
+  ansible.builtin.file:
+    path: "{{ solidinvoice_directory.data }}"
+    state: "directory"
+    owner: "1000"
+    group: "1000"
+    mode: "0700"
+  become: true
+
+- name: "Render the restricted ingress configuration"
+  ansible.builtin.template:
+    src: "nginx.conf.j2"
+    dest: "{{ solidinvoice_file.ingress }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+
+- name: "Render the private candidate Compose configuration"
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ solidinvoice_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
