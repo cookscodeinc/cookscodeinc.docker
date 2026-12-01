@@ -20,6 +20,19 @@
   when: desktop_commander_build_development_image | bool
   become: true
 
+- name: "Stage the portable agent integration toolchain"
+  ansible.builtin.copy:
+    src: "agent_tools/"
+    dest: "{{ desktop_commander_directory.build }}/agent_tools/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_agent_tools | bool
+  become: true
+
 - name: "Render Desktop Commander development image Dockerfile"
   ansible.builtin.template:
     src: "Dockerfile.j2"

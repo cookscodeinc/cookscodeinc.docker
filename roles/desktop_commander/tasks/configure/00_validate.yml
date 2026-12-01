@@ -49,6 +49,33 @@
       the expected GitHub account username.
   when: desktop_commander_manage_gh | bool
 
+- name: "Validate optional local agent tools"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Agent integration tools require the development image."
+  when: desktop_commander_install_agent_tools | bool
+
+- name: "Validate explicitly assigned Cloudflare credentials"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_agent_tools | bool
+      - desktop_commander_cloudflare_account_id is match("^[a-f0-9]{32}$")
+      - desktop_commander_cloudflare_api_token | length > 0
+    fail_msg: "Cloudflare credential management requires the optional tools and a scoped account token."
+  when: desktop_commander_manage_cloudflare | bool
+  no_log: true
+
+- name: "Validate explicitly assigned Spaceship credentials"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_agent_tools | bool
+      - desktop_commander_spaceship_api_key | length > 0
+      - desktop_commander_spaceship_api_secret | length > 0
+    fail_msg: "Spaceship credential management requires the optional tools and a scoped registrar credential."
+  when: desktop_commander_manage_spaceship | bool
+  no_log: true
+
 - name: "Resolve the dedicated Desktop Commander host account"
   ansible.builtin.getent:
     database: "passwd"

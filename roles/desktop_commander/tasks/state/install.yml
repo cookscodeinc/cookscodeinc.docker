@@ -28,3 +28,9 @@
   when:
     - desktop_commander_manage_gh | bool
     - not ansible_check_mode
+
+- name: "Configure assigned local agent integration credentials"
+  ansible.builtin.include_tasks: "configure/04_agent_tools.yml"
+  when:
+    - desktop_commander_install_agent_tools | bool
+    - not ansible_check_mode
