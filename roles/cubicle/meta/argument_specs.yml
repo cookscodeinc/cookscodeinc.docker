@@ -53,3 +53,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Pull digest-pinned runtime images explicitly."
+  acceptance:
+    short_description: "Inspect the deployed office without modifying its state."
+    options:
+      cubicle_acceptance_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval for the read-only deployed office acceptance checks."
