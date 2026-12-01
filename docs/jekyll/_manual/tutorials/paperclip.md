@@ -94,7 +94,9 @@ internal network publication failure.
 
 ## Update, stop and recover
 
-Normal removal retains data. Explicit data teardown is destructive.
+Normal removal and teardown retain data and authentication secrets. The
+legacy data removal flag is rejected before any lifecycle action. Use a
+separately reviewed retirement procedure with a tested backup.
 Recover failed startup from logs and the matching backup, not by regenerating
 authentication keys or deleting state.
 
