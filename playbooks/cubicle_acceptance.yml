@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Verify the deployed private virtual office"
+  hosts: "cubicle_servers"
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: "Run the explicitly approved office acceptance checks"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.docker.cubicle"
+        tasks_from: "acceptance"
+      when:
+        - cubicle_acceptance_approved | default(false) | bool
+        - not ansible_check_mode

@@ -1,0 +1,104 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicit inspection approval and the dedicated office path"
+  ansible.builtin.assert:
+    that:
+      - cubicle_acceptance_approved | bool
+      - cubicle_base_dir is match("^/opt/([A-Za-z0-9_-]+/)*cubicle$")
+      - cubicle_external_port | int >= 1024
+      - cubicle_external_port | int <= 65535
+      - cubicle_image is match("^docker[.]io/library/python@sha256:[0-9a-f]{64}$")
+      - cubicle_ingress_image is match("^docker[.]io/library/nginx@sha256:[0-9a-f]{64}$")
+
+- name: "Inspect the existing renderer container"
+  community.docker.docker_container_info:
+    name: "cookscodeinc-cubicle-office-1"
+    docker_host: "unix:///var/run/docker.sock"
+  register: cubicle_acceptance_office
+  become: true
+  no_log: true
+
+- name: "Inspect the existing ingress container"
+  community.docker.docker_container_info:
+    name: "cookscodeinc-cubicle-ingress-1"
+    docker_host: "unix:///var/run/docker.sock"
+  register: cubicle_acceptance_ingress
+  become: true
+  no_log: true
+
+- name: "Inspect the private renderer network"
+  community.docker.docker_network_info:
+    name: "cookscodeinc-cubicle_office"
+    docker_host: "unix:///var/run/docker.sock"
+  register: cubicle_acceptance_network
+  become: true
+  no_log: true
+
+- name: "Inspect the dedicated ingress network"
+  community.docker.docker_network_info:
+    name: "cookscodeinc-cubicle_ingress"
+    docker_host: "unix:///var/run/docker.sock"
+  register: cubicle_acceptance_ingress_network
+  become: true
+  no_log: true
+
+- name: "Require both containers and both networks"
+  ansible.builtin.assert:
+    that:
+      - cubicle_acceptance_office.exists
+      - cubicle_acceptance_ingress.exists
+      - cubicle_acceptance_network.exists
+      - cubicle_acceptance_ingress_network.exists
+
+- name: "Verify actual deployed isolation without publishing raw metadata"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/verify_runtime.py') }}"
+    stdin: >-
+      {{ {"base": cubicle_base_dir, "port": cubicle_external_port | int,
+          "image": cubicle_image, "ingress_image": cubicle_ingress_image,
+          "office": cubicle_acceptance_office.container,
+          "ingress": cubicle_acceptance_ingress.container,
+          "network": cubicle_acceptance_network.network,
+          "ingress_network": cubicle_acceptance_ingress_network.network} | to_json }}
+  register: cubicle_runtime_evidence
+  changed_when: false
+  check_mode: false
+  become: false
+  no_log: true
+
+- name: "Check the status-only endpoint"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ cubicle_external_port }}/api/feed/0"
+    use_proxy: false
+    follow_redirects: "none"
+    status_code: 200
+    timeout: 5
+    return_content: true
+  register: cubicle_acceptance_feed
+  no_log: true
+
+- name: "Verify the approved display registry"
+  ansible.builtin.assert:
+    that:
+      - cubicle_acceptance_feed.json.company == cubicle_company
+      - cubicle_acceptance_feed.json.agents | map(attribute="id") | sort == cubicle_agents.keys() | sort
+      - cubicle_acceptance_feed.json.agents | length == cubicle_agents | length
+  no_log: true
+
+- name: "Require rejection of a non-read method"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ cubicle_external_port }}/api/feed/0"
+    method: "OPTIONS"
+    use_proxy: false
+    follow_redirects: "none"
+    status_code: [403, 405, 501]
+    timeout: 5
+  changed_when: false
+
+- name: "Report verified runtime isolation"
+  ansible.builtin.debug:
+    msg: "{{ cubicle_runtime_evidence.stdout | from_json }}"
