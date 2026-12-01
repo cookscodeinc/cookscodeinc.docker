@@ -59,3 +59,7 @@ jobs:
           npm test
           node_modules/.bin/cf --version
           node_modules/.bin/wrangler --version
+
+      - name: Build and smoke-test the isolated integration image
+        timeout-minutes: 15
+        run: bash tests/smoke_desktop_commander_image.sh
