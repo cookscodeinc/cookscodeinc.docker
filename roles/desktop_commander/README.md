@@ -447,3 +447,58 @@ by host operating system permissions.
 GitHub credentials are accessible to the dedicated development account.
 Repository access and token permissions must therefore remain restricted
 to the intended development scope.
+
+
+## Reproducible host and container provisioning
+
+Use the collection playbook instead of manually creating a privileged
+administrator account. Install the reviewed Docker, package and utility
+collections and their dependencies first. An inventory must identify an
+authorized controller account and explicitly select existing protected
+host directories:
+
+```yaml
+---
+all:
+  children:
+    docker_desktop_commander_servers:
+      hosts:
+        agent-host.example.invalid:
+      vars:
+        ansible_user: "administrator"
+        ssh_deny_users: ["chat-gpt"]
+        agent_sandbox_protected_paths:
+          - "/home/administrator"
+        desktop_commander_build_development_image: true
+        agent_environment_manage_gateway: false
+```
+
+Run from the configured controller during an approved maintenance window:
+
+```shell
+ansible-playbook -i inventory.yml cookscodeinc.docker.agent_environment -K
+```
+
+This entry point installs required host tools, provisions Docker when
+absent, applies the existing SSH role with the explicit deny list,
+provisions the restricted host account, checks for legacy host processes,
+and deploys and verifies the container. Use inventory variables to retain
+the SSH denial during subsequent infrastructure runs. An empty protected
+path list is suitable only when explicitly justified for an isolated host.
+
+The playbook validates both Docker configuration and the running process
+identity, group membership, capabilities, seccomp, and privileged socket
+or device absence. No new gateway deployment is selected by default.
+If requested, set matching dedicated internal network names for
+`desktop_commander_shared_network` and `freellmapi_agent_network`.
+An optional `agent_environment_gateway_client_key` is supplied through
+encrypted inventory and installed with owner-only permissions. Do not
+commit credentials or enable unrestricted model routing.
+
+This is a controller-side provisioning playbook, not an agent command.
+The SSH service and container can be reconfigured or restarted. Test on
+a disposable host before use on a workstation. Unknown sudo policy,
+missing protected paths or unexpected active agent processes stop
+deployment. Initial device pairing and provider authorization remain
+operator-controlled. Check mode is a partial preflight, not a deployment
+or runtime containment test.

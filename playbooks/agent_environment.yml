@@ -1,0 +1,280 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Provision the dedicated engineering agent environment"
+  hosts: docker_desktop_commander_servers
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  vars:
+    agent_environment_account: "{{ agent_sandbox_name | default('chat-gpt') }}"
+    agent_environment_home: "{{ desktop_commander_host_home | default('/home/chat-gpt') }}"
+    agent_environment_container_name: "{{ desktop_commander_container_name | default('desktop-commander') }}"
+
+  pre_tasks:
+    - name: "Require the dedicated agent identity and existing inventory security policy"
+      ansible.builtin.assert:
+        that:
+          - ansible_facts["os_family"] == "Debian"
+          - agent_environment_account == (desktop_commander_system_user | default("chat-gpt"))
+          - agent_environment_account == "chat-gpt"
+          - agent_environment_home == "/home/" + agent_environment_account
+          - ansible_user is defined
+          - ansible_user != agent_environment_account
+          - agent_environment_account in (ssh_deny_users | default([]))
+          - agent_sandbox_protected_paths is defined
+          - desktop_commander_state | default("present") == "present"
+
+    - name: "Validate optional gateway credential format without logging its value"
+      ansible.builtin.assert:
+        that:
+          - >-
+            agent_environment_gateway_client_key | default("") | length == 0
+            or (agent_environment_gateway_client_key | default("")) is match("^sk-cp-[A-Za-z0-9_-]{16,256}$")
+      no_log: true
+
+    - name: "Require an explicit shared private network for optional gateway deployment"
+      ansible.builtin.assert:
+        that:
+          - desktop_commander_shared_network | default("") | length > 0
+          - freellmapi_agent_network | default("") == desktop_commander_shared_network
+          - freellmapi_state | default("present") == "present"
+      when: agent_environment_manage_gateway | default(false) | bool
+
+    - name: "Install host access control utilities"
+      ansible.builtin.package:
+        name: ["acl", "sudo"]
+        state: "present"
+
+    - name: "Check whether Docker is installed"
+      ansible.builtin.stat:
+        path: "/usr/bin/docker"
+      register: agent_environment_docker
+
+  tasks:
+    - name: "Provision the container engine when absent"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.pkgs.docker_ce"
+      vars:
+        docker_ce_state: "present"
+        docker_ce_manage_group: false
+      when: not agent_environment_docker.stat.exists
+
+    - name: "Apply the inventory-managed inbound SSH denial"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.pkgs.ssh"
+      vars:
+        ssh_state: "present"
+
+    - name: "Activate the validated SSH configuration"
+      ansible.builtin.meta: flush_handlers
+
+    - name: "Verify the effective SSH configuration includes the agent denial"
+      ansible.builtin.command:
+        argv:
+          - "/usr/sbin/sshd"
+          - "-T"
+          - "-C"
+          - "user={{ agent_environment_account }},host=localhost,addr=127.0.0.1"
+      register: agent_environment_sshd
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: "Require explicit inbound SSH denial"
+      ansible.builtin.assert:
+        that:
+          - >-
+            agent_environment_account in (agent_environment_sshd.stdout_lines
+            | select("match", "^denyusers ") | join(" ")).split()
+      when: not ansible_check_mode
+
+    - name: "Provision and verify the dedicated host sandbox"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.agent_sandbox"
+
+    - name: "Resolve actual dedicated account identifiers after provisioning"
+      ansible.builtin.getent:
+        database: "passwd"
+        key: "{{ agent_environment_account }}"
+        fail_key: true
+      when: not ansible_check_mode
+
+    - name: "Record the expected runtime identity"
+      ansible.builtin.set_fact:
+        agent_environment_expected_identity: >-
+          {{ getent_passwd[agent_environment_account][1] | string
+             ~ ":" ~ getent_passwd[agent_environment_account][2] | string }}
+      when: not ansible_check_mode
+
+    - name: "Inspect any existing Desktop Commander container"
+      community.docker.docker_container_info:
+        name: "{{ agent_environment_container_name }}"
+      register: agent_environment_existing
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: "Reject active agent processes outside the expected existing container"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - |
+            import os
+            import pwd
+            import re
+            import sys
+            uid = pwd.getpwnam(sys.argv[1]).pw_uid
+            expected = sys.argv[2]
+            for pid in os.listdir("/proc"):
+                if not pid.isdecimal():
+                    continue
+                try:
+                    with open("/proc/" + pid + "/status") as stream:
+                        status = stream.read()
+                    line = next(line for line in status.splitlines() if line.startswith("Uid:"))
+                    if uid not in map(int, line.split()[1:]):
+                        continue
+                    with open("/proc/" + pid + "/cgroup") as stream:
+                        cgroup = stream.read()
+                    if not expected or not re.search(
+                        r"(?:/|docker-)" + re.escape(expected) + r"(?:[./\n]|$)", cgroup
+                    ):
+                        sys.exit("Unexpected existing process for dedicated agent: " + pid)
+                except (FileNotFoundError, ProcessLookupError):
+                    continue
+          - "{{ agent_environment_account }}"
+          - "{{ agent_environment_existing.container.Id if agent_environment_existing.exists else '' }}"
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: "Deploy the isolated Desktop Commander service"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.docker.desktop_commander"
+      when: not ansible_check_mode
+
+    - name: "Verify deployed container isolation"
+      community.docker.docker_container_info:
+        name: "{{ agent_environment_container_name }}"
+      register: agent_environment_container
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: "Require the configured container containment boundary"
+      ansible.builtin.assert:
+        that:
+          - agent_environment_container.exists
+          - agent_environment_container.container.State.Running
+          - agent_environment_container.container.HostConfig.ReadonlyRootfs
+          - not agent_environment_container.container.HostConfig.Privileged
+          - agent_environment_container.container.HostConfig.CapAdd | default([], true) | length == 0
+          - >-
+            agent_environment_container.container.HostConfig.SecurityOpt
+            | select("search", "unconfined") | list | length == 0
+          - "'ALL' in agent_environment_container.container.HostConfig.CapDrop"
+          - >-
+            agent_environment_container.container.HostConfig.SecurityOpt
+            | select("match", "^no-new-privileges(:true)?$") | list | length > 0
+          - agent_environment_container.container.HostConfig.NetworkMode != "host"
+          - agent_environment_container.container.HostConfig.PidMode != "host"
+          - agent_environment_container.container.HostConfig.GroupAdd | default([], true) | length == 0
+          - agent_environment_container.container.HostConfig.Devices | default([], true) | length == 0
+          - agent_environment_container.container.HostConfig.PidsLimit | int > 0
+          - agent_environment_container.container.HostConfig.Memory | int > 0
+          - agent_environment_container.container.Mounts | selectattr("Type", "equalto", "bind") | list | length == 1
+          - >-
+            (agent_environment_container.container.Mounts
+            | selectattr("Type", "equalto", "bind") | map(attribute="Source") | list)
+            == [agent_environment_home]
+          - >-
+            (agent_environment_container.container.Mounts
+            | selectattr("Type", "equalto", "bind") | map(attribute="Destination") | list)
+            == [agent_environment_home]
+          - agent_environment_container.container.Config.User is match("^[1-9][0-9]*:[1-9][0-9]*$")
+          - agent_environment_container.container.Config.User == agent_environment_expected_identity
+          - agent_environment_container.container.HostConfig.DeviceRequests | default([], true) | length == 0
+          - agent_environment_container.container.HostConfig.IpcMode != "host"
+          - agent_environment_container.container.HostConfig.UTSMode != "host"
+          - >-
+            agent_environment_container.container.Mounts
+            | rejectattr("Type", "in", ["bind", "tmpfs"]) | list | length == 0
+          - agent_environment_container.container.HostConfig.PortBindings | default({}, true) | length == 0
+          - >-
+            "noexec" in agent_environment_container.container.HostConfig.Tmpfs["/tmp"]
+            and "nosuid" in agent_environment_container.container.HostConfig.Tmpfs["/tmp"]
+            and "nodev" in agent_environment_container.container.HostConfig.Tmpfs["/tmp"]
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: "Verify the actual running container identity and kernel restrictions"
+      community.docker.docker_container_exec:
+        container: "{{ agent_environment_container_name }}"
+        user: "{{ agent_environment_expected_identity }}"
+        argv:
+          - "node"
+          - "-e"
+          - |
+            const fs = require("node:fs");
+            const expected = process.argv[1].split(":").map(Number);
+            function verify(path) {
+              const status = fs.readFileSync(path, "utf8");
+              const fields = Object.fromEntries(status.split("\n")
+                .filter(line => line.includes(":"))
+                .map(line => {
+                  const i = line.indexOf(":");
+                  return [line.slice(0, i), line.slice(i + 1).trim()];
+                }));
+              const ids = key => fields[key].split(/\s+/).filter(Boolean).map(Number);
+              if (ids("Uid").length !== 4 || !ids("Uid").every(id => id === expected[0]) ||
+                  ids("Gid").length !== 4 || !ids("Gid").every(id => id === expected[1]) ||
+                  !ids("Groups").every(id => id === expected[1]) ||
+                  fields.NoNewPrivs !== "1" || fields.Seccomp !== "2" ||
+                  !["CapEff", "CapPrm", "CapBnd", "CapAmb"].every(
+                    key => /^0+$/.test(fields[key] || "")
+                  )) {
+                throw new Error("Runtime identity or kernel restriction mismatch");
+              }
+            }
+            verify("/proc/self/status");
+            verify("/proc/1/status");
+            if (fs.existsSync("/var/run/docker.sock") || fs.existsSync("/run/docker.sock") ||
+                fs.existsSync("/dev/kvm")) {
+              throw new Error("Unexpected privileged device or socket");
+            }
+            console.log("Verified non-root identity and kernel restrictions.");
+          - "{{ agent_environment_expected_identity }}"
+      register: agent_environment_runtime
+      changed_when: false
+      failed_when: agent_environment_runtime.rc | default(1) != 0
+      when: not ansible_check_mode
+
+    - name: "Optionally provision the existing private inference gateway"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.docker.freellmapi"
+      when:
+        - agent_environment_manage_gateway | default(false) | bool
+        - not ansible_check_mode
+
+    - name: "Create the private client credential directory as the agent"
+      ansible.builtin.file:
+        path: "{{ agent_environment_home }}/.config/cookscodeinc/agent-worker"
+        state: "directory"
+        mode: "0700"
+      become: true
+      become_user: "{{ agent_environment_account }}"
+      when:
+        - agent_environment_gateway_client_key | default("") | length > 0
+        - not ansible_check_mode
+      no_log: true
+
+    - name: "Install the dedicated Vault-managed gateway client key as the agent"
+      ansible.builtin.copy:
+        content: "{{ agent_environment_gateway_client_key }}\n"
+        dest: "{{ agent_environment_home }}/.config/cookscodeinc/agent-worker/freellmapi.key"
+        mode: "0600"
+      become: true
+      become_user: "{{ agent_environment_account }}"
+      diff: false
+      when:
+        - (agent_environment_gateway_client_key | default("")) is match("^sk-cp-[A-Za-z0-9_-]{16,256}$")
+        - not ansible_check_mode
+      no_log: true
