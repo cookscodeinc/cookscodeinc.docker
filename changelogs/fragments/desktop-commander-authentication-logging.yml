@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - Suppress sensitive GitHub CLI authentication task output.
