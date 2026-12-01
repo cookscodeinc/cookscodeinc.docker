@@ -175,3 +175,29 @@ def test_destructive_state_removal_is_rejected_before_lifecycle() -> None:
         "{{ paperclip_file.ingress }}",
     ]
     assert deletions[0]["ansible.builtin.file"]["path"] == "{{ paperclip_config_file }}"
+
+
+def test_controller_acceptance_is_independent_and_opt_in() -> None:
+    play = yaml.safe_load(
+        (ROOT / "playbooks/paperclip_controller_acceptance.yml").read_text()
+    )[0]
+    assert play["hosts"] == "localhost"
+    assert play["connection"] == "local"
+    assert play["become"] is False
+    task = play["tasks"][0]
+    assert task["ansible.builtin.include_role"] == {
+        "name": "cookscodeinc.docker.paperclip",
+        "tasks_from": "controller_acceptance",
+    }
+    assert task["when"] == [
+        "paperclip_controller_acceptance_approved | default(false) | bool",
+        "not ansible_check_mode",
+    ]
+    tasks = yaml.safe_load((ROLE / "tasks/controller_acceptance.yml").read_text())
+    assert tasks[1]["ansible.builtin.command"]["argv"] == [
+        "{{ ansible_playbook_python }}",
+        "-m",
+        "paperclip_controller.acceptance",
+    ]
+    assert tasks[1]["become"] is False
+    assert "controller_acceptance" not in (ROLE / "tasks/main.yml").read_text()

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Validate the packaged Paperclip controller locally"
+  hosts: "localhost"
+  connection: "local"
+  gather_facts: false
+  become: false
+  tasks:
+    - name: "Run the local controller acceptance entry point"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.docker.paperclip"
+        tasks_from: "controller_acceptance"
+      when:
+        - paperclip_controller_acceptance_approved | default(false) | bool
+        - not ansible_check_mode
