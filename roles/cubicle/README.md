@@ -56,3 +56,10 @@ directory. Browser settings may remain local to the browser; no server
 mutation endpoints exist. Runtime containers are not granted worker access.
 Stop or teardown requires explicit approval and retains the downloaded
 assets and status directory.
+
+
+The Paperclip controller acceptance component includes a matching
+status publisher for explicitly labeled synthetic probes. Its local
+integration tests verify fresh and stale observations against this
+renderer. It does not yet publish to the deployed root-owned office
+status directory or report real worker activity.

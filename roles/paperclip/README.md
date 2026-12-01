@@ -164,3 +164,22 @@ it. The fixed integrity probe checks the controller's own SQLite state,
 not successful completion of a worker task. The worker executor,
 per-worker authorization and actual Paperclip adapter acceptance remain
 required before integration with the deployed service.
+
+
+### Controller probe status publication
+
+The local acceptance playbook also verifies the packaged office-status
+publisher. It writes only explicitly mapped `probe-` aliases, committed
+probe states and observation timestamps using atomic replacement and
+an exclusive publisher lock. Replaying a terminal result does not renew
+its display freshness, and starting a new publisher clears its old
+observations. The output includes no private agent or project identifiers,
+run identifiers, task data or evidence digests. The tests exercise the
+same feed transformation as the Cubicle renderer.
+
+This is a local integration test, not a deployed worker status feed.
+The publisher requires a dedicated directory owned by the trusted
+controller user. Do not run the controller as root, change the deployed
+Cubicle status directory ownership, or grant a worker write access.
+Production publication across those separate trust boundaries requires
+a separately reviewed deployment integration.

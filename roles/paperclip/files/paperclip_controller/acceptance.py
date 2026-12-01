@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 from .controller_run_contract import Admission, require
+from .office_status import OfficeStatus
 from .service import Controller, tick
 
 
@@ -20,7 +21,10 @@ def run_acceptance() -> dict[str, bool]:
         registry = {"test-agent": "test-project"}
         token = secrets.token_hex(32)
         request = {"agentId": "test-agent", "runId": "test-run", "fixture": "synthetic"}
-        controller = Controller(root, registry, token)
+        office_dir = root / "office"
+        office_dir.mkdir(mode=0o700)
+        office = OfficeStatus(office_dir, {"test-agent": "probe-controller"})
+        controller = Controller(root, registry, token, office)
         try:
             require(
                 not controller.authorize(["Bearer invalid"]),
@@ -37,8 +41,21 @@ def run_acceptance() -> dict[str, bool]:
                 and body["workerAuthorized"] is False,
                 "Probe did not succeed",
             )
+            observation_file = office_dir / "observations.json"
+            observation_bytes = observation_file.read_bytes()
+            observations = json.loads(observation_bytes)
+            require(
+                set(observations) == {"probe-controller"}
+                and set(observations["probe-controller"]) == {"state", "observed_at"}
+                and observations["probe-controller"]["state"] == "succeeded",
+                "Office status publication failed",
+            )
             require(
                 controller.probe(request) == (status, body), "Replay changed result"
+            )
+            require(
+                observation_file.read_bytes() == observation_bytes,
+                "Replay refreshed office observation",
             )
             require(
                 [row["state"] for row in controller.store.audit()]
@@ -77,6 +94,7 @@ def run_acceptance() -> dict[str, bool]:
         "durability": True,
         "idempotency": True,
         "restartRecovery": True,
+        "officeProbeStatus": True,
         "workerAuthorized": False,
     }
 
