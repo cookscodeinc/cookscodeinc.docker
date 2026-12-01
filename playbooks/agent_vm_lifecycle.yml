@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Prepare authenticated lab prerequisites"
+  ansible.builtin.import_playbook: "agent_vm_lab.yml"
+
+- name: "Manage the disconnected fixture"
+  ansible.builtin.import_playbook: "agent_vm_inner.yml"
