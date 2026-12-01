@@ -1,0 +1,157 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Prepare one disposable agent validation guest"
+  hosts: agent_vm_hypervisors
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  vars:
+    agent_vm_effective_create_approved: "{{ agent_vm_create_approved | default(false) }}"
+    agent_vm_effective_name: "{{ agent_vm_name | default('agent-sandbox-test') }}"
+    agent_vm_effective_network: "{{ agent_vm_network | default('agent-sandbox') }}"
+    agent_vm_effective_bridge: "{{ agent_vm_bridge | default('virbr-agent') }}"
+    agent_vm_effective_subnet: "{{ agent_vm_subnet | default('') }}"
+    agent_vm_effective_mac: "{{ agent_vm_mac | default('52:54:00:ac:00:02') }}"
+    agent_vm_effective_image_release: "{{ agent_vm_image_release | default('') }}"
+    agent_vm_effective_image_sha256: "{{ agent_vm_image_sha256 | default('') }}"
+    agent_vm_effective_ssh_public_key: "{{ agent_vm_ssh_public_key | default('') }}"
+    agent_vm_effective_vcpus: "{{ agent_vm_vcpus | default(2) }}"
+    agent_vm_effective_memory_mib: "{{ agent_vm_memory_mib | default(4096) }}"
+    agent_vm_effective_disk_gib: "{{ agent_vm_disk_gib | default(32) }}"
+
+  pre_tasks:
+    - name: "Require one explicitly selected hypervisor and complete fixture inputs"
+      ansible.builtin.assert:
+        that:
+          - groups["agent_vm_hypervisors"] | length == 1
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts["distribution"] == "Ubuntu"
+          - ansible_facts["distribution_version"] in ["22.04", "24.04"]
+          - ansible_facts["architecture"] == "x86_64"
+          - agent_vm_effective_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+          - agent_vm_effective_network is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+          - agent_vm_effective_bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
+          - agent_vm_effective_subnet is match("^[0-9.]+/28$")
+          - agent_vm_effective_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
+          - agent_vm_effective_image_release is match("^[0-9]{8}$")
+          - agent_vm_effective_image_sha256 is match("^[0-9a-f]{64}$")
+          - agent_vm_effective_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
+          - agent_vm_effective_vcpus | int >= 1 and agent_vm_effective_vcpus | int <= 8
+          - agent_vm_effective_memory_mib | int >= 2048 and agent_vm_effective_memory_mib | int <= 16384
+          - agent_vm_effective_disk_gib | int >= 16 and agent_vm_effective_disk_gib | int <= 128
+
+    - name: "Check host hardware virtualization device"
+      ansible.builtin.stat:
+        path: "/dev/kvm"
+      register: agent_vm_kvm
+
+    - name: "Require available KVM hardware"
+      ansible.builtin.assert:
+        that:
+          - agent_vm_kvm.stat.ischr | default(false)
+
+    - name: "Validate private subnet before installing packages"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - |
+            import ipaddress
+            import sys
+            subnet = ipaddress.IPv4Network(sys.argv[1], strict=True)
+            private = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+            if subnet.prefixlen != 28 or not any(
+                subnet.subnet_of(ipaddress.IPv4Network(p)) for p in private
+            ):
+                sys.exit("Require a private IPv4 /28")
+          - "{{ agent_vm_effective_subnet }}"
+      changed_when: false
+      check_mode: false
+
+    - name: "Stop before host modifications unless fixture creation is explicitly approved"
+      ansible.builtin.meta: end_play
+      when: not (agent_vm_effective_create_approved | bool) or ansible_check_mode
+
+  tasks:
+    - name: "Install virtualization prerequisites through the package role"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.pkgs.libvirt"
+      vars:
+        libvirt_state: "present"
+
+    - name: "Check supported cloud initialization suboptions"
+      ansible.builtin.command:
+        argv: ["virt-install", "--cloud-init=?"]
+      register: agent_vm_cloud_init
+      changed_when: false
+
+    - name: "Check supported guest operating system aliases"
+      ansible.builtin.command:
+        argv: ["virt-install", "--osinfo", "list"]
+      register: agent_vm_osinfo
+      changed_when: false
+
+    - name: "Require cloud initialization and Ubuntu variant support before network creation"
+      ansible.builtin.assert:
+        that:
+          - >-
+            "user-data" in agent_vm_cloud_init.stdout
+          - >-
+            "network-config" in agent_vm_cloud_init.stdout
+          - >-
+            "ubuntu24.04" in agent_vm_osinfo.stdout.replace(",", " ").split()
+
+    - name: "Prepare a verified Ubuntu cloud image"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.cloud_image"
+      vars:
+        cloud_image_state: "present"
+        cloud_image_release: "{{ agent_vm_effective_image_release }}"
+        cloud_image_sha256: "{{ agent_vm_effective_image_sha256 }}"
+
+    - name: "Preflight the dedicated guest without a network"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+      vars:
+        libvirt_guest_create_approved: false
+        libvirt_guest_name: "{{ agent_vm_effective_name }}"
+        libvirt_guest_network: ""
+        libvirt_guest_image_path: "{{ cloud_image_verified_path }}"
+        libvirt_guest_image_sha256: "{{ cloud_image_verified_sha256 }}"
+        libvirt_guest_ssh_public_key: "{{ agent_vm_effective_ssh_public_key }}"
+        libvirt_guest_vcpus: "{{ agent_vm_effective_vcpus }}"
+        libvirt_guest_memory_mib: "{{ agent_vm_effective_memory_mib }}"
+        libvirt_guest_disk_gib: "{{ agent_vm_effective_disk_gib }}"
+
+    - name: "Create the guarded temporary fixture network"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_network"
+      vars:
+        libvirt_network_create_approved: true
+        libvirt_network_name: "{{ agent_vm_effective_network }}"
+        libvirt_network_bridge: "{{ agent_vm_effective_bridge }}"
+        libvirt_network_subnet: "{{ agent_vm_effective_subnet }}"
+        libvirt_network_mac: "{{ agent_vm_effective_mac }}"
+
+    - name: "Create the disposable validation guest"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+      vars:
+        libvirt_guest_create_approved: true
+        libvirt_guest_name: "{{ agent_vm_effective_name }}"
+        libvirt_guest_network: "{{ agent_vm_effective_network }}"
+        libvirt_guest_image_path: "{{ cloud_image_verified_path }}"
+        libvirt_guest_image_sha256: "{{ cloud_image_verified_sha256 }}"
+        libvirt_guest_ssh_public_key: "{{ agent_vm_effective_ssh_public_key }}"
+        libvirt_guest_vcpus: "{{ agent_vm_effective_vcpus }}"
+        libvirt_guest_memory_mib: "{{ agent_vm_effective_memory_mib }}"
+        libvirt_guest_disk_gib: "{{ agent_vm_effective_disk_gib }}"
+
+    - name: "Report the fixture and mandatory runtime acceptance boundary"
+      ansible.builtin.debug:
+        msg:
+          - "Fixture guest: {{ agent_vm_effective_name }}"
+          - "Guest address: {{ libvirt_network_verified.addresses.guest }}"
+          - "Use the Libvirt console to verify the guest SSH host key."
+          - "No agent workloads, package egress, or provider credentials are authorized by this playbook."
