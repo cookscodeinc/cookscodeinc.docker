@@ -5,6 +5,68 @@ agent fleet. The official release image is pinned by immutable digest
 (version 2026.1117.0). The role uses the shared container engine and preserves
 the embedded database and two independent application secrets.
 
+## Requirements and deployment
+
+- Docker Engine 28 or newer and Docker Compose v2 on the target host.
+- Compatible reviewed versions of the Docker and Utils collections and
+  the `community.docker` collection.
+- Local image availability or registry access for the pinned images.
+- A dedicated deployment directory and an unused loopback port.
+
+Docker Engine versions before 28 have a known localhost port publication
+exposure issue. The role checks the engine version before deployment; this
+minimum version is not a substitute for network isolation tests.
+See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+
+Use a dedicated inventory group and the standard role interface:
+
+```yaml
+---
+- name: Deploy private Paperclip management
+  hosts: "paperclip_hosts"
+  become: true
+  roles:
+    - role: "cookscodeinc.docker.paperclip"
+      vars:
+        paperclip_state: "present"
+        paperclip_bind_ip: "127.0.0.1"
+        paperclip_external_port: 3100
+        paperclip_public_url: "http://localhost:3100"
+        paperclip_shared_network: ""
+```
+
+Save the playbook as `paperclip.yml` and run
+`ansible-playbook -i inventory.yml paperclip.yml -K` after reviewing the
+inventory and dependencies. The role does not install Docker. Use the
+`cookscodeinc.pkgs.docker_ce` role or an existing reviewed installation
+for that prerequisite.
+
+## First administrator and application configuration
+
+The Ansible role deploys the infrastructure, initializes stable application
+secrets and checks the health endpoint. It does not create user accounts,
+companies, API keys, agents or execution integrations.
+
+For the default authenticated private deployment, open
+`http://localhost:3100` in a browser on the target host, sign in or create
+an account, and choose **Claim this instance**. Verify authenticated access
+and denial of protected data to a signed-out browser. Do not expose the
+unclaimed instance to other users. Use the configured canonical origin;
+if the host is remote, use a separately authorized private access path.
+
+The pinned upstream release also documents a command-line bootstrap invite
+flow. See its [Docker deployment instructions](https://github.com/paperclipai/paperclip/blob/v2026.1117.0/doc/DOCKER.md#authenticated-compose-single-public-url).
+That flow creates an administrator invitation, not an already authenticated
+operator session. The collection does not implement or verify unattended
+account provisioning. Treat invite URLs, session cookies and API keys as
+credentials; do not log them or commit them to source control.
+
+After claiming the instance, configure application settings through its UI.
+A separate authenticated API reconciliation workflow is a future integration,
+not part of this role. Do not enable local execution adapters, connect worker
+tools, or import agent definitions before accepting the external controller
+and its worker isolation.
+
 ## Role Variables
 
 | Variable | Type | Description | Default |
@@ -41,9 +103,9 @@ the internal bridge. The ingress has a separate bridge for publication,
 a read-only root filesystem and no credentials or host sockets. Docker
 does not reliably publish ports from an internal-only network. The role
 now verifies HTTP health through the actual published endpoint. No host
-home, agent SSH keys or provider credentials are mounted. An explicitly configured external
-proxy network changes network reachability; review its membership and
-network policy before connecting it. Use HTTPS at the proxy, and specify
+home, agent SSH keys or provider credentials are mounted. An explicitly
+configured external proxy network changes network reachability; review its
+membership and network policy before connecting it. Use HTTPS at the proxy, and specify
 its canonical origin and accepted hostnames. Claim the initial administrator
 through the trusted browser flow; do not expose an unclaimed instance.
 
@@ -58,17 +120,21 @@ The root-owned secret file stores independent authentication and signing
 keys. Back up both with consistent application state; restore matching
 secrets before reusing existing data. Existing secret mismatches are
 rejected; normal redeployment does not rotate keys. Absent stops the
-application, teardown retains data by default. Only explicit destructive
-teardown removes persistent state. Do not use teardown to repair a failed
-startup. Inspect the application and healthcheck logs first.
+application, teardown retains data by default. Explicit destructive teardown
+can remove persistent state. Do not use destructive teardown until the
+deployment path and backup have been independently verified. Do not use
+teardown to repair a failed startup. Inspect the application and healthcheck
+logs first.
 
 Existing deployments can rerun the role with the same base path and secrets
 to add the ingress; the application container is recreated without removing
 its persistent data. Do not attach a worker or an untrusted network.
 
-Source-level image metadata, entrypoint and configuration were reviewed
-against the upstream release. Live container startup, authentication,
-restart, proxy access and recovery remain runtime acceptance gates.
+The default management ingress has passed live startup and a state-preserving
+migration test on a supported Docker host. Repeat the acceptance checks on
+your own deployment. Administrator authentication, backup restoration,
+restart behavior, optional external proxy access and worker isolation require
+separate acceptance.
 The role does not deploy the VM controller or the optional virtual offices.
 
 ![Private management architecture](docs/architecture.svg)
