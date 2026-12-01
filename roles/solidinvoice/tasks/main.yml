@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Validate private SolidInvoice candidate configuration"
+  ansible.builtin.assert:
+    that:
+      - solidinvoice_container_engine == "docker"
+      - solidinvoice_state in ["present", "absent", "teardown"]
+      - solidinvoice_base_dir is match("^/([A-Za-z0-9_-]+/)*solidinvoice$")
+      - >-
+        solidinvoice_image ==
+        "docker.io/solidinvoice/solidinvoice@sha256:403430b6a731b337d980c69db98ce55b57ff7c3eae04cb6d26498df3e17562b9"
+      - >-
+        solidinvoice_ingress_image ==
+        "docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3"
+      - solidinvoice_external_port | int >= 1024
+      - solidinvoice_external_port | int <= 65535
+      - solidinvoice_memory_limit is match("^[1-9][0-9]*[mMgG]$")
+      - solidinvoice_cpu_limit | float > 0
+      - solidinvoice_pids_limit | int > 0
+      - solidinvoice_deployment_approved is boolean
+      - solidinvoice_deployment_approved or ansible_check_mode
+    fail_msg: "Explicitly approve a reviewed offline SolidInvoice fixture; no live payment deployment is supported."
+
+- name: "Check the dedicated deployment directory and ownership marker"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/check_deployment.py') }}"
+      - "{{ solidinvoice_directory.base }}"
+  register: solidinvoice_path_check
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Verify project resources before any lifecycle operation"
+  ansible.builtin.include_tasks: "configure/00_project.yml"
+  when:
+    - not ansible_check_mode
+    - solidinvoice_state == "present" or solidinvoice_path_check.stdout == "owned"
+
+- name: "Display non-sensitive SolidInvoice configuration"
+  ansible.builtin.debug:
+    msg:
+      - "SolidInvoice state: {{ solidinvoice_state }}"
+      - "SolidInvoice directory status: {{ solidinvoice_path_check.stdout }}"
+      - "SolidInvoice local endpoint: http://localhost:{{ solidinvoice_external_port }}"
+  when: solidinvoice_debug_mode | bool
+
+- name: "Prepare SolidInvoice for offline acceptance"
+  ansible.builtin.include_tasks: "state/install.yml"
+  when:
+    - solidinvoice_state == "present"
+    - not ansible_check_mode
+
+- name: "Stop the owned SolidInvoice fixture"
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when:
+    - solidinvoice_state == "absent"
+    - solidinvoice_path_check.stdout == "owned"
+    - not ansible_check_mode
+
+- name: "Remove only owned SolidInvoice deployment configuration"
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when:
+    - solidinvoice_state == "teardown"
+    - solidinvoice_path_check.stdout == "owned"
+    - not ansible_check_mode
