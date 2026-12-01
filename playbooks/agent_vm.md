@@ -28,3 +28,28 @@ a second guest or use an untrusted workload. The network and guard are
 temporary; do not restart or reuse the guest without re-verification.
 Existing network and guest collisions fail closed. No automatic cleanup
 or adoption is performed after partial failure.
+
+## Trusted lifecycle lab
+
+The default Ubuntu guest remains 24.04. The matching utility collection
+candidate must support the selected release and explicit CPU policy.
+Use a dedicated inventory and set these variables for a trusted nested
+hypervisor lab:
+
+```yaml
+agent_vm_ubuntu_version: "22.04"
+agent_vm_nested_virtualization: true
+agent_vm_vcpus: 4
+agent_vm_memory_mib: 16384
+agent_vm_disk_gib: 64
+```
+
+Select the matching dated Canonical image release and reviewed digest.
+The role verifies the signed manifest before use. Nested KVM requires
+the physical host to expose hardware virtualization and have nesting
+already enabled; the playbook never changes kernel module settings.
+Ordinary worker fixtures default to nested virtualization disabled.
+Verify the effective guest CPU features, clean cloud initialization,
+and actual nested KVM execution before testing the lifecycle. The lab
+has no package egress; stage verified prerequisites separately.
+A nested lab is not production isolation approval.

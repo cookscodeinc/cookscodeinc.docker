@@ -49,3 +49,23 @@ def test_no_agent_workloads_or_gateway_roles() -> None:
     for task in PLAY["tasks"]:
         role = task.get("ansible.builtin.include_role", {}).get("name", "")
         assert not role.startswith("cookscodeinc.docker.")
+
+
+def test_release_and_nested_cpu_policy_propagate_consistently() -> None:
+    assert PLAY["vars"]["agent_vm_effective_ubuntu_version"] == (
+        "{{ agent_vm_ubuntu_version | default('24.04') }}"
+    )
+    assert PLAY["vars"]["agent_vm_effective_nested_virtualization"] == (
+        "{{ agent_vm_nested_virtualization | default(false) }}"
+    )
+    roles = [task for task in PLAY["tasks"] if "ansible.builtin.include_role" in task]
+    assert roles[1]["vars"]["cloud_image_ubuntu_version"] == (
+        "{{ agent_vm_effective_ubuntu_version }}"
+    )
+    for index in (2, 4):
+        assert roles[index]["vars"]["libvirt_guest_ubuntu_version"] == (
+            "{{ agent_vm_effective_ubuntu_version }}"
+        )
+        assert roles[index]["vars"]["libvirt_guest_nested_virtualization"] == (
+            "{{ agent_vm_effective_nested_virtualization }}"
+        )
