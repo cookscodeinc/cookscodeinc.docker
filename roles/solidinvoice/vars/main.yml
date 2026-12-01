@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+solidinvoice_directory:
+  base: "{{ solidinvoice_base_dir | default('/opt/solidinvoice') }}"
+  data: "{{ (solidinvoice_base_dir | default('/opt/solidinvoice')) ~ '/data' }}"
+solidinvoice_file:
+  compose: "{{ (solidinvoice_base_dir | default('/opt/solidinvoice')) ~ '/compose.yml' }}"
+  ingress: "{{ (solidinvoice_base_dir | default('/opt/solidinvoice')) ~ '/nginx.conf' }}"
+  marker: "{{ (solidinvoice_base_dir | default('/opt/solidinvoice')) ~ '/.cookscodeinc-solidinvoice' }}"
