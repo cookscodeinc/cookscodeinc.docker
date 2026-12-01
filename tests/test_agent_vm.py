@@ -124,7 +124,7 @@ def test_public_inner_lifecycle_entrypoint() -> None:
         == "Prepare verified source and prerequisites before any retirement"
     )
     roles = [task for task in play["tasks"] if "ansible.builtin.include_role" in task]
-    assert len(roles) == 2
+    assert len(roles) == 3
     assert all(
         task["ansible.builtin.include_role"]["name"]
         == "cookscodeinc.utils.libvirt_guest"
@@ -189,3 +189,25 @@ def test_connected_preparation_uses_public_roles() -> None:
         "cloud_image_offline_export.image"
         in inner["vars"]["agent_inner_controller_image"]
     )
+
+
+def test_disconnected_boot_requires_separate_explicit_approval() -> None:
+    play = yaml.safe_load((ROOT / "playbooks/agent_vm_inner.yml").read_text())[0]
+    assert play["vars"]["agent_inner_boot_approved"] == (
+        "{{ agent_vm_inner_boot_approved | default(false) }}"
+    )
+    task = play["tasks"][-1]
+    assert (
+        task["ansible.builtin.include_role"]["name"]
+        == "cookscodeinc.utils.libvirt_guest"
+    )
+    assert task["vars"]["libvirt_guest_state"] == "boot"
+    assert (
+        task["vars"]["libvirt_guest_boot_approved"] == "{{ agent_inner_boot_approved }}"
+    )
+    assert task["vars"]["libvirt_guest_expected_uuid"] == "{{ agent_inner_uuid }}"
+    assert task["when"] == [
+        'agent_inner_action == "boot"',
+        "agent_inner_boot_approved | bool",
+        "not ansible_check_mode",
+    ]

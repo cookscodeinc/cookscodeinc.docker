@@ -10,6 +10,7 @@
     agent_inner_action: "{{ agent_vm_inner_action | default('inspect') }}"
     agent_inner_name: "{{ agent_vm_inner_name | default('agent-disposable') }}"
     agent_inner_approved: "{{ agent_vm_inner_approved | default(false) }}"
+    agent_inner_boot_approved: "{{ agent_vm_inner_boot_approved | default(false) }}"
     agent_inner_uuid: "{{ agent_vm_inner_uuid | default('') }}"
     agent_inner_image_sha: >-
       {{ hostvars[groups["agent_vm_image_controllers"][0]].cloud_image_offline_export.image_sha256
@@ -34,8 +35,9 @@
           - agent_vm_lab_uuid is defined
           - agent_vm_lab_uuid is match("^[0-9a-f-]{36}$")
           - ansible_facts["product_uuid"] | lower == agent_vm_lab_uuid
-          - agent_inner_action in ["inspect", "present", "teardown", "rebuild"]
+          - agent_inner_action in ["inspect", "present", "teardown", "rebuild", "boot"]
           - agent_inner_approved is boolean
+          - agent_inner_boot_approved is boolean
           - agent_inner_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
           - agent_inner_name != "agent-verified-source"
           - agent_inner_action == "present" or agent_inner_uuid is match("^[0-9a-f-]{36}$")
@@ -60,7 +62,10 @@
       check_mode: false
     - name: "Require explicit approval before changing a fixture"
       ansible.builtin.meta: end_play
-      when: agent_inner_action != "inspect" and (not agent_inner_approved | bool or ansible_check_mode)
+      when: >-
+        (agent_inner_action not in ["inspect", "boot"]
+         and (not agent_inner_approved | bool or ansible_check_mode))
+        or (agent_inner_action == "boot" and (not agent_inner_boot_approved | bool or ansible_check_mode))
 
   tasks:
     - name: "Prepare verified source and prerequisites before any retirement"
@@ -242,3 +247,25 @@
       ansible.builtin.debug:
         msg: "Reviewed stopped domain UUID: {{ libvirt_guest_reviewed_uuid }}. No boot authorized."
       when: agent_inner_action in ["present", "rebuild"]
+
+
+    - name: "Boot-test only the reviewed disconnected fixture"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+      vars:
+        libvirt_guest_state: "boot"
+        libvirt_guest_boot_approved: "{{ agent_inner_boot_approved }}"
+        libvirt_guest_name: "{{ agent_inner_name }}"
+        libvirt_guest_expected_uuid: "{{ agent_inner_uuid }}"
+        libvirt_guest_expected_host_uuid: "{{ agent_vm_lab_uuid }}"
+        libvirt_guest_network: ""
+        libvirt_guest_nested_virtualization: false
+        libvirt_guest_vcpus: "{{ agent_vm_inner_vcpus | default(2) }}"
+        libvirt_guest_memory_mib: "{{ agent_vm_inner_memory_mib | default(2048) }}"
+        libvirt_guest_disk_gib: "{{ agent_vm_inner_disk_gib | default(16) }}"
+        libvirt_guest_boot_timeout: "{{ agent_vm_inner_boot_timeout | default(300) }}"
+        libvirt_guest_shutdown_timeout: "{{ agent_vm_inner_shutdown_timeout | default(90) }}"
+      when:
+        - agent_inner_action == "boot"
+        - agent_inner_boot_approved | bool
+        - not ansible_check_mode

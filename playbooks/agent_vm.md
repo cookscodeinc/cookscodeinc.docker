@@ -208,3 +208,22 @@ reported after successful creation. Record it in private inventory.
 The package and utility collections must contain the corresponding
 offline prerequisites and lifecycle interfaces. Existing published
 1.0.0 releases may not contain them; use matching reviewed candidates.
+
+### Bounded boot acceptance
+
+After the inactive definition is accepted, record its exact UUID in the
+private inventory. Run the public inner lifecycle with
+`agent_vm_inner_action: "boot"` and separately set
+`agent_vm_inner_boot_approved: true`. Creation or rebuild approval does
+not authorize boot. Match the existing CPU, memory and disk sizes and
+keep the lab's pinned host identity and isolated network settings.
+The role performs fresh stopped-domain and standalone disk checks,
+observes bounded serial cloud-init completion and the expected login
+prompt without sending input, requests graceful ACPI shutdown and
+verifies the stopped state. The optional observation and shutdown
+timeouts default to 300 and 90 seconds, respectively
+(`agent_vm_inner_boot_timeout`, `agent_vm_inner_shutdown_timeout`).
+A missing marker or shutdown timeout fails acceptance, with no forced
+stop or worker execution. A timeout may leave the isolated guest
+running; preserve it for explicitly reviewed recovery. No provider
+credentials, host mounts, network attachment or agent login are added.
