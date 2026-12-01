@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    Add an explicitly approved first-boot worker computation and serial
+    result verification on an empty disconnected lab.

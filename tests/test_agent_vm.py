@@ -124,7 +124,7 @@ def test_public_inner_lifecycle_entrypoint() -> None:
         == "Prepare verified source and prerequisites before any retirement"
     )
     roles = [task for task in play["tasks"] if "ansible.builtin.include_role" in task]
-    assert len(roles) == 3
+    assert len(roles) == 4
     assert all(
         task["ansible.builtin.include_role"]["name"]
         == "cookscodeinc.utils.libvirt_guest"
@@ -209,5 +209,34 @@ def test_disconnected_boot_requires_separate_explicit_approval() -> None:
     assert task["when"] == [
         'agent_inner_action == "boot"',
         "agent_inner_boot_approved | bool",
+        "not ansible_check_mode",
+    ]
+
+
+def test_worker_probe_never_retires_existing_guest() -> None:
+    play = yaml.safe_load((ROOT / "playbooks/agent_vm_inner.yml").read_text())[0]
+    assert play["vars"]["agent_inner_worker_probe_approved"] == (
+        "{{ agent_vm_inner_worker_probe_approved | default(false) }}"
+    )
+    assert 'agent_inner_action == "worker_probe"' in play["pre_tasks"][-1]["when"]
+    prepare = play["tasks"][0]["block"]
+    assert prepare[0]["register"] == "agent_inner_worker_existing_domains"
+    assert prepare[1]["ansible.builtin.assert"]["that"] == [
+        'agent_inner_worker_existing_domains.stdout | trim == ""'
+    ]
+    roles = [t for t in play["tasks"] if "ansible.builtin.include_role" in t]
+    assert "worker_probe" not in roles[0]["when"]
+    assert "worker_probe" in roles[1]["when"]
+    assert (
+        roles[2]["vars"]["libvirt_guest_expected_uuid"]
+        == "{{ libvirt_guest_reviewed_uuid }}"
+    )
+    assert (
+        roles[2]["vars"]["libvirt_guest_worker_probe_nonce"]
+        == "{{ agent_inner_worker_probe_nonce }}"
+    )
+    assert roles[2]["when"] == [
+        'agent_inner_action == "worker_probe"',
+        "agent_inner_worker_probe_approved | bool",
         "not ansible_check_mode",
     ]
