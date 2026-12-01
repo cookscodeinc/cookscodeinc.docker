@@ -53,7 +53,7 @@
     "changed" in (desktop_commander_gh_authentication.stdout_lines | default([]))
   failed_when: desktop_commander_gh_authentication.rc | default(1) != 0
   when: desktop_commander_gh_token | length > 0
-  # no_log: true
+  no_log: true
   become: true
 
 - name: "Verify the authenticated Desktop Commander GitHub account"

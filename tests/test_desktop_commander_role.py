@@ -409,3 +409,19 @@ def test_freellmapi_agent_network_preserves_existing_configuration(
     if "agent" in expected_networks:
         assert compose["networks"]["agent"]["name"] == agent_network
         assert compose["networks"]["agent"]["external"] is True
+
+
+def test_github_authentication_does_not_log_credentials() -> None:
+    """Keep the supplied authentication token out of task logs."""
+    tasks = yaml.safe_load(
+        (DESKTOP_COMMANDER_ROLE / "tasks/configure/03_gh.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    authentication = [
+        task
+        for task in tasks
+        if "stdin" in task.get("community.docker.docker_container_exec", {})
+    ]
+    assert len(authentication) == 1
+    assert authentication[0]["no_log"] is True
