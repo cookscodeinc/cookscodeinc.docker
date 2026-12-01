@@ -6,6 +6,8 @@ import json
 import stat
 from importlib import import_module
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -16,22 +18,25 @@ TOOLS = (
 
 
 @pytest.fixture
-def modules(monkeypatch):
+def modules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[ModuleType, ModuleType, ModuleType]:
     """Import the portable modules using their normal sibling import layout."""
     monkeypatch.syspath_prepend(str(TOOLS))
-    return tuple(
-        import_module(name)
-        for name in ("agent_connect", "agent_social", "operator_social_publish")
+    return (
+        import_module("agent_connect"),
+        import_module("agent_social"),
+        import_module("operator_social_publish"),
     )
 
 
 @pytest.fixture
-def cloudflare():
+def cloudflare() -> dict[str, str]:
     return {"account_id": "a" * 32, "api_token": "synthetic-token-123456789"}
 
 
 @pytest.fixture
-def meta():
+def meta() -> dict[str, str]:
     return {
         "account_id": "123456789012",
         "api_token": "synthetic-meta-token-123456789",
@@ -40,8 +45,10 @@ def meta():
 
 
 def test_cloudflare_configuration_is_private_verified_and_idempotent(
-    modules, tmp_path, cloudflare
-):
+    modules: tuple[ModuleType, ModuleType, ModuleType],
+    tmp_path: Path,
+    cloudflare: dict[str, str],
+) -> None:
     connect, _, _ = modules
     with patch.object(connect, "verify_cloudflare") as verify:
         assert connect.configure("cloudflare", cloudflare, tmp_path)
@@ -54,8 +61,10 @@ def test_cloudflare_configuration_is_private_verified_and_idempotent(
 
 
 def test_rejected_token_does_not_replace_existing_credentials(
-    modules, tmp_path, cloudflare
-):
+    modules: tuple[ModuleType, ModuleType, ModuleType],
+    tmp_path: Path,
+    cloudflare: dict[str, str],
+) -> None:
     connect, _, _ = modules
     with patch.object(connect, "verify_cloudflare"):
         connect.configure("cloudflare", cloudflare, tmp_path)
@@ -67,7 +76,12 @@ def test_rejected_token_does_not_replace_existing_credentials(
 
 
 @pytest.mark.parametrize("mode", [0o644, 0o640, 0o400])
-def test_unsafe_file_permissions_are_rejected(modules, tmp_path, cloudflare, mode):
+def test_unsafe_file_permissions_are_rejected(
+    modules: tuple[ModuleType, ModuleType, ModuleType],
+    tmp_path: Path,
+    cloudflare: dict[str, str],
+    mode: int,
+) -> None:
     connect, _, _ = modules
     path = connect.directory(tmp_path) / "cloudflare.json"
     path.write_text(json.dumps(cloudflare))
@@ -76,7 +90,11 @@ def test_unsafe_file_permissions_are_rejected(modules, tmp_path, cloudflare, mod
         connect.load("cloudflare", tmp_path)
 
 
-def test_symlink_and_hardlink_credentials_are_rejected(modules, tmp_path, cloudflare):
+def test_symlink_and_hardlink_credentials_are_rejected(
+    modules: tuple[ModuleType, ModuleType, ModuleType],
+    tmp_path: Path,
+    cloudflare: dict[str, str],
+) -> None:
     connect, _, _ = modules
     original = tmp_path / "original"
     original.write_text(json.dumps(cloudflare))
@@ -91,7 +109,9 @@ def test_symlink_and_hardlink_credentials_are_rejected(modules, tmp_path, cloudf
         connect.load("cloudflare", tmp_path)
 
 
-def test_unsafe_directory_is_rejected(modules, tmp_path):
+def test_unsafe_directory_is_rejected(
+    modules: tuple[ModuleType, ModuleType, ModuleType], tmp_path: Path
+) -> None:
     connect, _, _ = modules
     path = tmp_path / ".config"
     path.mkdir()
@@ -100,7 +120,11 @@ def test_unsafe_directory_is_rejected(modules, tmp_path):
         connect.directory(tmp_path)
 
 
-def test_cli_environment_uses_assigned_account(modules, cloudflare, monkeypatch):
+def test_cli_environment_uses_assigned_account(
+    modules: tuple[ModuleType, ModuleType, ModuleType],
+    cloudflare: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     connect, _, _ = modules
     monkeypatch.setenv("CF_API_KEY", "unrelated-credential")
     monkeypatch.setenv("CF_API_TOKEN", "unrelated-token")
@@ -112,7 +136,9 @@ def test_cli_environment_uses_assigned_account(modules, cloudflare, monkeypatch)
     assert env["CF_SEND_TELEMETRY"] == "0"
 
 
-def test_token_verification_uses_fixed_account_endpoint(modules, cloudflare):
+def test_token_verification_uses_fixed_account_endpoint(
+    modules: tuple[ModuleType, ModuleType, ModuleType], cloudflare: dict[str, str]
+) -> None:
     connect, _, _ = modules
     with patch.object(
         connect,
@@ -134,14 +160,20 @@ def test_token_verification_uses_fixed_account_endpoint(modules, cloudflare):
     "response",
     [{}, {"success": False}, {"success": True, "result": {"status": "disabled"}}],
 )
-def test_inactive_tokens_fail_closed(modules, cloudflare, response):
+def test_inactive_tokens_fail_closed(
+    modules: tuple[ModuleType, ModuleType, ModuleType],
+    cloudflare: dict[str, str],
+    response: dict[str, Any],
+) -> None:
     connect, _, _ = modules
     with patch.object(connect, "request_json", return_value=response):
         with pytest.raises(ValueError):
             connect.verify_cloudflare(cloudflare)
 
 
-def test_registrar_lookup_uses_only_availability_endpoint(modules):
+def test_registrar_lookup_uses_only_availability_endpoint(
+    modules: tuple[ModuleType, ModuleType, ModuleType],
+) -> None:
     connect, _, _ = modules
     credential = {"api_key": "a" * 32, "api_secret": "b" * 32}
     with patch.object(
@@ -165,7 +197,9 @@ def test_registrar_lookup_uses_only_availability_endpoint(modules):
 
 
 @pytest.mark.parametrize("platform", ["facebook", "instagram", "linkedin", "x"])
-def test_drafts_are_stable_and_reviewable(modules, platform):
+def test_drafts_are_stable_and_reviewable(
+    modules: tuple[ModuleType, ModuleType, ModuleType], platform: str
+) -> None:
     _, social, _ = modules
     content = {
         "platform": platform,
@@ -198,13 +232,17 @@ def test_drafts_are_stable_and_reviewable(modules, platform):
         {"platform": "facebook", "text": "hello", "publish": True},
     ],
 )
-def test_invalid_drafts_are_rejected(modules, draft):
+def test_invalid_drafts_are_rejected(
+    modules: tuple[ModuleType, ModuleType, ModuleType], draft: dict[str, Any]
+) -> None:
     _, social, _ = modules
     with pytest.raises(ValueError):
         social.prepare(draft)
 
 
-def test_facebook_publication_uses_exact_reviewed_content_and_page(modules, meta):
+def test_facebook_publication_uses_exact_reviewed_content_and_page(
+    modules: tuple[ModuleType, ModuleType, ModuleType], meta: dict[str, str]
+) -> None:
     _, social, publisher = modules
     artifact = social.prepare({"platform": "facebook", "text": "A release"})
     with patch.object(
@@ -218,7 +256,9 @@ def test_facebook_publication_uses_exact_reviewed_content_and_page(modules, meta
     assert graph.call_args_list[1].args[2]["message"] == "A release"
 
 
-def test_tampered_draft_and_wrong_account_never_publish(modules, meta):
+def test_tampered_draft_and_wrong_account_never_publish(
+    modules: tuple[ModuleType, ModuleType, ModuleType], meta: dict[str, str]
+) -> None:
     _, social, publisher = modules
     artifact = social.prepare({"platform": "facebook", "text": "A release"})
     with patch.object(publisher, "graph") as graph:
@@ -231,7 +271,9 @@ def test_tampered_draft_and_wrong_account_never_publish(modules, meta):
         assert graph.call_count == 1
 
 
-def test_instagram_only_publishes_finished_media(modules, meta):
+def test_instagram_only_publishes_finished_media(
+    modules: tuple[ModuleType, ModuleType, ModuleType], meta: dict[str, str]
+) -> None:
     _, social, publisher = modules
     artifact = social.prepare(
         {
@@ -272,7 +314,11 @@ def test_instagram_only_publishes_finished_media(modules, meta):
 
 
 @pytest.mark.parametrize("platform", ["x", "linkedin"])
-def test_draft_only_services_never_call_api(modules, meta, platform):
+def test_draft_only_services_never_call_api(
+    modules: tuple[ModuleType, ModuleType, ModuleType],
+    meta: dict[str, str],
+    platform: str,
+) -> None:
     _, social, publisher = modules
     artifact = social.prepare({"platform": platform, "text": "A release"})
     with patch.object(publisher, "graph") as graph:
