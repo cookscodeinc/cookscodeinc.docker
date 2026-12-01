@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: "Prepare authenticated source inputs on the connected controller"
+  ansible.builtin.import_playbook: "agent_vm_prepare_offline.yml"
+
 - name: "Prepare authenticated lab prerequisites"
   ansible.builtin.import_playbook: "agent_vm_lab.yml"
 

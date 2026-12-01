@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Prepare signed image and offline inputs on the connected controller"
+  hosts: "agent_vm_image_controllers"
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  vars:
+    agent_prepare_approved: "{{ agent_vm_prepare_offline_approved | default(false) }}"
+  pre_tasks:
+    - name: "Stop unless connected-controller preparation is explicitly approved"
+      ansible.builtin.meta: end_play
+      when: not (agent_prepare_approved | bool) or ansible_check_mode
+
+    - name: "Require one local controller and reviewed image identity"
+      ansible.builtin.assert:
+        that:
+          - groups["agent_vm_image_controllers"] | length == 1
+          - ansible_play_hosts_all | length == 1
+          - ansible_connection | default("ssh") == "local"
+          - agent_prepare_approved is boolean
+          - agent_vm_prepare_workspace is defined
+          - agent_vm_prepare_workspace is match("^/[A-Za-z0-9_./-]+$")
+          - agent_vm_prepare_image_release is match("^[0-9]{8}$")
+          - agent_vm_prepare_image_sha256 is match("^[0-9a-f]{64}$")
+    - name: "Gather controller platform facts"
+      ansible.builtin.setup:
+
+    - name: "Require a supported connected Ubuntu controller"
+      ansible.builtin.assert:
+        that:
+          - ansible_facts["distribution"] == "Ubuntu"
+          - ansible_facts["distribution_version"] in ["22.04", "24.04"]
+          - ansible_facts["architecture"] == "x86_64"
+    - name: "Prepare the private normal-user workspace"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - |
+            import os
+            import pathlib
+            import stat
+            import sys
+            path = pathlib.Path(sys.argv[1])
+            if os.getuid() == 0 or not path.is_absolute() or path.resolve() != path:
+                raise SystemExit("Require a canonical normal-user workspace")
+            existed = path.exists()
+            os.umask(0o077)
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+            info = path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+                raise SystemExit("Require a private owner-only workspace")
+            print("unchanged" if existed else "created")
+          - "{{ agent_vm_prepare_workspace }}"
+      register: agent_prepare_workspace
+      changed_when: agent_prepare_workspace.stdout == "created"
+
+  tasks:
+    - name: "Install connected controller image preparation prerequisites"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.pkgs.libvirt"
+      vars:
+        libvirt_state: "present"
+        libvirt_offline: false
+        libvirt_image_inspection: true
+
+    - name: "Verify signed image and export exact read-only baseline"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.cloud_image"
+      vars:
+        cloud_image_state: "present"
+        cloud_image_ubuntu_version: "22.04"
+        cloud_image_release: "{{ agent_vm_prepare_image_release }}"
+        cloud_image_sha256: "{{ agent_vm_prepare_image_sha256 }}"
+        cloud_image_export_offline: true
+        cloud_image_offline_workspace: "{{ agent_vm_prepare_workspace }}"
+
+    - name: "Report prepared offline inputs"
+      ansible.builtin.debug:
+        msg: "{{ cloud_image_offline_export }}"
