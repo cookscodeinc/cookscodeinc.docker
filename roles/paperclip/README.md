@@ -138,3 +138,29 @@ separate acceptance.
 The role does not deploy the VM controller or the optional virtual offices.
 
 ![Private management architecture](docs/architecture.svg)
+
+
+## Controller acceptance
+
+The packaged Python 3.11 controller component implements registered
+agent scope, authenticated local probes, durable run transitions,
+immutable terminal results, duplicate handling and restart recovery.
+The independent acceptance playbook uses private temporary SQLite
+state and an ephemeral test token without opening a network listener
+or connecting to Paperclip:
+
+```bash
+ansible-playbook cookscodeinc.docker.paperclip_controller_acceptance \
+  -e '{"paperclip_controller_acceptance_approved":true}'
+```
+
+Run as an unprivileged local controller user. Approval defaults to false;
+check mode also skips the acceptance. No real database, VM, worker,
+provider credentials or application deployment is touched. The separate
+HTTP service module has loopback-only probe integration tests in CI.
+It is a development component, not a production worker adapter.
+Do not expose it through a proxy or configure real assignments against
+it. The fixed integrity probe checks the controller's own SQLite state,
+not successful completion of a worker task. The worker executor,
+per-worker authorization and actual Paperclip adapter acceptance remain
+required before integration with the deployed service.
