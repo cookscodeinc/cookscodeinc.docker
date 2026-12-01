@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read Docker Engine version for loopback publishing"
+  ansible.builtin.command:
+    argv: ["docker", "version", "--format", "{% raw %}{{.Server.Version}}{% endraw %}"]
+  register: solidinvoice_engine_version
+  changed_when: false
+  become: true
+
+- name: "Require Docker Engine with loopback publishing security fixes"
+  ansible.builtin.assert:
+    that:
+      - solidinvoice_engine_version.stdout | trim is match("^[0-9]+[.][0-9]+[.][0-9]+")
+      - (solidinvoice_engine_version.stdout | trim).split(".")[0] | int >= 28
+
+- name: "Prepare the private SolidInvoice configuration"
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: "Deploy the approved offline fixture through the shared engine"
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ solidinvoice_directory.base }}"
+    container_engine_platform_type: "{{ solidinvoice_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ solidinvoice_pull_images }}"
+  become: true
+
+- name: "Check the local management ingress"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ solidinvoice_external_port }}/health"
+    headers:
+      Host: "localhost:{{ solidinvoice_external_port }}"
+    status_code: 200
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 5
+  register: solidinvoice_health
+  until: solidinvoice_health.status | default(0) == 200
+  retries: 30
+  delay: 5
+
+- name: "Report limited health evidence"
+  ansible.builtin.debug:
+    msg: "Ingress responds; complete first-run, persistence, restart and payment-free acceptance separately."

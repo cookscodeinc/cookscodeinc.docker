@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+solidinvoice_container_engine: "docker"
+solidinvoice_state: "present"
+solidinvoice_debug_mode: false
+solidinvoice_deployment_approved: false
+solidinvoice_base_dir: "/opt/solidinvoice"
+solidinvoice_image: >-
+  docker.io/solidinvoice/solidinvoice@sha256:403430b6a731b337d980c69db98ce55b57ff7c3eae04cb6d26498df3e17562b9
+solidinvoice_ingress_image: >-
+  docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+solidinvoice_pull_images: false
+solidinvoice_external_port: 8765
+solidinvoice_memory_limit: "3g"
+solidinvoice_cpu_limit: "2.0"
+solidinvoice_pids_limit: 256
