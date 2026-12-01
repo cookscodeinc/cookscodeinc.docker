@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    Add an independent read-only Cubicle runtime acceptance playbook
+    checking the actual deployed container and network boundaries.
