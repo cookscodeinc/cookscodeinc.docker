@@ -466,3 +466,26 @@ def test_local_integration_secret_tasks_are_redacted() -> None:
         assert "stdin" in invocation
         assert invocation["argv"][-1] == "configure"
         assert "env" not in invocation
+
+
+def test_codex_cli_is_opt_in_and_integrity_locked() -> None:
+    context = desktop_commander_context()
+    assert context["desktop_commander_install_codex"] is False
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY codex_cli/" not in disabled
+    context["desktop_commander_install_codex"] = True
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY codex_cli/" in enabled
+    assert "npm ci --ignore-scripts --omit=dev --no-audit --no-fund" in enabled
+    assert "codex-cli 0.169.1" in enabled
+    source = DESKTOP_COMMANDER_ROLE / "files/codex_cli"
+    package = json.loads((source / "package.json").read_text())
+    lock = json.loads((source / "package-lock.json").read_text())
+    assert package["dependencies"] == {"@openai/codex": "0.169.1"}
+    assert lock["packages"][""]["dependencies"] == package["dependencies"]
+    for name, record in lock["packages"].items():
+        if name:
+            assert record["integrity"].startswith("sha512-")
+            assert record["resolved"].startswith("https://registry.npmjs.org/")
+    assert "OPENAI_API_KEY" not in enabled
+    assert "codex login" not in enabled

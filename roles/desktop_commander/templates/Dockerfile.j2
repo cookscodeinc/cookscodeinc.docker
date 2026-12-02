@@ -98,6 +98,19 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+{% if desktop_commander_install_codex | default(false) | bool %}
+# Pinned Codex CLI; no account login or inference credentials in the image.
+COPY codex_cli/ /opt/cookscodeinc/codex-cli/
+RUN cd /opt/cookscodeinc/codex-cli \
+    && chmod 0755 . \
+    && chmod 0644 package.json package-lock.json \
+    && npm ci --ignore-scripts --omit=dev --no-audit --no-fund \
+    && chmod -R a+rX node_modules \
+    && ln -s /opt/cookscodeinc/codex-cli/node_modules/.bin/codex /usr/local/bin/codex \
+    && test "$(codex --version)" = "codex-cli 0.169.1" \
+    && npm cache clean --force
+{% endif %}
+
 {% if desktop_commander_install_agent_tools | default(false) | bool %}
 # ---------------------------------------------------------------------------
 # Optional portable local agent integrations
