@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Verify one explicitly approved synthetic gateway response"
+  hosts: "localhost"
+  connection: "local"
+  gather_facts: false
+  become: false
+  tasks:
+    - name: "Run the reviewed gateway pilot only on the trusted controller"
+      when:
+        - freellmapi_agent_acceptance_approved | default(false) | bool
+        - not ansible_check_mode
+      block:
+        - name: "Require reviewed run and configuration identities"
+          ansible.builtin.assert:
+            that:
+              - (freellmapi_agent_acceptance_run_id | default("")) is match("^[a-zA-Z0-9_-]{1,64}$")
+              - (freellmapi_agent_acceptance_configuration_sha256 | default("")) is match("^[a-f0-9]{64}$")
+
+        - name: "Verify the fixed synthetic task with a bounded gateway request"
+          ansible.builtin.command:
+            argv:
+              - "{{ ansible_playbook_python }}"
+              - "-I"
+              - "{{ playbook_dir }}/../roles/freellmapi/files/agent_acceptance.py"
+              - "--run-id"
+              - "{{ freellmapi_agent_acceptance_run_id }}"
+              - "--configuration-sha256"
+              - "{{ freellmapi_agent_acceptance_configuration_sha256 }}"
+              - "--approve-synthetic-inference"
+          timeout: 45
+          register: freellmapi_agent_acceptance_result
+          changed_when: true
+          no_log: true
+
+        - name: "Report independently verified synthetic acceptance evidence"
+          ansible.builtin.debug:
+            msg: "{{ freellmapi_agent_acceptance_result.stdout | from_json }}"
