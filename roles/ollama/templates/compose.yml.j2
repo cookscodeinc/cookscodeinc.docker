@@ -39,6 +39,9 @@ services:
     environment:
       OLLAMA_HOST: "{{ ollama_internal_bind_ip }}:{{ ollama_internal_port }}"
       OLLAMA_KEEP_ALIVE: {{ ollama_backend_keep_alive | to_json }}
+{% if ollama_backend_disable_cloud | bool %}
+      OLLAMA_NO_CLOUD: "1"
+{% endif %}
 {% if ollama_enable_gpu | bool %}
       NVIDIA_DRIVER_CAPABILITIES: {{ ollama_nvidia_driver_capabilities | to_json }}
     runtime: {{ ollama_docker_runtime | to_json }}

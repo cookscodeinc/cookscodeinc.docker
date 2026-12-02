@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require approved local model acceptance"
+  ansible.builtin.assert:
+    that:
+      - ansible_connection == "local"
+      - not ansible_check_mode
+      - ollama_worker_acceptance_approved | default(false) | bool
+      - ollama_worker_acceptance_model is match("^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$")
+      - ollama_worker_acceptance_digest is match("^[0-9a-f]{64}$")
+      - ollama_worker_acceptance_count | default(1) | int in [1, 2]
+
+- name: "Verify bounded local model tasks"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "-I"
+      - "{{ role_path }}/files/worker_acceptance.py"
+      - "--container"
+      - "{{ ollama_backend_container_name }}"
+      - "--model"
+      - "{{ ollama_worker_acceptance_model }}"
+      - "--digest"
+      - "{{ ollama_worker_acceptance_digest }}"
+      - "--count"
+      - "{{ ollama_worker_acceptance_count | default(1) | string }}"
+      - "--approve-local-inference"
+  become: false
+  changed_when: false
+  register: ollama_worker_acceptance_result
+
+- name: "Report independently verified synthetic model results"
+  ansible.builtin.debug:
+    msg: "{{ ollama_worker_acceptance_result.stdout | from_json }}"

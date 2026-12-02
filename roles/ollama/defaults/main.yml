@@ -53,6 +53,8 @@ ollama_base_dir: "/opt/ollama"
 # ---------------------------------------------------------------------------
 ollama_backend_tty: true
 ollama_backend_keep_alive: "24h"
+# Opt in to local-only model inference; existing deployments retain their mode.
+ollama_backend_disable_cloud: false
 
 # ---------------------------------------------------------------------------
 # Networking Configuration

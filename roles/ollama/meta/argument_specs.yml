@@ -217,6 +217,12 @@ argument_specs:
         description:
           - "Allocate a TTY for the Ollama backend."
 
+      ollama_backend_disable_cloud:
+        type: "bool"
+        default: false
+        description:
+          - "Disable Ollama cloud models and cloud web search on supported images."
+
       ollama_backend_keep_alive:
         type: "str"
         default: "24h"
@@ -666,3 +672,30 @@ argument_specs:
           - "nomic-embed-text:latest"
         description:
           - "List of Ollama model names to preload when management is enabled."
+
+  worker_acceptance:
+    short_description: "Verify bounded synthetic local model tasks without executing generated code."
+    options:
+      ollama_worker_acceptance_approved:
+        type: "bool"
+        default: false
+        description: "Explicit local model inference approval."
+      ollama_worker_acceptance_model:
+        type: "str"
+        required: true
+        description: "Exact already-installed local model tag."
+      ollama_worker_acceptance_digest:
+        type: "str"
+        required: true
+        description: "Reviewed local model manifest SHA256 digest."
+      ollama_worker_acceptance_count:
+        type: "int"
+        default: 1
+        choices:
+          - 1
+          - 2
+        description: "Number of bounded synthetic tasks; two may share one model server."
+      ollama_backend_container_name:
+        type: "str"
+        default: "ollama"
+        description: "Running local Ollama container to inspect before acceptance."
