@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect llama.cpp Compose configuration
+  ansible.builtin.stat:
+    path: "{{ llama_cpp_file.compose }}"
+  register: llama_cpp_compose_stat
+  become: true
+
+- name: Stop llama.cpp without deleting models or images
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ llama_cpp_directory.base }}"
+    container_engine_platform_type: "{{ llama_cpp_container_engine }}"
+    container_engine_desired_state: "absent"
+    container_engine_trigger_condition: true
+  become: true
+  when: llama_cpp_compose_stat.stat.exists

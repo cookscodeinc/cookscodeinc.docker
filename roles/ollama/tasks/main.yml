@@ -8,6 +8,11 @@
       - ollama_state in ['present', 'absent', 'teardown']
       - ollama_base_dir is match('^/[^\n]+$')
       - ollama_base_dir | length > 4
+      - ollama_backend_context_length | int >= 0
+      - ollama_backend_num_parallel | int >= 0
+      - ollama_backend_max_loaded_models | int >= 0
+      - ollama_backend_flash_attention in ["", "0", "1"]
+      - ollama_backend_kv_cache_type in ["", "f16", "q8_0", "q4_0"]
     fail_msg: >-
       This role currently supports Docker Compose. Check ollama_state and
       use a safe absolute ollama_base_dir outside the filesystem root.

@@ -450,6 +450,18 @@ Search availability does not guarantee that an Ollama model will call
 tools correctly; model tool-call capability is separate from search
 infrastructure.
 
+## Inference tuning
+
+The optional backend settings below leave Ollama image defaults unchanged
+unless explicitly configured. On a memory-constrained GPU, start with one
+parallel request, one loaded model, and a context length sized to available
+device memory. Request-level context settings may override the server default.
+Quantized KV caches require compatible Flash Attention support; leave both
+overrides unset until the installed backend and hardware have been tested.
+Changing the environment recreates the backend container when Compose is
+applied. Record a baseline, compare identical model weights and prompts, and
+restore the original settings if throughput or model compatibility regresses.
+
 ## Role Variables
 
 ### Runtime orchestration and service lifecycle
@@ -506,6 +518,11 @@ infrastructure.
 | `ollama_base_dir` | path | Persistent stack base directory. | `/opt/ollama` |
 | `ollama_backend_tty` | bool | Allocate an Ollama backend TTY. | `true` |
 | `ollama_backend_keep_alive` | str | Model keep-alive setting. | `24h` |
+| `ollama_backend_context_length` | int | Default context tokens; zero leaves the image default unchanged. | `0` |
+| `ollama_backend_num_parallel` | int | Parallel requests per model; zero leaves the image default unchanged. | `0` |
+| `ollama_backend_max_loaded_models` | int | Maximum resident models; zero leaves the image default unchanged. | `0` |
+| `ollama_backend_flash_attention` | str | Flash Attention override: empty uses the image default. | `""` |
+| `ollama_backend_kv_cache_type` | str | KV cache precision override; empty uses the image default. | `""` |
 | `ollama_backend_disable_cloud` | bool | Disable supported Ollama cloud features. | `false` |
 
 ### Networking
