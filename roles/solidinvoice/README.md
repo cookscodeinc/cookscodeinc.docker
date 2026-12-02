@@ -8,7 +8,7 @@ It is an opt-in candidate, not an accepted production billing deployment.
 
 ## Requirements and acceptance
 
-Use Docker Engine 28 or newer, Docker Compose v2, Python 3, the
+Use Docker Engine 28 or newer, Docker Compose v2 or v5, Python 3, the
 `community.docker` collection and the matching Utils collection.
 The role does not install system packages. Use the Packages Docker CE
 role or an independently reviewed installation.
@@ -62,6 +62,30 @@ Stripe is an external processor, not an invoice database.
 | `solidinvoice_memory_limit` | str | `3g` | Application memory bound. |
 | `solidinvoice_cpu_limit` | str | `2.0` | Application CPU bound. |
 | `solidinvoice_pids_limit` | int | `256` | Application process bound. |
+| `solidinvoice_initialize` | bool | `false` | Opt in to first-run native CLI initialization. |
+| `solidinvoice_admin_email` | str | empty | Initial administrator email for a fresh fixture. |
+| `solidinvoice_admin_password` | str | empty | Vault-managed 24–128 printable non-whitespace characters. |
+
+## Automated first-run initialization
+
+Enable initialization explicitly for a reviewed private fixture. The native
+3.1.3 console installer uses persistent SQLite, English locale, the loopback
+application URL and disabled telemetry. Supply the administrator password
+through encrypted Ansible variables; the role sends it through standard input
+without placing it in the executable arguments, environment or logs.
+
+The role verifies the application container, mount and internal network
+before invoking the installer. The application writes its own database and
+encrypted configuration. A persistent exclusive attempt marker prevents
+automatic retries after an interrupted or partial installation; do not
+delete it or reset data to bypass a failure. The reviewed release can create a build ID and its vault keys on first boot.
+Only that exact bootstrap state, without any database or installation attempt,
+is treated as fresh. Existing complete persistent installation evidence skips
+the native installer. The upstream embedded
+console wrapper does not reliably propagate PHP exit status, so a zero
+exit code alone is not accepted. Verify actual authenticated login,
+restart persistence and backup restoration before operational use.
+No customer data, public endpoint or payment integration is enabled.
 
 ## Lifecycle and ownership
 
