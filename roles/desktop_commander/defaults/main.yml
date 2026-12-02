@@ -24,6 +24,7 @@ desktop_commander_restart_policy: "unless-stopped"
 desktop_commander_build_development_image: false
 desktop_commander_development_image: "desktop-commander-development:local"
 desktop_commander_install_codex: false
+desktop_commander_install_web_test_tools: false
 
 # ---------------------------------------------------------------------------
 # Git Configuration

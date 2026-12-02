@@ -65,6 +65,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Install the integrity-locked Codex CLI into the development image."
+      desktop_commander_install_web_test_tools:
+        type: "bool"
+        default: false
+        description: "Install the pinned Ruby and Bundler toolchain and Chromium in the development image."
       desktop_commander_manage_git:
         type: "bool"
         default: false
