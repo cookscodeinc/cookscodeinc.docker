@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect the explicitly provisioned model
+  ansible.builtin.stat:
+    path: "{{ llama_cpp_file.model }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  register: llama_cpp_model_stat
+  become: true
+
+- name: Require a regular local model file
+  ansible.builtin.assert:
+    that:
+      - llama_cpp_model_stat.stat.exists
+      - llama_cpp_model_stat.stat.isreg | default(false)
+      - llama_cpp_model_stat.stat.size | default(0) | int > 0
+    fail_msg: "Provision the selected GGUF model in the models directory before deployment."
+
+- name: Calculate SHA-256 of the provisioned model
+  ansible.builtin.stat:
+    path: "{{ llama_cpp_file.model }}"
+    follow: false
+    checksum_algorithm: "sha256"
+    get_checksum: true
+    get_mime: false
+  register: llama_cpp_model_checksum
+  become: true
+
+- name: Require the expected model checksum
+  ansible.builtin.assert:
+    that:
+      - llama_cpp_model_checksum.stat.isreg | default(false)
+      - llama_cpp_model_checksum.stat.checksum | default("") == llama_cpp_model_sha256
+    fail_msg: "The model does not match the explicitly configured SHA-256."
+
+- name: Ensure the deployment directory exists
+  ansible.builtin.file:
+    path: "{{ llama_cpp_directory.base }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0750"
+  become: true
+
+- name: Retrieve the pinned upstream source
+  ansible.builtin.git:
+    repo: "https://github.com/ggml-org/llama.cpp.git"
+    dest: "{{ llama_cpp_directory.source }}"
+    version: "{{ llama_cpp_source_revision }}"
+    force: false
+    update: true
+  become: true
+  when: llama_cpp_build_from_source | bool
+
+- name: Build the architecture-specific CUDA server image
+  community.docker.docker_image_build:
+    name: "local/llama-cpp"
+    tag: "{{ llama_cpp_build_tag }}"
+    path: "{{ llama_cpp_directory.source }}"
+    dockerfile: ".devops/cuda.Dockerfile"
+    target: "server"
+    args:
+      CUDA_VERSION: "{{ llama_cpp_cuda_version }}"
+      CUDA_DOCKER_ARCH: "{{ llama_cpp_cuda_architecture }}"
+    rebuild: "never"
+  become: true
+  when: llama_cpp_build_from_source | bool
+
+- name: Deploy llama.cpp Compose configuration
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ llama_cpp_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+  become: true
