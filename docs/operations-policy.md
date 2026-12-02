@@ -60,3 +60,13 @@ The local static fixture remains deliberately non-runnable. Hosted
 acceptance does not authorize access to a private Docker daemon or establish
 containment of arbitrary workloads. Live private-lab acceptance remains
 a separate gate.
+
+## Local Ansible acceptance
+
+The unit test suite also executes the actual Molecule runtime guard with
+synthetic local inventory. Tests cover missing opt-in, absent inventory or
+targets, local connections, loopback addresses, unmarked targets and
+missing verification expectations. The fixed synthetic acceptance
+playbook runs without escalation or changes. These tests never run
+convergence or contact a test guest. A caller-supplied disposable marker
+is an accidental-use guard, not proof of independent lab containment.
