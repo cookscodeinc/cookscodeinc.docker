@@ -18,3 +18,6 @@ solidinvoice_pids_limit: 256
 solidinvoice_initialize: false
 solidinvoice_admin_email: ""
 solidinvoice_admin_password: ""
+solidinvoice_onboarding_enabled: false
+solidinvoice_company_name: ""
+solidinvoice_company_currency: "USD"
