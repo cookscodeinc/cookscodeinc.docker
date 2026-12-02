@@ -16,9 +16,11 @@
     argv:
       - "{{ ansible_playbook_python }}"
       - "-I"
-      - "{{ role_path }}/files/worker_acceptance.py"
+      - >-
+        {{ ollama_worker_acceptance_script if ollama_worker_acceptance_script is defined
+           else role_path ~ '/files/worker_acceptance.py' }}
       - "--container"
-      - "{{ ollama_backend_container_name }}"
+      - "{{ ollama_backend_container_name | default('ollama') }}"
       - "--model"
       - "{{ ollama_worker_acceptance_model }}"
       - "--digest"
