@@ -16,7 +16,7 @@ if docker image inspect "$tag" >/dev/null 2>&1; then
     exit 1
 fi
 trap cleanup EXIT
-git archive HEAD roles/desktop_commander/files/agent_tools | tar -x --strip-components=3 -C "$context"
+git archive HEAD roles/desktop_commander/files/agent_tools roles/desktop_commander/files/codex_cli | tar -x --strip-components=3 -C "$context"
 .venv/bin/python - "$context" <<'PY'
 import sys
 from pathlib import Path
@@ -24,12 +24,12 @@ from jinja2 import Environment, StrictUndefined
 template = Path("roles/desktop_commander/templates/Dockerfile.j2")
 env = Environment(undefined=StrictUndefined, trim_blocks=True)
 env.filters["bool"] = bool
-result = env.from_string(template.read_text()).render(desktop_commander_install_agent_tools=True)
+result = env.from_string(template.read_text()).render(desktop_commander_install_agent_tools=True, desktop_commander_install_codex=True)
 (Path(sys.argv[1]) / "Dockerfile").write_text(result)
 PY
 # Match the actual Ansible staging modes rather than relying on Git modes.
-find "$context/agent_tools" -type d -exec chmod 0750 {} +
-find "$context/agent_tools" -type f -exec chmod 0640 {} +
+find "$context/agent_tools" "$context/codex_cli" -type d -exec chmod 0750 {} +
+find "$context/agent_tools" "$context/codex_cli" -type f -exec chmod 0640 {} +
 docker build --build-arg DEVELOPMENT_UID=20001 --build-arg DEVELOPMENT_GID=20001 --tag "$tag" "$context"
 test "$(docker image inspect --format '{{.Config.User}}' "$tag")" = chat-gpt
 docker run --rm --interactive --network none --read-only --cap-drop ALL \
@@ -47,6 +47,7 @@ cf --version
 wrangler --version
 gwscli version
 gh --version
+test "$(codex --version)" = "codex-cli 0.169.1"
 printf '%s\n' '{"platform":"facebook","text":"Synthetic offline smoke test"}' | agent-social draft | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["publication"]=="operator_review_required"'
 if agent-connect cloudflare verify; then
     echo "Unexpected authorization" >&2
