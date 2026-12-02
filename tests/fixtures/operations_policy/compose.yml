@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Offline structural fixture, not a runnable deployment.
+# The reserved invalid registry and placeholder digest are intentional.
+---
+services:
+  synthetic_test:
+    image: "example.invalid/synthetic-test@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    user: "20001:20001"
+    read_only: true
+    network_mode: "none"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: "128m"
+    cpus: 0.5
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,nodev,size=16m"
