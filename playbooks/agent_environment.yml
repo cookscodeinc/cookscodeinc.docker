@@ -254,27 +254,8 @@
         - agent_environment_manage_gateway | default(false) | bool
         - not ansible_check_mode
 
-    - name: "Create the private client credential directory as the agent"
-      ansible.builtin.file:
-        path: "{{ agent_environment_home }}/.config/cookscodeinc/agent-worker"
-        state: "directory"
-        mode: "0700"
-      become: true
-      become_user: "{{ agent_environment_account }}"
+    - name: "Install the optional dedicated gateway client credential"
+      ansible.builtin.include_tasks: "tasks/freellmapi_agent_client_key.yml"
       when:
         - agent_environment_gateway_client_key | default("") | length > 0
         - not ansible_check_mode
-      no_log: true
-
-    - name: "Install the dedicated Vault-managed gateway client key as the agent"
-      ansible.builtin.copy:
-        content: "{{ agent_environment_gateway_client_key }}\n"
-        dest: "{{ agent_environment_home }}/.config/cookscodeinc/agent-worker/freellmapi.key"
-        mode: "0600"
-      become: true
-      become_user: "{{ agent_environment_account }}"
-      diff: false
-      when:
-        - (agent_environment_gateway_client_key | default("")) is match("^sk-cp-[A-Za-z0-9_-]{16,256}$")
-        - not ansible_check_mode
-      no_log: true

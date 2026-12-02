@@ -61,9 +61,41 @@ def test_gateway_is_opt_in_and_credentials_are_not_logged() -> None:
         == "cookscodeinc.docker.freellmapi"
     )
     assert "agent_environment_manage_gateway | default(false) | bool" in gateway["when"]
-    key = next(task for task in PLAY["tasks"] if "ansible.builtin.copy" in task)
+    include = next(
+        task
+        for task in PLAY["tasks"]
+        if task.get("ansible.builtin.include_tasks")
+        == "tasks/freellmapi_agent_client_key.yml"
+    )
+    assert "not ansible_check_mode" in include["when"]
+    tasks = yaml.safe_load(
+        (ROOT / "playbooks/tasks/freellmapi_agent_client_key.yml").read_text()
+    )
+    key = next(task for task in tasks if "ansible.builtin.copy" in task)
     assert key["no_log"] is True
     assert key["diff"] is False
     assert key["become_user"] == "{{ agent_environment_account }}"
     assert key["ansible.builtin.copy"]["mode"] == "0600"
-    assert "sk-cp-" in key["when"][0]
+    assert key["ansible.builtin.copy"]["follow"] is False
+    assert key["ansible.builtin.copy"]["unsafe_writes"] is False
+    assert "sk-cp-" in tasks[0]["ansible.builtin.assert"]["that"][2]
+    assert all(task["no_log"] for task in tasks)
+
+
+def test_standalone_gateway_key_install_is_narrow_and_opt_in() -> None:
+    play = yaml.safe_load(
+        (ROOT / "playbooks/freellmapi_agent_client_key.yml").read_text()
+    )[0]
+    assert play["hosts"] == "docker_desktop_commander_servers"
+    assert play["become"] is False
+    assert play["gather_facts"] is False
+    assert len(play["tasks"]) == 1
+    include = play["tasks"][0]
+    assert (
+        include["ansible.builtin.include_tasks"]
+        == "tasks/freellmapi_agent_client_key.yml"
+    )
+    assert include["when"] == [
+        "freellmapi_agent_client_key_approved | default(false) | bool",
+        "not ansible_check_mode",
+    ]

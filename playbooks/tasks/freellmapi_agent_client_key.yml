@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require the existing dedicated account and a client-profile credential"
+  ansible.builtin.assert:
+    that:
+      - agent_environment_account == "chat-gpt"
+      - agent_environment_home == "/home/chat-gpt"
+      - (agent_environment_gateway_client_key | default("")) is match("^sk-cp-[A-Za-z0-9_-]{16,256}$")
+      - not ansible_check_mode
+  no_log: true
+
+- name: "Inspect the existing agent home and credential parent paths"
+  ansible.builtin.stat:
+    path: "{{ agent_key_directory }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop:
+    - "{{ agent_environment_home }}"
+    - "{{ agent_environment_home }}/.config"
+    - "{{ agent_environment_home }}/.config/cookscodeinc"
+    - "{{ agent_environment_home }}/.config/cookscodeinc/agent-worker"
+  loop_control:
+    loop_var: agent_key_directory
+    label: "{{ agent_key_directory }}"
+  register: agent_key_parent_stats
+  become: true
+  become_user: "{{ agent_environment_account }}"
+  no_log: true
+
+- name: "Require the existing dedicated home"
+  ansible.builtin.assert:
+    that:
+      - agent_key_parent_stats.results[0].stat.exists
+      - agent_key_parent_stats.results[0].stat.isdir
+      - agent_key_parent_stats.results[0].stat.pw_name == agent_environment_account
+      - agent_key_parent_stats.results[0].stat.mode == "0700"
+  no_log: true
+
+- name: "Refuse unsafe existing credential directories"
+  ansible.builtin.assert:
+    that:
+      - not agent_key_parent.stat.exists or agent_key_parent.stat.isdir
+      - not agent_key_parent.stat.exists or agent_key_parent.stat.pw_name == agent_environment_account
+      - not agent_key_parent.stat.exists or agent_key_parent.stat.mode is match("^[0-7][0-7][0145][0145]$")
+  loop: "{{ agent_key_parent_stats.results }}"
+  loop_control:
+    loop_var: agent_key_parent
+    label: "Private credential parent"
+  no_log: true
+
+- name: "Inspect only existing credential file metadata"
+  ansible.builtin.stat:
+    path: "{{ agent_environment_home }}/.config/cookscodeinc/agent-worker/freellmapi.key"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: agent_key_existing
+  become: true
+  become_user: "{{ agent_environment_account }}"
+  no_log: true
+
+- name: "Refuse unsafe existing credential files"
+  ansible.builtin.assert:
+    that:
+      - not agent_key_existing.stat.exists or agent_key_existing.stat.isreg
+      - not agent_key_existing.stat.exists or agent_key_existing.stat.pw_name == agent_environment_account
+      - not agent_key_existing.stat.exists or agent_key_existing.stat.nlink == 1
+      - not agent_key_existing.stat.exists or agent_key_existing.stat.mode == "0600"
+  no_log: true
+
+- name: "Create the private client credential directory as the agent"
+  ansible.builtin.file:
+    path: "{{ agent_environment_home }}/.config/cookscodeinc/agent-worker"
+    state: "directory"
+    mode: "0700"
+  become: true
+  become_user: "{{ agent_environment_account }}"
+  no_log: true
+
+- name: "Install the dedicated Vault-managed gateway client key as the agent"
+  ansible.builtin.copy:
+    content: "{{ agent_environment_gateway_client_key }}\n"
+    dest: "{{ agent_environment_home }}/.config/cookscodeinc/agent-worker/freellmapi.key"
+    mode: "0600"
+    follow: false
+    unsafe_writes: false
+  become: true
+  become_user: "{{ agent_environment_account }}"
+  diff: false
+  no_log: true

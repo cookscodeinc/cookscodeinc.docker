@@ -73,7 +73,8 @@ authentication, and does not change any host binding. Never expose the backend
 directly to untrusted workers.
 
 The opt-in `cookscodeinc.docker.ollama_worker_acceptance` playbook runs on a
-trusted local controller with existing Docker access. It does not install,
+trusted local controller with existing Docker access. It includes only the
+acceptance tasks, not the installation role or its dependencies. It does not install,
 restart, pull, or modify services. It checks the running backend container,
 its cloud-disabled environment, local port, and the reviewed installed GGUF
 model digest before making a fixed synthetic inference request. The model

@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Provision only the dedicated existing agent gateway client credential"
+  hosts: "docker_desktop_commander_servers"
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  vars:
+    agent_environment_account: "{{ agent_sandbox_name | default('chat-gpt') }}"
+    agent_environment_home: "{{ desktop_commander_host_home | default('/home/chat-gpt') }}"
+  tasks:
+    - name: "Install the explicitly approved dedicated credential without deploying services"
+      ansible.builtin.include_tasks: "tasks/freellmapi_agent_client_key.yml"
+      when:
+        - freellmapi_agent_client_key_approved | default(false) | bool
+        - not ansible_check_mode

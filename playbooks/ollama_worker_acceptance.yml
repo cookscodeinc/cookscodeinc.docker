@@ -8,9 +8,9 @@
   become: false
   tasks:
     - name: "Run explicitly approved local model acceptance"
-      ansible.builtin.include_role:
-        name: "cookscodeinc.docker.ollama"
-        tasks_from: "worker_acceptance"
+      ansible.builtin.include_tasks: "../roles/ollama/tasks/worker_acceptance.yml"
+      vars:
+        ollama_worker_acceptance_script: "{{ playbook_dir }}/../roles/ollama/files/worker_acceptance.py"
       when:
         - ollama_worker_acceptance_approved | default(false) | bool
         - not ansible_check_mode
