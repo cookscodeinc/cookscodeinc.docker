@@ -24,7 +24,11 @@ from jinja2 import Environment, StrictUndefined
 template = Path("roles/desktop_commander/templates/Dockerfile.j2")
 env = Environment(undefined=StrictUndefined, trim_blocks=True)
 env.filters["bool"] = bool
-result = env.from_string(template.read_text()).render(desktop_commander_install_agent_tools=True, desktop_commander_install_codex=True)
+result = env.from_string(template.read_text()).render(
+    desktop_commander_install_agent_tools=True,
+    desktop_commander_install_codex=True,
+    desktop_commander_install_web_test_tools=True,
+)
 (Path(sys.argv[1]) / "Dockerfile").write_text(result)
 PY
 # Match the actual Ansible staging modes rather than relying on Git modes.
@@ -48,6 +52,10 @@ wrangler --version
 gwscli version
 gh --version
 test "$(codex --version)" = "codex-cli 0.169.1"
+test "$(ruby -e 'print RUBY_VERSION')" = "3.3.14"
+test "$(bundle _2.5.23_ --version)" = "Bundler version 2.5.23"
+ruby -e 'require "openssl"; require "psych"; require "zlib"; require "fiddle"'
+chromium --version
 printf '%s\n' '{"platform":"facebook","text":"Synthetic offline smoke test"}' | agent-social draft | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["publication"]=="operator_review_required"'
 if agent-connect cloudflare verify; then
     echo "Unexpected authorization" >&2
