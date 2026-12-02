@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Run the guarded native installer without exposing administrator credentials"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/initialize.py') }}"
+      - "{{ solidinvoice_directory.base }}"
+      - "{{ solidinvoice_external_port | string }}"
+    stdin: >-
+      {{ {"email": solidinvoice_admin_email, "password": solidinvoice_admin_password} | to_json }}
+    stdin_add_newline: false
+  register: solidinvoice_initialization
+  changed_when: solidinvoice_initialization.stdout | trim == "initialized"
+  no_log: true
+  become: true
+
+- name: "Verify the initialized application responds through loopback ingress"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ solidinvoice_external_port }}/health"
+    headers:
+      Host: "localhost:{{ solidinvoice_external_port }}"
+    status_code: 200
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 5
+  register: solidinvoice_initialized_health
+  until: solidinvoice_initialized_health.status | default(0) == 200
+  retries: 30
+  delay: 5
+
+- name: "Report guarded initialization state"
+  ansible.builtin.debug:
+    msg: "Persistent initialization verified. Confirm authenticated login and backup restoration separately."

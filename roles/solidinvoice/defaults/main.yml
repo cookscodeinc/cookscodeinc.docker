@@ -15,3 +15,6 @@ solidinvoice_external_port: 8765
 solidinvoice_memory_limit: "3g"
 solidinvoice_cpu_limit: "2.0"
 solidinvoice_pids_limit: 256
+solidinvoice_initialize: false
+solidinvoice_admin_email: ""
+solidinvoice_admin_password: ""
