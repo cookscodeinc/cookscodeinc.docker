@@ -34,4 +34,3 @@ dependencies:
 collections:
   - cookscodeinc.utils
   - community.docker
-  - containers.podman
