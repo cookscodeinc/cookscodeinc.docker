@@ -229,6 +229,38 @@ argument_specs:
         description:
           - "Ollama model keep-alive setting."
 
+      ollama_backend_context_length:
+        type: "int"
+        default: 0
+        description:
+          - "Default context tokens; zero leaves the image default unchanged."
+
+      ollama_backend_num_parallel:
+        type: "int"
+        default: 0
+        description:
+          - "Parallel requests per model; zero leaves the image default unchanged."
+
+      ollama_backend_max_loaded_models:
+        type: "int"
+        default: 0
+        description:
+          - "Maximum resident models; zero leaves the image default unchanged."
+
+      ollama_backend_flash_attention:
+        type: "str"
+        default: ""
+        description:
+          - "Flash Attention override: empty uses the image default."
+        choices: ["", "0", "1"]
+
+      ollama_backend_kv_cache_type:
+        type: "str"
+        default: ""
+        description:
+          - "KV cache precision override; empty uses the image default."
+        choices: ["", "f16", "q8_0", "q4_0"]
+
       # -------------------------------------------------------------------
       # Networking Configuration
       # -------------------------------------------------------------------

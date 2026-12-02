@@ -39,6 +39,21 @@ services:
     environment:
       OLLAMA_HOST: "{{ ollama_internal_bind_ip }}:{{ ollama_internal_port }}"
       OLLAMA_KEEP_ALIVE: {{ ollama_backend_keep_alive | to_json }}
+{% if ollama_backend_context_length | int > 0 %}
+      OLLAMA_CONTEXT_LENGTH: {{ ollama_backend_context_length | string | to_json }}
+{% endif %}
+{% if ollama_backend_num_parallel | int > 0 %}
+      OLLAMA_NUM_PARALLEL: {{ ollama_backend_num_parallel | string | to_json }}
+{% endif %}
+{% if ollama_backend_max_loaded_models | int > 0 %}
+      OLLAMA_MAX_LOADED_MODELS: {{ ollama_backend_max_loaded_models | string | to_json }}
+{% endif %}
+{% if ollama_backend_flash_attention | length > 0 %}
+      OLLAMA_FLASH_ATTENTION: {{ ollama_backend_flash_attention | to_json }}
+{% endif %}
+{% if ollama_backend_kv_cache_type | length > 0 %}
+      OLLAMA_KV_CACHE_TYPE: {{ ollama_backend_kv_cache_type | to_json }}
+{% endif %}
 {% if ollama_backend_disable_cloud | bool %}
       OLLAMA_NO_CLOUD: "1"
 {% endif %}

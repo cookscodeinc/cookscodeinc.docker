@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+llama_cpp_directory:
+  base: "{{ llama_cpp_base_dir | default('/opt/llama_cpp') }}"
+  models: "{{ (llama_cpp_base_dir | default('/opt/llama_cpp')) ~ '/models' }}"
+  source: "{{ (llama_cpp_base_dir | default('/opt/llama_cpp')) ~ '/source' }}"
+llama_cpp_file:
+  compose: "{{ llama_cpp_directory.base ~ '/compose.yml' }}"
+  model: "{{ llama_cpp_directory.models ~ '/' ~ llama_cpp_model_filename }}"
+llama_cpp_build_tag: >-
+  {{ llama_cpp_source_revision ~ '-cuda' ~ llama_cpp_cuda_version ~ '-sm' ~ llama_cpp_cuda_architecture }}
+llama_cpp_effective_image: >-
+  {{ 'local/llama-cpp:' ~ llama_cpp_build_tag
+     if llama_cpp_build_from_source | bool else llama_cpp_image }}
