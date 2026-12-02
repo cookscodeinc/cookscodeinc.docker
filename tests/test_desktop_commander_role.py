@@ -489,3 +489,34 @@ def test_codex_cli_is_opt_in_and_integrity_locked() -> None:
             assert record["resolved"].startswith("https://registry.npmjs.org/")
     assert "OPENAI_API_KEY" not in enabled
     assert "codex login" not in enabled
+
+
+def test_website_verification_toolchain_is_opt_in() -> None:
+    """Keep web testing optional and preserve the sandbox."""
+    context = desktop_commander_context()
+    option = "desktop_commander_install_web_test_tools"
+    assert context[option] is False
+    specs = yaml.safe_load(
+        (DESKTOP_COMMANDER_ROLE / "meta/argument_specs.yml").read_text()
+    )
+    assert specs["argument_specs"]["main"]["options"][option]["default"] is False
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "AS web_test_ruby" not in disabled
+    assert "gem install bundler --version 2.5.23" not in disabled
+    context.update(
+        desktop_commander_build_development_image=True,
+        desktop_commander_install_web_test_tools=True,
+    )
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "ruby:3.3.14-bookworm@sha256:" in enabled
+    assert "gem install bundler --version 2.5.23" in enabled
+    assert "chromium --version" in enabled
+    assert "USER chat-gpt" in enabled
+    service = render_compose(DESKTOP_COMMANDER_ROLE, context)["services"][
+        "desktop_commander"
+    ]
+    assert service["read_only"] is True
+    assert service["cap_drop"] == ["ALL"]
+    assert service["security_opt"] == ["no-new-privileges:true"]
+    assert len(service["volumes"]) == 1
+    assert "noexec" in service["tmpfs"][0]

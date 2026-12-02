@@ -34,6 +34,13 @@
     fail_msg: "Codex CLI installation requires the development image."
   when: desktop_commander_install_codex | bool
 
+- name: "Require the development image for website testing tools"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Website testing tools require the development image."
+  when: desktop_commander_install_web_test_tools | bool
+
 - name: "Assert Desktop Commander Git configuration"
   ansible.builtin.assert:
     that:

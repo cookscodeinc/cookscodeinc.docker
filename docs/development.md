@@ -104,3 +104,9 @@ commands and immutable-version guards remain unchanged.
 ## Molecule tests
 
 See [Molecule role testing](molecule.md) for read-only contract tests and opt-in runtime scenarios.
+
+## Operations policy acceptance
+
+See [Operations controller acceptance fixtures](operations-policy.md)
+for the disabled review catalog and offline synthetic tests. These
+fixtures grant no deployment permissions.
