@@ -245,3 +245,27 @@ and acceptable-use terms still apply when FreeLLMAPI proxies requests.
 
 Maintained as part of the core infrastructure and container management
 ecosystem. Licensed under AGPL-3.0-or-later.
+
+### Agent model discovery
+
+Run the collection playbook `cookscodeinc.docker.freellmapi_agent_discovery`
+inside the existing unprivileged engineering agent environment on the private
+gateway network. It defaults to no action. Set
+`freellmapi_agent_discovery_approved: true` for read-only discovery.
+It uses the existing dedicated client-profile key installed by the
+`agent_environment` playbook at
+`~/.config/cookscodeinc/agent-worker/freellmapi.key` (owner-only mode 0600).
+For credential-only provisioning on an existing agent host, use
+`cookscodeinc.docker.freellmapi_agent_client_key` with the same Vault variable
+`agent_environment_gateway_client_key` and explicit
+`freellmapi_agent_client_key_approved: true`. This playbook checks the
+existing account and path metadata, writes the key as the agent user without
+logging it, and does not redeploy any services. Review the client profile and
+provider free-tier policy before installing the key.
+
+Discovery does not deploy or restart services, accept a caller-defined endpoint,
+follow redirects, use a proxy, read upstream provider credentials, or perform
+inference. Discovery excludes automatic and fusion routing aliases. Ready
+models do not establish a free-only billing policy or authorize an agent;
+verify the provider account, route policy, quotas, and applicable data-use
+terms before any inference.
