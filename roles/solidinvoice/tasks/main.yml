@@ -22,6 +22,20 @@
       - solidinvoice_deployment_approved or ansible_check_mode
     fail_msg: "Explicitly approve a reviewed offline SolidInvoice fixture; no live payment deployment is supported."
 
+- name: "Validate explicitly enabled business onboarding"
+  ansible.builtin.assert:
+    that:
+      - solidinvoice_company_name | length >= 1
+      - solidinvoice_company_name | length <= 45
+      - solidinvoice_company_name == solidinvoice_company_name | trim
+      - solidinvoice_company_currency is match("^[A-Z]{3}$")
+      - solidinvoice_admin_email | length > 0
+    fail_msg: "Supply a company name, supported currency and administrator email for onboarding."
+  when:
+    - solidinvoice_state == "present"
+    - solidinvoice_onboarding_enabled | bool
+  no_log: true
+
 - name: "Check the dedicated deployment directory and ownership marker"
   ansible.builtin.command:
     argv:

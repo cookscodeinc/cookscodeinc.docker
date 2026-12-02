@@ -65,6 +65,9 @@ Stripe is an external processor, not an invoice database.
 | `solidinvoice_initialize` | bool | `false` | Opt in to first-run native CLI initialization. |
 | `solidinvoice_admin_email` | str | empty | Initial administrator email for a fresh fixture. |
 | `solidinvoice_admin_password` | str | empty | Vault-managed 24–128 printable non-whitespace characters. |
+| `solidinvoice_onboarding_enabled` | bool | `false` | Opt in to company-only onboarding. |
+| `solidinvoice_company_name` | str | empty | Company name, at most 45 characters. |
+| `solidinvoice_company_currency` | str | `USD` | Supported three-letter currency code. |
 
 ## Automated first-run initialization
 
@@ -86,6 +89,25 @@ console wrapper does not reliably propagate PHP exit status, so a zero
 exit code alone is not accepted. Verify actual authenticated login,
 restart persistence and backup restoration before operational use.
 No customer data, public endpoint or payment integration is enabled.
+
+## Optional company onboarding
+
+For a reviewed initialized private fixture, enable company onboarding and
+provide the company name, currency and administrator credentials through
+inventory variables and encrypted secret storage. The role submits the native
+authenticated first-run forms over loopback. It preserves the application's
+session and CSRF checks, skips the optional client and invoice stages, and
+requires persistent company membership, name, currency and completion evidence.
+It does not write directly to the database. Read-only verification is limited
+to the reviewed SQLite schema and rollback journal mode.
+
+Existing matching completed onboarding is a no-op. Conflicting companies,
+partial business state, unexpected form or network identities and interrupted
+onboarding attempts fail closed. The exclusive attempt marker is deliberately
+retained; investigate a partial attempt before retrying. The feature is pinned
+to the reviewed 3.1.3 form contract and requires live acceptance on the actual
+image before operational use. No customer, invoice, email, payment or public
+network integration is provisioned.
 
 ## Lifecycle and ownership
 
