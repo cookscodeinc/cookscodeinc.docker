@@ -51,6 +51,59 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
+class ResponseRejectedError(ValueError):
+    """Fixed, non-sensitive failure category for a rejected gateway response."""
+
+    def __init__(self, category: str) -> None:
+        if category not in {
+            "rate_limit",
+            "authentication",
+            "upstream_unavailable",
+            "http_rejected",
+            "response_size",
+            "header_duplicate",
+            "route_mismatch",
+            "fallback",
+            "cache",
+            "media_type",
+            "encoding",
+            "malformed_response",
+            "incomplete_completion",
+            "unexpected_tools",
+            "invalid_evidence",
+            "usage",
+        }:
+            raise ValueError("Unknown response category")
+        self.category = category
+        super().__init__(category)
+
+
+def response_require(condition: bool, category: str) -> None:
+    if not condition:
+        raise ResponseRejectedError(category)
+
+
+def require_http_success(status: int) -> None:
+    if status == 200:
+        return
+    if status == 429:
+        category = "rate_limit"
+    elif status in {401, 403}:
+        category = "authentication"
+    elif 500 <= status <= 599:
+        category = "upstream_unavailable"
+    else:
+        category = "http_rejected"
+    raise ResponseRejectedError(category)
+
+
+def decode_response(raw: bytes | str, category: str) -> Any:
+    try:
+        return json.loads(raw, object_pairs_hook=unique_object)
+    except (ValueError, TypeError, UnicodeError, RecursionError):
+        raise ResponseRejectedError(category) from None
+
+
 def request_body(review: Review) -> dict[str, Any]:
     require(review.all_reachable_routes_free_only is True, "Route review required")
     require(review.provider_data_use_approved is True, "Provider approval required")
@@ -89,45 +142,51 @@ def unique_object(items: list[tuple[str, Any]]) -> dict[str, Any]:
 def verify(
     review: Review, status: int, headers: Mapping[str, str], raw: bytes
 ) -> dict[str, Any]:
-    require(status == 200, "Gateway failed; do not retry")
-    require(len(raw) <= MAX_BYTES, "Response too large")
+    require_http_success(status)
+    response_require(0 < len(raw) <= MAX_BYTES, "response_size")
     h = {k.lower(): v for k, v in headers.items()}
-    require(len(h) == len(headers), "Ambiguous response headers")
-    require(h.get("x-routed-via") == review.route, "Unexpected route")
-    require(h.get("x-fallback-attempts", "0") == "0", "Fallback occurred")
-    require(not h.get("x-fallback-trail"), "Fallback trail present")
-    require(not h.get("x-fallback-detail"), "Fallback detail present")
-    require(h.get("x-freellm-cache") == "OFF", "Cache not disabled")
-    data = json.loads(raw, object_pairs_hook=unique_object)
-    require(isinstance(data, dict), "Invalid completion")
+    response_require(len(h) == len(headers), "header_duplicate")
+    response_require(h.get("x-routed-via") == review.route, "route_mismatch")
+    response_require(
+        h.get("x-fallback-attempts", "0") == "0"
+        and not h.get("x-fallback-trail")
+        and not h.get("x-fallback-detail"),
+        "fallback",
+    )
+    response_require(h.get("x-freellm-cache") == "OFF", "cache")
+    data = decode_response(raw, "malformed_response")
+    if not isinstance(data, dict):
+        raise ResponseRejectedError("malformed_response")
+    if "usage" in data:
+        usage = data["usage"]
+        if not isinstance(usage, dict):
+            raise ResponseRejectedError("usage")
+        tokens = usage.get("completion_tokens")
+        response_require(type(tokens) is int and 0 <= tokens <= MAX_TOKENS, "usage")
     choices = data.get("choices")
-    require(
-        isinstance(choices, list) and len(choices) == 1,
-        "Exactly one completion required",
-    )
+    if not isinstance(choices, list) or len(choices) != 1:
+        raise ResponseRejectedError("malformed_response")
     row = choices[0]
-    require(
-        isinstance(row, dict) and row.get("finish_reason") == "stop",
-        "Incomplete completion",
-    )
+    if not isinstance(row, dict):
+        raise ResponseRejectedError("malformed_response")
+    response_require(row.get("finish_reason") == "stop", "incomplete_completion")
     message = row.get("message")
-    require(
-        isinstance(message, dict) and message.get("role") == "assistant",
-        "Invalid completion",
-    )
-    require(
+    if not isinstance(message, dict):
+        raise ResponseRejectedError("malformed_response")
+    response_require(message.get("role") == "assistant", "incomplete_completion")
+    response_require(
         not message.get("tool_calls") and not message.get("function_call"),
-        "No tools permitted",
+        "unexpected_tools",
     )
     content = message.get("content")
-    require(isinstance(content, str) and len(content) <= 256, "Invalid answer")
-    answer = json.loads(content, object_pairs_hook=unique_object)
-    require(
-        isinstance(answer, dict) and set(answer) == {"answer"}, "Invalid answer shape"
-    )
-    require(
+    if not isinstance(content, str) or not 0 < len(content) <= 256:
+        raise ResponseRejectedError("invalid_evidence")
+    answer = decode_response(content, "invalid_evidence")
+    if not isinstance(answer, dict) or set(answer) != {"answer"}:
+        raise ResponseRejectedError("invalid_evidence")
+    response_require(
         type(answer["answer"]) is int and answer["answer"] == EXPECTED,
-        "Independent verification failed",
+        "invalid_evidence",
     )
     return {
         "verified": True,
@@ -361,7 +420,7 @@ def build_transport(review: Review, token: str, connect: Factory) -> Transport:
                 },
             )
             response = conn.getresponse()
-            require(response.status == 200, "Gateway request failed; no retry")
+            require_http_success(response.status)
             observed: dict[str, str] = {}
             for header, value in response.getheaders():
                 name = header.lower()
@@ -375,28 +434,32 @@ def build_transport(review: Review, token: str, connect: Factory) -> Transport:
                     "content-encoding",
                     "content-length",
                 }:
-                    require(name not in observed, "Ambiguous gateway header")
+                    response_require(name not in observed, "header_duplicate")
                     observed[name] = value
-            require(
+            response_require(
                 observed.get("content-type", "").split(";", 1)[0].strip().lower()
                 == "application/json",
-                "Unexpected response type",
+                "media_type",
             )
-            require(
+            response_require(
                 observed.get("content-encoding", "identity").lower() == "identity",
-                "Encoded response not supported",
+                "encoding",
             )
             if "content-length" in observed:
                 length = observed["content-length"]
-                require(
+                response_require(
                     length.isascii()
                     and length.isdecimal()
                     and len(length) <= 8
                     and int(length) <= MAX_BYTES,
-                    "Oversized response",
+                    "response_size",
                 )
             raw = response.read(MAX_BYTES + 1)
-            require(len(raw) <= MAX_BYTES, "Oversized response")
+            response_require(0 < len(raw) <= MAX_BYTES, "response_size")
+            if "content-length" in observed:
+                response_require(
+                    int(observed["content-length"]) == len(raw), "response_size"
+                )
             return response.status, observed, raw
         finally:
             conn.close()
@@ -548,6 +611,15 @@ def main() -> int:
         result["review_sha256"] = manifest.digest
         print(json.dumps(result, sort_keys=True))
         return 0
+    except ResponseRejectedError as exc:
+        print(
+            f"Gateway pilot rejected: {exc.category}; do not retry automatically.",
+            file=sys.stderr,
+        )
+        return 1
+    except TimeoutError:
+        print("Gateway pilot timed out; do not retry automatically.", file=sys.stderr)
+        return 1
     except (
         OSError,
         ValueError,
