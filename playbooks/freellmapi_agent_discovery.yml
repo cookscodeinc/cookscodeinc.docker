@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Discover models from inside the existing private agent environment"
+  hosts: "localhost"
+  connection: "local"
+  gather_facts: false
+  become: false
+  tasks:
+    - name: "Run explicitly approved read-only gateway discovery"
+      when:
+        - freellmapi_agent_discovery_approved | default(false) | bool
+        - not ansible_check_mode
+      block:
+        - name: "Discover ready model identities without logging credentials"
+          ansible.builtin.command:
+            argv:
+              - "{{ ansible_playbook_python }}"
+              - "-I"
+              - "{{ playbook_dir }}/../roles/freellmapi/files/agent_discovery.py"
+          changed_when: false
+          register: freellmapi_agent_discovery_result
+          no_log: true
+
+        - name: "Report model identities without authorizing inference"
+          ansible.builtin.debug:
+            msg: "{{ freellmapi_agent_discovery_result.stdout | from_json }}"
