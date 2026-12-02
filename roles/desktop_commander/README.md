@@ -236,6 +236,7 @@ other applications may still depend on it.
 | `desktop_commander_build_development_image` | bool | Build a local image with development utilities. | `false` |
 | `desktop_commander_development_image` | str | Local development image name and tag. | `desktop-commander-development:local` |
 | `desktop_commander_install_codex` | bool | Install the locked Codex CLI in the development image. | `false` |
+| `desktop_commander_install_web_test_tools` | bool | Install Ruby, Bundler, and Chromium for website verification. | `false` |
 | `desktop_commander_manage_git` | bool | Manage persistent Git configuration. | `false` |
 | `desktop_commander_git_user_name` | str | Git commit author name. | `""` |
 | `desktop_commander_git_user_email` | str | Git commit author email. | `""` |
@@ -773,3 +774,24 @@ as part of deployment. No API key, account session, model configuration, or
 additional network permission is provisioned. Use only explicitly approved
 provider routing and scoped task inputs. The operator-only Git commit/push
 and review workflow remains unchanged.
+
+
+### Optional website verification tools
+
+Set `desktop_commander_install_web_test_tools: true` with
+`desktop_commander_build_development_image: true` to include Ruby 3.3.14
+from the same digest-pinned Bookworm image as the website preview, Bundler
+2.5.23, and Debian Chromium with its system dependencies. This increases
+image size; existing deployments remain unchanged by default. Use each
+project's reviewed dependency lock and a writable bundle path under the
+dedicated home directory. No system gem installation is required at runtime.
+
+The image build checks tool versions. The disposable image smoke test verifies
+non-root Ruby, Bundler and Chromium version execution. Browser rendering
+requires separate runtime acceptance; a browser version check is not a
+rendering test. On the tested Debian Bookworm image with the current
+container isolation profile, Chromium reports that no usable sandbox is
+available. Use an independently accepted isolated browser test worker for
+rendering. Full project-specific Jekyll builds also require verification. Do not
+disable Chromium's sandbox, mount the Docker socket, add privileges, or
+relax the existing container security settings to make tests pass.
