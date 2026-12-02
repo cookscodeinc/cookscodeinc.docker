@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - Run the standalone Ollama acceptance playbook without invoking Docker installation dependencies.

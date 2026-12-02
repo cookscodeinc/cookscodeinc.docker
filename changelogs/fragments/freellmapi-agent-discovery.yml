@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - Add opt-in, read-only agent model discovery using a dedicated private FreeLLMAPI client profile key.
+  - Add a credential-only Ansible entry point for the existing agent account without service redeployment.
