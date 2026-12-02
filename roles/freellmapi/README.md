@@ -269,3 +269,40 @@ inference. Discovery excludes automatic and fusion routing aliases. Ready
 models do not establish a free-only billing policy or authorize an agent;
 verify the provider account, route policy, quotas, and applicable data-use
 terms before any inference.
+
+### Synthetic gateway acceptance
+
+The optional `cookscodeinc.docker.freellmapi_agent_acceptance` playbook
+runs one fixed arithmetic task through a provider-qualified model selector.
+Run only in the existing trusted, unprivileged controller environment,
+not inside an independent worker. It never accepts arbitrary prompts,
+executes model output, or authorizes unrestricted workers. It requires the
+dedicated client-profile credential and a controller-owned review manifest
+`~/.config/cookscodeinc/agent-worker/freellmapi-pilot-review.json` (mode 0600
+in a mode 0700 directory). The operator must independently verify **all**
+eligible upstream keys on the reviewed route are free-only, provider data
+terms, and current gateway configuration before creating the manifest.
+The fingerprint is an operator attestation, not live gateway inspection.
+A review expires within one hour. Install the reviewed attestation via
+`cookscodeinc.docker.freellmapi_agent_review`, with
+`freellmapi_agent_review_approved: true`, the review mapping in
+`freellmapi_agent_review`, and the reviewed configuration fingerprint.
+The review playbook does not read the key, make inference calls, or reset
+the request ledger. Review fields are `schema` (1),
+`model` (provider:model), `route` (provider/model), `reviewed_at` and
+`expires_at` (Unix seconds), `provider_policy_sha256`,
+`gateway_configuration_sha256`, and three explicit booleans:
+`all_reachable_routes_free_only`, `provider_data_use_approved`,
+`synthetic_request_approved`.
+
+Set `freellmapi_agent_acceptance_approved: true`, a unique
+`freellmapi_agent_acceptance_run_id`, and the freshly reviewed
+`freellmapi_agent_acceptance_configuration_sha256` to run the pilot.
+Without approval or in check mode it does nothing. The pilot has a
+two-request lifetime budget in a private durable ledger; failures and
+interruption consume a reservation. Each invocation permits one request
+with a 128-token output limit. It rejects unexpected routes, fallback
+evidence, cache hits, invalid results and tool calls. These response
+checks cannot undo provider usage or enforce billing limits. Do not
+reset the ledger or retry automatically. Keep existing workers isolated
+from the controller credential and state.

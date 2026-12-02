@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Install only an explicitly approved gateway route review"
+  hosts: "localhost"
+  connection: "local"
+  gather_facts: false
+  become: false
+  tasks:
+    - name: "Install the reviewed operator attestation without inference"
+      when:
+        - freellmapi_agent_review_approved | default(false) | bool
+        - not ansible_check_mode
+      block:
+        - name: "Require a reviewed route and configuration fingerprint"
+          ansible.builtin.assert:
+            that:
+              - freellmapi_agent_review is mapping
+              - (freellmapi_agent_acceptance_configuration_sha256 | default("")) is match("^[a-f0-9]{64}$")
+
+        - name: "Validate and install the private route review"
+          ansible.builtin.command:
+            argv:
+              - "{{ ansible_playbook_python }}"
+              - "-I"
+              - "{{ playbook_dir }}/../roles/freellmapi/files/agent_acceptance.py"
+              - "--install-reviewed-manifest"
+              - "--configuration-sha256"
+              - "{{ freellmapi_agent_acceptance_configuration_sha256 }}"
+            stdin: "{{ freellmapi_agent_review | to_json }}"
+            stdin_add_newline: false
+          register: freellmapi_agent_review_result
+          changed_when: (freellmapi_agent_review_result.stdout | from_json).changed
+          no_log: true
+
+        - name: "Report only review identity and no-inference status"
+          ansible.builtin.debug:
+            msg: "{{ freellmapi_agent_review_result.stdout | from_json }}"
