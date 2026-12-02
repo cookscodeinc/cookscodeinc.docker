@@ -45,3 +45,18 @@ isolation and cleanup, then test authenticated request and approval
 separation using synthetic workloads. The fixtures do not grant
 production execution authority and must not be used as an authorization
 service.
+
+## Hosted Compose acceptance
+
+The existing Code Tests workflow runs a separate, fixed synthetic Compose
+fixture on a disposable GitHub-hosted runner. It pulls an image by the
+same digest used by the collection's ingress roles, runs a non-root
+offline probe, inspects its actual resource and isolation settings,
+and removes only its own project resources. The fixture has no published
+ports, host binds, provider keys or production inventory. The initial
+image pull uses the hosted runner's normal registry access.
+
+The local static fixture remains deliberately non-runnable. Hosted
+acceptance does not authorize access to a private Docker daemon or establish
+containment of arbitrary workloads. Live private-lab acceptance remains
+a separate gate.
