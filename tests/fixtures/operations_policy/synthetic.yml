@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Non-mutating synthetic Ansible acceptance; no inventory or credentials.
+---
+- name: "Verify offline operations-controller fixture"
+  hosts: "localhost"
+  gather_facts: false
+  become: false
+  vars:
+    fixture_value: "synthetic-only"
+  tasks:
+    - name: "Assert local synthetic execution scope"
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all == ["localhost"]
+          - ansible_connection == "local"
+          - not ansible_check_mode
+          - fixture_value == "synthetic-only"
+    - name: "Report fixed synthetic acceptance"
+      ansible.builtin.debug:
+        msg: "SYNTHETIC_ANSIBLE_ACCEPTED"
