@@ -63,6 +63,34 @@ any service beyond that network.
 
 The Ollama backend API has no built-in user authentication.
 
+### Local-only model acceptance
+
+On an Ollama image supporting the [local-only setting](https://docs.ollama.com/faq),
+set `ollama_backend_disable_cloud: true` before an explicitly approved
+deployment to disable cloud models and cloud web search. The default preserves
+existing deployments. This setting does not implement network isolation or API
+authentication, and does not change any host binding. Never expose the backend
+directly to untrusted workers.
+
+The opt-in `cookscodeinc.docker.ollama_worker_acceptance` playbook runs on a
+trusted local controller with existing Docker access. It does not install,
+restart, pull, or modify services. It checks the running backend container,
+its cloud-disabled environment, local port, and the reviewed installed GGUF
+model digest before making a fixed synthetic inference request. The model
+must already be installed; no model download or fallback is implemented.
+
+Run the playbook with a reviewed inventory model tag and manifest digest,
+and explicit `ollama_worker_acceptance_approved: true`. Start with one task;
+set `ollama_worker_acceptance_count: 2` only for a separately approved
+two-request test. The two requests may be serialized by Ollama's scheduler.
+Each result is independently checked over 625 input pairs by a restricted
+expression interpreter; no generated code is executed, and raw model
+responses are not emitted. Child processes have a bounded deadline and a
+minimal environment. They are trusted test processes, not sandboxed AI
+workers; this does not authorize VM networking, arbitrary commands,
+repository access, or agent delegation. No controller or worker is deployed.
+
+
 ### Connect Docker MCP Gateway to Open WebUI
 
 With `ollama_manage_mcp: true`, the Compose stack starts a streaming HTTP MCP Gateway at
@@ -477,6 +505,7 @@ infrastructure.
 | `ollama_base_dir` | path | Persistent stack base directory. | `/opt/ollama` |
 | `ollama_backend_tty` | bool | Allocate an Ollama backend TTY. | `true` |
 | `ollama_backend_keep_alive` | str | Model keep-alive setting. | `24h` |
+| `ollama_backend_disable_cloud` | bool | Disable supported Ollama cloud features. | `false` |
 
 ### Networking
 
