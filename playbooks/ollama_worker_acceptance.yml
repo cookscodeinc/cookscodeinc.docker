@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Validate synthetic local model tasks on a trusted controller"
+  hosts: "localhost"
+  connection: "local"
+  gather_facts: false
+  become: false
+  tasks:
+    - name: "Run explicitly approved local model acceptance"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.docker.ollama"
+        tasks_from: "worker_acceptance"
+      when:
+        - ollama_worker_acceptance_approved | default(false) | bool
+        - not ansible_check_mode
