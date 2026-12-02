@@ -7,8 +7,10 @@ import os
 import runpy
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
+from typing import cast
 from urllib.parse import parse_qs
 
 import pytest
@@ -31,22 +33,22 @@ COMPANY = "Synthetic Company"
 PREFIX = "onboarding"
 
 
-def form(inner, action="/onboarding", token="server-token"):
+def form(inner: str, action: str = "/onboarding", token: str = "server-token") -> str:
     return f'<form method="post" action="{action}"><input type="hidden" name="{PREFIX}[_token]" value="{token}">{inner}</form>'
 
 
-def button(name):
+def button(name: str) -> str:
     return f'<button name="{PREFIX}[navigator][{name}]" type="submit"></button>'
 
 
-def company_form():
+def company_form() -> str:
     return form(
         '<input name="onboarding[company][companyName]"><select name="onboarding[company][companyCurrency]"><option value="USD">Dollar</option></select>'
         + button("next")
     )
 
 
-def client_form():
+def client_form() -> str:
     return form(
         '<input name="onboarding[client][clientName]"><input name="onboarding[client][clientEmail]">'
         + button("skip")
@@ -54,7 +56,7 @@ def client_form():
     )
 
 
-def test_company():
+def test_company() -> None:
     p = submission(company_form(), "company", COMPANY, "USD")
     assert p == {
         "onboarding[_token]": "server-token",
@@ -64,7 +66,7 @@ def test_company():
     }
 
 
-def test_skip_customer_and_invoice():
+def test_skip_customer_and_invoice() -> None:
     p = submission(client_form(), "client", COMPANY, "USD")
     assert p["onboarding[client][clientName]"] == ""
     assert p["onboarding[client][clientEmail]"] == ""
@@ -73,7 +75,7 @@ def test_skip_customer_and_invoice():
     assert not any("invoice" in k for k in p)
 
 
-def test_finish():
+def test_finish() -> None:
     assert submission(form(button("finish")), "complete", COMPANY, "USD") == {
         "onboarding[_token]": "server-token",
         "onboarding[navigator][finish]": "",
@@ -91,17 +93,17 @@ def test_finish():
         form(button("finish")) * 2,
     ],
 )
-def test_unexpected_form_rejected(html):
+def test_unexpected_form_rejected(html: str) -> None:
     with pytest.raises(ValueError):
         submission(html, "complete", COMPANY, "USD")
 
 
-def test_wrong_step():
+def test_wrong_step() -> None:
     with pytest.raises(ValueError):
         submission(client_form(), "company", COMPANY, "USD")
 
 
-def test_currency_not_available():
+def test_currency_not_available() -> None:
     with pytest.raises(ValueError):
         submission(company_form(), "company", COMPANY, "EUR")
 
@@ -109,7 +111,7 @@ def test_currency_not_available():
 LOGIN = '<form action="/_login_check" method="post"><input type="email" name="_username"><input type="password" name="_password"><input type="checkbox" name="_remember_me"><input type="hidden" name="_csrf_token" value="csrf-token"><button type="submit">Sign in</button></form>'
 
 
-def test_login_payload():
+def test_login_payload() -> None:
     assert login_submission(
         LOGIN, "user@example.invalid", "dummy", "http://localhost:8765"
     ) == {
@@ -119,7 +121,7 @@ def test_login_payload():
     }
 
 
-def test_csrf_double_submit_and_session_token():
+def test_csrf_double_submit_and_session_token() -> None:
     original = {"_csrf_token": "csrf-token", "_password": "dummy"}
     payload, cookie = csrf_submission(original)
     assert len(payload["_csrf_token"]) == 24
@@ -141,16 +143,26 @@ def test_csrf_double_submit_and_session_token():
         "/onboarding#x",
     ],
 )
-def test_navigation_rejects_other_origin_and_route(target):
+def test_navigation_rejects_other_origin_and_route(target: str) -> None:
     with pytest.raises(ValueError):
         local_path("http://localhost:8765", "/login", target, {"/onboarding"})
 
 
+class FixtureServer(http.server.ThreadingHTTPServer):
+    step: int = 0
+    bad_redirect: bool = False
+    posts: list[tuple[str, dict[str, list[str]]]]
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *args):
+    @property
+    def fixture(self) -> FixtureServer:
+        return cast(FixtureServer, self.server)
+
+    def log_message(self, message: str, *args: object) -> None:
         pass
 
-    def page(self, html):
+    def page(self, html: str) -> None:
         body = html.encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=UTF-8")
@@ -158,19 +170,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def redirect(self, target, cookie=None, status=302):
+    def redirect(
+        self, target: str, cookie: str | None = None, status: int = 302
+    ) -> None:
         self.send_response(status)
         self.send_header("Location", target)
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
 
-    def do_GET(self):
+    def do_GET(self) -> None:
         if self.path == "/login":
             self.page(LOGIN)
         elif self.path == "/onboarding":
             assert "session=mock" in self.headers["Cookie"]
-            if self.server.step == 3:
+            if self.fixture.step == 3:
                 self.redirect("/dashboard")
             else:
                 self.page(company_form())
@@ -179,39 +193,39 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
-    def do_POST(self):
+    def do_POST(self) -> None:
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         data = parse_qs(raw.decode(), keep_blank_values=True)
-        self.server.posts.append((self.path, data))
-        assert self.headers["Origin"] == f"http://localhost:{self.server.server_port}"
+        self.fixture.posts.append((self.path, data))
+        assert self.headers["Origin"] == f"http://localhost:{self.fixture.server_port}"
         key = "_csrf_token" if self.path == "/_login_check" else "onboarding[_token]"
         assert f"_{data[key][0]}=" in self.headers["Cookie"]
         if self.path == "/_login_check":
-            if self.server.bad_redirect:
+            if self.fixture.bad_redirect:
                 self.redirect("https://example.invalid/onboarding", status=307)
             else:
                 assert data["_password"] == ["dummy"]
                 self.redirect("/onboarding", "session=mock; path=/; HttpOnly")
-        elif self.server.step == 0:
+        elif self.fixture.step == 0:
             assert data["onboarding[company][companyName]"] == ["Synthetic Company"]
             assert data["onboarding[company][companyCurrency]"] == ["USD"]
-            self.server.step = 1
+            self.fixture.step = 1
             self.page(client_form())
-        elif self.server.step == 1:
+        elif self.fixture.step == 1:
             assert data["onboarding[client][clientName]"] == [""]
             assert data["onboarding[client][clientEmail]"] == [""]
             assert "onboarding[navigator][skip]" in data
-            self.server.step = 2
+            self.fixture.step = 2
             self.page(form(button("finish")))
         else:
             assert "onboarding[navigator][finish]" in data
-            self.server.step = 3
+            self.fixture.step = 3
             self.redirect("/dashboard")
 
 
 @pytest.fixture
-def server():
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as instance:
+def server() -> Iterator[FixtureServer]:
+    with FixtureServer(("127.0.0.1", 0), Handler) as instance:
         instance.step = 0
         instance.posts = []
         instance.bad_redirect = False
@@ -224,8 +238,8 @@ def server():
             thread.join()
 
 
-def test_full_native_flow(server):
-    marker = []
+def test_full_native_flow(server: FixtureServer) -> None:
+    marker: list[bool] = []
     complete_wizard(
         LocalSession(server.server_port),
         ("user@example.invalid", "dummy"),
@@ -238,7 +252,7 @@ def test_full_native_flow(server):
     assert all(not any("invoice" in k for k in p) for _, p in server.posts)
 
 
-def test_redirect_never_forwards_password(server):
+def test_redirect_never_forwards_password(server: FixtureServer) -> None:
     server.bad_redirect = True
     with pytest.raises(ValueError, match="login"):
         complete_wizard(
@@ -255,7 +269,7 @@ STATE_COMPANY = "Synthetic Company"
 
 
 @pytest.fixture
-def db(tmp_path):
+def db(tmp_path: Path) -> Path:
     p = tmp_path / "solidinvoice.db"
     with closing(sqlite3.connect(p)) as conn:
         conn.executescript("""
@@ -273,13 +287,22 @@ def db(tmp_path):
     return p
 
 
-def check(db, *, company=STATE_COMPANY, currency="USD", company_only=False):
-    return state(
-        db, EMAIL, (company, currency), owner=os.getuid(), company_only=company_only
+def check(
+    db: Path,
+    *,
+    company: str = STATE_COMPANY,
+    currency: str = "USD",
+    company_only: bool = False,
+) -> str:
+    return cast(
+        str,
+        state(
+            db, EMAIL, (company, currency), owner=os.getuid(), company_only=company_only
+        ),
     )
 
 
-def completed(db):
+def completed(db: Path) -> None:
     with closing(sqlite3.connect(db)) as conn:
         conn.executescript("""
             INSERT INTO companies VALUES(X'019B80FF1112131415161718191A1B1C', 'Synthetic Company');
@@ -291,20 +314,20 @@ def completed(db):
         conn.commit()
 
 
-def test_fresh_read_only(db):
+def test_fresh_read_only(db: Path) -> None:
     before = db.read_bytes()
     assert check(db) == "fresh"
     assert db.read_bytes() == before
 
 
-def test_completed_idempotent_read_only(db):
+def test_completed_idempotent_read_only(db: Path) -> None:
     completed(db)
     before = db.read_bytes()
     assert check(db, company_only=True) == "complete"
     assert db.read_bytes() == before
 
 
-def test_no_overwrite_company_or_currency(db):
+def test_no_overwrite_company_or_currency(db: Path) -> None:
     completed(db)
     with pytest.raises(ValueError, match="company or onboarding"):
         check(db, company="Different")
@@ -312,7 +335,7 @@ def test_no_overwrite_company_or_currency(db):
         check(db, currency="EUR")
 
 
-def test_no_duplicate_or_partial_company(db):
+def test_no_duplicate_or_partial_company(db: Path) -> None:
     with closing(sqlite3.connect(db)) as conn:
         conn.execute(
             "INSERT INTO companies VALUES(X'019B80FF2122232425262728292A2B2C', 'Synthetic Company')"
@@ -322,7 +345,7 @@ def test_no_duplicate_or_partial_company(db):
         check(db)
 
 
-def test_no_customer_invoice_side_effects(db):
+def test_no_customer_invoice_side_effects(db: Path) -> None:
     completed(db)
     with closing(sqlite3.connect(db)) as conn:
         conn.execute("INSERT INTO invoices VALUES(X'019B80FF2122232425262728292A2B2C')")
@@ -332,21 +355,21 @@ def test_no_customer_invoice_side_effects(db):
         check(db, company_only=True)
 
 
-def test_exclusive_marker(tmp_path):
+def test_exclusive_marker(tmp_path: Path) -> None:
     attempt_marker(tmp_path)
     assert (tmp_path / ATTEMPT).stat().st_mode & 0o777 == 0o600
     with pytest.raises(FileExistsError):
         attempt_marker(tmp_path)
 
 
-def test_wal_rejected(db):
+def test_wal_rejected(db: Path) -> None:
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
     with pytest.raises(ValueError, match="journal mode"):
         check(db)
 
 
-def test_role_configuration_contract():
+def test_role_configuration_contract() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
     spec = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())[
         "argument_specs"
@@ -382,7 +405,7 @@ def test_role_configuration_contract():
 
 
 @pytest.mark.parametrize("complete", [False, True])
-def test_binary_text_ulids(db, complete):
+def test_binary_text_ulids(db: Path, complete: bool) -> None:
     if complete:
         completed(db)
     with closing(sqlite3.connect(db)) as conn:
@@ -403,7 +426,7 @@ def test_binary_text_ulids(db, complete):
     assert db.read_bytes() == before
 
 
-def test_reject_mixed_storage_class_membership(db):
+def test_reject_mixed_storage_class_membership(db: Path) -> None:
     completed(db)
     with closing(sqlite3.connect(db)) as conn:
         conn.execute("UPDATE user_company SET company_id=CAST(company_id AS TEXT)")
@@ -412,7 +435,7 @@ def test_reject_mixed_storage_class_membership(db):
         check(db)
 
 
-def test_reject_invalid_identifier(db):
+def test_reject_invalid_identifier(db: Path) -> None:
     with closing(sqlite3.connect(db)) as conn:
         conn.execute("UPDATE users SET id=X'01'")
         conn.commit()
