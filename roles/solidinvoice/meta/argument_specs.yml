@@ -59,3 +59,16 @@ argument_specs:
         type: "int"
         default: 256
         description: "Application process limit."
+      solidinvoice_initialize:
+        type: "bool"
+        default: false
+        description: "Explicitly enable supported first-run initialization."
+      solidinvoice_admin_email:
+        type: "str"
+        default: ""
+        description: "Initial administrator email for a fresh fixture."
+      solidinvoice_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Vault-managed initial administrator password; never put it in command-line arguments."

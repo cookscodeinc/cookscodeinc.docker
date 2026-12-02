@@ -42,6 +42,10 @@
   retries: 30
   delay: 5
 
+- name: "Initialize the approved private application"
+  ansible.builtin.include_tasks: "configure/02_initialize.yml"
+  when: solidinvoice_initialize | bool
+
 - name: "Report limited health evidence"
   ansible.builtin.debug:
     msg: "Ingress responds; complete first-run, persistence, restart and payment-free acceptance separately."
