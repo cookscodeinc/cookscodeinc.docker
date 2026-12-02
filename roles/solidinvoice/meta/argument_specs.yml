@@ -72,3 +72,15 @@ argument_specs:
         default: ""
         no_log: true
         description: "Vault-managed initial administrator password; never put it in command-line arguments."
+      solidinvoice_onboarding_enabled:
+        type: "bool"
+        default: false
+        description: "Explicitly enable company-only onboarding after native initialization."
+      solidinvoice_company_name:
+        type: "str"
+        default: ""
+        description: "Company name, required for onboarding; maximum 45 characters."
+      solidinvoice_company_currency:
+        type: "str"
+        default: "USD"
+        description: "Three-letter currency code supported by the installed application."
