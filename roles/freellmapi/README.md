@@ -201,8 +201,9 @@ endpoints.
 Do not grant agents access to the FreeLLMAPI encryption key, database, or
 provider credentials.
 
-Use the unified FreeLLMAPI client key for inference requests. Administrative
-operations require the application's appropriate administrative credentials.
+For reviewed controller requests, use a dedicated client-profile key as
+described below, not the unified key. Administrative operations require the
+application's appropriate administrative credentials.
 
 ## Ollama integration
 
@@ -245,6 +246,61 @@ and acceptable-use terms still apply when FreeLLMAPI proxies requests.
 
 Maintained as part of the core infrastructure and container management
 ecosystem. Licensed under AGPL-3.0-or-later.
+
+### Manual controller credential setup
+
+Complete these steps after the private gateway and dedicated agent environment
+are healthy. Ansible cannot create external provider accounts or replace the
+operator's authenticated browser session.
+
+1. Open the gateway's configured local dashboard. Create and verify its initial
+   administrator account if necessary. The default port is 3001; use the actual
+   inventory override if it differs.
+2. Add API keys obtained from each authorized provider. Reuse existing keys
+   instead of rotating them without reason. Review each account's billing
+   settings, applicable free allowance, usage limits, and data-use terms.
+   A payment method or enabled paid fallback requires separate review.
+3. In the v0.16.42 dashboard, open **Keys**, expand **Client Profiles**, enter
+   a unique controller name, leave the optional system prompt empty, enable
+   the profile, and create it. Save the generated `sk-cp-` key when shown;
+   the secret is displayed only once. If lost, rotate that profile rather
+   than unrelated provider keys.
+4. Store the dedicated key using the private inventory's Ansible Vault or
+   equivalent secret-management workflow. For example, from the private
+   inventory repository, use `ansible-vault edit group_vars/all/vault.yml`
+   if that is its configured encrypted variables file. Map the secret to
+   `agent_environment_gateway_client_key`. Never put the key on a command
+   line, in a public inventory, or in logs.
+5. Verify the exact collection archives and dependency closure. Review
+   `--list-hosts` and `--syntax-check` before provisioning the dedicated
+   existing account. The credential-only playbook is opt-in and does not
+   deploy or restart services.
+
+Example from a configured private inventory controller; replace the inventory
+file and limit with the intended existing host:
+
+```bash
+ansible-playbook -i inventory.yml cookscodeinc.docker.freellmapi_agent_client_key \
+    --limit controller.example --list-hosts
+ansible-playbook -i inventory.yml cookscodeinc.docker.freellmapi_agent_client_key \
+    --limit controller.example \
+    -e '{"freellmapi_agent_client_key_approved":true}'
+```
+
+Use the inventory's normal Vault authentication. If the playbook rejects
+directory ownership or permissions, inspect the reported metadata and resolve
+only the identified issue; do not recursively change ownership, grant worker
+access, or relax validation. The credential must be a regular owner-only file
+(mode 0600) in the private controller environment. Verify metadata without
+printing the secret. For key rotation, verify the replacement before revoking
+the old key.
+
+Client profiles do not provide independent provider allowlists or billing
+limits in the pinned version. Provider-key monthly usage caps are not exact
+spending limits. Keep the client credential with the trusted controller,
+not with independent workers. Use reviewed provider-qualified selectors
+rather than automatic, fusion, or bare unified-model routing for bounded
+acceptance. Disable or exclude routes whose cost policy is not established.
 
 ### Agent model discovery
 

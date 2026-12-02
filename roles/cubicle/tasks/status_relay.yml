@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require a dedicated approved relay lifecycle"
+  ansible.builtin.assert:
+    that:
+      - cubicle_status_relay_approved | bool
+      - not ansible_check_mode
+      - cubicle_status_relay_state in ["present", "absent"]
+      - cubicle_base_dir is match("^/opt/([A-Za-z0-9_-]+/)*cubicle$")
+      - >-
+        cubicle_status_relay_state == "absent" or
+        (cubicle_status_relay_source is match("^/home/[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)+$")
+        and "/../" not in (cubicle_status_relay_source ~ "/")
+        and "/./" not in (cubicle_status_relay_source ~ "/")
+        and cubicle_status_relay_uid | int > 0)
+
+- name: "Verify existing office paths without changing permissions"
+  ansible.builtin.include_tasks: "configure/00_validate.yml"
+
+- name: "Require an existing deployed status registry"
+  ansible.builtin.stat:
+    path: "{{ cubicle_file.registry }}"
+    follow: false
+  register: cubicle_relay_registry
+  become: true
+
+- name: "Verify registry is a root-owned regular file"
+  ansible.builtin.assert:
+    that:
+      - cubicle_relay_registry.stat.exists
+      - cubicle_relay_registry.stat.isreg
+      - cubicle_relay_registry.stat.uid == 0
+      - cubicle_relay_registry.stat.nlink == 1
+      - cubicle_relay_registry.stat.mode == "0644"
+
+- name: "Inspect relay paths and reject unrelated existing files"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-c"
+      - |
+        import pathlib
+        import stat
+        import sys
+        for raw in sys.argv[1:]:
+            path = pathlib.Path(raw)
+            for parent in path.parents:
+                info = parent.lstat()
+                if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                    raise SystemExit("Unsafe relay ancestor")
+            if not path.exists() and not path.is_symlink():
+                continue
+            info = path.lstat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1
+                    or stat.S_IMODE(info.st_mode) != 0o644):
+                raise SystemExit("Unsafe relay file")
+            with path.open("rb") as stream:
+                prefix = stream.read(256)
+            marker = (b"Relay only fresh, registry-bound observations" if path.suffix == ".py"
+                      else b"Managed by cookscodeinc.docker.cubicle status relay")
+            if marker not in prefix:
+                raise SystemExit("Unrelated relay file; refusing overwrite")
+      - "{{ cubicle_file.status_relay }}"
+      - "{{ cubicle_file.status_relay_service }}"
+      - "{{ cubicle_file.status_relay_timer }}"
+  changed_when: false
+  become: true
+
+- name: "Install the separately approved data-only relay"
+  ansible.builtin.include_tasks: "configure/status_relay.yml"
+  when: cubicle_status_relay_state == "present"
+
+- name: "Stop the separately approved data-only relay"
+  ansible.builtin.include_tasks: "state/stop_status_relay.yml"
+  when: cubicle_status_relay_state == "absent"
