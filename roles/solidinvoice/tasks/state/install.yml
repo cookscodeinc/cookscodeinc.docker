@@ -46,6 +46,10 @@
   ansible.builtin.include_tasks: "configure/02_initialize.yml"
   when: solidinvoice_initialize | bool
 
+- name: "Complete the explicitly enabled company setup"
+  ansible.builtin.include_tasks: "configure/03_onboard.yml"
+  when: solidinvoice_onboarding_enabled | bool
+
 - name: "Report limited health evidence"
   ansible.builtin.debug:
     msg: "Ingress responds; complete first-run, persistence, restart and payment-free acceptance separately."

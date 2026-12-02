@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Stage reviewed onboarding helpers in a private temporary directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "solidinvoice-onboarding-"
+  register: solidinvoice_onboarding_temp
+  changed_when: false
+  become: true
+
+- name: "Complete native company-only onboarding"
+  become: true
+  block:
+    - name: "Copy reviewed helper sources"
+      ansible.builtin.copy:
+        src: "{{ solidinvoice_onboarding_helper }}"
+        dest: "{{ solidinvoice_onboarding_temp.path }}/{{ solidinvoice_onboarding_helper }}"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+      loop:
+        - "initialize.py"
+        - "onboard.py"
+      loop_control:
+        loop_var: solidinvoice_onboarding_helper
+        label: "{{ solidinvoice_onboarding_helper }}"
+      changed_when: false
+
+    - name: "Submit native onboarding without logging administrator credentials"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-I"
+          - "-B"
+          - "{{ solidinvoice_onboarding_temp.path }}/onboard.py"
+          - "{{ solidinvoice_directory.base }}"
+          - "{{ solidinvoice_external_port | string }}"
+        stdin: >-
+          {{ {"email": solidinvoice_admin_email, "password": solidinvoice_admin_password,
+              "company": solidinvoice_company_name, "currency": solidinvoice_company_currency} | to_json }}
+        stdin_add_newline: false
+      register: solidinvoice_onboarding_result
+      changed_when: solidinvoice_onboarding_result.stdout | trim == "onboarded"
+      failed_when: false
+      no_log: true
+
+    - name: "Verify the native company setup result"
+      ansible.builtin.assert:
+        that:
+          - solidinvoice_onboarding_result.rc | default(1) == 0
+          - solidinvoice_onboarding_result.stdout | default("") | trim in ["onboarded", "already-onboarded"]
+        fail_msg: >-
+          {{ solidinvoice_onboarding_errors.get(
+             solidinvoice_onboarding_result.stdout | default("") | trim,
+             "Onboarding stopped: unexpected result; review private state before retrying.") }}
+        success_msg: "Verified persistent company setup."
+      vars:
+        solidinvoice_onboarding_errors:
+          onboarding-stopped-preflight: "Onboarding stopped: deployment or persistent-state preflight."
+          onboarding-stopped-login: "Onboarding stopped: native authenticated login."
+          onboarding-stopped-company: "Onboarding stopped: company form or exclusive attempt guard."
+          onboarding-stopped-skip: "Onboarding stopped: optional client skip."
+          onboarding-stopped-finish: "Onboarding stopped: native completion or dashboard."
+          onboarding-stopped-persistent: "Onboarding stopped: persistent acceptance evidence."
+
+  always:
+    - name: "Remove only the temporary helper directory"
+      ansible.builtin.file:
+        path: "{{ solidinvoice_onboarding_temp.path }}"
+        state: "absent"
+      changed_when: false

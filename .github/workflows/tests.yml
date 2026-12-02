@@ -24,10 +24,14 @@ jobs:
   tests:
     name: Code Tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -44,6 +48,10 @@ jobs:
 
       - name: Verify Molecule role contracts
         run: make molecule-contracts
+
+      - name: Verify isolated Compose runtime
+        timeout-minutes: 5
+        run: bash tests/smoke_operations_compose.sh
 
       - name: Set up Node.js for agent integration tests
         uses: actions/setup-node@v7
