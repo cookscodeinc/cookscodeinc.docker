@@ -178,3 +178,36 @@ def test_role_yaml_files_are_valid(role: Path) -> None:
 
     for path in yaml_files:
         load_yaml(path)
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        "frigate_nvr",
+        "headscale",
+        "hello_world",
+        "nvidia",
+        "ollama",
+        "px4",
+        "ros2",
+        "unifi_os_server",
+    ],
+)
+def test_roles_without_direct_podman_modules_need_no_collection(role: str) -> None:
+    """Keep delegated Compose lifecycle independent of optional Podman modules."""
+    directory = ROLES_DIRECTORY / role
+    metadata = load_yaml(directory / "meta/main.yml")
+    assert "containers.podman" not in metadata["collections"]
+    assert "community.docker" in metadata["collections"]
+    for task_file in (directory / "tasks").rglob("*.yml"):
+        assert "containers.podman." not in task_file.read_text(encoding="utf-8")
+
+
+def test_timesketch_preserves_direct_podman_dependency() -> None:
+    """Do not remove metadata for the role that uses the actual Podman module."""
+    directory = ROLES_DIRECTORY / "timesketch"
+    metadata = load_yaml(directory / "meta/main.yml")
+    assert "containers.podman" in metadata["collections"]
+    assert "containers.podman.podman_container:" in (
+        directory / "tasks/configure/02_database.yml"
+    ).read_text(encoding="utf-8")
