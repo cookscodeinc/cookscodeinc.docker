@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy a local llama.cpp inference server"
+    author:
+      - "Jared W. Cook"
+    options:
+      llama_cpp_container_engine:
+        type: "str"
+        default: "docker"
+        description:
+          - "Container engine; Docker Compose is supported."
+        choices: ["docker"]
+      llama_cpp_state:
+        type: "str"
+        default: "present"
+        description:
+          - "Desired lifecycle. Teardown removes deployment configuration, not models."
+        choices: ["present", "absent", "teardown"]
+      llama_cpp_debug_mode:
+        type: "bool"
+        default: false
+        description:
+          - "Display non-sensitive deployment settings."
+      llama_cpp_base_dir:
+        type: "str"
+        default: "/opt/llama_cpp"
+        description:
+          - "Root-owned deployment directory; must end in llama_cpp."
+      llama_cpp_image:
+        type: "str"
+        default: "ghcr.io/ggml-org/llama.cpp:server-cuda"
+        description:
+          - "Upstream server image; pin a tested digest for repeatability."
+      llama_cpp_build_from_source:
+        type: "bool"
+        default: false
+        description:
+          - "Build the upstream CUDA server from an explicit immutable source revision."
+      llama_cpp_source_revision:
+        type: "str"
+        default: ""
+        description:
+          - "Full upstream commit SHA; required for a source build."
+      llama_cpp_cuda_version:
+        type: "str"
+        default: "12.8.1"
+        description:
+          - "CUDA toolkit version for the upstream Docker build."
+      llama_cpp_cuda_architecture:
+        type: "str"
+        default: ""
+        description:
+          - "CUDA architecture for a source build, for example 52."
+      llama_cpp_model_filename:
+        type: "str"
+        default: ""
+        description:
+          - "Existing GGUF filename under the models directory; required when present."
+      llama_cpp_model_sha256:
+        type: "str"
+        default: ""
+        description:
+          - "Expected SHA-256 of the explicitly provisioned GGUF model; required when present."
+      llama_cpp_external_port:
+        type: "int"
+        default: 8082
+        description:
+          - "Loopback-only server port."
+      llama_cpp_context_length:
+        type: "int"
+        default: 4096
+        description:
+          - "Total server context allocation in tokens."
+      llama_cpp_parallel:
+        type: "int"
+        default: 1
+        description:
+          - "Number of parallel server slots."
+      llama_cpp_gpu_layers:
+        type: "int"
+        default: 99
+        description:
+          - "Number of layers to offload; zero selects CPU execution."
+      llama_cpp_gpu_device_ids:
+        type: "list"
+        default: ["0"]
+        description:
+          - "NVIDIA device IDs exposed when GPU offloading is enabled."
+        elements: "str"
+      llama_cpp_restart_policy:
+        type: "str"
+        default: "unless-stopped"
+        description:
+          - "Container restart policy."
+        choices: ["no", "on-failure", "always", "unless-stopped"]

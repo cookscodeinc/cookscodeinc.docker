@@ -53,6 +53,12 @@ ollama_base_dir: "/opt/ollama"
 # ---------------------------------------------------------------------------
 ollama_backend_tty: true
 ollama_backend_keep_alive: "24h"
+# Opt-in inference tuning; unset values preserve image defaults.
+ollama_backend_context_length: 0
+ollama_backend_num_parallel: 0
+ollama_backend_max_loaded_models: 0
+ollama_backend_flash_attention: ""
+ollama_backend_kv_cache_type: ""
 # Opt in to local-only model inference; existing deployments retain their mode.
 ollama_backend_disable_cloud: false
 
