@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - Add an opt-in, data-only Cubicle status relay with a confined systemd timer and registry-bound observations.

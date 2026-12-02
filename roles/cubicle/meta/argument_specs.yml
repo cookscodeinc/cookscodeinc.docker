@@ -60,3 +60,27 @@ argument_specs:
         type: "bool"
         default: false
         description: "Explicit approval for the read-only deployed office acceptance checks."
+  status_relay:
+    short_description: "Manage a data-only relay from a trusted controller export."
+    options:
+      cubicle_status_relay_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval for the independent status relay lifecycle."
+      cubicle_status_relay_state:
+        type: "str"
+        choices: ["present", "absent"]
+        default: "absent"
+        description: "Enable or stop the host relay without changing office containers."
+      cubicle_status_relay_source:
+        type: "path"
+        default: ""
+        description: "Existing private controller-owned export directory under /home."
+      cubicle_status_relay_uid:
+        type: "int"
+        default: 0
+        description: "Verified non-root controller UID; required for deployment."
+      cubicle_base_dir:
+        type: "path"
+        default: "/opt/cubicle"
+        description: "Existing root-owned private office deployment directory."

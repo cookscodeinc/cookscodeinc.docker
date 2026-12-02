@@ -55,6 +55,37 @@ are retained. No automatic model downloads or host driver changes occur.
 Do not run the benchmark simultaneously with another model using the same GPU.
 The shared container engine may recreate containers when the role is applied.
 
+## Manual GPU and model preparation
+
+On the inference host, inspect the installed GPU and runtime before changing
+any driver or deployment:
+
+```bash
+nvidia-smi
+docker version
+docker compose version
+docker buildx version
+```
+
+Select a compatible CUDA toolkit and architecture for the actual device.
+For example, a Maxwell device with compute capability 5.2 requires an
+appropriate CUDA 12 build with architecture 52. This is a hardware-specific
+choice, not a general requirement. Do not apply a virtual GPU patch or
+downgrade a working driver merely to test an inference engine.
+
+The operator must provision the permitted local GGUF file and record its
+source, license and SHA-256. For content-addressed model stores, identify the
+actual weights blob; the model manifest digest is not necessarily the weights
+digest. Verify the file with `sha256sum` before deploying. Keep the original
+model store intact and ensure sufficient disk and GPU memory.
+
+Reserve the loopback port, use one GPU inference engine at a time for a
+comparison, and record the existing service image and settings. For source
+builds pin the upstream revision and record the resulting local image ID.
+Reuse a verified matching build rather than compiling again for each context
+size. Run the role only in an approved maintenance window. Preserve the
+original endpoint and model data until the replacement has passed acceptance.
+
 ## Acceptance
 
 Check the server health endpoint and logs on the target. Compare the same
