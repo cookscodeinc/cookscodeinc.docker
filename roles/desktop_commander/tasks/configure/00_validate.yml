@@ -27,6 +27,13 @@
         or desktop_commander_development_image != desktop_commander_image
     fail_msg: "Invalid Desktop Commander image, package version, or resource configuration."
 
+- name: "Require the development image for the pinned Codex CLI"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Codex CLI installation requires the development image."
+  when: desktop_commander_install_codex | bool
+
 - name: "Assert Desktop Commander Git configuration"
   ansible.builtin.assert:
     that:

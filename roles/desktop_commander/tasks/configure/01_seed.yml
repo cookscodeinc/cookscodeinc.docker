@@ -33,6 +33,19 @@
     - desktop_commander_install_agent_tools | bool
   become: true
 
+- name: "Stage the integrity-locked Codex CLI build inputs"
+  ansible.builtin.copy:
+    src: "codex_cli/"
+    dest: "{{ desktop_commander_directory.build }}/codex_cli/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_codex | bool
+  become: true
+
 - name: "Render Desktop Commander development image Dockerfile"
   ansible.builtin.template:
     src: "Dockerfile.j2"

@@ -61,6 +61,10 @@ argument_specs:
         type: "str"
         default: "desktop-commander-development:local"
         description: "Local image name and tag used when building the development image."
+      desktop_commander_install_codex:
+        type: "bool"
+        default: false
+        description: "Install the integrity-locked Codex CLI into the development image."
       desktop_commander_manage_git:
         type: "bool"
         default: false
