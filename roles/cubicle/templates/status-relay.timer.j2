@@ -1,0 +1,12 @@
+# Managed by cookscodeinc.docker.cubicle status relay
+[Unit]
+Description=Refresh Cubicle controller status
+
+[Timer]
+OnBootSec=5s
+OnUnitActiveSec=5s
+AccuracySec=1s
+Unit=cookscodeinc-cubicle-status-relay.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,26 @@
+# Managed by cookscodeinc.docker.cubicle status relay
+[Unit]
+Description=Cubicle data-only controller status relay
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/usr/bin/python3 -I -B {{ cubicle_file.status_relay }} --source {{ cubicle_status_relay_source }} --destination {{ cubicle_directory.status }} --controller-uid {{ cubicle_status_relay_uid }}
+TimeoutStartSec=10s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={{ cubicle_directory.status }}
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+LockPersonality=yes

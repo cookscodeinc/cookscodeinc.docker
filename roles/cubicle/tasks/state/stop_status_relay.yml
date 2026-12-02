@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Inspect managed timer"
+  ansible.builtin.stat:
+    path: "{{ cubicle_file.status_relay_timer }}"
+    follow: false
+  register: cubicle_relay_timer
+  become: true
+
+- name: "Stop and disable periodic publication"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-cubicle-status-relay.timer"
+    enabled: false
+    state: "stopped"
+  when: cubicle_relay_timer.stat.exists
+  become: true
+
+- name: "Inspect managed service"
+  ansible.builtin.stat:
+    path: "{{ cubicle_file.status_relay_service }}"
+    follow: false
+  register: cubicle_relay_service
+  become: true
+
+- name: "Stop an in-flight relay"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-cubicle-status-relay.service"
+    state: "stopped"
+  when: cubicle_relay_service.stat.exists
+  become: true

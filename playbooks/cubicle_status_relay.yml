@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Manage the optional private office status relay"
+  hosts: "cubicle_servers"
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: "Apply the explicitly approved relay lifecycle"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.docker.cubicle"
+        tasks_from: "status_relay"
+      when:
+        - cubicle_status_relay_approved | default(false) | bool
+        - not ansible_check_mode
