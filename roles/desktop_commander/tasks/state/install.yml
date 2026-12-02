@@ -17,6 +17,22 @@
          and not (desktop_commander_build_development_image | bool) }}
   become: true
 
+- name: "Verify the pinned Codex CLI inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "codex"
+      - "--version"
+  register: desktop_commander_codex_version
+  changed_when: false
+  failed_when: desktop_commander_codex_version.stdout | trim != "codex-cli 0.169.1"
+  when:
+    - desktop_commander_install_codex | bool
+    - not ansible_check_mode
+  become: true
+
 - name: "Configure Git inside the Desktop Commander container"
   ansible.builtin.include_tasks: "configure/02_git.yml"
   when:
