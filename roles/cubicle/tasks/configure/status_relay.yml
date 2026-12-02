@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require the existing private controller export directory"
+  ansible.builtin.stat:
+    path: "{{ cubicle_status_relay_source }}"
+    follow: false
+  register: cubicle_relay_source
+  become: true
+
+- name: "Check controller export ownership and permissions"
+  ansible.builtin.assert:
+    that:
+      - cubicle_relay_source.stat.exists
+      - cubicle_relay_source.stat.isdir
+      - cubicle_relay_source.stat.uid == cubicle_status_relay_uid | int
+      - cubicle_relay_source.stat.mode == "0700"
+
+- name: "Install the reviewed root-owned relay implementation"
+  ansible.builtin.copy:
+    src: "status_relay.py"
+    dest: "{{ cubicle_file.status_relay }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    follow: false
+  become: true
+
+- name: "Install the confined systemd relay units"
+  ansible.builtin.template:
+    src: "{{ cubicle_relay_unit.source }}"
+    dest: "{{ cubicle_relay_unit.destination }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    follow: false
+  loop:
+    - source: "status-relay.service.j2"
+      destination: "{{ cubicle_file.status_relay_service }}"
+    - source: "status-relay.timer.j2"
+      destination: "{{ cubicle_file.status_relay_timer }}"
+  loop_control:
+    loop_var: "cubicle_relay_unit"
+    label: "{{ cubicle_relay_unit.destination }}"
+  become: true
+
+- name: "Verify systemd unit syntax"
+  ansible.builtin.command:
+    argv:
+      - "systemd-analyze"
+      - "verify"
+      - "{{ cubicle_file.status_relay_service }}"
+      - "{{ cubicle_file.status_relay_timer }}"
+  changed_when: false
+  become: true
+
+- name: "Load and run the reviewed relay once"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-cubicle-status-relay.service"
+    daemon_reload: true
+    state: "started"
+  become: true
+
+- name: "Enable periodic data-only relay publication"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-cubicle-status-relay.timer"
+    enabled: true
+    state: "started"
+  become: true

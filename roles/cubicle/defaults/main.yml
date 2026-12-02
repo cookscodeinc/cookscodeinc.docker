@@ -15,3 +15,8 @@ cubicle_company: "Agent office"
 cubicle_agents: {}
 cubicle_pull_images: false
 cubicle_acceptance_approved: false
+# The relay is an independent, opt-in host lifecycle.
+cubicle_status_relay_approved: false
+cubicle_status_relay_state: "absent"
+cubicle_status_relay_source: ""
+cubicle_status_relay_uid: 0

@@ -11,3 +11,6 @@ cubicle_file:
   server: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/status_server.py' }}"
   ingress: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/nginx.conf' }}"
   registry: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/status/registry.json' }}"
+  status_relay: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/status_relay.py' }}"
+  status_relay_service: "/etc/systemd/system/cookscodeinc-cubicle-status-relay.service"
+  status_relay_timer: "/etc/systemd/system/cookscodeinc-cubicle-status-relay.timer"
