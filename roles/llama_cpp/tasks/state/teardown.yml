@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Stop llama.cpp
+  ansible.builtin.include_tasks: "uninstall.yml"
+
+- name: Remove only the deployment configuration
+  ansible.builtin.file:
+    path: "{{ llama_cpp_file.compose }}"
+    state: "absent"
+  become: true

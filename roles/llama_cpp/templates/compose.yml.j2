@@ -1,0 +1,40 @@
+---
+name: cookscodeinc-llama-cpp
+services:
+  llama_cpp:
+    image: {{ llama_cpp_effective_image | to_json }}
+    pull_policy: {{ ("never" if llama_cpp_build_from_source | bool else "missing") | to_json }}
+    restart: {{ llama_cpp_restart_policy | to_json }}
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    ports:
+      - "127.0.0.1:{{ llama_cpp_external_port }}:8080"
+    volumes:
+      - "{{ llama_cpp_directory.models }}:/models:ro"
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8080"
+      - "--model"
+      - "/models/{{ llama_cpp_model_filename }}"
+      - "--ctx-size"
+      - {{ llama_cpp_context_length | string | to_json }}
+      - "--parallel"
+      - {{ llama_cpp_parallel | string | to_json }}
+      - "--n-gpu-layers"
+      - {{ llama_cpp_gpu_layers | string | to_json }}
+{% if llama_cpp_gpu_layers | int > 0 %}
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: "compute,utility"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: {{ llama_cpp_gpu_device_ids | to_json }}
+              capabilities: ["gpu"]
+{% endif %}

@@ -33,4 +33,3 @@ dependencies:
 
 collections:
   - community.docker
-  - containers.podman

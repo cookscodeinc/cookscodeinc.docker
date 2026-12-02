@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+llama_cpp_container_engine: "docker"
+llama_cpp_state: "present"
+llama_cpp_debug_mode: false
+llama_cpp_base_dir: "/opt/llama_cpp"
+llama_cpp_image: "ghcr.io/ggml-org/llama.cpp:server-cuda"
+llama_cpp_build_from_source: false
+llama_cpp_source_revision: ""
+llama_cpp_cuda_version: "12.8.1"
+llama_cpp_cuda_architecture: ""
+llama_cpp_model_filename: ""
+llama_cpp_model_sha256: ""
+llama_cpp_external_port: 8082
+llama_cpp_context_length: 4096
+llama_cpp_parallel: 1
+llama_cpp_gpu_layers: 99
+llama_cpp_gpu_device_ids: ["0"]
+llama_cpp_restart_policy: "unless-stopped"
