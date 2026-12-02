@@ -359,6 +359,10 @@ two-request lifetime budget in a private durable ledger; failures and
 interruption consume a reservation. Each invocation permits one request
 with a 128-token output limit. It rejects unexpected routes, fallback
 evidence, cache hits, invalid results and tool calls. These response
-checks cannot undo provider usage or enforce billing limits. Do not
+checks cannot undo provider usage or enforce billing limits. The local
+acceptance command reports fixed rejection categories for rate limits,
+HTTP errors, routing, cache, malformed responses, usage and evidence.
+It never prints provider response bodies or credentials. The Ansible
+playbook retains its protected output. Do not
 reset the ledger or retry automatically. Keep existing workers isolated
 from the controller credential and state.

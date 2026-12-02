@@ -317,3 +317,77 @@ def test_review_playbook_opt_in() -> None:
     command = play["tasks"][0]["block"][1]
     assert command["no_log"] is True
     assert "--install-reviewed-manifest" in command["ansible.builtin.command"]["argv"]
+
+
+@pytest.mark.parametrize(
+    "status, category",
+    [
+        (429, "rate_limit"),
+        (401, "authentication"),
+        (403, "authentication"),
+        (502, "upstream_unavailable"),
+        (302, "http_rejected"),
+    ],
+)
+def test_bounded_http_diagnostics(status: int, category: str) -> None:
+    factory = response_fixture()
+    response = factory.return_value.getresponse.return_value
+    response.status = status
+    transport = pilot.build_transport(review(), TOKEN, factory)
+    with pytest.raises(pilot.ResponseRejectedError) as error:
+        pilot.acceptance(review(), transport)
+    assert str(error.value) == category
+    response.read.assert_not_called()
+    with pytest.raises(ValueError):
+        pilot.acceptance(review(), transport)
+    factory.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "header, value, category",
+    [
+        ("X-Routed-Via", "unapproved/fixture", "header_duplicate"),
+        ("X-Fallback-Attempts", "1", "fallback"),
+        ("Content-Encoding", "gzip", "encoding"),
+        ("Content-Length", "1", "response_size"),
+    ],
+)
+def test_bounded_header_diagnostics(header: str, value: str, category: str) -> None:
+    factory = response_fixture()
+    factory.return_value.getresponse.return_value.getheaders.return_value.append(
+        (header, value)
+    )
+    with pytest.raises(pilot.ResponseRejectedError, match="^" + category + "$"):
+        pilot.acceptance(review(), pilot.build_transport(review(), TOKEN, factory))
+
+
+@pytest.mark.parametrize(
+    "usage", [None, {}, {"completion_tokens": True}, {"completion_tokens": 129}]
+)
+def test_invalid_reported_usage(usage: Any) -> None:
+    factory = response_fixture()
+    response = factory.return_value.getresponse.return_value
+    data = json.loads(response.read.return_value)
+    data["usage"] = usage
+    response.read.return_value = json.dumps(data).encode()
+    with pytest.raises(pilot.ResponseRejectedError, match=r"^usage$"):
+        pilot.acceptance(review(), pilot.build_transport(review(), TOKEN, factory))
+
+
+def test_diagnostic_never_contains_generated_text(tmp_path: Path) -> None:
+    tmp_path.chmod(0o700)
+    ledger = pilot.PilotLedger(tmp_path / "runs.sqlite3")
+    factory = response_fixture()
+    response = factory.return_value.getresponse.return_value
+    data = json.loads(response.read.return_value)
+    data["choices"][0]["message"]["content"] = "private fixture text"
+    response.read.return_value = json.dumps(data).encode()
+    with pytest.raises(pilot.ResponseRejectedError) as error:
+        pilot.dispatch(
+            ledger, "one", review(), pilot.build_transport(review(), TOKEN, factory)
+        )
+    assert str(error.value) == "invalid_evidence"
+    assert error.value.__suppress_context__
+    with pytest.raises(ValueError):
+        ledger.reserve("one")
+    assert b"private fixture text" not in (tmp_path / "runs.sqlite3").read_bytes()
