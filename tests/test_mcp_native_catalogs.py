@@ -4,6 +4,7 @@
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 import yaml
@@ -14,9 +15,11 @@ ROLE = ROOT / "roles/docker_mcp_gateway"
 BASE = "/opt/docker-mcp-gateway"
 
 
-def context(overrides=None):
+def context(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """Provide fixture-only settings and the normal role path contract."""
-    values = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    values = cast(
+        dict[str, Any], yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    )
     values.update(
         inventory_hostname="fixture",
         docker_mcp_gateway_directory={
@@ -35,7 +38,7 @@ def context(overrides=None):
     return values
 
 
-def render(source, values):
+def render(source: str, values: dict[str, Any]) -> str:
     """Render using strict Jinja with the existing JSON and bool filters."""
     env = Environment(undefined=StrictUndefined, trim_blocks=True)
     env.filters.update(to_json=json.dumps, bool=bool)
@@ -43,7 +46,7 @@ def render(source, values):
 
 
 @pytest.mark.parametrize("relay", [False, True])
-def test_existing_gateway_compose_unchanged(relay):
+def test_existing_gateway_compose_unchanged(relay: bool) -> None:
     """Existing deployment and relay behavior remains unchanged."""
     values = context(
         {
@@ -78,7 +81,7 @@ def test_existing_gateway_compose_unchanged(relay):
         assert not any(value.startswith("--secrets=") for value in service["command"])
 
 
-def test_multiple_native_catalogs_use_existing_gateway_and_exact_asset_mounts():
+def test_multiple_native_catalogs_use_existing_gateway_and_exact_asset_mounts() -> None:
     """Two unrelated MCP providers use the same existing native catalog mechanism."""
     values = context(
         {
