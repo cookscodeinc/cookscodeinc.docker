@@ -144,3 +144,30 @@ def test_multiple_native_catalogs_use_existing_gateway_and_exact_asset_mounts() 
         "provider-a.token=fixture-a",
         "provider-b.token=fixture-b",
     }
+
+
+@pytest.mark.parametrize("managed_only", [False, True])
+def test_managed_only_local_base_catalog_is_opt_in(managed_only: bool) -> None:
+    """Keep existing catalog behavior unless managed-only mode is enabled."""
+    values = context(
+        {
+            "docker_mcp_gateway_managed_catalogs_only": managed_only,
+            "docker_mcp_gateway_servers": ["provider-a"],
+            "docker_mcp_gateway_additional_catalogs": {
+                "first": {
+                    "name": "first",
+                    "registry": {"provider-a": {"type": "server"}},
+                }
+            },
+        }
+    )
+    service = yaml.safe_load(
+        render((ROLE / "templates/compose.yml.j2").read_text(), values)
+    )["services"]["docker-mcp-gateway"]
+    assert ("--catalog=managed-base.yaml" in service["command"]) is managed_only
+    assert (
+        f"{BASE}/managed-base.yaml:/root/.docker/mcp/catalogs/managed-base.yaml:ro"
+        in service["volumes"]
+    ) is managed_only
+    assert "--additional-catalog=managed-first.yaml" in service["command"]
+    assert not any("verify-signatures" in entry for entry in service["command"])
