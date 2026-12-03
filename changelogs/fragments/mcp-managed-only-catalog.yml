@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    docker_mcp_gateway - optionally use only managed local catalogs without
+    fetching the public catalog at startup.
