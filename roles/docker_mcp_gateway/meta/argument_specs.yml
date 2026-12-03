@@ -111,7 +111,8 @@ argument_specs:
       docker_mcp_gateway_managed_catalogs_only:
         type: "bool"
         default: false
-        description: "Use only explicitly managed local catalogs and enabled relays, without fetching the public catalog."
+        description: >-
+          Use only explicitly managed local catalogs and enabled relays, without fetching the public catalog.
       docker_mcp_gateway_additional_catalogs:
         type: "dict"
         default: {}
