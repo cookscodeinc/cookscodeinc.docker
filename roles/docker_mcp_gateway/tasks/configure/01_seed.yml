@@ -44,12 +44,14 @@
     docker_mcp_gateway_additional_catalogs | length > 0
     or docker_mcp_gateway_catalog_assets | length > 0
     or docker_mcp_gateway_catalog_secrets | length > 0
+    or docker_mcp_gateway_managed_catalogs_only | bool
 
 - name: Validate managed native catalog documents
   ansible.builtin.assert:
     that:
       - item.key is not search("[\\r\\n]")
       - item.key is match("^[a-z0-9][a-z0-9-]{0,62}$")
+      - item.key != "base" or not (docker_mcp_gateway_managed_catalogs_only | bool)
       - item.value is mapping
       - item.value.name == item.key
       - item.value.registry is mapping
@@ -72,6 +74,18 @@
          | map(attribute='value.registry') | map('dict2items') | flatten
          | map(attribute='key') | list }}
   when: docker_mcp_gateway_additional_catalogs | length > 0
+
+- name: Require explicit managed server selections in managed-only mode
+  ansible.builtin.assert:
+    that:
+      - docker_mcp_gateway_servers | difference(managed_catalog_server_ids) | length == 0
+    fail_msg: "Managed-only mode requires every selected server to be declared in a managed catalog."
+  vars:
+    managed_catalog_server_ids: >-
+      {{ docker_mcp_gateway_additional_catalogs | dict2items
+         | map(attribute='value.registry') | map('dict2items') | flatten
+         | map(attribute='key') | list }}
+  when: docker_mcp_gateway_managed_catalogs_only | bool
 
 - name: Validate managed catalog assets
   ansible.builtin.assert:
@@ -152,6 +166,16 @@
         group: "root"
         mode: "0600"
       when: docker_mcp_gateway_enable_longmemory_relay | bool
+
+- name: Install empty local base catalog for managed-only mode
+  ansible.builtin.copy:
+    content: "{{ {'name': 'managed-base', 'registry': {}} | to_nice_yaml(indent=2, sort_keys=false) }}"
+    dest: "{{ docker_mcp_gateway_directory.base }}/managed-base.yaml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  when: docker_mcp_gateway_managed_catalogs_only | bool
 
 - name: Render managed native Docker MCP catalogs
   ansible.builtin.copy:
