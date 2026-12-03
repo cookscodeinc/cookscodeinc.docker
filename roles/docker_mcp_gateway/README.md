@@ -88,6 +88,13 @@ docker_mcp_gateway_catalog_secrets:
   inventory-api.token: "{{ vault_inventory_mcp_read_token }}"
 ```
 
+For a managed-only gateway, set `docker_mcp_gateway_managed_catalogs_only: true`
+and select only server IDs declared in `docker_mcp_gateway_additional_catalogs`
+(or enable the existing optional relays). The role supplies a local empty base
+catalog rather than fetching Docker's public catalog at startup. The catalog
+identifier `base` is reserved in this mode. The default remains unchanged.
+This setting does not disable image signature checks or enforce network isolation.
+
 These are generic native catalog configuration variables. Do not embed
 credentials in catalog documents or catalog assets. Supply only approved
 single-line scoped tokens. Catalog assets are non-secret data, not scripts
@@ -135,6 +142,7 @@ dedicated to this role. Data stored outside it is retained.
 | `docker_mcp_gateway_shared_network` | str | Optional existing Docker network for private service connections. | `""` |
 | `docker_mcp_gateway_transport` | str | Gateway HTTP transport. Choices: `streaming`, `sse`. | `streaming` |
 | `docker_mcp_gateway_servers` | list | Docker catalog servers to enable. | `["duckduckgo"]` |
+| `docker_mcp_gateway_managed_catalogs_only` | bool | Use only explicitly managed local catalogs and enabled relays without fetching the public catalog. | `false` |
 | `docker_mcp_gateway_additional_catalogs` | dict | Trusted native catalog documents keyed by identifier. | `{}` |
 | `docker_mcp_gateway_catalog_assets` | dict | Non-secret read-only catalog data files, keyed by basename. | `{}` |
 | `docker_mcp_gateway_catalog_secrets` | dict | Vault-managed server.secret scoped tokens. | `{}` |
