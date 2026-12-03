@@ -42,6 +42,7 @@ docker_mcp_gateway_longmemory_api_key: ""
 
 
 # Operator-managed native Docker MCP catalogs, assets and scoped secrets.
+docker_mcp_gateway_managed_catalogs_only: false
 docker_mcp_gateway_additional_catalogs: {}
 docker_mcp_gateway_catalog_assets: {}
 docker_mcp_gateway_catalog_secrets: {}
