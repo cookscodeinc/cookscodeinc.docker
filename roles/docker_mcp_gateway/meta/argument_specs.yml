@@ -108,3 +108,16 @@ argument_specs:
         default: ""
         description: "Existing LongMemory bearer key. Required when the relay is enabled."
         no_log: true
+      docker_mcp_gateway_additional_catalogs:
+        type: "dict"
+        default: {}
+        description: "Trusted native Docker MCP catalog documents keyed by a safe catalog identifier."
+      docker_mcp_gateway_catalog_assets:
+        type: "dict"
+        default: {}
+        description: "Non-secret read-only data files for managed catalog servers, keyed by filename."
+      docker_mcp_gateway_catalog_secrets:
+        type: "dict"
+        default: {}
+        description: "Vault-managed server.secret token values for additional catalog servers."
+        no_log: true

@@ -57,6 +57,55 @@ docker_mcp_gateway_freellmapi_api_key: "{{ vault_freellmapi_unified_api_key }}"
 Add `http://127.0.0.1:8811/mcp` to a local MCP client using the gateway token.
 Confirm the client lists `ask_freellmapi` after starting the relay.
 
+## Additional native Docker MCP catalogs
+
+Use the same existing gateway for additional trusted upstream MCP servers.
+The role accepts native Docker MCP catalog documents, not provider-specific
+server implementations or dynamically registered agent-supplied code.
+Select the desired server IDs explicitly through `docker_mcp_gateway_servers`.
+Use immutable, reviewed upstream images and the existing Vault-managed
+secrets. Each active non-secret asset is mounted and allowlisted individually, not as a directory.
+A catalog can refer to non-secret files in
+`{{ docker_mcp_gateway_base_dir }}/catalog-assets` using a read-only bind.
+Use distinct tool names and preserve existing server identities.
+
+For example, in trusted inventory:
+
+```yaml
+docker_mcp_gateway_servers: ["duckduckgo", "inventory-api"]
+docker_mcp_gateway_additional_catalogs:
+  inventory:
+    name: "inventory"
+    registry:
+      inventory-api:
+        name: "inventory-api"
+        type: "server"
+        image: "{{ reviewed_inventory_mcp_image }}"
+        secrets:
+          - name: "inventory-api.token"
+            env: "API_TOKEN"
+docker_mcp_gateway_catalog_secrets:
+  inventory-api.token: "{{ vault_inventory_mcp_read_token }}"
+```
+
+These are generic native catalog configuration variables. Do not embed
+credentials in catalog documents or catalog assets. Supply only approved
+single-line scoped tokens. Catalog assets are non-secret data, not scripts
+or credential files. Catalogs and the combined server credential file
+are stored privately; existing FreeLLMAPI and LongMemory settings remain
+unchanged when the new variables are empty. Retained inactive configuration
+is not mounted by the gateway; explicit teardown follows the existing
+lifecycle policy.
+
+The existing inbound gateway token is a single trust boundary. Do not
+give it or a broad provider token to independent/untrusted workers.
+Use existing controller identity and isolation policy, separate scoped
+instances as needed, and verify denied operations and cross-profile
+isolation before connecting real accounts. Native catalog support alone
+does not establish per-agent RBAC, upstream image trust or network egress
+enforcement. Validate the pinned gateway version's runtime behavior
+before promoting a new catalog.
+
 ## Lifecycle
 
 - `present` configures and starts the stack.
@@ -86,6 +135,9 @@ dedicated to this role. Data stored outside it is retained.
 | `docker_mcp_gateway_shared_network` | str | Optional existing Docker network for private service connections. | `""` |
 | `docker_mcp_gateway_transport` | str | Gateway HTTP transport. Choices: `streaming`, `sse`. | `streaming` |
 | `docker_mcp_gateway_servers` | list | Docker catalog servers to enable. | `["duckduckgo"]` |
+| `docker_mcp_gateway_additional_catalogs` | dict | Trusted native catalog documents keyed by identifier. | `{}` |
+| `docker_mcp_gateway_catalog_assets` | dict | Non-secret read-only catalog data files, keyed by basename. | `{}` |
+| `docker_mcp_gateway_catalog_secrets` | dict | Vault-managed server.secret scoped tokens. | `{}` |
 | `docker_mcp_gateway_auth_token` | str | Inbound bearer token. Empty generates a persistent token. | `""` |
 | `docker_mcp_gateway_enable_freellmapi_relay` | bool | Enable the optional FreeLLMAPI relay. | `false` |
 | `docker_mcp_gateway_freellmapi_mcp_url` | str | FreeLLMAPI MCP endpoint reachable from the relay container. | `http://freellmapi:3001/mcp` |

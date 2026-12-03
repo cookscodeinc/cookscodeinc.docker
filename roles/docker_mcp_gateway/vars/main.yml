@@ -6,6 +6,7 @@
 # ---------------------------------------------------------------------------
 docker_mcp_gateway_directory:
   base: "{{ docker_mcp_gateway_base_dir | default('/opt/docker-mcp-gateway') }}"
+  catalog_assets: "{{ docker_mcp_gateway_base_dir }}/catalog-assets"
 
 # ---------------------------------------------------------------------------
 # Infrastructure File Locations
