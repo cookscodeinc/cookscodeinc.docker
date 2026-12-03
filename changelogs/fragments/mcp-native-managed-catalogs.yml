@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    docker_mcp_gateway - manage additional native MCP catalogs, non-secret
+    read-only data files, and scoped server tokens through the existing gateway.
