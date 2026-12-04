@@ -236,6 +236,8 @@ other applications may still depend on it.
 | `desktop_commander_build_development_image` | bool | Build a local image with development utilities. | `false` |
 | `desktop_commander_development_image` | str | Local development image name and tag. | `desktop-commander-development:local` |
 | `desktop_commander_install_codex` | bool | Install the locked Codex CLI in the development image. | `false` |
+| `desktop_commander_codex_auth_required` | bool | Verify an existing subscription login after installation. | `false` |
+| `desktop_commander_codex_enrollment_approved` | bool | Explicit approval for the standalone owner enrollment entry. | `false` |
 | `desktop_commander_install_web_test_tools` | bool | Install Ruby, Bundler, and Chromium for website verification. | `false` |
 | `desktop_commander_manage_git` | bool | Manage persistent Git configuration. | `false` |
 | `desktop_commander_git_user_name` | str | Git commit author name. | `""` |
@@ -795,3 +797,24 @@ available. Use an independently accepted isolated browser test worker for
 rendering. Full project-specific Jekyll builds also require verification. Do not
 disable Chromium's sandbox, mount the Docker socket, add privileges, or
 relax the existing container security settings to make tests pass.
+
+
+### Managed Codex subscription enrollment
+
+The existing development container can be enrolled using the standalone
+`codex_enroll` role entry. Invoke it on the actual managed host with
+`connection: local`, the dedicated inventory host, and
+`desktop_commander_codex_enrollment_approved: true`. The operator must
+complete the official browser device consent once. Before invoking the
+playbook from an interactive shell, export `CODEX_ENROLL_TTY="$(tty)"`.
+Ansible workers detach from their controlling terminal, so the action
+validates the operator-owned terminal and sends native CLI output there;
+no interactive container TTY is required. Device codes and token contents never
+enter task results or role variables. The existing private persistent
+home retains the CLI-managed login across container replacement.
+An existing ChatGPT login is unchanged; an API-key login is refused,
+not replaced. No API key is created or used.
+
+Enrollment is distinct from inference acceptance. The role does not
+relax the existing container or guest sandbox, copy authentication files
+between identities, or claim a successful delegated assignment.

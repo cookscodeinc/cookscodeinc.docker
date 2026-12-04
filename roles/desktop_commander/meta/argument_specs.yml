@@ -12,7 +12,7 @@ argument_specs:
       - "Optionally connect to a private shared Docker network."
     author:
       - "Jared W. Cook"
-    options:
+    options: &desktop_commander_options
       desktop_commander_container_engine:
         type: "str"
         default: "docker"
@@ -61,6 +61,14 @@ argument_specs:
         type: "str"
         default: "desktop-commander-development:local"
         description: "Local image name and tag used when building the development image."
+      desktop_commander_codex_auth_required:
+        type: "bool"
+        default: false
+        description: "Require an existing ChatGPT login on the managed Codex runtime."
+      desktop_commander_codex_enrollment_approved:
+        type: "bool"
+        default: false
+        description: "Approve owner-interactive device enrollment of the existing runtime."
       desktop_commander_install_codex:
         type: "bool"
         default: false
@@ -159,3 +167,7 @@ argument_specs:
         type: "int"
         default: 512
         description: "Maximum number of processes allowed in the container."
+
+  codex_enroll:
+    short_description: "Enroll Codex through owner device authorization on the managed host."
+    options: *desktop_commander_options
