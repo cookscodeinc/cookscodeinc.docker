@@ -17,8 +17,13 @@ The gateway keeps its default private-URL checks for remote catalog entries.
 To expose LongMemory through the same gateway, start LongMemory with
 `longmemory_enable_mcp: true` and join it to `docker_mcp_gateway_shared_network`
 using `longmemory_shared_network`. Set `docker_mcp_gateway_enable_longmemory_relay: true`
-and supply the same existing Vault key to both roles through `longmemory_api_key`
-and `docker_mcp_gateway_longmemory_api_key`. The gateway exposes
+and use an approved credential binding. On the same trusted Docker host,
+`docker_mcp_gateway_longmemory_bind_local_key: true` binds the existing root-owned
+LongMemory key automatically after installation. Alternatively, supply the same
+approved secret-store key to both roles. The standalone AI stack enables local
+binding by default; no manual key transfer is required. The stack also verifies
+authenticated tool discovery, project context, and a non-secret canary in an
+independent MCP session. The gateway exposes
 `longmemory_recall`, `longmemory_ingest`, and the other supported LongMemory tools.
 
 When migrating from Ollama, supply the existing gateway token as `docker_mcp_gateway_auth_token`
@@ -152,7 +157,11 @@ dedicated to this role. Data stored outside it is retained.
 | `docker_mcp_gateway_freellmapi_api_key` | str | FreeLLMAPI unified bearer key. Required when the relay is enabled. | `""` |
 | `docker_mcp_gateway_enable_longmemory_relay` | bool | Enable the optional LongMemory relay. | `false` |
 | `docker_mcp_gateway_longmemory_mcp_url` | str | LongMemory MCP endpoint reachable from the relay container. | `http://longmemory:7331/mcp` |
-| `docker_mcp_gateway_longmemory_api_key` | str | Existing LongMemory bearer key. Required when the relay is enabled. | `""` |
+| `docker_mcp_gateway_longmemory_api_key` | str | Existing LongMemory bearer key for an external credential binding. | `""` |
+| `docker_mcp_gateway_longmemory_bind_local_key` | bool | Bind the existing protected key on the co-located host. | `false` |
+| `docker_mcp_gateway_longmemory_base_dir` | str | Root-owned LongMemory deployment directory. | `"/opt/longmemory"` |
+| `docker_mcp_gateway_verify_longmemory` | bool | Run authenticated acceptance on the local gateway. | `false` |
+| `docker_mcp_gateway_longmemory_acceptance_project` | str | Dedicated synthetic canary project. | `"ai-stack-acceptance"` |
 
 ## Example
 
