@@ -1,0 +1,335 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicit approval and a dedicated existing coordinator"
+  ansible.builtin.assert:
+    that:
+      - forgejo_integration_broker_approved is sameas true
+      - forgejo_integration_broker_client_user is match('^[a-z][a-z0-9_-]{0,31}$')
+      - forgejo_integration_broker_policy.coordinator.host_user is match('^[a-z][a-z0-9_-]{0,31}$')
+      - forgejo_integration_broker_policy.coordinator.host_user != forgejo_integration_broker_client_user
+      - forgejo_integration_broker_policy.verifier.host_user is match('^[a-z][a-z0-9_-]{0,31}$')
+      - forgejo_integration_broker_evidence_dir is match('^/.+')
+      - forgejo_integration_broker_policy.verifier.host_user != forgejo_integration_broker_policy.coordinator.host_user
+      - forgejo_integration_broker_policy.verifier.host_user != forgejo_integration_broker_client_user
+      - forgejo_integration_broker_policy.coordinator.username != forgejo_integration_broker_policy.verifier.username
+      - forgejo_integration_broker_policy.port | int == forgejo_http_port | int
+      - forgejo_integration_broker_policy.receipts | length > 0
+      - >-
+        forgejo_integration_broker_policy.receipts | map(attribute='head') | unique | length
+        == forgejo_integration_broker_policy.receipts | length
+      - not ansible_check_mode
+
+- name: "Validate each approved evidence reference"
+  ansible.builtin.assert:
+    that:
+      - forgejo_broker_receipt.head is match('^[a-f0-9]{40}$')
+      - forgejo_broker_receipt.base is match('^[a-f0-9]{40}$')
+      - forgejo_broker_receipt.quality.manifest_sha256 is match('^[a-f0-9]{64}$')
+      - forgejo_broker_receipt.quality.log_sha256 is match('^[a-f0-9]{64}$')
+  loop: "{{ forgejo_integration_broker_policy.receipts }}"
+  loop_control:
+    loop_var: forgejo_broker_receipt
+    label: "{{ forgejo_broker_receipt.head }}"
+
+- name: "Inspect reviewed independent evidence before installation"
+  ansible.builtin.stat:
+    path: "{{ forgejo_integration_broker_evidence_dir }}/{{ forgejo_broker_input.0.head }}/{{ forgejo_broker_input.1 }}"
+    follow: false
+    checksum_algorithm: sha256
+  loop: "{{ forgejo_integration_broker_policy.receipts | product(['quality.json', 'quality.log']) | list }}"
+  loop_control:
+    loop_var: forgejo_broker_input
+    label: "{{ forgejo_broker_input.0.head }}/{{ forgejo_broker_input.1 }}"
+  delegate_to: localhost
+  become: false
+  register: forgejo_broker_inputs
+
+- name: "Require the exact reviewed independent evidence bytes"
+  ansible.builtin.assert:
+    that:
+      - forgejo_broker_input.stat.isreg | default(false)
+      - not forgejo_broker_input.stat.islnk | default(false)
+      - forgejo_broker_input.stat.mode == "0600"
+      - forgejo_broker_input.stat.size > 0
+      - >-
+        forgejo_broker_input.stat.checksum ==
+        (forgejo_broker_input.forgejo_broker_input.0.quality.manifest_sha256
+        if forgejo_broker_input.forgejo_broker_input.1 == 'quality.json'
+        else forgejo_broker_input.forgejo_broker_input.0.quality.log_sha256)
+  loop: "{{ forgejo_broker_inputs.results }}"
+  loop_control:
+    loop_var: forgejo_broker_input
+    label: "{{ forgejo_broker_input.forgejo_broker_input.0.head }}/{{ forgejo_broker_input.forgejo_broker_input.1 }}"
+
+- name: "Inspect the existing controller account"
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ forgejo_integration_broker_client_user }}"
+
+- name: "Require the established controller home"
+  ansible.builtin.assert:
+    that:
+      - >-
+        ansible_facts.getent_passwd[forgejo_integration_broker_client_user][4]
+        == '/home/' + forgejo_integration_broker_client_user
+
+- name: "Inspect the dedicated service account"
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ forgejo_integration_broker_policy.coordinator.host_user }}"
+
+- name: "Require a separate non-login service account"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.getent_passwd[forgejo_integration_broker_policy.coordinator.host_user][1] | int > 0
+      - >-
+        ansible_facts.getent_passwd[forgejo_integration_broker_policy.coordinator.host_user][4]
+        == '/home/' + forgejo_integration_broker_policy.coordinator.host_user
+      - >-
+        ansible_facts.getent_passwd[forgejo_integration_broker_policy.coordinator.host_user][5]
+        in ['/usr/sbin/nologin', '/bin/false']
+
+- name: "Inspect the dedicated verifier account"
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ forgejo_integration_broker_policy.verifier.host_user }}"
+
+- name: "Require an independent non-login verifier account"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.getent_passwd[forgejo_integration_broker_policy.verifier.host_user][1] | int > 0
+      - >-
+        ansible_facts.getent_passwd[forgejo_integration_broker_policy.verifier.host_user][4]
+        == '/home/' + forgejo_integration_broker_policy.verifier.host_user
+      - >-
+        ansible_facts.getent_passwd[forgejo_integration_broker_policy.verifier.host_user][5]
+        in ['/usr/sbin/nologin', '/bin/false']
+
+- name: "Inspect the broker installation directory without following links"
+  ansible.builtin.stat:
+    path: "/opt/cookscodeinc-forgejo-integration"
+    follow: false
+  register: forgejo_broker_directory
+  become: true
+
+- name: "Reject unexpected installation directory"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not forgejo_broker_directory.stat.exists or
+        (forgejo_broker_directory.stat.isdir | default(false)
+        and forgejo_broker_directory.stat.uid == 0
+        and forgejo_broker_directory.stat.mode == '0755'
+        and not forgejo_broker_directory.stat.islnk | default(false))
+
+- name: "Create root-owned broker installation directory"
+  ansible.builtin.file:
+    path: "/opt/cookscodeinc-forgejo-integration"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: "Install immutable reviewed broker implementation"
+  ansible.builtin.copy:
+    src: "{{ forgejo_broker_file }}"
+    dest: "/opt/cookscodeinc-forgejo-integration/{{ forgejo_broker_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - agent_access.py
+    - forgejo-pr
+    - integration_broker.py
+    - integration_cla.py
+    - integration_verifier.py
+  loop_control:
+    loop_var: forgejo_broker_file
+    label: "{{ forgejo_broker_file }}"
+  become: true
+
+- name: "Inspect each evidence destination directory"
+  ansible.builtin.stat:
+    path: "{{ forgejo_broker_evidence_path }}"
+    follow: false
+  loop: >-
+    {{ ['/opt/cookscodeinc-forgejo-integration/evidence']
+      + (forgejo_integration_broker_policy.receipts | map(attribute='head')
+      | map('regex_replace', '^', '/opt/cookscodeinc-forgejo-integration/evidence/') | list) }}
+  loop_control:
+    loop_var: forgejo_broker_evidence_path
+    label: "{{ forgejo_broker_evidence_path }}"
+  register: forgejo_broker_evidence_paths
+  become: true
+
+- name: "Refuse untrusted existing evidence directories"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not forgejo_broker_evidence_path.stat.exists or
+        (forgejo_broker_evidence_path.stat.isdir | default(false)
+        and forgejo_broker_evidence_path.stat.uid == 0
+        and forgejo_broker_evidence_path.stat.gr_name == forgejo_integration_broker_policy.verifier.host_user
+        and forgejo_broker_evidence_path.stat.mode == '0750')
+  loop: "{{ forgejo_broker_evidence_paths.results }}"
+  loop_control:
+    loop_var: forgejo_broker_evidence_path
+    label: "{{ forgejo_broker_evidence_path.forgejo_broker_evidence_path }}"
+
+- name: "Create private root-owned evidence directories"
+  ansible.builtin.file:
+    path: "{{ forgejo_broker_evidence_path.forgejo_broker_evidence_path }}"
+    state: directory
+    owner: root
+    group: "{{ forgejo_integration_broker_policy.verifier.host_user }}"
+    mode: "0750"
+  loop: "{{ forgejo_broker_evidence_paths.results }}"
+  loop_control:
+    loop_var: forgejo_broker_evidence_path
+    label: "{{ forgejo_broker_evidence_path.forgejo_broker_evidence_path }}"
+  become: true
+
+- name: "Install only checksum-approved independent evidence"
+  ansible.builtin.copy:
+    src: "{{ forgejo_integration_broker_evidence_dir }}/{{ forgejo_broker_input.0.head }}/{{ forgejo_broker_input.1 }}"
+    dest: >-
+      /opt/cookscodeinc-forgejo-integration/evidence/{{ forgejo_broker_input.0.head }}/{{ forgejo_broker_input.1 }}
+    owner: root
+    group: "{{ forgejo_integration_broker_policy.verifier.host_user }}"
+    mode: "0640"
+  loop: "{{ forgejo_integration_broker_policy.receipts | product(['quality.json', 'quality.log']) | list }}"
+  loop_control:
+    loop_var: forgejo_broker_input
+    label: "{{ forgejo_broker_input.0.head }}/{{ forgejo_broker_input.1 }}"
+  become: true
+  diff: false
+
+- name: "Install exact owner-approved integration policy"
+  ansible.builtin.copy:
+    content: |
+      {{ forgejo_integration_broker_policy | to_nice_json }}
+    dest: "/opt/cookscodeinc-forgejo-integration/policy.json"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: "Inspect the existing controller tool directory"
+  ansible.builtin.stat:
+    path: "/home/{{ forgejo_integration_broker_client_user }}/.forgejo-agent"
+    follow: false
+  register: forgejo_broker_client_directory
+  become: true
+
+- name: "Require the established private controller tool directory"
+  ansible.builtin.assert:
+    that:
+      - forgejo_broker_client_directory.stat.isdir | default(false)
+      - not forgejo_broker_client_directory.stat.islnk | default(false)
+      - forgejo_broker_client_directory.stat.pw_name == forgejo_integration_broker_client_user
+      - forgejo_broker_client_directory.stat.mode == "0700"
+
+- name: "Install the private coordinator request client"
+  ansible.builtin.copy:
+    src: "{{ forgejo_broker_client }}"
+    dest: "/home/{{ forgejo_integration_broker_client_user }}/.forgejo-agent/{{ forgejo_broker_client }}"
+    owner: "{{ forgejo_integration_broker_client_user }}"
+    mode: "0700"
+  become: true
+  become_user: "{{ forgejo_integration_broker_client_user }}"
+  loop: ["forgejo-merge", "forgejo-verify"]
+  loop_control:
+    loop_var: forgejo_broker_client
+    label: "{{ forgejo_broker_client }}"
+
+- name: "Inspect the existing coordinator socket path"
+  ansible.builtin.stat:
+    path: "/home/{{ forgejo_integration_broker_client_user }}/.{{ forgejo_broker_socket_name }}.sock"
+    follow: false
+  loop: ["forgejo-merge", "forgejo-verify"]
+  loop_control:
+    loop_var: forgejo_broker_socket_name
+    label: "{{ forgejo_broker_socket_name }}"
+  register: forgejo_broker_existing_socket
+  become: true
+
+- name: "Refuse an unrelated existing coordinator socket path"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not forgejo_broker_existing_socket_item.stat.exists or
+        (forgejo_broker_existing_socket_item.stat.issock | default(false)
+        and forgejo_broker_existing_socket_item.stat.uid == 0
+        and forgejo_broker_existing_socket_item.stat.gr_name == forgejo_integration_broker_client_user
+        and forgejo_broker_existing_socket_item.stat.mode == '0660')
+  loop: "{{ forgejo_broker_existing_socket.results }}"
+  loop_control:
+    loop_var: forgejo_broker_existing_socket_item
+    label: "{{ forgejo_broker_existing_socket_item.forgejo_broker_socket_name }}"
+
+- name: "Install the root-managed integration service and socket"
+  ansible.builtin.template:
+    src: "{{ forgejo_broker_unit }}.j2"
+    dest: "/etc/systemd/system/{{ forgejo_broker_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - cookscodeinc-forgejo-merge.socket
+    - cookscodeinc-forgejo-merge@.service
+    - cookscodeinc-forgejo-verify.socket
+    - cookscodeinc-forgejo-verify@.service
+  loop_control:
+    loop_var: forgejo_broker_unit
+    label: "{{ forgejo_broker_unit }}"
+  become: true
+  register: forgejo_broker_units
+
+- name: "Validate the exact systemd service configuration"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/systemd-analyze
+      - verify
+      - /etc/systemd/system/cookscodeinc-forgejo-merge.socket
+      - /etc/systemd/system/cookscodeinc-forgejo-merge@.service
+      - /etc/systemd/system/cookscodeinc-forgejo-verify.socket
+      - /etc/systemd/system/cookscodeinc-forgejo-verify@.service
+  changed_when: false
+  become: true
+
+- name: "Enable the local coordinator socket"
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_broker_unit }}"
+    daemon_reload: "{{ forgejo_broker_units.changed }}"
+    enabled: true
+    state: started
+  loop: ["cookscodeinc-forgejo-verify.socket", "cookscodeinc-forgejo-merge.socket"]
+  loop_control:
+    loop_var: forgejo_broker_unit
+    label: "{{ forgejo_broker_unit }}"
+  become: true
+
+- name: "Verify the root-owned private socket"
+  ansible.builtin.stat:
+    path: "/home/{{ forgejo_integration_broker_client_user }}/.{{ forgejo_broker_socket_name }}.sock"
+    follow: false
+  loop: ["forgejo-merge", "forgejo-verify"]
+  loop_control:
+    loop_var: forgejo_broker_socket_name
+    label: "{{ forgejo_broker_socket_name }}"
+  register: forgejo_broker_socket
+  become: true
+
+- name: "Require the expected private socket boundary"
+  ansible.builtin.assert:
+    that:
+      - forgejo_broker_socket_item.stat.issock | default(false)
+      - forgejo_broker_socket_item.stat.uid == 0
+      - forgejo_broker_socket_item.stat.gr_name == forgejo_integration_broker_client_user
+      - forgejo_broker_socket_item.stat.mode == '0660'
+  loop: "{{ forgejo_broker_socket.results }}"
+  loop_control:
+    loop_var: forgejo_broker_socket_item
+    label: "{{ forgejo_broker_socket_item.forgejo_broker_socket_name }}"

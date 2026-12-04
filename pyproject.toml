@@ -279,9 +279,11 @@ mypy_path = [
 exclude = [
   '^collections/',
   '^\.ansible/',
+  '^vendor/bundle/',
   '\.egg-info/'
 ]
 namespace_packages = true
+explicit_package_bases = true
 strict = true
 warn_unused_ignores = true
 warn_unused_configs = true

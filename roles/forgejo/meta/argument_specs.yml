@@ -1,0 +1,167 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Manage Forgejo using Docker Compose."
+    options: &forgejo_options
+      forgejo_state:
+        type: "str"
+        description: "Container lifecycle state."
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+      forgejo_debug:
+        type: "bool"
+        description: "Display non-sensitive configuration."
+        default: false
+      forgejo_container_engine:
+        type: "str"
+        description: "Supported Compose engine."
+        default: "docker"
+        choices: ["docker"]
+      forgejo_base_dir:
+        type: "path"
+        description: "Absolute role-owned deployment directory."
+        default: "/opt/forgejo"
+      forgejo_bind_ip:
+        type: "str"
+        description: "Host bind address for published ports."
+        default: "127.0.0.1"
+      forgejo_pull_images:
+        type: "bool"
+        description: "Pull images before starting the stack."
+        default: false
+      forgejo_restart_policy:
+        type: "str"
+        description: "Container restart policy."
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+      forgejo_image:
+        type: "str"
+        description: "Version-pinned rootless Forgejo container image."
+        default: "codeberg.org/forgejo/forgejo:15.0.12-rootless"
+      forgejo_hostname:
+        type: "str"
+        description: "Forgejo container hostname."
+        default: "127.0.0.1"
+      forgejo_external_url:
+        type: "str"
+        description: "Local base URL with a trailing slash."
+        default: "http://127.0.0.1:3300/"
+      forgejo_http_port:
+        type: "int"
+        description: "HTTP host port (container port 3000)."
+        default: 3300
+      forgejo_ssh_port:
+        type: "int"
+        description: "Published SSH port."
+        default: 2322
+      forgejo_teardown_confirm:
+        type: "bool"
+        description: "Explicit confirmation for destructive teardown."
+        default: false
+      forgejo_initialize:
+        type: "bool"
+        default: false
+        description: "Explicitly enable owner-authorized first administrator enrollment."
+      forgejo_admin_reconcile_password:
+        type: "bool"
+        default: false
+        description: "Allow password reconciliation for the sole matching bootstrap administrator."
+      forgejo_admin_username:
+        type: "str"
+        default: ""
+        description: "Expected administrator username."
+      forgejo_admin_email:
+        type: "str"
+        default: ""
+        description: "Expected administrator email."
+      forgejo_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Initial administrator password supplied by the caller."
+      forgejo_agent_access_approved:
+        type: "bool"
+        default: false
+        description: "Explicit owner approval for scoped agent repository enrollment."
+      forgejo_agent_username:
+        type: "str"
+        default: ""
+        description: "Separate local non-administrator service account."
+      forgejo_agent_email:
+        type: "str"
+        default: ""
+        description: "Local service account email."
+      forgejo_agent_host_user:
+        type: "str"
+        default: ""
+        description: "Existing host account receiving only its scoped credential."
+      forgejo_agent_host_home:
+        type: "path"
+        default: ""
+        description: "Exact existing host account home directory."
+      forgejo_agent_repositories:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Explicit local private repositories, by namespace and repository."
+      forgejo_integration_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval for creating local Gitflow protection rules."
+      forgejo_integration_repositories:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Exact private repositories, separate signature writer and coordinator usernames."
+      forgejo_integration_broker_approved:
+        type: "bool"
+        default: false
+        description: "Approve installation of a receipt-bound local coordinator socket."
+      forgejo_integration_broker_client_user:
+        type: "str"
+        default: ""
+        description: "Existing trusted controller account authorized to use the private socket."
+      forgejo_integration_broker_policy:
+        type: "dict"
+        default: {}
+        description: "Owner-approved exact integration receipts and separate service identities."
+      forgejo_identity_reconcile_approved:
+        type: "bool"
+        default: false
+        description: "Explicit owner approval of an existing automation email reconciliation."
+      forgejo_identity_expected_user_id:
+        type: "int"
+        default: 0
+        description: "Exact existing local automation account ID."
+      forgejo_identity_expected_email:
+        type: "str"
+        default: ""
+        description: "Existing verified address that must be preserved."
+      forgejo_identity_canonical_email:
+        type: "str"
+        default: ""
+        description: "Independently reviewed canonical automation address."
+      forgejo_integration_broker_evidence_dir:
+        type: "path"
+        default: ""
+        description: "Private controller directory containing approved exact independent quality receipts."
+  initialize:
+    short_description: "Initialize or verify the authorized local administrator."
+    options: *forgejo_options
+  agent_access:
+    short_description: "Enroll the approved separate local development identity."
+    options: *forgejo_options
+  agent_tools:
+    short_description: "Update existing scoped agent tools without resetting credentials."
+    options: *forgejo_options
+  integration_policy:
+    short_description: "Converge approved local Gitflow protection rules."
+    options: *forgejo_options
+  integration_broker:
+    short_description: "Install the receipt-bound local integration coordinator."
+    options: *forgejo_options
+  integration_identity:
+    short_description: "Verify and reconcile the approved existing local automation identity."
+    options: *forgejo_options

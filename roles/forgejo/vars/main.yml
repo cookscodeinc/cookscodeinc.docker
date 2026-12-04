@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+forgejo_directory:
+  base: "{{ forgejo_base_dir | default('/opt/forgejo') }}"
+forgejo_file:
+  compose: "{{ forgejo_directory.base }}/compose.yml"
+  marker: "{{ forgejo_directory.base }}/.cookscodeinc-managed"

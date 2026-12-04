@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicit local integration policy authorization"
+  ansible.builtin.assert:
+    that:
+      - forgejo_agent_access_approved is sameas true
+      - forgejo_integration_approved is sameas true
+      - forgejo_external_url == ("http://127.0.0.1:" ~ (forgejo_http_port | string) ~ "/")
+      - not ansible_check_mode
+
+- name: "Converge missing local Gitflow protections without replacing existing rules"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/agent_access.py') }}"
+    stdin: >-
+      {{ {"approved": forgejo_agent_access_approved, "operation": "integration_policy",
+          "integration_approved": forgejo_integration_approved,
+          "port": forgejo_http_port, "admin_username": forgejo_admin_username,
+          "admin_password": forgejo_admin_password, "username": forgejo_agent_username,
+          "integration_repositories": forgejo_integration_repositories} | to_json }}
+    stdin_add_newline: false
+  register: forgejo_integration_result
+  changed_when: (forgejo_integration_result.stdout | from_json).changed | bool
+  no_log: true
+  become: true
+
+- name: "Report only the number of created rules"
+  ansible.builtin.debug:
+    msg: "Created local integration rules: {{ (forgejo_integration_result.stdout | from_json).rules_created }}"
