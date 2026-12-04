@@ -50,3 +50,10 @@
   when:
     - desktop_commander_install_agent_tools | bool
     - not ansible_check_mode
+
+- name: "Verify required Codex subscription authentication"
+  ansible.builtin.include_tasks: "configure/05_codex_auth.yml"
+  when:
+    - desktop_commander_install_codex | bool
+    - desktop_commander_codex_auth_required | bool
+    - not ansible_check_mode
