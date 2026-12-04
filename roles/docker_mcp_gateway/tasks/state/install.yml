@@ -14,3 +14,10 @@
     container_engine_trigger_condition: true
     container_engine_pull_images: "{{ docker_mcp_gateway_pull_images }}"
   become: true
+
+- name: Verify the LongMemory relay after deployment
+  ansible.builtin.include_tasks: "verify_longmemory.yml"
+  when:
+    - docker_mcp_gateway_enable_longmemory_relay | bool
+    - docker_mcp_gateway_verify_longmemory | bool
+    - not ansible_check_mode

@@ -108,6 +108,22 @@ argument_specs:
         default: ""
         description: "Existing LongMemory bearer key. Required when the relay is enabled."
         no_log: true
+      docker_mcp_gateway_longmemory_bind_local_key:
+        type: "bool"
+        default: false
+        description: "Bind the existing root-owned LongMemory key on the same trusted host."
+      docker_mcp_gateway_longmemory_base_dir:
+        type: "str"
+        default: "/opt/longmemory"
+        description: "Root-owned local LongMemory deployment directory."
+      docker_mcp_gateway_verify_longmemory:
+        type: "bool"
+        default: false
+        description: "Verify authenticated tool discovery, synthetic ingest, and independent recall."
+      docker_mcp_gateway_longmemory_acceptance_project:
+        type: "str"
+        default: "ai-stack-acceptance"
+        description: "Dedicated synthetic project for idempotent memory acceptance."
       docker_mcp_gateway_managed_catalogs_only:
         type: "bool"
         default: false
