@@ -1,0 +1,174 @@
+#!/usr/bin/python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Native Git remote helper for the managed, local-only Forgejo socket."""
+
+import json
+import os
+import re
+import shlex
+import socket
+import socketserver
+import stat
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}\Z")
+TOKEN = re.compile(r"[a-f0-9]{40}\Z")
+
+
+def credential() -> dict[str, str]:
+    path = Path(__file__).resolve().parent / "credentials.json"
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not (
+            stat.S_ISREG(info.st_mode)
+            and info.st_uid == os.getuid()
+            and stat.S_IMODE(info.st_mode) == 0o600
+            and info.st_nlink == 1
+            and info.st_size <= 4096
+        ):
+            raise ValueError("Unexpected managed credential")
+        data = json.load(stream)
+    if not (
+        isinstance(data, dict)
+        and NAME.fullmatch(data["username"])
+        and TOKEN.fullmatch(data["token"])
+    ):
+        raise ValueError("Unexpected credential format")
+    return data
+
+
+def credential_helper() -> None:
+    if sys.argv[2:] != ["get"]:
+        return
+    lines = sys.stdin.read(8193)
+    if len(lines) > 8192:
+        return
+    values = dict(line.split("=", 1) for line in lines.splitlines() if "=" in line)
+    if (
+        values.get("protocol") != "http"
+        or values.get("host") != os.environ.get("FORGEJO_HELPER_HOST")
+        or values.get("path") != os.environ.get("FORGEJO_HELPER_PATH")
+    ):
+        return
+    data = credential()
+    if values.get("username") not in (None, "", data["username"]):
+        return
+    sys.stdout.write(
+        "username=" + data["username"] + "\npassword=" + data["token"] + "\n\n"
+    )
+
+
+def forward(source: socket.socket, target: socket.socket) -> None:
+    try:
+        while chunk := source.recv(65536):
+            target.sendall(chunk)
+    except OSError:
+        pass
+    finally:
+        try:
+            target.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+
+class Relay(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+
+class Handler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        path = Path.home() / ".forgejo-api.sock"
+        info = path.lstat()
+        if not (
+            stat.S_ISSOCK(info.st_mode)
+            and info.st_uid == 0
+            and stat.S_IMODE(info.st_mode) == 0o660
+        ):
+            raise ValueError("Unexpected local forge socket")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as upstream:
+            upstream.settimeout(120)
+            self.request.settimeout(120)
+            upstream.connect(str(path))
+            sender = threading.Thread(
+                target=forward, args=(self.request, upstream), daemon=True
+            )
+            sender.start()
+            forward(upstream, self.request)
+            sender.join(timeout=2)
+
+
+def main() -> int:
+    if sys.argv[1:2] == ["--credential-helper"]:
+        credential_helper()
+        return 0
+    if len(sys.argv) != 3:
+        raise ValueError("Expected Git remote name and local repository")
+    address = sys.argv[2].removeprefix("forgejo::")
+    parts = address.removesuffix(".git").split("/")
+    if len(parts) != 2 or any(
+        not NAME.fullmatch(part) or part in (".", "..") for part in parts
+    ):
+        raise ValueError("Invalid local repository")
+    repo = "/".join(parts) + ".git"
+    credential()
+    with Relay(("127.0.0.1", 0), Handler) as relay:
+        thread = threading.Thread(target=relay.serve_forever, daemon=True)
+        thread.start()
+        host = f"127.0.0.1:{relay.server_address[1]}"
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith(("GIT_TRACE", "GIT_CONFIG_", "GIT_CURL_VERBOSE"))
+        }
+        env.update(
+            FORGEJO_HELPER_HOST=host,
+            FORGEJO_HELPER_PATH=repo,
+            GIT_TERMINAL_PROMPT="0",
+            GIT_ASKPASS="/bin/false",
+            NO_PROXY="127.0.0.1",
+            no_proxy="127.0.0.1",
+        )
+        helper = (
+            "!" + shlex.quote(str(Path(__file__).resolve())) + " --credential-helper"
+        )
+        try:
+            result = subprocess.run(
+                [
+                    "/usr/bin/git",
+                    "-c",
+                    "credential.helper=",
+                    "-c",
+                    "credential.helper=" + helper,
+                    "-c",
+                    "credential.useHttpPath=true",
+                    "-c",
+                    "http.proxy=",
+                    "-c",
+                    "http.followRedirects=false",
+                    "-c",
+                    "http.extraHeader=",
+                    "remote-http",
+                    sys.argv[1],
+                    "http://" + host + "/" + repo,
+                ],
+                env=env,
+                check=False,
+            )
+            return result.returncode
+        finally:
+            relay.shutdown()
+            thread.join()
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, KeyError, TypeError):
+        print("Managed local Git transport failed.", file=sys.stderr)
+        sys.exit(1)

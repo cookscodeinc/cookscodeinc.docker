@@ -11,7 +11,15 @@ import yaml
 from jinja2 import Environment, StrictUndefined
 
 ROOT = Path(__file__).resolve().parents[1] / "roles"
-ROLES = ("gitlab", "guacamole", "hapi_fhir", "libre_chat", "mirth_connect", "openhab")
+ROLES = (
+    "forgejo",
+    "gitlab",
+    "guacamole",
+    "hapi_fhir",
+    "libre_chat",
+    "mirth_connect",
+    "openhab",
+)
 
 
 def render(role: str, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -128,3 +136,35 @@ def test_mirth_legacy_inventory_fallbacks() -> None:
     assert services["database"]["environment"]["POSTGRES_DB"] == "legacy_db"
     assert services["database"]["environment"]["POSTGRES_USER"] == "legacy_user"
     assert "127.0.0.1:2580:2580" in services["app"]["ports"]
+
+
+def test_forgejo_private_local_only() -> None:
+    """Enforce loopback, persistent data and no host runtime access."""
+    data = render("forgejo")
+    service = data["services"]["web"]
+    assert service["image"] == "codeberg.org/forgejo/forgejo:15.0.12-rootless"
+    assert service["user"] == "1000:1000"
+    assert service["ports"] == ["127.0.0.1:3300:3000", "127.0.0.1:2322:2222"]
+    assert service["volumes"] == ["data:/var/lib/gitea"]
+    assert service["cap_drop"] == ["ALL"]
+    assert service["security_opt"] == ["no-new-privileges:true"]
+    assert not service.get("privileged", False)
+    assert "network_mode" not in service
+    env = service["environment"]
+    assert env["FORGEJO__service__DISABLE_REGISTRATION"] == "true"
+    assert env["FORGEJO__service__REQUIRE_SIGNIN_VIEW"] == "true"
+    assert env["FORGEJO__repository__FORCE_PRIVATE"] == "true"
+    assert env["FORGEJO__actions__ENABLED"] == "false"
+    assert env["FORGEJO__security__INSTALL_LOCK"] == "true"
+    assert env["FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION"] == "false"
+    assert env["FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION_API"] == "false"
+
+
+def test_forgejo_destructive_teardown_denied_by_default() -> None:
+    defaults = yaml.safe_load((ROOT / "forgejo/defaults/main.yml").read_text())
+    assert defaults["forgejo_teardown_confirm"] is False
+    tasks = yaml.safe_load((ROOT / "forgejo/tasks/main.yml").read_text())
+    assert (
+        "forgejo_state != 'teardown' or forgejo_teardown_confirm | bool"
+        in tasks[0]["ansible.builtin.assert"]["that"]
+    )
