@@ -1,0 +1,53 @@
+{#
+# cookscodeinc-forgejo-merge@.service.j2 for cookscodeinc.docker.forgejo
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#}
+{% macro forgejo_merge_service() -%}
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Managed by Ansible. Manual edits will be overwritten.
+[Unit]
+Description=Restricted Cook's Code Forgejo coordinator request
+
+[Service]
+Type=exec
+User={{ forgejo_integration_broker_policy.coordinator.host_user }}
+Group={{ forgejo_integration_broker_policy.coordinator.host_user }}
+ExecStart=/usr/bin/python3 -I /opt/cookscodeinc-forgejo-integration/integration_broker.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RuntimeMaxSec=85
+TasksMax=16
+MemoryMax=64M
+UMask=0077
+{% endmacro %}
+{{- forgejo_merge_service() -}}

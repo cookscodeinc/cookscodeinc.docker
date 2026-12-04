@@ -1,0 +1,192 @@
+# Forgejo
+
+Private, local-first Git collaboration using a rootless Docker Compose image and
+SQLite. The initial deployment binds HTTP and SSH only to loopback, denies
+anonymous viewing and registration, and forces private repositories. The
+application owns generated settings and persistent keys in its data volume;
+Ansible enforces the declared settings through the Compose environment.
+
+## Role Variables
+
+| Variable | Type | Description / Choices | Default |
+| :--- | :--- | :--- | :--- |
+| `forgejo_state` | str | Container lifecycle state: present, absent, teardown. | `"present"` |
+| `forgejo_debug` | bool | Display non-sensitive configuration. | `false` |
+| `forgejo_container_engine` | str | Supported Compose engine: docker. | `"docker"` |
+| `forgejo_base_dir` | path | Absolute role-owned deployment directory. | `"/opt/forgejo"` |
+| `forgejo_bind_ip` | str | Loopback binding; other interfaces are refused. | `"127.0.0.1"` |
+| `forgejo_pull_images` | bool | Pull images before starting the stack. | `false` |
+| `forgejo_restart_policy` | str | Restart policy: no, always, on-failure, unless-stopped. | `"unless-stopped"` |
+| `forgejo_image` | str | Version-pinned rootless container image. | `"codeberg.org/forgejo/forgejo:15.0.12-rootless"` |
+| `forgejo_hostname` | str | Local advertised hostname. | `"127.0.0.1"` |
+| `forgejo_external_url` | str | Local base URL with trailing slash. | `"http://127.0.0.1:3300/"` |
+| `forgejo_http_port` | int | Host HTTP port. | `3300` |
+| `forgejo_ssh_port` | int | Host SSH port. | `2322` |
+| `forgejo_teardown_confirm` | bool | Required for destructive teardown. | `false` |
+| `forgejo_initialize` | bool | Explicit owner-authorized first administrator enrollment. | `false` |
+| `forgejo_admin_reconcile_password` | bool | Explicitly reconcile the sole matching bootstrap administrator. | `false` |
+| `forgejo_admin_username` | str | Expected administrator username. | `""` |
+| `forgejo_admin_email` | str | Expected administrator email. | `""` |
+| `forgejo_admin_password` | str | Caller-provided secret, never logged. | `""` |
+| `forgejo_agent_access_approved` | bool | Explicit owner authorization for scoped repository access. | `false` |
+| `forgejo_agent_username` | str | Separate non-administrator service account. | `""` |
+| `forgejo_agent_email` | str | Local service account email. | `""` |
+| `forgejo_agent_host_user` | str | Existing dedicated local account. | `""` |
+| `forgejo_agent_host_home` | path | Exact home of the dedicated local account. | `""` |
+| `forgejo_agent_repositories` | list | Explicit private repository namespace and name pairs. | `[]` |
+| `forgejo_integration_approved` | bool | Explicitly approve local branch protection creation. | `false` |
+| `forgejo_integration_repositories` | list | Private repository namespace, repository, signature writer and coordinator. | `[]` |
+| `forgejo_integration_broker_approved` | bool | Explicit approval for the receipt-bound local coordinator. | `false` |
+| `forgejo_integration_broker_client_user` | str | Existing controller account authorized to use the private socket. | `""` |
+| `forgejo_integration_broker_policy` | dict | Exact approved merge receipts and distinct service identities. | `{}` |
+| `forgejo_integration_broker_evidence_dir` | path | Private directory containing approved independent quality evidence. | `""` |
+| `forgejo_identity_reconcile_approved` | bool | Explicit approval of automation email reconciliation. | `false` |
+| `forgejo_identity_expected_user_id` | int | Exact existing local automation account ID. | `0` |
+| `forgejo_identity_expected_email` | str | Existing verified address to preserve. | `""` |
+| `forgejo_identity_canonical_email` | str | Independently reviewed canonical automation address. | `""` |
+
+The standalone `initialize` entry creates the designated administrator on
+an empty instance and sets the caller's password through the authenticated
+loopback API. With explicit `forgejo_admin_reconcile_password: true`, it also
+reconciles a rejected password for the sole matching active administrator.
+A working login is unchanged; unrelated users are not modified. A random
+temporary credential is passed to the native CLI and immediately replaced
+through the local API. It may be briefly visible to privileged local process
+inspection; the caller's Vault password is not passed in command arguments.
+The collection never reads Ansible Vault directly. Forgejo enforces its own
+password policy; input validation uses the documented default minimum of eight.
+
+The `present` state starts the service and verifies HTTP health. Initial admin
+provisioning and authenticated repository access must be accepted separately;
+health alone does not establish a usable development forge. Actions remain
+explicitly disabled until isolated runners are ready. No GitHub credentials,
+automatic mirrors, host Docker socket, or existing repository data are mounted.
+
+`absent` preserves the named volume. `teardown` explicitly destroys managed data;
+back up and verify restoration before using it. No existing GitHub remote is
+modified by this role. See https://forgejo.org/docs/v15.0/admin/installation/docker/.
+
+
+The explicitly approved `agent_access` entry uses the owner credentials only
+within the owner-run Ansible task. It creates a distinct non-administrator,
+scopes the token to user-read and repository-write, and grants write access
+only to the listed private repositories. The agent receives only its own
+credential in a dedicated private home directory. Existing accounts without
+their managed credential fail closed; no reset or unrestricted administrator
+access is performed. Repository contents and remote publication are separate.
+
+The role also installs a native Git remote helper beside the scoped credential.
+Use the managed helper directory in the development runtime's PATH and a
+`forgejo::namespace/repository` remote. The helper connects through the
+existing root-owned Unix socket using an ephemeral loopback relay; no public
+listener, administrator credential, remote GitHub write, or permanent proxy
+is required. Git invokes its own credential-helper protocol.
+
+Docker package management runs only in the normal installation state.
+The standalone account enrollment entries use an existing deployment and
+do not invoke package installation or require operating-system facts.
+
+## Local pull request management
+
+The `agent_tools` entry updates the existing private agent tool directory
+without reenrolling the account or resetting its credential. The
+`agent_access` entry also installs these tools. Both use the existing
+`forgejo_agent_access_approved`, `forgejo_agent_host_user` and
+`forgejo_agent_host_home` inputs. No new token, network listener or
+administrator privilege is granted to the agent.
+
+After installation, use the managed tool directory on PATH to inspect a local
+pull request without changing it:
+
+```bash
+forgejo-pr example-org/example-repo 1 inspect
+```
+
+The underlying merge helper supports numbered features into develop and
+develop into main, but only for an explicitly authorized merge identity.
+It verifies scoped private access, exact revisions, source identity,
+mergeability, PR-only branch protection and trusted local checks. The server
+performs the merge through its API, not a push to a protected ref.
+The feature writer must not use the merge operation. Use the separate
+coordinator workflow documented below after runtime acceptance.
+No force merge, queued merge, automatic branch deletion, credential export
+or GitHub publication is provided. Inspect uncertain results before retrying.
+
+The separate owner-run `integration_policy` entry requires explicit approval
+and a list of private repositories with preexisting non-administrator
+`signature_writer` and `coordinator` identities, each distinct from the feature
+writer and owner. It creates only
+missing exact main, develop and cla-signatures rules, and refuses conflicting
+existing or wildcard rules. Main/develop require local-quality and local-cla
+checks, reject direct pushes and outdated PRs, apply rules to administrators, and
+restrict merges to the designated coordinator. The client also requires each
+status to come from the exact trusted verifier identity and bind the reviewed
+base SHA, not just a matching status name.
+The signature branch allows only the designated signing identity to push.
+The separate authority design passed native pinned-version fixture testing.
+This entry does not provision a signer or runner, or post status checks.
+
+A separately scoped CI/CLA execution and status publishing design is required
+before enabling integration on a production repository. Never manufacture
+successful checks or substitute GitHub check results. Local checks must cover
+the exact head and reviewed base. GitHub remains owner-published.
+
+The standalone `integration_broker` entry provides a native-fixture-tested
+local, receipt-bound coordinator and independent verifier. It requires an existing private controller
+tool directory, a separate non-login coordinator account, and an independently
+managed verifier identity. The controller submits only the exact approved
+repository, PR number, source, target, head and base. The broker checks the
+native PR policy, a bound owner-approved CLA receipt, required status
+provenance and merge parents. The pilot
+accepts only numbered features into develop. It does not run project CI,
+publish statuses, reconcile CLA identity, or grant account privileges.
+The disposable fixture and initial production pilot demonstrated independent
+verification and a native protected merge. The disposable adversarial
+security matrix passed. Every new receipt requires exact live evidence
+binding and reviewed policy activation.
+
+### Independent verification
+
+The verifier library is deliberately separate from the merge process. It
+accepts only an owner-pinned manifest and log from a separately trusted
+quality execution boundary. The manifest binds repository, pull request,
+source and target refs, head and base, source tree, quality workflow blob,
+runner and profile, and the exact required step exit results. The verifier
+rechecks the live PR and CLA evidence before publishing either required
+status; the verifier must have neither direct push nor merge authority on
+the target. Untrusted status creators, failed or duplicate required checks,
+and stale branch revisions are rejected rather than overwritten.
+
+The publisher service uses a separate root-managed verifier socket and
+service identity, and reads only checksum-pinned root-owned evidence.
+The independent project runner and native fixture execution have passed.
+Each new receipt requires production evidence binding and owner-approved
+activation. Do not use a feature writer's log or a synthetic test fixture
+as production quality evidence.
+
+The `integration_identity` entry is an owner-run, native-fixture-tested
+identity reconciliation operation. It
+requires the exact account ID, original verified address, canonical reviewed
+address, and existing repository scope. It uses only the native email field
+of the existing account and verifies preservation of account properties,
+verified addresses and declared repository permissions. It does not create
+a user, reset credentials, modify access or publish CLA statuses. A failed
+postcondition is an uncertain mutation, not authorization to retry. Pinned-version fixture acceptance demonstrated repeat convergence and
+original token usability. Production reconciliation is a separate operation
+and requires its own postconditions.
+
+## Integration operations and acceptance
+
+The detailed [integration guide](docs/integration.md) documents account
+separation, approval inputs, exact receipt and evidence contracts, protected
+branch rules, CLA verification, coordinator usage, and failure recovery.
+
+The [validation record](docs/integration-validation.md) distinguishes native
+fixture acceptance from source-only and development checks, and lists the
+per-receipt production activation gates and initial production results.
+The role does not yet provide a
+complete autonomous CI or release pipeline.
+
+Examples use fictional accounts and repositories. Deployment-specific
+identity mappings, credentials, private evidence and approval records belong
+in protected operator-managed configuration, not in role documentation.

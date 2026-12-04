@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate Forgejo deployment settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_bind_ip == '127.0.0.1'
+      - forgejo_hostname == '127.0.0.1'
+      - forgejo_external_url == ('http://127.0.0.1:' ~ (forgejo_http_port | string) ~ '/')
+      - forgejo_http_port | int >= 1024 and forgejo_http_port | int <= 65535
+      - forgejo_ssh_port | int >= 1024 and forgejo_ssh_port | int <= 65535
+      - forgejo_http_port | int != forgejo_ssh_port | int
+      - forgejo_image is match('^(codeberg.org|data.forgejo.org)/forgejo/forgejo:[0-9]+[.][0-9]+[.][0-9]+-rootless$')
+  no_log: true
+
+- name: Ensure the Docker runtime for a new or existing deployment
+  ansible.builtin.include_role:
+    name: "cookscodeinc.pkgs.docker_ce"
+    apply:
+      become: true
+
+- name: Configure Forgejo
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Deploy Forgejo with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ forgejo_directory.base }}"
+    container_engine_platform_type: "{{ forgejo_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ forgejo_pull_images }}"
+  become: true
+  no_log: true
+
+- name: Wait for local Forgejo health
+  ansible.builtin.uri:
+    url: "{{ forgejo_external_url }}api/healthz"
+    status_code: 200
+    use_proxy: false
+    return_content: false
+  register: forgejo_health
+  until: forgejo_health.status | default(0) == 200
+  retries: 60
+  delay: 3
+  changed_when: false
+
+- name: "Verify explicitly configured administrator readiness"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/initialize.yml"
+  when:
+    - forgejo_initialize | bool
+    - not ansible_check_mode

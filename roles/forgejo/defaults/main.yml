@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+forgejo_state: "present"
+forgejo_debug: false
+forgejo_container_engine: "docker"
+forgejo_base_dir: "/opt/forgejo"
+forgejo_bind_ip: "127.0.0.1"
+forgejo_pull_images: false
+forgejo_restart_policy: "unless-stopped"
+forgejo_image: "codeberg.org/forgejo/forgejo:15.0.12-rootless"
+forgejo_hostname: "127.0.0.1"
+forgejo_external_url: "http://127.0.0.1:3300/"
+forgejo_http_port: 3300
+forgejo_ssh_port: 2322
+forgejo_teardown_confirm: false
+forgejo_initialize: false
+forgejo_admin_reconcile_password: false
+forgejo_admin_username: ""
+forgejo_admin_email: ""
+forgejo_admin_password: ""
+forgejo_agent_access_approved: false
+forgejo_agent_username: ""
+forgejo_agent_email: ""
+forgejo_agent_host_user: ""
+forgejo_agent_host_home: ""
+forgejo_agent_repositories: []
+forgejo_integration_approved: false
+forgejo_integration_repositories: []
+forgejo_integration_broker_approved: false
+forgejo_integration_broker_client_user: ""
+forgejo_integration_broker_policy: {}
+forgejo_identity_reconcile_approved: false
+forgejo_identity_expected_user_id: 0
+forgejo_identity_expected_email: ""
+forgejo_identity_canonical_email: ""
+forgejo_integration_broker_evidence_dir: ""
