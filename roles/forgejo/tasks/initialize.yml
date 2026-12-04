@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicitly enabled initialization and the local application endpoint"
+  ansible.builtin.assert:
+    that:
+      - forgejo_initialize is sameas true
+      - forgejo_external_url == ("http://127.0.0.1:" ~ (forgejo_http_port | string) ~ "/")
+      - not ansible_check_mode
+
+- name: "Initialize only a fresh local instance or verify the existing administrator"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/initialize.py') }}"
+      - "{{ forgejo_directory.base }}"
+      - "{{ forgejo_http_port | string }}"
+    stdin: >-
+      {{ {"username": forgejo_admin_username, "email": forgejo_admin_email,
+          "password": forgejo_admin_password,
+          "reconcile": forgejo_admin_reconcile_password} | to_json }}
+    stdin_add_newline: false
+  register: forgejo_admin_state
+  changed_when: >-
+    forgejo_admin_state.rc == 0 and forgejo_admin_state.stdout | trim in ["initialized", "reconciled"]
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: "Require a matching existing administrator before checking the credentials"
+  ansible.builtin.assert:
+    that:
+      - forgejo_admin_state.rc == 0
+      - forgejo_admin_state.stdout | trim in ["initialized", "reconciled", "already-initialized"]
+    fail_msg: >-
+      {{ (forgejo_admin_state.stdout | default('') | trim)
+         if (forgejo_admin_state.stdout | default('') | trim) in forgejo_safe_enrollment_diagnostics
+         else 'Enrollment failed: Unknown initializer failure; credentials and raw output withheld.' }}
+  vars:
+    forgejo_safe_enrollment_diagnostics:
+      - "Enrollment failed: Administrator login endpoint unavailable"
+      - "Enrollment failed: Administrator login verification failed"
+      - "Enrollment failed: Bootstrap reconciliation requires exactly the intended administrator"
+      - "Enrollment failed: Forgejo bootstrap password reconciliation failed"
+      - "Enrollment failed: Invalid reconciliation approval"
+      - "Enrollment failed: Duplicate user identity"
+      - "Enrollment failed: Existing account differs; no promotion, password reset or email change"
+      - "Enrollment failed: Forgejo account creation command failed"
+      - "Enrollment failed: Forgejo account listing command failed"
+      - "Enrollment failed: Forgejo version command failed"
+      - "Enrollment failed: Instance already has users; refusing automatic account changes"
+      - "Enrollment failed: Invalid email"
+      - "Enrollment failed: Invalid initialization inputs"
+      - "Enrollment failed: Invalid loopback port"
+      - "Enrollment failed: Invalid project path"
+      - "Enrollment failed: Invalid username"
+      - "Enrollment failed: Local deployment or transport operation failed"
+      - "Enrollment failed: New administrator password update failed"
+      - "Enrollment failed: Require a single-line password of at least 8 characters"
+      - "Enrollment failed: Require managed project directory and local port"
+      - "Enrollment failed: Unexpected account state after native enrollment"
+      - "Enrollment failed: Unexpected administrative endpoint"
+      - "Enrollment failed: Unexpected administrator identity"
+      - "Enrollment failed: Unexpected administrator response size"
+      - "Enrollment failed: Unexpected input or service response"
+      - "Enrollment failed: Unexpected project marker"
+      - "Enrollment failed: Unexpected project ownership"
+      - "Enrollment failed: Unexpected project path type"
+      - "Enrollment failed: Unexpected project permissions"
+      - "Enrollment failed: Unrecognized user list"
+      - "Enrollment failed: Unrecognized user list row"
+      - "Enrollment failed: Unsupported initialization CLI version"
+
+- name: "Verify configured administrator credentials without exposing them"
+  ansible.builtin.uri:
+    url: "{{ forgejo_external_url }}api/v1/user"
+    url_username: "{{ forgejo_admin_username }}"
+    url_password: "{{ forgejo_admin_password }}"
+    force_basic_auth: true
+    unredirected_headers: ["Authorization"]
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 5
+    status_code: 200
+    return_content: true
+  register: forgejo_admin_identity
+  changed_when: false
+  no_log: true
+
+- name: "Require the intended authenticated administrator"
+  ansible.builtin.assert:
+    that:
+      - forgejo_admin_identity.json.login == forgejo_admin_username
+      - forgejo_admin_identity.json.is_admin | default(false) is sameas true
+  no_log: true
