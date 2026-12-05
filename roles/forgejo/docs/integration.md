@@ -35,7 +35,7 @@ with administrator credentials.
 | `agent_tools` | Refresh tools without rotating credentials. | Existing agent approval, host user and home. |
 | `integration_identity` | Reconcile an existing account's approved email association. | Agent and identity approvals, expected account ID, existing and canonical addresses, repository scope. |
 | `integration_policy` | Create missing exact branch protection rules. | Agent and integration approvals, repository scope, signature writer and coordinator. |
-| `integration_broker` | Install the receipt-bound verifier and coordinator services. | Broker approval, existing controller account, exact policy and private evidence directory. |
+| `integration_broker` | Install the verifier and coordinator services (exact receipts and/or repository policies). | Broker approval, existing controller account, exact policy and private evidence directory. |
 
 See the [role variable table](../README.md#role-variables) for types and
 defaults. Approval flags default to false. Supply administrator secrets
@@ -114,8 +114,12 @@ workflow to clear a failing check. DCO is distinct from CLA.
 
 The private policy supplied through `forgejo_integration_broker_policy`
 contains the loopback `port`, distinct `coordinator` and `verifier` objects
-(each with `host_user` and `username`), and a nonempty `receipts` list.
-Each head must be unique within the list.
+(each with `host_user` and `username`), and at least one approval: a
+`receipts` list of exact per-PR receipts, a `repositories` list of
+once-approved repository policies (see
+[Repository policy mode](#repository-policy-mode)), or both. Each receipt
+head and each repository must be unique within its list. When a request
+matches an exact receipt, the receipt wins.
 
 Each receipt contains the following exact request fields, plus nested
 `cla` and `quality` objects:
@@ -151,6 +155,76 @@ The original single-workflow HQ receipt remains compatible.
 The required steps are a nonempty list of distinct names. The hashes are
 SHA-256 digests of the actual reviewed evidence bytes. No tokens or
 administrator credentials belong in this policy.
+
+## Repository policy mode
+
+Exact receipts need one owner approval per pull request. Repository policy
+mode replaces that with one approval per repository. After that, every pull
+request into `develop` is verified live and merges without an owner step,
+just like a GitHub repository with required checks. Branch protection is
+unchanged: the target stays protected, `local-quality` and `local-cla` stay
+required, and the verifier and coordinator stay separate identities.
+
+For each request, `integration_native.py` proves the following, read-only:
+
+| Check | Evidence | Why it cannot be forged by the feature writer |
+| --- | --- | --- |
+| Native quality | Newest Forgejo Actions run of the pinned workflow on the exact head commit has status `success`, belongs to the approved repository ID, and is not a fork run or awaiting approval. | Actions run records are written by Forgejo and the runner, not by the API. Commit statuses are never accepted as quality evidence. A later failed or running run on the same commit overrides an earlier success. |
+| Workflow integrity | The workflow file's Git blob equals the pinned `workflow_blob` on both head and base. | A pull request cannot weaken its own checks. Changing the workflow requires a new owner approval of the blob. |
+| CLA agreement and policy | The agreement blob is unchanged on `main`, base, head and the `cla-signatures` tip. The CLA workflow blob on base is pinned and unchanged on head. | Same pinned-blob rule as the legacy CLA receipt. |
+| CLA coverage | Every commit's author and committer resolve to exactly one approved identity. A Forgejo-associated account matches by user ID and login; an unassociated commit matches by an approved email. The identity's upstream login must be in the pinned workflow allowlist or in the signature record. | Unknown, ambiguous or uncovered identities fail closed. The submitting account must also be an approved identity. |
+
+The broker re-proves native quality and CLA immediately before merging, and
+then merges only through the existing protected-PR gate (`forgejo-pr`).
+
+### Repository policy fields
+
+```yaml
+forgejo_integration_broker_policy:
+  port: 3300
+  coordinator: {host_user: "...", username: "..."}
+  verifier: {host_user: "...", username: "..."}
+  receipts: []               # optional legacy exact receipts
+  repositories:
+    - repository: "cookscodeinc/cookscodeinc.docker"
+      repository_id: 1       # Forgejo repository ID; a renamed or recreated repository fails closed
+      target: "develop"      # the only supported target
+      quality:
+        workflow: ".forgejo/workflows/native-quality.yml"
+        workflow_blob: "<40-hex Git blob of the reviewed workflow>"
+        bootstrap_heads: []  # optional; see below
+      cla:
+        agreement_blob: "<40-hex blob of cla/v2/agreement.md>"
+        workflow_blob: "<40-hex blob of .github/workflows/cla.yml>"
+        identities:
+          - upstream_login: "cookscodeinc-bot"     # login in the CLA allowlist or signatures
+            local_login: "cookscodeinc-local-agent"
+            local_user_id: 2
+            emails: ["cookscodeinc+github@gmail.com", "cookscodeinc@gmail.com"]
+```
+
+Each email may map to only one identity. The policy contains no secrets.
+
+### Bootstrap and workflow changes
+
+The first pull request that adds the native workflow cannot satisfy the
+base check, because `develop` does not have the workflow yet. List that exact
+head commit in `bootstrap_heads` to approve it once. The head must still
+carry the pinned workflow and pass it. Remove the entry after it merges.
+
+To change the native workflow later, merge the change under the old pin
+using an exact receipt, or approve the new blob in the policy before the
+change is proposed. The verifier never accepts a workflow it was not told
+about.
+
+### Residual risks
+
+* A Forgejo account that can register a repository runner with the pinned
+  label could execute the job on a runner it controls. The agent account
+  cannot list or register repository runners (owner-only API); keep it that
+  way.
+* Email mappings attest attribution for CLA purposes only. Approve only
+  addresses that belong to the identity.
 
 ## Independent quality evidence
 

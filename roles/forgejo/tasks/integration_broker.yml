@@ -14,11 +14,33 @@
       - forgejo_integration_broker_policy.verifier.host_user != forgejo_integration_broker_client_user
       - forgejo_integration_broker_policy.coordinator.username != forgejo_integration_broker_policy.verifier.username
       - forgejo_integration_broker_policy.port | int == forgejo_http_port | int
-      - forgejo_integration_broker_policy.receipts | length > 0
       - >-
-        forgejo_integration_broker_policy.receipts | map(attribute='head') | unique | length
-        == forgejo_integration_broker_policy.receipts | length
+        (forgejo_integration_broker_policy.receipts | default([]) | length > 0)
+        or (forgejo_integration_broker_policy.repositories | default([]) | length > 0)
+      - >-
+        forgejo_integration_broker_policy.receipts | default([]) | map(attribute='head') | unique | length
+        == forgejo_integration_broker_policy.receipts | default([]) | length
+      - >-
+        forgejo_integration_broker_policy.repositories | default([]) | map(attribute='repository') | unique | length
+        == forgejo_integration_broker_policy.repositories | default([]) | length
       - not ansible_check_mode
+
+- name: "Validate each once-approved repository policy"
+  ansible.builtin.assert:
+    that:
+      - forgejo_broker_repository.repository is match('^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$')
+      - forgejo_broker_repository.repository_id | int > 0
+      - forgejo_broker_repository.target == 'develop'
+      - forgejo_broker_repository.quality.workflow is match('^\\.forgejo/workflows/[A-Za-z0-9_.-]+\\.ya?ml$')
+      - forgejo_broker_repository.quality.workflow_blob is match('^[a-f0-9]{40}$')
+      - forgejo_broker_repository.cla.agreement_blob is match('^[a-f0-9]{40}$')
+      - forgejo_broker_repository.cla.workflow_blob is match('^[a-f0-9]{40}$')
+      - forgejo_broker_repository.cla.identities | length > 0
+    quiet: true
+  loop: "{{ forgejo_integration_broker_policy.repositories | default([]) }}"
+  loop_control:
+    loop_var: forgejo_broker_repository
+    label: "{{ forgejo_broker_repository.repository }}"
 
 - name: "Validate each approved evidence reference"
   ansible.builtin.assert:
@@ -27,7 +49,7 @@
       - forgejo_broker_receipt.base is match('^[a-f0-9]{40}$')
       - forgejo_broker_receipt.quality.manifest_sha256 is match('^[a-f0-9]{64}$')
       - forgejo_broker_receipt.quality.log_sha256 is match('^[a-f0-9]{64}$')
-  loop: "{{ forgejo_integration_broker_policy.receipts }}"
+  loop: "{{ forgejo_integration_broker_policy.receipts | default([]) }}"
   loop_control:
     loop_var: forgejo_broker_receipt
     label: "{{ forgejo_broker_receipt.head }}"
@@ -37,7 +59,9 @@
     path: "{{ forgejo_integration_broker_evidence_dir }}/{{ forgejo_broker_input.0.head }}/{{ forgejo_broker_input.1 }}"
     follow: false
     checksum_algorithm: sha256
-  loop: "{{ forgejo_integration_broker_policy.receipts | product(['quality.json', 'quality.log']) | list }}"
+  loop: >-
+    {{ forgejo_integration_broker_policy.receipts | default([])
+      | product(['quality.json', 'quality.log']) | list }}
   loop_control:
     loop_var: forgejo_broker_input
     label: "{{ forgejo_broker_input.0.head }}/{{ forgejo_broker_input.1 }}"
@@ -144,6 +168,7 @@
     - forgejo-pr
     - integration_broker.py
     - integration_cla.py
+    - integration_native.py
     - integration_verifier.py
   loop_control:
     loop_var: forgejo_broker_file
@@ -156,7 +181,7 @@
     follow: false
   loop: >-
     {{ ['/opt/cookscodeinc-forgejo-integration/evidence']
-      + (forgejo_integration_broker_policy.receipts | map(attribute='head')
+      + (forgejo_integration_broker_policy.receipts | default([]) | map(attribute='head')
       | map('regex_replace', '^', '/opt/cookscodeinc-forgejo-integration/evidence/') | list) }}
   loop_control:
     loop_var: forgejo_broker_evidence_path
@@ -199,7 +224,9 @@
     owner: root
     group: "{{ forgejo_integration_broker_policy.verifier.host_user }}"
     mode: "0640"
-  loop: "{{ forgejo_integration_broker_policy.receipts | product(['quality.json', 'quality.log']) | list }}"
+  loop: >-
+    {{ forgejo_integration_broker_policy.receipts | default([])
+      | product(['quality.json', 'quality.log']) | list }}
   loop_control:
     loop_var: forgejo_broker_input
     label: "{{ forgejo_broker_input.0.head }}/{{ forgejo_broker_input.1 }}"

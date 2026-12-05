@@ -38,7 +38,7 @@ Ansible enforces the declared settings through the Compose environment.
 | `forgejo_integration_repositories` | list | Private repository namespace, repository, signature writer and coordinator. | `[]` |
 | `forgejo_integration_broker_approved` | bool | Explicit approval for the receipt-bound local coordinator. | `false` |
 | `forgejo_integration_broker_client_user` | str | Existing controller account authorized to use the private socket. | `""` |
-| `forgejo_integration_broker_policy` | dict | Exact approved merge receipts and distinct service identities. | `{}` |
+| `forgejo_integration_broker_policy` | dict | Distinct service identities plus exact per-PR receipts and/or once-approved repository policies. | `{}` |
 | `forgejo_integration_broker_evidence_dir` | path | Private directory containing approved independent quality evidence. | `""` |
 | `forgejo_identity_reconcile_approved` | bool | Explicit approval of automation email reconciliation. | `false` |
 | `forgejo_identity_expected_user_id` | int | Exact existing local automation account ID. | `0` |
@@ -163,6 +163,20 @@ The independent project runner and native fixture execution have passed.
 Each new receipt requires production evidence binding and owner-approved
 activation. Do not use a feature writer's log or a synthetic test fixture
 as production quality evidence.
+
+### Repository policy mode (no per-PR owner step)
+
+Exact receipts need an owner approval for every pull request. A repository
+policy is approved once per repository instead. For each pull request into
+`develop`, the verifier then proves live that the newest Forgejo Actions run
+of the pinned native workflow on the exact head commit succeeded, that the
+workflow is unchanged on head and base, and that every commit author and
+committer maps to an approved identity covered by the CLA. It then publishes
+`local-quality` and `local-cla`, and the coordinator merges through the same
+protected gate. Branch protection and identity separation are unchanged.
+See [Repository policy mode](docs/integration.md#repository-policy-mode)
+for the fields, the one-time bootstrap of the workflow itself, and the
+residual risks.
 
 The `integration_identity` entry is an owner-run, native-fixture-tested
 identity reconciliation operation. It
