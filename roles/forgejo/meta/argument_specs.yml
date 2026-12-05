@@ -126,7 +126,9 @@ argument_specs:
       forgejo_integration_broker_policy:
         type: "dict"
         default: {}
-        description: "Owner-approved exact integration receipts and separate service identities."
+        description: >-
+          Separate service identities plus owner approvals: exact per-PR receipts and/or
+          once-approved repository policies (see docs/integration.md, repository policy mode).
       forgejo_identity_reconcile_approved:
         type: "bool"
         default: false
