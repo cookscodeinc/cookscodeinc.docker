@@ -154,7 +154,20 @@
   ansible.builtin.meta: flush_handlers
 
 - name: "Verify the proxy listens on the CI bridge address"
-  ansible.builtin.wait_for:
-    host: "{{ forgejo_ci_proxy_network.host_ip }}"
-    port: "{{ forgejo_ci_package_proxy_port | int }}"
-    timeout: 30
+  # Inspect the listening socket rather than connecting: the service's IP
+  # filter admits only the CI guest, so a probe from the host is dropped.
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/ss"
+      - "-H"
+      - "-t"
+      - "-l"
+      - "-n"
+      - "src"
+      - "{{ forgejo_ci_proxy_network.host_ip }}:{{ forgejo_ci_package_proxy_port | int }}"
+  register: forgejo_ci_proxy_listen
+  changed_when: false
+  retries: 15
+  delay: 2
+  until: forgejo_ci_proxy_listen.stdout | trim | length > 0
+  become: true
