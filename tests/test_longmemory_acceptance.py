@@ -94,7 +94,10 @@ class Fixture:
                     if name == "longmemory_ingest":
                         fixture.ingests += 1
                         fixture.store[PROJECT] = arguments["text"]
-                        value = {"project_id": PROJECT, "memory_id": "synthetic-id"}
+                        value: dict[str, Any] = {
+                            "project_id": PROJECT,
+                            "memory_id": "synthetic-id",
+                        }
                     elif name == "longmemory_recall":
                         text = fixture.store.get(PROJECT, "")
                         if fixture.lose_memory and fixture.sessions > 1:
