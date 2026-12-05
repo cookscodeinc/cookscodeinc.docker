@@ -204,3 +204,37 @@ complete autonomous CI or release pipeline.
 Examples use fictional accounts and repositories. Deployment-specific
 identity mappings, credentials, private evidence and approval records belong
 in protected operator-managed configuration, not in role documentation.
+## GitHub publish and contribution sync (optional)
+
+Off by default. Set `forgejo_github_sync_enabled: true` to install a small
+systemd timer service that keeps selected Forgejo repositories and their GitHub
+copies in step without either side ever overwriting the other:
+
+* approved branches (default `main`) are published to GitHub by fast-forward only;
+* changes made on GitHub, and open outside pull requests, arrive on Forgejo as
+  pull requests (`github-sync-<branch>`, `github-pr-<number>`) for normal review,
+  CI and merge; GitHub marks the original pull request merged once published;
+* GitHub-owned branches such as `cla-signatures` are copied into Forgejo by
+  fast-forward only;
+* feature branches, agents and the CI runner never contact GitHub; the service
+  holds the only GitHub credentials (a read-only pull request token and one
+  write deploy key per repository, all from Ansible Vault).
+
+Setting the flag back to `false` removes the timer, program and credentials.
+Design, safety rules, GitHub-side setup (deploy keys, ruleset bypass for
+protected branches), operations and log reference:
+[docs/github-sync.md](docs/github-sync.md).
+
+| Variable | Type | Description / Choices | Default |
+| :--- | :--- | :--- | :--- |
+| `forgejo_github_sync_enabled` | bool | Install and run the GitHub sync; `false` removes it. | `false` |
+| `forgejo_github_sync_host_user` | str | Dedicated non-login service account created for the sync. | `"forgejo-github-sync"` |
+| `forgejo_github_sync_interval` | str | systemd interval between runs, such as `5min`. | `"5min"` |
+| `forgejo_github_sync_forgejo_token` | str | Vault: Forgejo token with write access to the synchronized repositories. | `""` |
+| `forgejo_github_sync_github_token` | str | Vault: GitHub token with read-only pull request and metadata access. | `""` |
+| `forgejo_github_sync_github_known_hosts` | list | Pinned `github.com` host key lines; empty reads them from GitHub over HTTPS. | `[]` |
+| `forgejo_github_sync_repositories` | list | Repository pairs with deploy keys and optional branch overrides; see docs. | `[]` |
+| `forgejo_github_sync_default_publish` | list | Branches published to GitHub when a repository sets none. | `["main"]` |
+| `forgejo_github_sync_default_copy_from_github` | list | GitHub-owned branches copied into Forgejo when a repository sets none. | `["cla-signatures"]` |
+| `forgejo_github_sync_default_intake_bases` | list | GitHub pull request bases imported when a repository sets none. | `["develop"]` |
+| `forgejo_github_sync_remove_cache` | bool | Also delete the local git cache when the sync is turned off. | `false` |
