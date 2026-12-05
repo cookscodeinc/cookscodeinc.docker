@@ -3,6 +3,7 @@
 """Install only the reviewed static UI and license from the pinned package."""
 
 import hashlib
+import io
 import os
 import stat
 import sys
@@ -71,7 +72,7 @@ def install(archive: Path, target: Path) -> bool:
         hashlib.sha256(data).hexdigest() == SHA256, "Unexpected Cubicle archive digest"
     )
     changed = False
-    with tarfile.open(archive, mode="r:gz") as source:
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as source:
         members = source.getmembers()
         selected = {}
         for name in FILES:
