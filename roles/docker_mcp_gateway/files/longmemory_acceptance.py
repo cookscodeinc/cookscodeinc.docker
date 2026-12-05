@@ -15,7 +15,7 @@ import stat
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 MAX_RESPONSE = 1024 * 1024
 PROJECT = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}")
@@ -85,7 +85,7 @@ def read_reply(response: http.client.HTTPResponse, request_id: int) -> dict[str,
         isinstance(result, dict) and result.get("id") == request_id,
         "Invalid MCP response identity",
     )
-    return result
+    return cast(dict[str, Any], result)
 
 
 class McpClient:
@@ -150,10 +150,11 @@ class McpClient:
             token=self.token,
         )
         require(status == 200 and isinstance(reply, dict), "MCP request rejected")
-        require("error" not in reply, "MCP operation returned an error")
-        result = reply.get("result")
+        body = cast(dict[str, Any], reply)
+        require("error" not in body, "MCP operation returned an error")
+        result = body.get("result")
         require(isinstance(result, dict), "Invalid MCP result")
-        return result
+        return cast(dict[str, Any], result)
 
     def initialize(self, *, verify_auth: bool = False) -> None:
         params = {
@@ -180,7 +181,7 @@ class McpClient:
             isinstance(protocol, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", protocol),
             "Invalid negotiated MCP protocol",
         )
-        self.protocol = protocol
+        self.protocol = cast(str, protocol)
         status, _ = self.request(
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
             token=self.token,
@@ -196,7 +197,7 @@ class McpClient:
             require(isinstance(tools, list), "Invalid MCP tool catalog")
             names.update(
                 item["name"]
-                for item in tools
+                for item in cast(list[Any], tools)
                 if isinstance(item, dict) and isinstance(item.get("name"), str)
             )
             cursor = result.get("nextCursor")
@@ -221,9 +222,9 @@ class McpClient:
             and isinstance(content[0].get("text"), str),
             "Unexpected LongMemory result format",
         )
-        decoded = json.loads(content[0]["text"])
+        decoded = json.loads(cast(list[dict[str, Any]], content)[0]["text"])
         require(isinstance(decoded, dict), "Invalid LongMemory result")
-        return decoded
+        return cast(dict[str, Any], decoded)
 
     def close(self) -> None:
         if self.session:
