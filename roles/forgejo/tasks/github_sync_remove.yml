@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Removes the optional GitHub sync when forgejo_github_sync_enabled is false or Forgejo is
+# removed. Credentials and units are deleted; the local git cache is kept unless
+# forgejo_github_sync_remove_cache is true (teardown always removes it). GitHub is never touched.
+- name: "Inspect the GitHub sync timer"
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/cookscodeinc-forgejo-github-sync.timer"
+    follow: false
+  register: forgejo_github_sync_timer
+  become: true
+
+- name: "Stop and disable the GitHub sync timer"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-github-sync.timer"
+    enabled: false
+    state: stopped
+  become: true
+  when: forgejo_github_sync_timer.stat.exists
+
+- name: "Remove GitHub sync units, program and credentials"
+  ansible.builtin.file:
+    path: "{{ forgejo_github_sync_path }}"
+    state: absent
+  loop:
+    - "/etc/systemd/system/cookscodeinc-forgejo-github-sync.timer"
+    - "/etc/systemd/system/cookscodeinc-forgejo-github-sync.service"
+    - "{{ forgejo_github_sync_paths.install }}"
+    - "{{ forgejo_github_sync_paths.config }}"
+  loop_control:
+    loop_var: forgejo_github_sync_path
+    label: "{{ forgejo_github_sync_path }}"
+  become: true
+  notify: "Reload systemd after Forgejo GitHub sync removal"
+
+- name: "Remove the local sync cache when requested"
+  ansible.builtin.file:
+    path: "{{ forgejo_github_sync_paths.state }}"
+    state: absent
+  become: true
+  when: forgejo_github_sync_remove_cache | bool or forgejo_state == 'teardown'

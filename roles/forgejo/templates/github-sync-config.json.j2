@@ -1,0 +1,29 @@
+{#
+# github-sync-config.json.j2 for cookscodeinc.docker.forgejo
+# Rendered without secret values: tokens and deploy keys are referenced by file path only.
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+{
+  "forgejo_api": {{ (forgejo_external_url ~ 'api/v1') | to_json }},
+  "forgejo_git": {{ forgejo_external_url | to_json }},
+  "forgejo_token_file": {{ (forgejo_github_sync_paths.config ~ '/forgejo-token') | to_json }},
+  "github_api": "https://api.github.com",
+  "github_token_file": {{ (forgejo_github_sync_paths.config ~ '/github-token') | to_json }},
+  "known_hosts": {{ (forgejo_github_sync_paths.config ~ '/known_hosts') | to_json }},
+  "state_dir": {{ forgejo_github_sync_paths.state | to_json }},
+  "repositories": [
+{% for repo in forgejo_github_sync_repositories %}
+    {{ {
+      "forgejo": repo.forgejo,
+      "github": repo.github,
+      "deploy_key": forgejo_github_sync_paths.config ~ '/keys/' ~ (repo.forgejo | replace('/', '__')),
+      "publish": repo.publish | default(forgejo_github_sync_default_publish),
+      "copy_from_github": repo.copy_from_github | default(forgejo_github_sync_default_copy_from_github),
+      "intake_pull_requests": repo.intake_pull_requests | default(true) | bool,
+      "intake_bases": repo.intake_bases | default(forgejo_github_sync_default_intake_bases)
+    } | to_json }}{{ "," if not loop.last else "" }}
+{% endfor %}
+  ]
+}

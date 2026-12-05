@@ -35,3 +35,17 @@ forgejo_identity_expected_user_id: 0
 forgejo_identity_expected_email: ""
 forgejo_identity_canonical_email: ""
 forgejo_integration_broker_evidence_dir: ""
+forgejo_github_sync_enabled: false
+forgejo_github_sync_host_user: "forgejo-github-sync"
+forgejo_github_sync_interval: "5min"
+forgejo_github_sync_forgejo_token: ""
+forgejo_github_sync_github_token: ""
+forgejo_github_sync_github_known_hosts: []
+forgejo_github_sync_repositories: []
+forgejo_github_sync_default_publish:
+  - "main"
+forgejo_github_sync_default_copy_from_github:
+  - "cla-signatures"
+forgejo_github_sync_default_intake_bases:
+  - "develop"
+forgejo_github_sync_remove_cache: false
