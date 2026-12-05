@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require the private local gateway acceptance target
+  ansible.builtin.assert:
+    that:
+      - docker_mcp_gateway_bind_ip == "127.0.0.1"
+      - docker_mcp_gateway_longmemory_acceptance_project is match("^[a-z0-9][a-z0-9_.-]{0,95}$")
+
+- name: Install the LongMemory acceptance helper
+  ansible.builtin.copy:
+    src: "longmemory_acceptance.py"
+    dest: "{{ docker_mcp_gateway_directory.base }}/longmemory_acceptance.py"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: Verify authenticated tool discovery and independent memory recall
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "{{ docker_mcp_gateway_directory.base }}/longmemory_acceptance.py"
+    stdin: >-
+      {{ {"port": docker_mcp_gateway_external_port | int,
+          "token": docker_mcp_gateway_auth_token,
+          "base_dir": docker_mcp_gateway_directory.base,
+          "project": docker_mcp_gateway_longmemory_acceptance_project} | to_json }}
+    stdin_add_newline: false
+  register: docker_mcp_gateway_longmemory_receipt
+  changed_when: (docker_mcp_gateway_longmemory_receipt.stdout | from_json).changed | bool
+  become: true
+  no_log: true
+
+- name: Report only the non-secret LongMemory acceptance state
+  ansible.builtin.debug:
+    msg: >-
+      LongMemory authenticated, required tools discovered, project context retrieved,
+      and canary recalled in a separate MCP session.
