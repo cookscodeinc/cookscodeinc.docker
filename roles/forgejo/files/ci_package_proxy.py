@@ -214,7 +214,7 @@ class Proxy:
                     result="refused", status=refused.status, reason=str(refused)
                 )
                 writer.write(
-                    f"HTTP/1.1 {refused.status} RefusedError\r\n"
+                    f"HTTP/1.1 {refused.status} Refused\r\n"
                     "Connection: close\r\nContent-Length: 0\r\n\r\n".encode()
                 )
                 try:
