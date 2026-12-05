@@ -6,3 +6,7 @@ forgejo_directory:
 forgejo_file:
   compose: "{{ forgejo_directory.base }}/compose.yml"
   marker: "{{ forgejo_directory.base }}/.cookscodeinc-managed"
+forgejo_github_sync_paths:
+  install: "/opt/cookscodeinc-forgejo-github-sync"
+  config: "/etc/cookscodeinc-forgejo-github-sync"
+  state: "/var/lib/cookscodeinc-forgejo-github-sync"
