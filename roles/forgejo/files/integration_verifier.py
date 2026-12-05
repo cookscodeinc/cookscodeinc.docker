@@ -343,19 +343,30 @@ def publish(
     state = verify_live(client, pr_module, receipt, verifier)
     require_status_revision(state, receipt["head"], allow_empty=True)
     check_statuses(state, verifier, receipt["base"])
-    cla_receipt = receipt["cla"]
-    require(
-        all(
-            cla_receipt.get(k) == receipt[k]
-            for k in ("repository", "number", "head", "base")
-        ),
-        "CLA receipt does not match integration",
-    )
-    require(
-        cla_module["verify"](client, cla_receipt)["result"] == "pass",
-        "CLA did not pass",
-    )
-    quality = verify_quality(client, cla_module, receipt, evidence_dir)
+    if receipt.get("mode") == "repository":
+        native = modules["native"]
+        cla = native["verify_repository_cla"](client, cla_module, receipt)
+        require(cla["result"] == "pass", "CLA did not pass")
+        proof = native["verify_native_quality"](client, receipt)
+        evidence = {"native_run": proof["run"], "workflow_blob": proof["workflow_blob"]}
+    else:
+        cla_receipt = receipt["cla"]
+        require(
+            all(
+                cla_receipt.get(k) == receipt[k]
+                for k in ("repository", "number", "head", "base")
+            ),
+            "CLA receipt does not match integration",
+        )
+        require(
+            cla_module["verify"](client, cla_receipt)["result"] == "pass",
+            "CLA did not pass",
+        )
+        quality = verify_quality(client, cla_module, receipt, evidence_dir)
+        evidence = {
+            "quality_manifest_sha256": receipt["quality"]["manifest_sha256"],
+            "quality_log_sha256": quality["log_sha256"],
+        }
     root = pr_module["repository_path"](receipt["repository"])
     for context in CONTEXTS:
         # Revalidate on every write; repeat invocations are read-only if accepted.
@@ -387,8 +398,7 @@ def publish(
     return {
         "result": "pass",
         **{key: receipt[key] for key in KEYS},
-        "quality_manifest_sha256": receipt["quality"]["manifest_sha256"],
-        "quality_log_sha256": quality["log_sha256"],
+        **evidence,
         "verifier": verifier,
     }
 
@@ -423,12 +433,18 @@ def main() -> int:
             "Invalid verifier request length",
         )
         request = json.loads(line, object_pairs_hook=unique_object)
-        receipt = broker["exact_receipt"](policy, request)
-        evidence = approved_evidence_directory(root, receipt)
+        native = runpy.run_path(str(root / "integration_native.py"))
+        receipt = broker["exact_receipt"](policy, request, native)
+        evidence = (
+            root
+            if receipt.get("mode") == "repository"
+            else approved_evidence_directory(root, receipt)
+        )
         source = runpy.run_path(str(root / "agent_access.py"))
         modules = {
             "pr": runpy.run_path(str(root / "forgejo-pr")),
             "cla": runpy.run_path(str(root / "integration_cla.py")),
+            "native": native,
         }
         identity = policy["verifier"]
         require(

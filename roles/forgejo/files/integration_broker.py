@@ -1,6 +1,12 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""One-request coordinator transport for an owner-approved integration receipt."""
+"""One-request coordinator transport for an owner-approved integration.
+
+Two approval forms exist. A per-PR receipt pins one exact integration. A
+repository policy (integration_native.py) is approved once per repository and
+proves native CI and CLA coverage live for each pull request. Exact receipts
+always win when both match.
+"""
 
 import json
 import os
@@ -73,7 +79,9 @@ class Adapter:
         return result
 
 
-def exact_receipt(policy: dict[str, Any], request: Any) -> dict[str, Any]:
+def exact_receipt(
+    policy: dict[str, Any], request: Any, native: dict[str, Any] | None = None
+) -> dict[str, Any]:
     require(
         isinstance(request, dict) and set(request) == set(KEYS),
         "Require exact merge request fields",
@@ -85,26 +93,31 @@ def exact_receipt(policy: dict[str, Any], request: Any) -> dict[str, Any]:
         )
     matches = [
         receipt
-        for receipt in policy["receipts"]
+        for receipt in policy.get("receipts", [])
         if all(
             type(receipt[key]) is type(request[key]) and receipt[key] == request[key]
             for key in KEYS
         )
     ]
+    if not matches and native is not None:
+        derived = native["repository_receipt"](policy, request)
+        require(derived is not None, "No approved exact integration receipt")
+        return cast(dict[str, Any], derived)
     require(len(matches) == 1, "No approved exact integration receipt")
     receipt = matches[0]
     require(receipt["target"] == "develop", "Pilot permits feature to develop only")
     return cast(dict[str, Any], receipt)
 
 
-def integrate(
+def integrate(  # noqa: PLR0913, PLR0917 - each module boundary is explicit
     client: ForgejoClient,
     pr_module: dict[str, Any],
     cla_module: dict[str, Any],
     policy: dict[str, Any],
     request: Any,
+    native: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    receipt = exact_receipt(policy, request)
+    receipt = exact_receipt(policy, request, native)
     path = pr_module["repository_path"](receipt["repository"])
     state = pr_module["inspect"](client, receipt["repository"], receipt["number"])
     require(
@@ -115,6 +128,19 @@ def integrate(
         result = state["pr"]
         require(result["head"]["sha"] == receipt["head"], "Merged PR head differs")
         merge_commit = result["merge_commit_sha"]
+    elif receipt.get("mode") == "repository":
+        require(native is not None, "Repository policy support missing")
+        native = cast(dict[str, Any], native)
+        # Defense in depth: re-prove the live evidence the verifier relied on.
+        native["verify_native_quality"](client, receipt)
+        proof = native["verify_repository_cla"](client, cla_module, receipt)
+        require(proof.get("result") == "pass", "CLA verification did not pass")
+        result = pr_module["merge"](
+            client,
+            *(receipt[key] for key in KEYS),
+            verifier=policy["verifier"]["username"],
+        )
+        merge_commit = result["merge_commit"]
     else:
         cla_receipt = receipt.get("cla")
         require(isinstance(cla_receipt, dict), "Missing exact CLA receipt")
@@ -158,15 +184,16 @@ def main() -> int:
         source = runpy.run_path(str(root / "agent_access.py"))
         pr_module = runpy.run_path(str(root / "forgejo-pr"))
         cla_module = runpy.run_path(str(root / "integration_cla.py"))
+        native = runpy.run_path(str(root / "integration_native.py"))
         line = sys.stdin.buffer.readline(MAX_REQUEST + 1)
         require(
             0 < len(line) <= MAX_REQUEST and line.endswith(b"\n"),
             "Invalid request length",
         )
         request = json.loads(line)
-        exact_receipt(policy, request)
+        exact_receipt(policy, request, native)
         client = Adapter(source, policy, policy["coordinator"])
-        result = integrate(client, pr_module, cla_module, policy, request)
+        result = integrate(client, pr_module, cla_module, policy, request, native)
         print(json.dumps(result, sort_keys=True), flush=True)
         return 0
     except (ValueError, KeyError, TypeError, OSError):
