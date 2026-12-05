@@ -200,3 +200,43 @@ def test_untrusted_status_rejected(tamper: str) -> None:
             client, REPO, 1, "feat-013", "develop", HEAD, BASE, verifier=verifier
         )
     assert all(c.args[0] == "GET" for c in client.request.call_args_list)
+
+
+def with_extra_check(status: str) -> dict[str, Any]:
+    state = fixture()
+    state["status"]["statuses"].append(
+        {
+            "context": "CLA Assistant / CLAAssistant (pull_request_target)",
+            "status": status,
+            "creator": None,
+            "description": "imported GitHub workflow",
+        }
+    )
+    state["status"]["total_count"] = 3
+    state["status"]["state"] = "pending" if status == "pending" else status
+    return state
+
+
+def test_pending_non_required_check_does_not_block() -> None:
+    state = with_extra_check("pending")
+    PR["gate"](state, "feat-013", "develop", HEAD, BASE, verifier="fixture-signer")
+
+
+@pytest.mark.parametrize("status", ["failure", "error"])
+def test_failed_non_required_check_still_blocks(status: str) -> None:
+    with pytest.raises(ValueError, match="Required checks"):
+        PR["gate"](
+            with_extra_check(status),
+            "feat-013",
+            "develop",
+            HEAD,
+            BASE,
+            verifier="fixture-signer",
+        )
+
+
+def test_pending_required_check_blocks() -> None:
+    state = fixture()
+    state["status"]["statuses"][0]["status"] = "pending"
+    with pytest.raises(ValueError, match="Required checks"):
+        PR["gate"](state, "feat-013", "develop", HEAD, BASE, verifier="fixture-signer")
