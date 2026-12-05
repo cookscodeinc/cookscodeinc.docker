@@ -27,9 +27,9 @@ jobs:
         \ Basic ${auth}\"\ngit init -q src\ncd src\ngit fetch -q --no-tags --depth=1 \\\n  \"http://192.168.253.65:13300/${REPOSITORY}.git\" \"refs/heads/${SOURCE_REF}\"\ntest \"$(git rev-parse FETCH_HEAD)\"\
         \ = \"$EXPECTED_SHA\"\ngit checkout -q --detach FETCH_HEAD\ngit log -1 --format='checked out %H'\n"
     - working-directory: src
-      run: 'set -uo pipefail
+      run: 'set +e
 
-        { id; command -v make bash python3.11; ls -la .venv; make --version | head -1; } > /tmp/diag.txt 2>&1
+        : > /tmp/diag.txt
 
         ln -s /opt/ci/venv .venv 2>>/tmp/diag.txt
 
