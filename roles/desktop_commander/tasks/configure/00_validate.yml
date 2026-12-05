@@ -150,3 +150,9 @@
       - "Git management enabled: {{ desktop_commander_manage_git }}"
       - "GitHub CLI management enabled: {{ desktop_commander_manage_gh }}"
   when: desktop_commander_debug_mode | bool
+
+- name: "Require the Codex runtime when subscription authentication is required"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_codex | bool
+  when: desktop_commander_codex_auth_required | bool
