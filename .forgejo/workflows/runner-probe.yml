@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Temporary connectivity probes: one check per job so job status alone is diagnostic.
+name: "runner-probe"
+
+on:
+  push:
+    branches: ["feat-069"]
+
+permissions:
+  contents: "read"
+
+jobs:
+  p1-container-starts:
+    runs-on: "cookscodeinc-native-ci-bootstrap"
+    container:
+      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+    steps:
+      - run: "true"
+  p2-tcp-relay:
+    runs-on: "cookscodeinc-native-ci-bootstrap"
+    container:
+      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+    steps:
+      - run: "timeout 5 bash -c '</dev/tcp/192.168.253.65/13300'"
+  p3-http-health:
+    runs-on: "cookscodeinc-native-ci-bootstrap"
+    container:
+      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+    steps:
+      - run: >-
+          python3 -I -c "import urllib.request as u;
+          assert u.urlopen('http://192.168.253.65:13300/api/healthz', timeout=5).status == 200"
+  p4-git-token:
+    runs-on: "cookscodeinc-native-ci-bootstrap"
+    container:
+      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+    steps:
+      - env:
+          JOB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          REPOSITORY: "${{ github.repository }}"
+        run: |
+          auth="$(printf 'x-access-token:%s' "$JOB_TOKEN" | base64 -w0)"
+          git -c http.extraHeader="Authorization: Basic ${auth}" ls-remote \
+            "http://192.168.253.65:13300/${REPOSITORY}.git" refs/heads/develop
+  p5-bash-default-shell:
+    runs-on: "cookscodeinc-native-ci-bootstrap"
+    container:
+      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+    steps:
+      - run: |
+          set -euo pipefail
+          test -n "${BASH_VERSION:-}"
+  p6-no-container-label-image:
+    runs-on: "cookscodeinc-native-ci-bootstrap"
+    steps:
+      - run: "true"
