@@ -20,6 +20,13 @@ docker_mcp_gateway_file:
     {{ (docker_mcp_gateway_base_dir | default('/opt/docker-mcp-gateway')) ~ '/longmemory-relay.yaml' }}
   relay_secrets: "{{ (docker_mcp_gateway_base_dir | default('/opt/docker-mcp-gateway')) ~ '/relay.env' }}"
 
+# Resolve only for the trusted deployment runner; never cache the credential as a fact.
+docker_mcp_gateway_effective_longmemory_api_key: >-
+  {{ (docker_mcp_gateway_local_memory_secret.content | b64decode
+      | regex_findall('(?m)^LONGMEMORY_API_KEY=([0-9a-fA-F]{64})$') | first)
+     if docker_mcp_gateway_longmemory_bind_local_key | bool
+     else docker_mcp_gateway_longmemory_api_key }}
+
 docker_mcp_gateway_longmemory_tools:
   - "longmemory_project_context"
   - "longmemory_recall"
