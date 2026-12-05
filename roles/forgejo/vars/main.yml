@@ -10,3 +10,6 @@ forgejo_github_sync_paths:
   install: "/opt/cookscodeinc-forgejo-github-sync"
   config: "/etc/cookscodeinc-forgejo-github-sync"
   state: "/var/lib/cookscodeinc-forgejo-github-sync"
+forgejo_ci_package_proxy_paths:
+  install: "/opt/cookscodeinc-forgejo-ci-package-proxy"
+  config: "/etc/cookscodeinc-forgejo-ci-package-proxy"

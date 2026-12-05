@@ -200,6 +200,36 @@ argument_specs:
         type: "bool"
         default: false
         description: "Also delete the local git cache when the sync is turned off."
+      forgejo_ci_package_proxy_enabled:
+        type: "bool"
+        default: false
+        description: "Install the allowlisted package proxy for the isolated CI guest; false removes it."
+      forgejo_ci_package_proxy_guest_uuid:
+        type: "str"
+        default: ""
+        description: "libvirt UUID of the dedicated CI guest; the guard refuses any other guest."
+      forgejo_ci_package_proxy_port:
+        type: "int"
+        default: 3128
+        description: "Proxy port on the host side of the isolated CI bridge."
+      forgejo_ci_package_proxy_allowed_hosts:
+        type: "list"
+        elements: "str"
+        default:
+          - "pypi.org"
+          - "files.pythonhosted.org"
+          - "registry.npmjs.org"
+          - "rubygems.org"
+          - "index.rubygems.org"
+        description: "Exact registry host names CI jobs may reach over HTTPS; no wildcards."
+      forgejo_ci_package_proxy_max_clients:
+        type: "int"
+        default: 64
+        description: "Maximum concurrent proxied connections."
+      forgejo_ci_package_proxy_idle_timeout:
+        type: "int"
+        default: 300
+        description: "Seconds before an idle tunnel is closed."
   initialize:
     short_description: "Initialize or verify the authorized local administrator."
     options: *forgejo_options
@@ -220,4 +250,7 @@ argument_specs:
     options: *forgejo_options
   github_sync:
     short_description: "Install or update the optional GitHub publish and contribution sync."
+    options: *forgejo_options
+  ci_package_proxy:
+    short_description: "Install or update the allowlisted package proxy for the isolated CI guest."
     options: *forgejo_options

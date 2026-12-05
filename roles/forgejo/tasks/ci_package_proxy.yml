@@ -1,0 +1,160 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Optional CI package proxy: lets job containers on the isolated CI guest reach
+# allowlisted package registries (and nothing else) through an HTTPS CONNECT
+# proxy on the host side of the CI bridge. See docs/ci-package-proxy.md.
+- name: "Validate CI package proxy inputs"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_package_proxy_guest_uuid is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+      - forgejo_ci_package_proxy_port | int > 1024
+      - forgejo_ci_package_proxy_port | int < 65536
+      - forgejo_ci_package_proxy_port | int not in [3300, 13300]
+      - forgejo_ci_package_proxy_allowed_hosts | length > 0
+      - >-
+        forgejo_ci_package_proxy_allowed_hosts
+        | reject('match', '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$')
+        | list | length == 0
+      - forgejo_ci_package_proxy_max_clients | int > 0
+      - forgejo_ci_package_proxy_idle_timeout | int > 0
+    quiet: true
+
+- name: "Create the CI package proxy program directory"
+  ansible.builtin.file:
+    path: "{{ forgejo_ci_package_proxy_paths.install }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: "Install the CI package proxy and its firewall guard"
+  ansible.builtin.copy:
+    src: "{{ forgejo_ci_proxy_file }}"
+    dest: "{{ forgejo_ci_package_proxy_paths.install }}/{{ forgejo_ci_proxy_file }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop:
+    - "ci_package_proxy.py"
+    - "ci_package_proxy_guard.py"
+  loop_control:
+    loop_var: forgejo_ci_proxy_file
+    label: "{{ forgejo_ci_proxy_file }}"
+  become: true
+  notify: "Restart Forgejo CI package proxy"
+
+- name: "Inspect the dedicated CI guest, its isolated bridge and the guard table"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_ci_package_proxy_paths.install }}/ci_package_proxy_guard.py"
+      - "{{ forgejo_ci_package_proxy_guest_uuid }}"
+      - "{{ forgejo_ci_package_proxy_port }}"
+      - "inspect"
+  register: forgejo_ci_proxy_guard
+  changed_when: false
+  become: true
+
+- name: "Record the CI network addresses"
+  ansible.builtin.set_fact:
+    forgejo_ci_proxy_network: "{{ forgejo_ci_proxy_guard.stdout | from_json }}"
+
+- name: "Read the host resolver configuration"
+  ansible.builtin.slurp:
+    src: "/etc/resolv.conf"
+  register: forgejo_ci_proxy_resolv
+
+- name: "Allow the proxy to reach only the host's configured resolvers"
+  ansible.builtin.set_fact:
+    forgejo_ci_proxy_resolvers: >-
+      {{ forgejo_ci_proxy_resolv.content | b64decode
+         | regex_findall('(?m)^\\s*nameserver\\s+([0-9a-fA-F:.]+)') | unique }}
+
+- name: "Require at least one resolver"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_proxy_resolvers | length > 0
+    fail_msg: "The host has no nameserver in /etc/resolv.conf; the proxy could not resolve registries."
+
+- name: "Create the CI package proxy configuration directory"
+  ansible.builtin.file:
+    path: "{{ forgejo_ci_package_proxy_paths.config }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: "Write the CI package proxy configuration"
+  ansible.builtin.template:
+    src: "ci-package-proxy-config.json.j2"
+    dest: "{{ forgejo_ci_package_proxy_paths.config }}/config.json"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  notify: "Restart Forgejo CI package proxy"
+
+- name: "Validate the CI package proxy configuration"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_ci_package_proxy_paths.install }}/ci_package_proxy.py"
+      - "--config"
+      - "{{ forgejo_ci_package_proxy_paths.config }}/config.json"
+      - "--validate"
+  changed_when: false
+  become: true
+
+- name: "Install the hardened CI package proxy service"
+  ansible.builtin.template:
+    src: "cookscodeinc-forgejo-ci-package-proxy.service.j2"
+    dest: "/etc/systemd/system/cookscodeinc-forgejo-ci-package-proxy.service"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  notify: "Restart Forgejo CI package proxy"
+
+- name: "Verify the CI package proxy service unit"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/systemd-analyze"
+      - "verify"
+      - "/etc/systemd/system/cookscodeinc-forgejo-ci-package-proxy.service"
+  changed_when: false
+  become: true
+
+- name: "Allow only guest-to-proxy traffic through the CI guard table"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_ci_package_proxy_paths.install }}/ci_package_proxy_guard.py"
+      - "{{ forgejo_ci_package_proxy_guest_uuid }}"
+      - "{{ forgejo_ci_package_proxy_port }}"
+      - "apply"
+  register: forgejo_ci_proxy_guard_apply
+  changed_when: (forgejo_ci_proxy_guard_apply.stdout | from_json).changed
+  become: true
+
+- name: "Enable and start the CI package proxy"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-ci-package-proxy.service"
+    daemon_reload: true
+    enabled: true
+    state: started
+  become: true
+
+- name: "Flush handlers so a changed proxy is restarted before verification"
+  ansible.builtin.meta: flush_handlers
+
+- name: "Verify the proxy listens on the CI bridge address"
+  ansible.builtin.wait_for:
+    host: "{{ forgejo_ci_proxy_network.host_ip }}"
+    port: "{{ forgejo_ci_package_proxy_port | int }}"
+    timeout: 30
