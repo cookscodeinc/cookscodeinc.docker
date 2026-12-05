@@ -49,3 +49,14 @@ forgejo_github_sync_default_copy_from_github:
 forgejo_github_sync_default_intake_bases:
   - "develop"
 forgejo_github_sync_remove_cache: false
+forgejo_ci_package_proxy_enabled: false
+forgejo_ci_package_proxy_guest_uuid: ""
+forgejo_ci_package_proxy_port: 3128
+forgejo_ci_package_proxy_allowed_hosts:
+  - "pypi.org"
+  - "files.pythonhosted.org"
+  - "registry.npmjs.org"
+  - "rubygems.org"
+  - "index.rubygems.org"
+forgejo_ci_package_proxy_max_clients: 64
+forgejo_ci_package_proxy_idle_timeout: 300

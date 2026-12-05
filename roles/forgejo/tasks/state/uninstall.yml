@@ -51,3 +51,7 @@
 - name: "Remove the optional GitHub sync with Forgejo"
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/github_sync_remove.yml"
   when: not ansible_check_mode
+
+- name: "Remove the optional CI package proxy"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/ci_package_proxy_remove.yml"
+  when: not ansible_check_mode

@@ -238,3 +238,26 @@ protected branches), operations and log reference:
 | `forgejo_github_sync_default_copy_from_github` | list | GitHub-owned branches copied into Forgejo when a repository sets none. | `["cla-signatures"]` |
 | `forgejo_github_sync_default_intake_bases` | list | GitHub pull request bases imported when a repository sets none. | `["develop"]` |
 | `forgejo_github_sync_remove_cache` | bool | Also delete the local git cache when the sync is turned off. | `false` |
+
+## CI package proxy (optional)
+
+The native CI runner's job containers have no internet access. Turn on
+`forgejo_ci_package_proxy_enabled` to install an HTTPS `CONNECT` proxy on the
+host side of the isolated CI bridge. Through it, jobs can reach only exact,
+allowlisted package registries: PyPI, npm and RubyGems by default. Jobs can
+then install dependencies the way they do on GitHub Actions. The proxy
+refuses every other host, port and plain HTTP. It also refuses any allowlisted
+name that resolves to a non-public address, and any client other than the CI
+guest. Its firewall guard adds only two tagged rules to the existing CI guard
+table and checks the guest's libvirt UUID first.
+
+| Variable | Type | Purpose | Default |
+| --- | --- | --- | --- |
+| `forgejo_ci_package_proxy_enabled` | bool | Install (true) or remove (false) the proxy. | `false` |
+| `forgejo_ci_package_proxy_guest_uuid` | str | libvirt UUID of the dedicated CI guest. | `""` |
+| `forgejo_ci_package_proxy_port` | int | Proxy port on the bridge host address. | `3128` |
+| `forgejo_ci_package_proxy_allowed_hosts` | list | Exact registry host names. | PyPI, npm, RubyGems |
+| `forgejo_ci_package_proxy_max_clients` | int | Concurrent tunnel limit. | `64` |
+| `forgejo_ci_package_proxy_idle_timeout` | int | Idle tunnel timeout in seconds. | `300` |
+
+See [docs/ci-package-proxy.md](docs/ci-package-proxy.md) for the design, workflow usage and residual risks.
