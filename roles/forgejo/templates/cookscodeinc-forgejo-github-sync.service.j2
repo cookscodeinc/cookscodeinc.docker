@@ -1,0 +1,33 @@
+{#
+# cookscodeinc-forgejo-github-sync.service.j2 for cookscodeinc.docker.forgejo
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Managed by Ansible. Manual edits will be overwritten.
+[Unit]
+Description=Cook's Code Forgejo to GitHub publish and contribution sync
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User={{ forgejo_github_sync_host_user }}
+Group={{ forgejo_github_sync_host_user }}
+ExecStart=/usr/bin/python3 -I {{ forgejo_github_sync_paths.install }}/github_sync.py --config {{ forgejo_github_sync_paths.config }}/config.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths={{ forgejo_github_sync_paths.state }}
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+TimeoutStartSec=30min
+UMask=0077
