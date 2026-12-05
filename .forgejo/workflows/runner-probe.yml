@@ -38,7 +38,9 @@ jobs:
           : > /tmp/diag.txt
           { id; command -v jq; jq --version; } >> /tmp/diag.txt 2>&1
           ln -s /opt/ci/venv .venv 2>>/tmp/diag.txt
-          make CI=1 test > /tmp/test.txt 2>&1
+          useradd --create-home --uid 10001 --shell /bin/bash ci >> /tmp/diag.txt 2>&1
+          chown -R ci:ci .
+          runuser -u ci -- env HOME=/home/ci make CI=1 test > /tmp/test.txt 2>&1
           echo "EXIT $?" >> /tmp/diag.txt
           grep -E '^(FAILED|ERROR) |^E  ' /tmp/test.txt | head -12 >> /tmp/diag.txt
           grep -E '[0-9]+ (passed|failed)' /tmp/test.txt | tail -1 >> /tmp/diag.txt

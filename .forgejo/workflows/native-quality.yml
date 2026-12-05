@@ -59,4 +59,8 @@ jobs:
         run: |
           set -euo pipefail
           ln -s /opt/ci/venv .venv
-          make CI=1 test
+          # Job containers run as root, but the suite deliberately refuses root-only acceptance paths.
+          # Run it as a throwaway unprivileged account, exactly like a developer workstation.
+          useradd --create-home --uid 10001 --shell /bin/bash ci
+          chown -R ci:ci .
+          runuser -u ci -- env HOME=/home/ci make CI=1 test
