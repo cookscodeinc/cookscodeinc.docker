@@ -26,6 +26,10 @@ It is optional and off by default (`forgejo_ci_package_proxy_enabled: false`).
 | Any client other than the CI guest's address | `403` |
 | Direct connections from jobs to the internet (no proxy) | Still impossible: the CI network has no forwarding. |
 
+The role confirms the service by its listening socket (`ss`) rather than by
+connecting: the service's IP filter admits only the CI guest, so a test connection from
+the host itself is dropped by design.
+
 Each connection is logged as one JSON line in the journal
 (`journalctl -u cookscodeinc-forgejo-ci-package-proxy`), with the client,
 host, result, and bytes sent and received.
