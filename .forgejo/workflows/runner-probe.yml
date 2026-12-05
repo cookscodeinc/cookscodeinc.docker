@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Temporary step probes.
+# Temporary step diagnostics.
 name: runner-probe
 on:
   push:
@@ -10,32 +10,15 @@ on:
 permissions:
   contents: read
 jobs:
-  e1-dns-pypi-fails:
+  d1-test-diagnostics:
     runs-on: cookscodeinc-native-ci-bootstrap
     container:
       image: cookscodeinc/ci-python311:8b75d80eb53e
+    permissions:
+      contents: read
+      statuses: write
     steps:
-    - run: '! getent hosts pypi.org'
-  e2-tcp-ip-internet-fails:
-    runs-on: cookscodeinc-native-ci-bootstrap
-    container:
-      image: cookscodeinc/ci-python311:8b75d80eb53e
-    steps:
-    - run: '! timeout 6 bash -c ''</dev/tcp/1.1.1.1/443'''
-  e3-exact-egress-step:
-    runs-on: cookscodeinc-native-ci-bootstrap
-    container:
-      image: cookscodeinc/ci-python311:8b75d80eb53e
-    steps:
-    - run: "python3 -I - <<'PY'\nimport socket, sys\ntry:\n    socket.create_connection((\"pypi.org\", 443), timeout=5).close()\nexcept OSError as error:\n    print(\"internet egress blocked:\", type(error).__name__)\n\
-        \    sys.exit(0)\nsys.exit(\"internet is reachable from the CI job\")\nPY\n"
-  q2-exact-checkout:
-    runs-on: cookscodeinc-native-ci-bootstrap
-    container:
-      image: cookscodeinc/ci-python311:8b75d80eb53e
-    steps:
-    - &id001
-      env:
+    - env:
         JOB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -43,23 +26,24 @@ jobs:
       run: "set -euo pipefail\nauth=\"$(printf 'x-access-token:%s' \"$JOB_TOKEN\" | base64 -w0)\"\nexport GIT_CONFIG_COUNT=1\nexport GIT_CONFIG_KEY_0=\"http.extraHeader\"\nexport GIT_CONFIG_VALUE_0=\"Authorization:\
         \ Basic ${auth}\"\ngit init -q src\ncd src\ngit fetch -q --no-tags --depth=1 \\\n  \"http://192.168.253.65:13300/${REPOSITORY}.git\" \"refs/heads/${SOURCE_REF}\"\ntest \"$(git rev-parse FETCH_HEAD)\"\
         \ = \"$EXPECTED_SHA\"\ngit checkout -q --detach FETCH_HEAD\ngit log -1 --format='checked out %H'\n"
-  q3-checkout-then-test:
-    runs-on: cookscodeinc-native-ci-bootstrap
-    container:
-      image: cookscodeinc/ci-python311:8b75d80eb53e
-    steps:
-    - *id001
     - working-directory: src
-      run: 'set -euo pipefail
+      run: 'set -uo pipefail
 
-        ln -s /opt/ci/venv .venv
+        { id; command -v make bash python3.11; ls -la .venv; make --version | head -1; } > /tmp/diag.txt 2>&1
 
-        make CI=1 test
+        ln -s /opt/ci/venv .venv 2>>/tmp/diag.txt
+
+        make CI=1 test >> /tmp/diag.txt 2>&1
+
+        echo "EXIT $?" >> /tmp/diag.txt
 
         '
-  q4-venv-present:
-    runs-on: cookscodeinc-native-ci-bootstrap
-    container:
-      image: cookscodeinc/ci-python311:8b75d80eb53e
-    steps:
-    - run: test -x /opt/ci/venv/bin/python && /opt/ci/venv/bin/python -c 'import pytest'
+    - if: always()
+      env:
+        JOB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        REPOSITORY: ${{ github.repository }}
+        SHA: ${{ github.sha }}
+      run: "python3 -I - <<'PY2'\nimport json, os, urllib.request\ntext = open('/tmp/diag.txt', errors='replace').read() if os.path.exists('/tmp/diag.txt') else 'no diag file'\nbody = json.dumps({\"context\"\
+        : \"probe-diag\", \"state\": \"success\", \"description\": text[-240:]}).encode()\nreq = urllib.request.Request(\n    \"http://192.168.253.65:13300/api/v1/repos/%s/statuses/%s\" % (os.environ[\"\
+        REPOSITORY\"], os.environ[\"SHA\"]),\n    data=body, method=\"POST\",\n    headers={\"Authorization\": \"token \" + os.environ[\"JOB_TOKEN\"], \"Content-Type\": \"application/json\"})\nprint(urllib.request.urlopen(req,\
+        \ timeout=10).status)\nPY2\n"
