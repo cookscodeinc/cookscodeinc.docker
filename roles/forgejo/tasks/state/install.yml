@@ -51,3 +51,15 @@
   when:
     - forgejo_initialize | bool
     - not ansible_check_mode
+
+- name: "Install the optional GitHub publish and contribution sync"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/github_sync.yml"
+  when:
+    - forgejo_github_sync_enabled | bool
+    - not ansible_check_mode
+
+- name: "Remove the GitHub sync when it is turned off"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/github_sync_remove.yml"
+  when:
+    - not forgejo_github_sync_enabled | bool
+    - not ansible_check_mode

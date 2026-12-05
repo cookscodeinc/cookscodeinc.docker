@@ -149,6 +149,57 @@ argument_specs:
         type: "path"
         default: ""
         description: "Private controller directory containing approved exact independent quality receipts."
+      forgejo_github_sync_enabled:
+        type: "bool"
+        default: false
+        description: "Install and run the optional GitHub publish and contribution sync; false removes it."
+      forgejo_github_sync_host_user:
+        type: "str"
+        default: "forgejo-github-sync"
+        description: "Dedicated non-login service account created for the sync."
+      forgejo_github_sync_interval:
+        type: "str"
+        default: "5min"
+        description: "systemd interval between sync runs, such as 5min."
+      forgejo_github_sync_forgejo_token:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Forgejo token with write access to the synchronized repositories; keep in Vault."
+      forgejo_github_sync_github_token:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "GitHub token with read-only pull request and metadata access; keep in Vault."
+      forgejo_github_sync_github_known_hosts:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Pinned github.com known_hosts lines; empty reads GitHub's published keys over HTTPS."
+      forgejo_github_sync_repositories:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Forgejo and GitHub repository pairs with a write deploy key and optional branch overrides."
+      forgejo_github_sync_default_publish:
+        type: "list"
+        elements: "str"
+        default: ["main"]
+        description: "Branches published to GitHub by fast-forward when a repository sets none."
+      forgejo_github_sync_default_copy_from_github:
+        type: "list"
+        elements: "str"
+        default: ["cla-signatures"]
+        description: "GitHub-owned branches copied into Forgejo when a repository sets none."
+      forgejo_github_sync_default_intake_bases:
+        type: "list"
+        elements: "str"
+        default: ["develop"]
+        description: "GitHub pull request base branches imported for review when a repository sets none."
+      forgejo_github_sync_remove_cache:
+        type: "bool"
+        default: false
+        description: "Also delete the local git cache when the sync is turned off."
   initialize:
     short_description: "Initialize or verify the authorized local administrator."
     options: *forgejo_options
@@ -166,4 +217,7 @@ argument_specs:
     options: *forgejo_options
   integration_identity:
     short_description: "Verify and reconcile the approved existing local automation identity."
+    options: *forgejo_options
+  github_sync:
+    short_description: "Install or update the optional GitHub publish and contribution sync."
     options: *forgejo_options

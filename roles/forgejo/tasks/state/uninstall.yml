@@ -47,3 +47,7 @@
     container_engine_trigger_condition: "{{ forgejo_marker_stat.stat.isreg | default(false) }}"
   become: true
   no_log: true
+
+- name: "Remove the optional GitHub sync with Forgejo"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/github_sync_remove.yml"
+  when: not ansible_check_mode

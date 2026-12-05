@@ -92,6 +92,10 @@
         docker_mcp_gateway_shared_network: "{{ ai_stack_shared_network }}"
         docker_mcp_gateway_freellmapi_mcp_url: >-
           http://freellmapi:{{ freellmapi_internal_port | default(3001) }}/mcp
+        docker_mcp_gateway_enable_longmemory_relay: true
+        docker_mcp_gateway_longmemory_bind_local_key: true
+        docker_mcp_gateway_verify_longmemory: true
+        docker_mcp_gateway_longmemory_base_dir: "{{ longmemory_base_dir | default('/opt/longmemory') }}"
         docker_mcp_gateway_longmemory_mcp_url: >-
           http://longmemory:{{ longmemory_internal_port | default(7331) }}/mcp
 

@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate the co-located LongMemory deployment path
+  ansible.builtin.assert:
+    that:
+      - docker_mcp_gateway_longmemory_base_dir is match("^/([A-Za-z0-9_-]+/)*longmemory$")
+  no_log: true
+
+- name: Inspect the private LongMemory credential directory
+  ansible.builtin.stat:
+    path: "{{ docker_mcp_gateway_longmemory_base_dir }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  become: true
+  register: docker_mcp_gateway_local_memory_directory
+
+- name: Inspect the persistent LongMemory credential file
+  ansible.builtin.stat:
+    path: "{{ docker_mcp_gateway_longmemory_base_dir }}/.env"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  become: true
+  register: docker_mcp_gateway_local_memory_file
+
+- name: Require a root-owned protected LongMemory credential
+  ansible.builtin.assert:
+    that:
+      - docker_mcp_gateway_local_memory_directory.stat.exists
+      - docker_mcp_gateway_local_memory_directory.stat.isdir | default(false)
+      - docker_mcp_gateway_local_memory_directory.stat.uid | default(-1) == 0
+      - docker_mcp_gateway_local_memory_directory.stat.mode | default('') in ['0700', '0750']
+      - docker_mcp_gateway_local_memory_file.stat.exists
+      - docker_mcp_gateway_local_memory_file.stat.isreg | default(false)
+      - docker_mcp_gateway_local_memory_file.stat.uid | default(-1) == 0
+      - docker_mcp_gateway_local_memory_file.stat.mode | default('') == '0600'
+    fail_msg: "Install LongMemory on this trusted host before binding the gateway."
+
+- name: Read only the existing LongMemory credential
+  ansible.builtin.slurp:
+    src: "{{ docker_mcp_gateway_longmemory_base_dir }}/.env"
+  become: true
+  register: docker_mcp_gateway_local_memory_secret
+  no_log: true
+
+- name: Reject malformed or conflicting LongMemory credentials
+  ansible.builtin.assert:
+    that:
+      - >-
+        (docker_mcp_gateway_local_memory_secret.content | b64decode
+         | regex_findall('(?m)^LONGMEMORY_API_KEY=([0-9a-fA-F]{64})$') | length) == 1
+      - >-
+        (docker_mcp_gateway_local_memory_secret.content | b64decode
+         | regex_findall('(?m)^LONGMEMORY_API_KEY=.*$') | length) == 1
+      - >-
+        docker_mcp_gateway_longmemory_api_key | length == 0 or
+        docker_mcp_gateway_effective_longmemory_api_key == docker_mcp_gateway_longmemory_api_key
+  no_log: true
