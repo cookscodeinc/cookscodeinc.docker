@@ -14,7 +14,7 @@
       - forgejo_ci_package_proxy_allowed_hosts | length > 0
       - >-
         forgejo_ci_package_proxy_allowed_hosts
-        | reject('match', '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$')
+        | reject('match', '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$')
         | list | length == 0
       - forgejo_ci_package_proxy_max_clients | int > 0
       - forgejo_ci_package_proxy_idle_timeout | int > 0
@@ -71,7 +71,7 @@
   ansible.builtin.set_fact:
     forgejo_ci_proxy_resolvers: >-
       {{ forgejo_ci_proxy_resolv.content | b64decode
-         | regex_findall('(?m)^\\s*nameserver\\s+([0-9a-fA-F:.]+)') | unique }}
+         | regex_findall('(?m)^[ ]*nameserver[ ]+([0-9a-fA-F:.]+)') | unique }}
 
 - name: "Require at least one resolver"
   ansible.builtin.assert:
