@@ -167,9 +167,14 @@ def gate(  # noqa: PLR0913
         "Unsupported wildcard or malformed check context",
     )
     checks = status.get("statuses") or []
+    # Like GitHub required checks: the required contexts must each be one trusted
+    # success. Unlike GitHub, any other check that actually failed still blocks.
+    # A non-required check that is only pending does not block: GitHub-only
+    # workflows imported with a repository queue forever with no matching runner.
     require(
         status["sha"] == head
-        and status["state"] == "success"
+        and status["state"] in ("success", "pending")
+        and all(s["status"] not in ("failure", "error") for s in checks)
         and status["total_count"] == len(checks)
         and all(
             sum(
