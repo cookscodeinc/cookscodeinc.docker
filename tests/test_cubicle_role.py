@@ -244,3 +244,45 @@ def test_compose_has_only_read_only_mounts_and_private_networks() -> None:
         assert "@sha256:" in service["image"]
     assert defaults["cubicle_deploy_approved"] is False
     assert "limit_except GET" in (ROLE / "templates/nginx.conf.j2").read_text()
+
+
+@pytest.mark.parametrize("clock", [True, False])
+def test_feed_rejects_boolean_clock(clock: bool) -> None:
+    with pytest.raises(ValueError, match="Invalid observation clock"):
+        MODULE["build_feed"](REGISTRY, {}, clock)
+
+
+def test_asset_install_parses_only_authenticated_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = tmp_path / "fixture.tgz"
+    replacement = tmp_path / "replacement.tgz"
+    extractor = runpy.run_path(str(ROLE / "files/prepare_assets.py"))
+    for path, prefix in ((archive, b"verified:"), (replacement, b"unverified:")):
+        with tarfile.open(path, "w:gz") as out:
+            for name in extractor["FILES"]:
+                content = prefix + name.encode()
+                info = tarfile.TarInfo("package/" + name)
+                info.size = len(content)
+                out.addfile(info, io.BytesIO(content))
+    install = extractor["install"]
+    monkeypatch.setitem(
+        install.__globals__, "SHA256", hashlib.sha256(archive.read_bytes()).hexdigest()
+    )
+    real_read = Path.read_bytes
+    replaced = False
+
+    def replace_after_read(path: Path) -> bytes:
+        nonlocal replaced
+        result = real_read(path)
+        if path == archive and not replaced:
+            replacement.replace(archive)
+            replaced = True
+        return result
+
+    monkeypatch.setattr(Path, "read_bytes", replace_after_read)
+    assert install(archive, tmp_path / "assets") is True
+    assert replaced
+    assert (tmp_path / "assets/public/index.html").read_bytes() == (
+        b"verified:public/index.html"
+    )

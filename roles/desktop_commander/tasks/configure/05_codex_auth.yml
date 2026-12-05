@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Verify required ChatGPT authentication as the dedicated container user"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/docker"
+      - "--host"
+      - "unix:///var/run/docker.sock"
+      - "exec"
+      - "--user"
+      - "chat-gpt"
+      - "--env"
+      - "HOME=/home/chat-gpt"
+      - "--env"
+      - "CODEX_HOME=/home/chat-gpt/.codex"
+      - "{{ desktop_commander_container_name }}"
+      - "codex"
+      - "login"
+      - "status"
+  register: desktop_commander_codex_auth_status
+  changed_when: false
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: "Require subscription authentication without selecting paid API credentials"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_codex_auth_status.rc == 0
+      - >-
+        'logged in using chatgpt' in
+        ((desktop_commander_codex_auth_status.stdout | default('')) ~
+         (desktop_commander_codex_auth_status.stderr | default(''))) | lower
+    fail_msg: "Run the explicitly approved codex_enroll role entry on the managed host."
