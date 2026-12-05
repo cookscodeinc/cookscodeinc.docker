@@ -1,58 +1,65 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Temporary connectivity probes: one check per job so job status alone is diagnostic.
-name: "runner-probe"
-
+# Temporary step probes.
+name: runner-probe
 on:
   push:
-    branches: ["feat-069"]
-
+    branches:
+    - feat-069
 permissions:
-  contents: "read"
-
+  contents: read
 jobs:
-  p1-container-starts:
-    runs-on: "cookscodeinc-native-ci-bootstrap"
+  e1-dns-pypi-fails:
+    runs-on: cookscodeinc-native-ci-bootstrap
     container:
-      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+      image: cookscodeinc/ci-python311:8b75d80eb53e
     steps:
-      - run: "true"
-  p2-tcp-relay:
-    runs-on: "cookscodeinc-native-ci-bootstrap"
+    - run: '! getent hosts pypi.org'
+  e2-tcp-ip-internet-fails:
+    runs-on: cookscodeinc-native-ci-bootstrap
     container:
-      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+      image: cookscodeinc/ci-python311:8b75d80eb53e
     steps:
-      - run: "timeout 5 bash -c '</dev/tcp/192.168.253.65/13300'"
-  p3-http-health:
-    runs-on: "cookscodeinc-native-ci-bootstrap"
+    - run: '! timeout 6 bash -c ''</dev/tcp/1.1.1.1/443'''
+  e3-exact-egress-step:
+    runs-on: cookscodeinc-native-ci-bootstrap
     container:
-      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+      image: cookscodeinc/ci-python311:8b75d80eb53e
     steps:
-      - run: >-
-          python3 -I -c "import urllib.request as u;
-          assert u.urlopen('http://192.168.253.65:13300/api/healthz', timeout=5).status == 200"
-  p4-git-token:
-    runs-on: "cookscodeinc-native-ci-bootstrap"
+    - run: "python3 -I - <<'PY'\nimport socket, sys\ntry:\n    socket.create_connection((\"pypi.org\", 443), timeout=5).close()\nexcept OSError as error:\n    print(\"internet egress blocked:\", type(error).__name__)\n\
+        \    sys.exit(0)\nsys.exit(\"internet is reachable from the CI job\")\nPY\n"
+  q2-exact-checkout:
+    runs-on: cookscodeinc-native-ci-bootstrap
     container:
-      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+      image: cookscodeinc/ci-python311:8b75d80eb53e
     steps:
-      - env:
-          JOB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
-          REPOSITORY: "${{ github.repository }}"
-        run: |
-          auth="$(printf 'x-access-token:%s' "$JOB_TOKEN" | base64 -w0)"
-          git -c http.extraHeader="Authorization: Basic ${auth}" ls-remote \
-            "http://192.168.253.65:13300/${REPOSITORY}.git" refs/heads/develop
-  p5-bash-default-shell:
-    runs-on: "cookscodeinc-native-ci-bootstrap"
+    - &id001
+      env:
+        JOB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        REPOSITORY: ${{ github.repository }}
+      run: "set -euo pipefail\nauth=\"$(printf 'x-access-token:%s' \"$JOB_TOKEN\" | base64 -w0)\"\nexport GIT_CONFIG_COUNT=1\nexport GIT_CONFIG_KEY_0=\"http.extraHeader\"\nexport GIT_CONFIG_VALUE_0=\"Authorization:\
+        \ Basic ${auth}\"\ngit init -q src\ncd src\ngit fetch -q --no-tags --depth=1 \\\n  \"http://192.168.253.65:13300/${REPOSITORY}.git\" \"refs/heads/${SOURCE_REF}\"\ntest \"$(git rev-parse FETCH_HEAD)\"\
+        \ = \"$EXPECTED_SHA\"\ngit checkout -q --detach FETCH_HEAD\ngit log -1 --format='checked out %H'\n"
+  q3-checkout-then-test:
+    runs-on: cookscodeinc-native-ci-bootstrap
     container:
-      image: "cookscodeinc/ci-python311:8b75d80eb53e"
+      image: cookscodeinc/ci-python311:8b75d80eb53e
     steps:
-      - run: |
-          set -euo pipefail
-          test -n "${BASH_VERSION:-}"
-  p6-no-container-label-image:
-    runs-on: "cookscodeinc-native-ci-bootstrap"
+    - *id001
+    - working-directory: src
+      run: 'set -euo pipefail
+
+        ln -s /opt/ci/venv .venv
+
+        make CI=1 test
+
+        '
+  q4-venv-present:
+    runs-on: cookscodeinc-native-ci-bootstrap
+    container:
+      image: cookscodeinc/ci-python311:8b75d80eb53e
     steps:
-      - run: "true"
+    - run: test -x /opt/ci/venv/bin/python && /opt/ci/venv/bin/python -c 'import pytest'
