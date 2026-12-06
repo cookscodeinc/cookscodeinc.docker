@@ -76,6 +76,18 @@
     - not forgejo_ci_package_proxy_enabled | bool
     - not ansible_check_mode
 
+- name: "Install the optional CI log relay"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/ci_log_relay.yml"
+  when:
+    - forgejo_ci_log_relay_enabled | bool
+    - not ansible_check_mode
+
+- name: "Remove the CI log relay when it is turned off"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/ci_log_relay_remove.yml"
+  when:
+    - not forgejo_ci_log_relay_enabled | bool
+    - not ansible_check_mode
+
 - name: Install the local static preview publisher
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/pages.yml"
   when: forgejo_pages_enabled | bool and not ansible_check_mode

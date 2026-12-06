@@ -60,6 +60,9 @@ forgejo_ci_package_proxy_allowed_hosts:
   - "index.rubygems.org"
 forgejo_ci_package_proxy_max_clients: 64
 forgejo_ci_package_proxy_idle_timeout: 300
+forgejo_ci_log_relay_enabled: false
+forgejo_ci_log_relay_root: ""
+forgejo_ci_log_relay_max_bytes: 1048576
 forgejo_pages_enabled: false
 forgejo_pages_port: 4000
 forgejo_pages_username: "forgejo-pages"

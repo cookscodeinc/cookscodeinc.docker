@@ -1,0 +1,17 @@
+{#
+# ci-log-relay-config.json.j2 for cookscodeinc.docker.forgejo
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+{% set forgejo_ci_log_relay_repositories = [] %}
+{% for forgejo_ci_log_relay_repo in forgejo_agent_repositories %}
+{%   set _ = forgejo_ci_log_relay_repositories.append(
+       forgejo_ci_log_relay_repo.namespace ~ '/' ~ forgejo_ci_log_relay_repo.repository) %}
+{% endfor %}
+{{ {
+  "log_root": forgejo_ci_log_relay_root,
+  "repositories": forgejo_ci_log_relay_repositories,
+  "max_bytes": forgejo_ci_log_relay_max_bytes | int,
+  "zstd": "/usr/bin/zstd"
+} | to_nice_json(indent=2) }}
