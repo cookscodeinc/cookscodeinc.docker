@@ -142,7 +142,7 @@ def publish(config: dict[str, Any], password: str) -> None:
         if (
             not LABEL.fullmatch(alias)
             or alias in aliases
-            or site.get("branch", "main") not in ("main", "master")
+            or site.get("branch", "main") not in ("main", "master", "develop")
         ):
             raise ValueError("Invalid or duplicate site alias")
         aliases.add(alias)
