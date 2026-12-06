@@ -261,3 +261,23 @@ table and checks the guest's libvirt UUID first.
 | `forgejo_ci_package_proxy_idle_timeout` | int | Idle tunnel timeout in seconds. | `300` |
 
 See [docs/ci-package-proxy.md](docs/ci-package-proxy.md) for the design, workflow usage and residual risks.
+
+## Local static previews (optional)
+
+The publisher reads the exact current main revision's successful
+`pages.yml` push artifact from Forgejo, validates and extracts it, and
+serves it at `http://<alias>.localhost:4000/`. It does not publish to
+GitHub or expose an external interface. Only explicitly configured
+repositories are served; confidential builds must not be included.
+
+| Variable | Type | Description / Choices | Default |
+| --- | --- | --- | --- |
+| `forgejo_pages_enabled` | bool | Enable the local publisher. | `false` |
+| `forgejo_pages_port` | int | Loopback preview port. | `4000` |
+| `forgejo_pages_username` | str | Dedicated read-only Forgejo account. | `""` |
+| `forgejo_pages_token` | str | Protected read-only Forgejo token. | `""` |
+| `forgejo_pages_sites` | list | Approved repository and alias pairs. | `[]` |
+
+The workflow uses `pages_upload.py` to upload the completed static site
+as the artifact named `pages`. Disabling the publisher stops both
+services and removes credentials, retaining published data.
