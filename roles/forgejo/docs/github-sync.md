@@ -1,9 +1,54 @@
 # GitHub publish and contribution sync
 
 Optional feature of the `cookscodeinc.docker.forgejo` role, enabled with
-`forgejo_github_sync_enabled: true`. Default: off.
+`forgejo_github_sync_enabled: true`. Default: off. For publishing only when you choose, use
+`github_publish.py` (next section) and leave the timer off.
 
 ![Forgejo and GitHub sync architecture](github-sync.svg)
+
+## Publish on demand (recommended): `github_publish.py`
+
+Nothing goes to GitHub on a timer. You, or an agent you ask, publish a repository
+when you decide it is ready, so GitHub Actions runs once per publish instead of on
+every local commit. `files/github_publish.py` runs the same safe steps as the
+sync below, for the repositories you name:
+
+1. GitHub-owned branches (`cla-signatures`) are fast-forwarded into Forgejo.
+2. Open GitHub pull requests are imported as Forgejo pull requests (`github-pr-N`).
+3. `develop` and `main` (or the branches you pass with `--branch`) are pushed to
+   GitHub fast-forward only, and only if they changed. If GitHub has commits that
+   Forgejo lacks, nothing is pushed: a Forgejo pull request `github-sync-<branch>`
+   brings them home first.
+
+It never force-pushes your branches, and `jcook3701/ansible-config` is refused.
+Always look at `--dry-run` first: it prints every action and changes nothing.
+
+```sh
+python3 roles/forgejo/files/github_publish.py cookscodeinc/cookscodeinc.docker --dry-run
+python3 roles/forgejo/files/github_publish.py cookscodeinc/cookscodeinc.docker
+python3 roles/forgejo/files/github_publish.py jcook3701/drawio-diagrams --branch develop
+```
+
+One-time setup to publish yourself (no sudo):
+
+* GitHub: your existing `gh auth login` is used (`gh auth token`). To use a
+  different token, set `github_token_file` in the config.
+* Forgejo: create a token in Forgejo under **Settings → Applications** with
+  repository read/write and issue/pull request write, and save it to
+  `~/.config/github-publish/forgejo-token` (`chmod 600`).
+* `~/.config/github-publish/config.json`:
+
+  ```json
+  {"forgejo_token_file": "~/.config/github-publish/forgejo-token", "repositories": {}}
+  ```
+
+  List repositories under `repositories` only to use `--all` or to map a
+  different GitHub name: `{"owner/repo": {"github": "other-owner/repo"}}`.
+
+Agents publish only when you ask, with their existing `cookscodeinc-bot` GitHub
+login and their Forgejo socket (config `{"forgejo": "agent-socket", ...}`).
+If GitHub requires pull requests on `develop` or `main`, add the publishing
+account (or a ruleset bypass for it) so its fast-forward push is accepted.
 
 ## Purpose
 
