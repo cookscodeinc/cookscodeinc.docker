@@ -33,6 +33,28 @@
     - not ansible_check_mode
   become: true
 
+- name: "Verify the pinned DeepSeek Harness inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "dsh"
+      - "--version"
+  register: desktop_commander_deepseek_version
+  changed_when: false
+  failed_when: desktop_commander_deepseek_version.stdout | trim != "0.2.2-rc.5"
+  when:
+    - desktop_commander_install_deepseek | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Configure the DeepSeek Harness model route"
+  ansible.builtin.include_tasks: "configure/06_deepseek.yml"
+  when:
+    - desktop_commander_install_deepseek | bool
+    - not ansible_check_mode
+
 - name: "Configure Git inside the Desktop Commander container"
   ansible.builtin.include_tasks: "configure/02_git.yml"
   when:

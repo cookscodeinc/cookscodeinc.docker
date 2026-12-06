@@ -1,0 +1,28 @@
+{#
+# deepseek.cordis.patch.yml.j2 for cookscodeinc.docker.desktop_commander
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+# Managed by Ansible (cookscodeinc.docker.desktop_commander). Manual edits are replaced.
+# Machine-wide DeepSeek Harness overrides. Settings saved from the dsh pages are
+# stored per profile in ~/.dsh/profiles/<name>/cordis.patch.yml instead.
+{% if desktop_commander_deepseek_provider == "ollama" %}
+- id: llm-pi-ai
+  config:
+    providers:
+      ollama:
+        displayName: "Ollama (local)"
+        api: "openai-completions"
+        baseURL: {{ desktop_commander_deepseek_ollama_url | to_json }}
+        apiKeyEnv: "OLLAMA_API_KEY"
+        models:
+          - id: {{ desktop_commander_deepseek_ollama_model | to_json }}
+- id: agent-default-model
+  config:
+    provider: "ollama"
+    model: {{ desktop_commander_deepseek_ollama_model | to_json }}
+{% else %}
+# The DeepSeek API route (deepseek-official) is dsh's built-in default.
+[]
+{% endif %}
