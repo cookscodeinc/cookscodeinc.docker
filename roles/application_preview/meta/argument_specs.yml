@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Manage isolated application previews."
+    options:
+      application_preview_approved:
+        type: "bool"
+        default: false
+        description: "Explicit dedicated guest deployment approval."
+      application_preview_guest_uuid:
+        type: "str"
+        default: ""
+        description: "Exact approved guest product UUID."
+      application_preview_alias:
+        type: "str"
+        default: ""
+        description: "Unique local application label."
+      application_preview_image_id:
+        type: "str"
+        default: ""
+        description: "Immutable locally staged image ID."
+      application_preview_revision:
+        type: "str"
+        default: ""
+        description: "Exact protected Forgejo source revision."
+      application_preview_port:
+        type: "int"
+        default: 8080
+        description: "Container HTTP port."
+      application_preview_relay_port:
+        type: "int"
+        default: 18080
+        description: "Guest loopback-only HTTP relay port."
+      application_preview_health_path:
+        type: "str"
+        default: "/"
+        description: "HTTP acceptance path."
+      application_preview_health_status:
+        type: "int"
+        default: 200
+        description: "Expected health response status."
+      application_preview_args:
+        type: "list"
+        default: []
+        description: "Non-secret application command arguments."
+        elements: "str"
+      application_preview_state:
+        type: "str"
+        default: "present"
+        description: "Present or absent managed runtime."
