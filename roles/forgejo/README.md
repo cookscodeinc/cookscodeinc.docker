@@ -276,7 +276,7 @@ repositories are served; confidential builds must not be included.
 | `forgejo_pages_port` | int | Loopback preview port. | `4000` |
 | `forgejo_pages_username` | str | Dedicated read-only Forgejo account. | `"forgejo-pages"` |
 | `forgejo_pages_email` | str | Dedicated local preview identity email. | `"forgejo-pages@localhost.invalid"` |
-| `forgejo_pages_sites` | list | Approved repository and alias pairs, optional release branch (main or master). | `[]` |
+| `forgejo_pages_sites` | list | Approved repository and alias pairs, optional protected branch (main, master or develop). | `[]` |
 
 The workflow uses `pages_upload.py` to upload the completed static site
 as the artifact named `pages`. Disabling the publisher stops both
