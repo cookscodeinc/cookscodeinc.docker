@@ -75,3 +75,11 @@
   when:
     - not forgejo_ci_package_proxy_enabled | bool
     - not ansible_check_mode
+
+- name: Install the local static preview publisher
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/pages.yml"
+  when: forgejo_pages_enabled | bool and not ansible_check_mode
+
+- name: Remove the local static preview publisher
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/pages_remove.yml"
+  when: not forgejo_pages_enabled | bool and not ansible_check_mode

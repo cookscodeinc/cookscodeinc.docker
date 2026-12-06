@@ -1,0 +1,159 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Publish only successful protected-branch static artifacts to local sites."""
+
+import base64
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+LIMIT = 64 * 1024 * 1024
+LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never send authorization to another origin."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def read(
+    opener: urllib.request.OpenerDirector, base: str, auth: str, path: str
+) -> bytes:
+    """Make a bounded authenticated request without following redirects."""
+    with opener.open(
+        urllib.request.Request(base + path, headers={"Authorization": auth}), timeout=60
+    ) as response:
+        data = response.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        raise ValueError("Response exceeds size limit")
+    return bytes(data)
+
+
+def unpack(data: bytes, destination: Path) -> None:
+    """Reject archive traversal, special files, duplicate paths and excess size."""
+    with zipfile.ZipFile(io.BytesIO(data)) as outer:
+        if (
+            outer.namelist() != ["pages/site.zip"]
+            or outer.infolist()[0].file_size > LIMIT
+        ):
+            raise ValueError("Unexpected artifact contents")
+        inner = outer.read("pages/site.zip")
+    with zipfile.ZipFile(io.BytesIO(inner)) as archive:
+        entries = archive.infolist()
+        if len(entries) > 10000 or sum(x.file_size for x in entries) > LIMIT:
+            raise ValueError("Site exceeds extraction limits")
+        seen = set()
+        for entry in entries:
+            path = PurePosixPath(entry.filename)
+            mode = stat.S_IFMT(entry.external_attr >> 16)
+            if (
+                path.is_absolute()
+                or ".." in path.parts
+                or not path.parts
+                or "\\" in entry.filename
+                or path in seen
+                or any(p.startswith(".") for p in path.parts)
+                or mode not in (0, stat.S_IFREG, stat.S_IFDIR)
+            ):
+                raise ValueError("Unsafe site archive path")
+            seen.add(path)
+            target = destination.joinpath(*path.parts)
+            if entry.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(entry) as source, target.open("xb") as output:
+                    shutil.copyfileobj(source, output)
+        if not (destination / "index.html").is_file():
+            raise ValueError("Missing site index")
+
+
+def publish(config: dict[str, Any], token: str) -> None:
+    """Refresh configured sites; retain last verified version on failure."""
+    base = config["base"].rstrip("/")
+    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", base):
+        raise ValueError("Forgejo must be loopback")
+    auth = (
+        "Basic "
+        + base64.b64encode((config["username"] + ":" + token).encode()).decode()
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    state = Path(config["state"])
+    aliases = set()
+    for site in config["sites"]:
+        repo, alias = site["repository"], site["alias"]
+        if not REPO.fullmatch(repo) or any(p in (".", "..") for p in repo.split("/")):
+            raise ValueError("Invalid repository")
+        if not LABEL.fullmatch(alias) or alias in aliases:
+            raise ValueError("Invalid or duplicate site alias")
+        aliases.add(alias)
+    for site in config["sites"]:
+        repo, alias = site["repository"], site["alias"]
+        root = "/api/v1/repos/" + repo
+        branch = "main"
+        head = json.loads(read(opener, base, auth, root + "/branches/" + branch))[
+            "commit"
+        ]["id"]
+        if not SHA.fullmatch(head):
+            raise ValueError("Invalid branch head")
+        runs = json.loads(read(opener, base, auth, root + "/actions/runs"))[
+            "workflow_runs"
+        ]
+        candidates = [
+            r
+            for r in runs
+            if r["workflow_id"] == "pages.yml"
+            and r["event"] == "push"
+            and r["prettyref"] == branch
+            and r["commit_sha"] == head
+            and r["status"] == "success"
+        ]
+        if not candidates:
+            continue
+        run = max(candidates, key=lambda r: r["index_in_repo"])
+        index = int(run["index_in_repo"])
+        link = state / alias
+        version = state / f"{alias}-{head}-{index}"
+        if link.is_symlink() and link.resolve() == version:
+            continue
+        data = read(opener, base, auth, f"/{repo}/actions/runs/{index}/artifacts/pages")
+        with tempfile.TemporaryDirectory(dir=state) as scratch:
+            stage = Path(scratch) / "site"
+            stage.mkdir(mode=0o755)
+            unpack(data, stage)
+            if (
+                json.loads(read(opener, base, auth, root + "/branches/" + branch))[
+                    "commit"
+                ]["id"]
+                != head
+            ):
+                continue
+            if not version.exists():
+                stage.rename(version)
+            pending = Path(scratch) / "current"
+            pending.symlink_to(version.name)
+            os.replace(pending, link)
+        for old in state.glob(f"{alias}-*"):
+            if old != version and re.fullmatch(
+                rf"{re.escape(alias)}-[0-9a-f]{{40}}-[0-9]+", old.name
+            ):
+                shutil.rmtree(old)
+
+
+if __name__ == "__main__":
+    publish(
+        json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2]).read_text().strip()
+    )
