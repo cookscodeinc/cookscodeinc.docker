@@ -46,6 +46,19 @@
     - desktop_commander_install_codex | bool
   become: true
 
+- name: "Stage the integrity-locked DeepSeek Harness build inputs"
+  ansible.builtin.copy:
+    src: "deepseek_cli/"
+    dest: "{{ desktop_commander_directory.build }}/deepseek_cli/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_deepseek | bool
+  become: true
+
 - name: "Render Desktop Commander development image Dockerfile"
   ansible.builtin.template:
     src: "Dockerfile.j2"

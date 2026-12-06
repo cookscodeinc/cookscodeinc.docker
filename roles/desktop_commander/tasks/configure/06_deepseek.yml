@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Apply DeepSeek Harness model settings as the dedicated container user"
+  community.docker.docker_container_exec:
+    container: "{{ desktop_commander_container_name }}"
+    user: >-
+      {{ (getent_passwd[desktop_commander_system_user][1] | string)
+         ~ ":" ~ (getent_passwd[desktop_commander_system_user][2] | string) }}
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "/opt/cookscodeinc/deepseek-cli/configure.py"
+    stdin: >-
+      {{ {"patch": lookup("ansible.builtin.template", "deepseek.cordis.patch.yml.j2"),
+          "set": (({"OLLAMA_API_KEY": "ollama"}
+                   if desktop_commander_deepseek_provider == "ollama" else {})
+                  | combine({"DEEPSEEK_API_KEY": desktop_commander_deepseek_api_key}
+                            if desktop_commander_deepseek_api_key | length > 0 else {})),
+          "unset": ([] if desktop_commander_deepseek_provider == "ollama"
+                    else ["OLLAMA_API_KEY"])} | to_json }}
+    stdin_add_newline: true
+  register: desktop_commander_deepseek_configured
+  changed_when: >-
+    (desktop_commander_deepseek_configured.stdout_lines | default([""]) | first) == "changed"
+  failed_when: desktop_commander_deepseek_configured.rc | default(1) != 0
+  no_log: true
+  become: true
+
+- name: "Report a missing DeepSeek API key without revealing any credential"
+  ansible.builtin.debug:
+    msg: >-
+      No DEEPSEEK_API_KEY in /home/chat-gpt/.dsh/.env. Set the Vault-managed
+      desktop_commander_deepseek_api_key, or save a key on the dsh Models page.
+  when:
+    - desktop_commander_deepseek_provider == "api"
+    - "'api-key-configured=false' in (desktop_commander_deepseek_configured.stdout | default(''))"

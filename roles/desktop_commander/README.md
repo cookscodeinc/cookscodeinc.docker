@@ -238,6 +238,11 @@ other applications may still depend on it.
 | `desktop_commander_install_codex` | bool | Install the locked Codex CLI in the development image. | `false` |
 | `desktop_commander_codex_auth_required` | bool | Verify an existing subscription login after installation. | `false` |
 | `desktop_commander_codex_enrollment_approved` | bool | Explicit approval for the standalone owner enrollment entry. | `false` |
+| `desktop_commander_install_deepseek` | bool | Install the locked DeepSeek Harness (`dsh`) CLI in the development image. | `false` |
+| `desktop_commander_deepseek_provider` | str | `api` (paid DeepSeek API) or `ollama` (local Ollama server). | `api` |
+| `desktop_commander_deepseek_api_key` | str | Vault-managed DeepSeek API key; empty keeps the existing key. | `""` |
+| `desktop_commander_deepseek_ollama_url` | str | Ollama OpenAI-compatible endpoint ending in `/v1`. | `""` |
+| `desktop_commander_deepseek_ollama_model` | str | Ollama model tag used by default. | `""` |
 | `desktop_commander_install_web_test_tools` | bool | Install Ruby, Bundler, and Chromium for website verification. | `false` |
 | `desktop_commander_manage_git` | bool | Manage persistent Git configuration. | `false` |
 | `desktop_commander_git_user_name` | str | Git commit author name. | `""` |
@@ -776,6 +781,53 @@ as part of deployment. No API key, account session, model configuration, or
 additional network permission is provisioned. Use only explicitly approved
 provider routing and scoped task inputs. The operator-only Git commit/push
 and review workflow remains unchanged.
+
+
+### Optional DeepSeek Harness
+
+Claude and ChatGPT reach this container from their own apps through the
+Remote Desktop Commander connector, so they need nothing installed here.
+DeepSeek's chat app has no connector support, so DeepSeek works like Codex
+instead: its own agent CLI, DeepSeek Harness (`dsh`), runs inside the
+container and works directly on `/home/chat-gpt`.
+
+Set `desktop_commander_build_development_image: true` and
+`desktop_commander_install_deepseek: true` to install `dsh` 0.2.2-rc.5
+(a developer-preview release; expect breaking changes on upgrade). The npm
+lock records package integrity and installation disables lifecycle
+scripts. The prebuilt native add-ons load in place because the image sets
+`NARB_DISABLE_NATIVE_CACHE=1`; dsh's default cache copies them to `/tmp`,
+which is mounted `noexec` here. The install adds roughly 1.3 GB to the image.
+
+Choose the model route with `desktop_commander_deepseek_provider`:
+
+- `api`: the paid DeepSeek API (`deepseek-flash` by default). Put the key in
+  Vault as `desktop_commander_deepseek_api_key`; the role writes it to
+  `~/.dsh/.env` (mode 0600) as the dedicated user. An empty value keeps
+  whatever key is already there, including one saved from the dsh settings.
+- `ollama`: a local model, free to run. Set
+  `desktop_commander_deepseek_ollama_url` (for example
+  `http://ollama:11434/v1` over `desktop_commander_shared_network`) and
+  `desktop_commander_deepseek_ollama_model` (for example `deepseek-r1:14b`,
+  pulled in Ollama first). The role adds a keyless `ollama` provider with a
+  placeholder `OLLAMA_API_KEY`, because the OpenAI-compatible client
+  requires one.
+
+Ansible owns `~/.dsh/cordis.patch.yml`; changes saved from dsh's own
+settings go to `~/.dsh/profiles/<profile>/cordis.patch.yml`. Any key in the
+container is readable by every agent that can run commands there, including
+remote Desktop Commander sessions, so use a key with a spending limit.
+
+Run it from a shell in the container, for example through Remote Desktop
+Commander or `docker exec -it -u chat-gpt desktop-commander bash`:
+
+```sh
+dsh headless "summarize the README in this folder"   # one task, then exit
+dsh tui                                             # interactive terminal UI
+```
+
+`dsh web` listens on 127.0.0.1:3080 inside the container only; no port is
+published.
 
 
 ### Optional website verification tools
