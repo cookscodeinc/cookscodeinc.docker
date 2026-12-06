@@ -10,7 +10,7 @@ REPO is a Forgejo name such as cookscodeinc/cookscodeinc.docker (the GitHub repo
 unless the config maps it). For each repository, in this order:
   1. GitHub-owned branches (cla-signatures) are fast-forwarded into Forgejo.
   2. Open GitHub pull requests are imported as Forgejo pull requests (github-pr-N).
-  3. Each chosen branch (default develop and main) is pushed to GitHub, fast-forward only, and only if it changed.
+  3. Each chosen branch (default develop and the release branch, main or master) is pushed to GitHub, fast-forward only, and only if it changed.
      If GitHub has commits Forgejo lacks, nothing is pushed; a Forgejo pull request (github-sync-<branch>)
      brings them home instead.
 Never force-pushes your branches. --dry-run prints every action and changes nothing on either side.
@@ -83,6 +83,12 @@ class DryRun(RepoSync):
         self.event("would_import_github_pr", github_pr=int(pr["number"]), title=pr["title"])
 
 
+def release_branch(forgejo: Any, name: str) -> str:
+    """The repository's release branch: its default branch (main or master), never develop."""
+    default = forgejo.call("GET", f"/repos/{name}")["default_branch"]
+    return default if default != "develop" else "main"
+
+
 def github_token(config: dict[str, Any]) -> str:
     path = config.get("github_token_file")
     if path:
@@ -138,7 +144,7 @@ def main(argv=None) -> int:
         spec = {
             "forgejo": name,
             "github": entry.get("github", name),
-            "publish": args.branch or entry.get("publish", ["develop", "main"]),
+            "publish": args.branch or entry.get("publish", ["develop", release_branch(forgejo, name)]),
             "copy_from_github": entry.get("copy_from_github", ["cla-signatures"]),
             "intake_pull_requests": not args.no_intake and entry.get("intake_pull_requests", True),
             "intake_bases": entry.get("intake_bases", ["develop"]),
