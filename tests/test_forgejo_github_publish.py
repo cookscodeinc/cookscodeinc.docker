@@ -7,8 +7,6 @@ import runpy
 import subprocess
 from pathlib import Path
 
-import pytest
-
 TOOL = Path(__file__).resolve().parents[1] / "roles/forgejo/files/github_publish.py"
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
 
