@@ -240,12 +240,12 @@ argument_specs:
         description: "Loopback static preview port."
       forgejo_pages_username:
         type: "str"
-        default: ""
+        default: "forgejo-pages"
         description: "Dedicated Forgejo read-only identity."
-      forgejo_pages_token:
+      forgejo_pages_email:
         type: "str"
-        default: ""
-        description: "Protected read-only Forgejo token."
+        default: "forgejo-pages@localhost.invalid"
+        description: "Dedicated local preview identity email."
       forgejo_pages_sites:
         type: "list"
         elements: "dict"
