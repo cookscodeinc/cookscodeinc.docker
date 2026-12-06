@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require explicit isolated guest approval
+  ansible.builtin.assert:
+    that:
+      - application_preview_approved is sameas true
+      - application_preview_alias is match('^[a-z][a-z0-9-]{0,30}$')
+      - application_preview_guest_uuid is match('^[0-9a-f-]{36}$')
+      - application_preview_state in ["present", "absent"]
+      - not ansible_check_mode
+- name: Read exact guest identity
+  ansible.builtin.command:
+    argv: ["/usr/bin/cat", "/sys/class/dmi/id/product_uuid"]
+  register: application_preview_identity
+  changed_when: false
+  failed_when: application_preview_identity.stdout | lower != application_preview_guest_uuid
+- name: Require an isolated virtual machine
+  ansible.builtin.command:
+    argv: ["/usr/bin/systemd-detect-virt", "--vm"]
+  register: application_preview_virtualization
+  changed_when: false
+  failed_when: application_preview_virtualization.stdout not in ["kvm", "qemu"]
+- name: Require no IPv4 or IPv6 default route
+  ansible.builtin.command:
+    argv: ["/usr/sbin/ip", "{{ application_preview_family }}", "route", "show", "default"]
+  loop: ["-4", "-6"]
+  loop_control:
+    loop_var: application_preview_family
+    label: "{{ application_preview_family }}"
+  register: application_preview_routes
+  changed_when: false
+  failed_when: application_preview_routes.stdout | trim != ''
+- name: Install or update managed application
+  ansible.builtin.include_tasks: install.yml
+  when: application_preview_state == "present"
+- name: Remove only the managed application
+  ansible.builtin.include_tasks: remove.yml
+  when: application_preview_state == "absent"
