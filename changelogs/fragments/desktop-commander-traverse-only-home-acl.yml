@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    desktop_commander - accept a dedicated home that shows mode 0710 only because of
+    traverse-only named-user ACL entries (such as the owner's inbox access); every other
+    mode or ACL still fails validation.

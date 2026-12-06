@@ -5,6 +5,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -492,6 +493,75 @@ def test_codex_cli_is_opt_in_and_integrity_locked() -> None:
             assert record["resolved"].startswith("https://registry.npmjs.org/")
     assert "OPENAI_API_KEY" not in enabled
     assert "codex login" not in enabled
+
+
+HOME_ACL_CASES = [
+    # (stat mode, getfacl lines, accepted)
+    ("0700", None, True),
+    # The owner's traverse-only inbox ACL (ansible-config infrastructure_observation.yml).
+    (
+        "0710",
+        ["user::rwx", "user:jcook:--x", "group::---", "mask::--x", "other::---"],
+        True,
+    ),
+    ("0710", ["user::rwx", "group::--x", "other::---"], False),  # plain chmod 710
+    (
+        "0710",
+        ["user::rwx", "user:jcook:r-x", "group::---", "mask::--x", "other::---"],
+        False,
+    ),
+    (
+        "0710",
+        ["user::rwx", "group::---", "group:docker:--x", "mask::--x", "other::---"],
+        False,
+    ),
+    ("0710", ["user::rwx", "group::---", "mask::--x", "other::---"], False),
+    ("0750", None, False),
+    ("0755", None, False),
+]
+
+
+@pytest.mark.parametrize(("mode", "acl", "accepted"), HOME_ACL_CASES)
+def test_home_mode_accepts_only_traverse_only_acl(
+    tmp_path: Path, mode: str, acl: list[str] | None, accepted: bool
+) -> None:
+    playbook_bin = shutil.which("ansible-playbook")
+    if playbook_bin is None:
+        pytest.skip("ansible-playbook is not installed")
+    tasks = yaml.safe_load(
+        (DESKTOP_COMMANDER_ROLE / "tasks/configure/00_validate.yml").read_text()
+    )
+    check = next(
+        t for t in tasks if t["name"] == "Verify dedicated account ownership, permissions, and path"
+    )
+    home = {"stat": {"mode": mode}}
+    facts: dict[str, Any] = {"desktop_commander_home_status": home}
+    if acl is not None:
+        facts["desktop_commander_home_acl"] = {"stdout_lines": acl}
+    play = [
+        {
+            "hosts": "localhost",
+            "connection": "local",
+            "gather_facts": False,
+            "vars": {**facts, **check["vars"]},
+            "tasks": [
+                {
+                    "name": "mode rule",
+                    "ansible.builtin.assert": {"that": [check["ansible.builtin.assert"]["that"][-1]]},
+                }
+            ],
+        }
+    ]
+    path = tmp_path / "play.yml"
+    path.write_text(yaml.safe_dump(play))
+    result = subprocess.run(
+        [playbook_bin, "-i", "localhost,", str(path)],
+        check=False,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "ANSIBLE_NOCOWS": "1", "ANSIBLE_LOCALHOST_WARNING": "0"},
+    )
+    assert (result.returncode == 0) is accepted, result.stdout[-2000:]
 
 
 def test_ansible_toolchain_is_opt_in_and_hash_locked() -> None:
