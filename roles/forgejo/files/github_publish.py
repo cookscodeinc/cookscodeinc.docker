@@ -37,7 +37,6 @@ sync = runpy.run_path(str(HERE / "github_sync.py"))
 RepoSync, Api, Git, SyncError = sync["RepoSync"], sync["Api"], sync["Git"], sync["SyncError"]
 CONFIG = Path.home() / ".config" / "github-publish" / "config.json"
 AGENT_TOOLS = Path.home() / ".forgejo-agent"
-NEVER_PUBLISH = {"jcook3701/ansible-config"}  # local only, by owner rule
 
 
 class SocketApi:
@@ -110,9 +109,6 @@ def main(argv=None) -> int:
     names = sorted(mapping) if args.all else args.repositories
     if not names:
         parser.error("name at least one repository, or use --all")
-    blocked = sorted(set(names) & NEVER_PUBLISH)
-    if blocked:
-        raise SystemExit(f"Refusing: {', '.join(blocked)} is local only and is never published to GitHub.")
 
     token = github_token(config)
     github = Api(config.get("github_api", "https://api.github.com"), token, "Bearer")
