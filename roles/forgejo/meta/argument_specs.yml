@@ -230,6 +230,18 @@ argument_specs:
         type: "int"
         default: 300
         description: "Seconds before an idle tunnel is closed."
+      forgejo_ci_log_relay_enabled:
+        type: "bool"
+        default: false
+        description: "Serve finished Actions job logs of the agent's repositories over a read-only local socket."
+      forgejo_ci_log_relay_root:
+        type: "str"
+        default: ""
+        description: "Host path of Forgejo's actions_log storage directory (inside the data volume)."
+      forgejo_ci_log_relay_max_bytes:
+        type: "int"
+        default: 1048576
+        description: "Largest log tail returned per request, in bytes (1 KiB to 16 MiB)."
       forgejo_pages_enabled:
         type: "bool"
         default: false
@@ -274,6 +286,9 @@ argument_specs:
     options: *forgejo_options
   ci_package_proxy:
     short_description: "Install or update the allowlisted package proxy for the isolated CI guest."
+    options: *forgejo_options
+  ci_log_relay:
+    short_description: "Install or update the read-only CI log relay for the local agent."
     options: *forgejo_options
   pages:
     short_description: "Install the optional local static preview publisher."

@@ -56,6 +56,10 @@
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/ci_package_proxy_remove.yml"
   when: not ansible_check_mode
 
+- name: "Remove the optional CI log relay"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/ci_log_relay_remove.yml"
+  when: not ansible_check_mode
+
 - name: Remove the local static preview publisher
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/pages_remove.yml"
   when: not ansible_check_mode
