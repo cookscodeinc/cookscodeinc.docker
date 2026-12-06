@@ -171,11 +171,14 @@ def publish(config: dict[str, Any], password: str) -> None:
             continue
         run = max(candidates, key=lambda r: r["index_in_repo"])
         index = int(run["index_in_repo"])
+        # Forgejo 15 artifact handlers resolve the global action run ID,
+        # unlike the human-facing run page which resolves its repository index.
+        run_id = int(run["id"])
         link = state / alias
         version = state / f"{alias}-{head}-{index}"
         if link.is_symlink() and link.resolve() == version:
             continue
-        data = read(web, base, "", f"/{repo}/actions/runs/{index}/artifacts/pages")
+        data = read(web, base, "", f"/{repo}/actions/runs/{run_id}/artifacts/pages")
         with tempfile.TemporaryDirectory(dir=state) as scratch:
             stage = Path(scratch) / "site"
             stage.mkdir(mode=0o755)

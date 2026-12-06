@@ -4,10 +4,12 @@
 
 import importlib.util
 import io
+import json
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -39,6 +41,48 @@ class PagesTest(unittest.TestCase):
             )
             self.assertEqual((path / "index.html").read_bytes(), b"hello")
             self.assertEqual((path / "assets/style.css").read_bytes(), b"body{}")
+
+    def test_download_uses_global_run_id(self) -> None:
+        head = "a" * 40
+        run = {
+            "id": 1083,
+            "index_in_repo": 26,
+            "workflow_id": "pages.yml",
+            "event": "push",
+            "prettyref": "develop",
+            "commit_sha": head,
+            "status": "success",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            config = {
+                "base": "http://127.0.0.1:3300",
+                "username": "fixture",
+                "state": directory,
+                "sites": [
+                    {"repository": "owner/repo", "alias": "site", "branch": "develop"}
+                ],
+            }
+            with (
+                patch.object(PAGES, "session"),
+                patch.object(
+                    PAGES,
+                    "read",
+                    side_effect=[
+                        json.dumps({"commit": {"id": head}}).encode(),
+                        json.dumps({"workflow_runs": [run]}).encode(),
+                        artifact([("index.html", b"hello")]),
+                        json.dumps({"commit": {"id": head}}).encode(),
+                    ],
+                ) as reader,
+            ):
+                PAGES.publish(config, "synthetic")
+                self.assertEqual(
+                    reader.call_args_list[2].args[3],
+                    "/owner/repo/actions/runs/1083/artifacts/pages",
+                )
+            self.assertEqual(
+                (Path(directory) / "site/index.html").read_bytes(), b"hello"
+            )
 
     def test_reject_unsafe_paths(self) -> None:
         for name in (
