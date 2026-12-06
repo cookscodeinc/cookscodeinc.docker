@@ -36,11 +36,23 @@ class PagesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             PAGES.unpack(
-                artifact([("index.html", b"hello"), ("assets/style.css", b"body{}")]),
+                artifact(
+                    [
+                        ("index.html", b"hello"),
+                        ("assets/style.css", b"body{}"),
+                        (".well-known/appspecific/com.chrome.devtools.json", b"{}"),
+                    ]
+                ),
                 path,
             )
             self.assertEqual((path / "index.html").read_bytes(), b"hello")
             self.assertEqual((path / "assets/style.css").read_bytes(), b"body{}")
+            self.assertEqual(
+                (
+                    path / ".well-known/appspecific/com.chrome.devtools.json"
+                ).read_bytes(),
+                b"{}",
+            )
 
     def test_download_uses_global_run_id(self) -> None:
         head = "a" * 40
@@ -100,6 +112,8 @@ class PagesTest(unittest.TestCase):
             "/outside",
             "foo/../../outside",
             ".git/config",
+            ".well-known/.git/config",
+            "nested/.well-known/file",
             "a\\b",
         ):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:

@@ -65,7 +65,10 @@ def unpack(data: bytes, destination: Path) -> None:
                 or not path.parts
                 or "\\" in entry.filename
                 or path in seen
-                or any(p.startswith(".") for p in path.parts)
+                or any(
+                    part.startswith(".") and not (i == 0 and part == ".well-known")
+                    for i, part in enumerate(path.parts)
+                )
                 or mode not in (0, stat.S_IFREG, stat.S_IFDIR)
             ):
                 raise ValueError("Unsafe site archive path")
