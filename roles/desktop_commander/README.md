@@ -239,6 +239,7 @@ other applications may still depend on it.
 | `desktop_commander_codex_auth_required` | bool | Verify an existing subscription login after installation. | `false` |
 | `desktop_commander_codex_enrollment_approved` | bool | Explicit approval for the standalone owner enrollment entry. | `false` |
 | `desktop_commander_install_deepseek` | bool | Install the locked DeepSeek Harness (`dsh`) CLI in the development image. | `false` |
+| `desktop_commander_install_ansible` | bool | Install the hash-locked Ansible toolchain of the native CI image in the development image. | `false` |
 | `desktop_commander_deepseek_provider` | str | `api` (paid DeepSeek API) or `ollama` (local Ollama server). | `api` |
 | `desktop_commander_deepseek_api_key` | str | Vault-managed DeepSeek API key; empty keeps the existing key. | `""` |
 | `desktop_commander_deepseek_ollama_url` | str | Ollama OpenAI-compatible endpoint ending in `/v1`. | `""` |
@@ -782,6 +783,20 @@ additional network permission is provisioned. Use only explicitly approved
 provider routing and scoped task inputs. The operator-only Git commit/push
 and review workflow remains unchanged.
 
+
+### Optional Ansible toolchain
+
+Set `desktop_commander_build_development_image: true` and
+`desktop_commander_install_ansible: true` to install the Ansible toolchain
+of the native Forgejo CI image (ansible-core 2.19.15, ansible-lint 26.11.1,
+pytest and molecule) from `files/ansible_toolchain/requirements.lock`, with
+every package hash-verified. Agents can then syntax-check, lint and test
+playbooks, roles and collections locally with the same versions CI uses.
+The image adds no inventory, SSH keys, Vault password or other credentials,
+so installing it gives the container no new access to other hosts; the
+container's existing network and privilege limits still apply. Ansible checks the
+installed version as part of deployment. Keep the lock identical to the CI
+image's lock when either is upgraded.
 
 ### Optional DeepSeek Harness
 

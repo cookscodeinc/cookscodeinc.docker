@@ -160,6 +160,22 @@ RUN cd /opt/cookscodeinc/deepseek-cli \
 ENV NARB_DISABLE_NATIVE_CACHE="1"
 {% endif %}
 
+{% if desktop_commander_install_ansible | default(false) | bool %}
+# Hash-locked Ansible toolchain, identical to the native CI image, for local
+# syntax checks, linting and tests. No inventory, SSH keys or Vault material.
+COPY ansible_toolchain/ /opt/cookscodeinc/ansible-toolchain/
+RUN python3 -m venv /opt/cookscodeinc/ansible \
+    && /opt/cookscodeinc/ansible/bin/pip install --no-cache-dir --no-input \
+        --require-hashes -r /opt/cookscodeinc/ansible-toolchain/requirements.lock \
+    && for tool in ansible ansible-config ansible-doc ansible-galaxy \
+        ansible-inventory ansible-lint ansible-playbook; do \
+        ln -s "/opt/cookscodeinc/ansible/bin/${tool}" "/usr/local/bin/${tool}"; \
+    done \
+    && test "$(/opt/cookscodeinc/ansible/bin/python -c 'import importlib.metadata as m; print(m.version("ansible-core"))')" = "2.19.15" \
+    && ansible-lint --version
+ENV ANSIBLE_NOCOWS="1"
+{% endif %}
+
 {% if desktop_commander_install_agent_tools | default(false) | bool %}
 # ---------------------------------------------------------------------------
 # Optional portable local agent integrations
