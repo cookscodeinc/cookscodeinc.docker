@@ -49,6 +49,24 @@
     - not ansible_check_mode
   become: true
 
+- name: "Verify the locked Ansible toolchain inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "ansible-playbook"
+      - "--version"
+  register: desktop_commander_ansible_version
+  changed_when: false
+  failed_when: >-
+    desktop_commander_ansible_version.rc != 0
+    or "core 2.19.15" not in desktop_commander_ansible_version.stdout_lines[0]
+  when:
+    - desktop_commander_install_ansible | bool
+    - not ansible_check_mode
+  become: true
+
 - name: "Configure the DeepSeek Harness model route"
   ansible.builtin.include_tasks: "configure/06_deepseek.yml"
   when:

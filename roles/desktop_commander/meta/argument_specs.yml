@@ -77,6 +77,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Install the integrity-locked DeepSeek Harness (dsh) CLI into the development image."
+      desktop_commander_install_ansible:
+        type: "bool"
+        default: false
+        description: "Install the hash-locked Ansible toolchain of the native CI image into the development image."
       desktop_commander_deepseek_provider:
         type: "str"
         default: "api"

@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    desktop_commander - add optional desktop_commander_install_ansible to install
+    the hash-locked Ansible toolchain of the native CI image in the development image.

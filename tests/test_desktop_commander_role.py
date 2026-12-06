@@ -494,6 +494,38 @@ def test_codex_cli_is_opt_in_and_integrity_locked() -> None:
     assert "codex login" not in enabled
 
 
+def test_ansible_toolchain_is_opt_in_and_hash_locked() -> None:
+    context = desktop_commander_context()
+    assert context["desktop_commander_install_ansible"] is False
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "ansible_toolchain" not in disabled
+    context["desktop_commander_install_ansible"] = True
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY ansible_toolchain/ /opt/cookscodeinc/ansible-toolchain/" in enabled
+    assert "--require-hashes -r /opt/cookscodeinc/ansible-toolchain/" in enabled
+    assert '= "2.19.15"' in enabled
+    for secret in (
+        "ansible_vault_password",
+        "vault_password_file",
+        "--vault-",
+        "id_rsa",
+        "id_ed25519",
+        "--inventory",
+    ):
+        assert secret not in enabled.lower()
+    lock = DESKTOP_COMMANDER_ROLE / "files/ansible_toolchain/requirements.lock"
+    lines = [line for line in lock.read_text().splitlines() if line.strip()]
+    assert lines
+    for line in lines:
+        name, _, rest = line.partition("==")
+        assert name and "--hash=sha256:" in rest, line
+    pins = {
+        line.split("==")[0].lower(): line.split("==")[1].split()[0] for line in lines
+    }
+    assert pins["ansible-core"] == "2.19.15"
+    assert pins["ansible-lint"] == "26.11.1"
+
+
 def test_website_verification_toolchain_is_opt_in() -> None:
     """Keep web testing optional and preserve the sandbox."""
     context = desktop_commander_context()
