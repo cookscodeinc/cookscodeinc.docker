@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect managed guest runtime manager
+  ansible.builtin.stat:
+    path: "/opt/cookscodeinc-application-preview/application_preview.py"
+  register: application_preview_program
+  become: true
+- name: Remove exact managed application resources
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "/opt/cookscodeinc-application-preview/application_preview.py"
+      - "remove"
+      - "{{ application_preview_alias }}"
+  register: application_preview_removal
+  changed_when: (application_preview_removal.stdout | from_json).changed
+  when: application_preview_program.stat.exists
+  become: true

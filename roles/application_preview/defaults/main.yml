@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+application_preview_approved: false
+application_preview_guest_uuid: ""
+application_preview_alias: ""
+application_preview_image_id: ""
+application_preview_revision: ""
+application_preview_port: 8080
+application_preview_relay_port: 18080
+application_preview_health_path: "/"
+application_preview_health_status: 200
+application_preview_args: []
+application_preview_state: "present"
