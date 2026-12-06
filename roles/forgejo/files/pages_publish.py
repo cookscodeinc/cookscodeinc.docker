@@ -48,12 +48,9 @@ def read(
 def unpack(data: bytes, destination: Path) -> None:
     """Reject archive traversal, special files, duplicate paths and excess size."""
     with zipfile.ZipFile(io.BytesIO(data)) as outer:
-        if (
-            outer.namelist() != ["pages/site.zip"]
-            or outer.infolist()[0].file_size > LIMIT
-        ):
+        if outer.namelist() != ["site.zip"] or outer.infolist()[0].file_size > LIMIT:
             raise ValueError("Unexpected artifact contents")
-        inner = outer.read("pages/site.zip")
+        inner = outer.read("site.zip")
     with zipfile.ZipFile(io.BytesIO(inner)) as archive:
         entries = archive.infolist()
         if len(entries) > 10000 or sum(x.file_size for x in entries) > LIMIT:
