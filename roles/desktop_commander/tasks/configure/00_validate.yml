@@ -34,6 +34,22 @@
     fail_msg: "Codex CLI installation requires the development image."
   when: desktop_commander_install_codex | bool
 
+- name: "Validate the optional DeepSeek Harness configuration"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+      - desktop_commander_deepseek_provider in ["api", "ollama"]
+      - desktop_commander_deepseek_api_key is match("^[A-Za-z0-9._-]*$")
+      - >-
+        desktop_commander_deepseek_provider != "ollama"
+        or (desktop_commander_deepseek_ollama_url is match("^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?/v1$")
+            and desktop_commander_deepseek_ollama_model is match("^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"))
+    fail_msg: >-
+      DeepSeek Harness requires the development image, provider "api" or "ollama",
+      and for Ollama an endpoint ending in /v1 plus a model tag.
+  when: desktop_commander_install_deepseek | bool
+  no_log: true
+
 - name: "Require the development image for website testing tools"
   ansible.builtin.assert:
     that:

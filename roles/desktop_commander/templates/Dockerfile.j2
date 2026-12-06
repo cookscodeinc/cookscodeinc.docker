@@ -144,6 +144,22 @@ RUN cd /opt/cookscodeinc/codex-cli \
     && npm cache clean --force
 {% endif %}
 
+{% if desktop_commander_install_deepseek | default(false) | bool %}
+# Pinned DeepSeek Harness (dsh); no API key or account login in the image.
+# Native add-ons load in place: the container /tmp is noexec, so dsh's /tmp
+# native-binary cache must stay off.
+COPY deepseek_cli/ /opt/cookscodeinc/deepseek-cli/
+RUN cd /opt/cookscodeinc/deepseek-cli \
+    && chmod 0755 . \
+    && chmod 0644 package.json package-lock.json configure.py \
+    && npm ci --ignore-scripts --omit=dev --no-audit --no-fund \
+    && chmod -R a+rX node_modules \
+    && ln -s /opt/cookscodeinc/deepseek-cli/node_modules/.bin/dsh /usr/local/bin/dsh \
+    && test "$(NARB_DISABLE_NATIVE_CACHE=1 dsh --version)" = "0.2.2-rc.5" \
+    && npm cache clean --force
+ENV NARB_DISABLE_NATIVE_CACHE="1"
+{% endif %}
+
 {% if desktop_commander_install_agent_tools | default(false) | bool %}
 # ---------------------------------------------------------------------------
 # Optional portable local agent integrations
