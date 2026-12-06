@@ -58,6 +58,20 @@ jobs:
                   st3, b3 = call("PATCH", base.replace("?api-version", "?artifactName=probe-site&api-version"),
                                  json.dumps({"Size": len(data)}).encode())
                   results.append(f"finalize {st3} {b3[:120]!r}")
+                  if st2 == 200 and st3 == 200:
+                      listing = container.replace("/upload", "/download_url") + "?itemPath=probe-site"
+                      st4, b4 = call("GET", listing)
+                      results.append(f"list {st4}")
+                      if st4 == 200:
+                          items = json.loads(b4)["value"]
+                          item = next(x for x in items if x["path"] == "probe-site/index.html")
+                          download = origin + "/" + item["contentLocation"].split("/", 3)[3]
+                          st5, b5 = call("GET", download)
+                          results.append(f"download {st5} exact={b5 == data}")
+                          if st5 != 200 or b5 != data:
+                              raise SystemExit("download content mismatch")
+                      else:
+                          raise SystemExit("artifact listing failed")
           for i, line in enumerate(results):
               body = json.dumps({"context": "art-%02d" % i, "state": "success", "description": line[:250]}).encode()
               req = urllib.request.Request(f"http://192.168.253.65:13300/api/v1/repos/{os.environ['REPOSITORY']}/statuses/{os.environ['SHA']}",
