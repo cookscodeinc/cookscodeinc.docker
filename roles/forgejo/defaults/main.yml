@@ -62,6 +62,6 @@ forgejo_ci_package_proxy_max_clients: 64
 forgejo_ci_package_proxy_idle_timeout: 300
 forgejo_pages_enabled: false
 forgejo_pages_port: 4000
-forgejo_pages_username: ""
-forgejo_pages_token: ""
+forgejo_pages_username: "forgejo-pages"
+forgejo_pages_email: "forgejo-pages@localhost.invalid"
 forgejo_pages_sites: []

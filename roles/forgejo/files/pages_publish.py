@@ -3,6 +3,7 @@
 """Publish only successful protected-branch static artifacts to local sites."""
 
 import base64
+import http.cookiejar
 import io
 import json
 import os
@@ -11,6 +12,8 @@ import shutil
 import stat
 import sys
 import tempfile
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -81,29 +84,69 @@ def unpack(data: bytes, destination: Path) -> None:
             raise ValueError("Missing site index")
 
 
-def publish(config: dict[str, Any], token: str) -> None:
+def session(base: str, username: str, password: str) -> urllib.request.OpenerDirector:
+    """Authenticate to the web artifact route using a restricted account."""
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        NoRedirect(),
+        urllib.request.HTTPCookieProcessor(jar),
+    )
+    with opener.open(base + "/user/login", timeout=30) as response:
+        response.read(1024 * 1024)
+    csrf = next((cookie.value for cookie in jar if cookie.name == "_csrf"), None)
+    if not csrf:
+        raise ValueError("Missing login CSRF cookie")
+    payload = urllib.parse.urlencode(
+        {"user_name": username, "password": password, "_csrf": csrf}
+    ).encode()
+    try:
+        with opener.open(
+            urllib.request.Request(
+                base + "/user/login",
+                data=payload,
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "X-CSRF-Token": csrf,
+                },
+            ),
+            timeout=30,
+        ) as response:
+            response.read(1024 * 1024)
+    except urllib.error.HTTPError as error:
+        if error.code not in (302, 303):
+            raise
+    return opener
+
+
+def publish(config: dict[str, Any], password: str) -> None:
     """Refresh configured sites; retain last verified version on failure."""
     base = config["base"].rstrip("/")
     if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", base):
         raise ValueError("Forgejo must be loopback")
     auth = (
         "Basic "
-        + base64.b64encode((config["username"] + ":" + token).encode()).decode()
+        + base64.b64encode((config["username"] + ":" + password).encode()).decode()
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    web = session(base, config["username"], password)
     state = Path(config["state"])
     aliases = set()
     for site in config["sites"]:
         repo, alias = site["repository"], site["alias"]
         if not REPO.fullmatch(repo) or any(p in (".", "..") for p in repo.split("/")):
             raise ValueError("Invalid repository")
-        if not LABEL.fullmatch(alias) or alias in aliases:
+        if (
+            not LABEL.fullmatch(alias)
+            or alias in aliases
+            or site.get("branch", "main") not in ("main", "master")
+        ):
             raise ValueError("Invalid or duplicate site alias")
         aliases.add(alias)
     for site in config["sites"]:
         repo, alias = site["repository"], site["alias"]
         root = "/api/v1/repos/" + repo
-        branch = "main"
+        branch = site.get("branch", "main")
         head = json.loads(read(opener, base, auth, root + "/branches/" + branch))[
             "commit"
         ]["id"]
@@ -129,7 +172,7 @@ def publish(config: dict[str, Any], token: str) -> None:
         version = state / f"{alias}-{head}-{index}"
         if link.is_symlink() and link.resolve() == version:
             continue
-        data = read(opener, base, auth, f"/{repo}/actions/runs/{index}/artifacts/pages")
+        data = read(web, base, "", f"/{repo}/actions/runs/{index}/artifacts/pages")
         with tempfile.TemporaryDirectory(dir=state) as scratch:
             stage = Path(scratch) / "site"
             stage.mkdir(mode=0o755)

@@ -34,7 +34,7 @@
     - "/etc/systemd/system/cookscodeinc-forgejo-pages-publish.timer"
     - "/etc/systemd/system/cookscodeinc-forgejo-pages-publish.service"
     - "/etc/systemd/system/cookscodeinc-forgejo-pages-serve.service"
-    - "/etc/cookscodeinc-forgejo-pages"
+    - "/etc/cookscodeinc-forgejo-pages/config.json"
     - "/opt/cookscodeinc-forgejo-pages"
   loop_control:
     loop_var: forgejo_pages_remove_path

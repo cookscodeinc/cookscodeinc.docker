@@ -264,7 +264,7 @@ See [docs/ci-package-proxy.md](docs/ci-package-proxy.md) for the design, workflo
 
 ## Local static previews (optional)
 
-The publisher reads the exact current main revision's successful
+The publisher reads the exact current release revision's successful
 `pages.yml` push artifact from Forgejo, validates and extracts it, and
 serves it at `http://<alias>.localhost:4000/`. It does not publish to
 GitHub or expose an external interface. Only explicitly configured
@@ -274,10 +274,10 @@ repositories are served; confidential builds must not be included.
 | --- | --- | --- | --- |
 | `forgejo_pages_enabled` | bool | Enable the local publisher. | `false` |
 | `forgejo_pages_port` | int | Loopback preview port. | `4000` |
-| `forgejo_pages_username` | str | Dedicated read-only Forgejo account. | `""` |
-| `forgejo_pages_token` | str | Protected read-only Forgejo token. | `""` |
-| `forgejo_pages_sites` | list | Approved repository and alias pairs. | `[]` |
+| `forgejo_pages_username` | str | Dedicated read-only Forgejo account. | `"forgejo-pages"` |
+| `forgejo_pages_email` | str | Dedicated local preview identity email. | `"forgejo-pages@localhost.invalid"` |
+| `forgejo_pages_sites` | list | Approved repository and alias pairs, optional release branch (main or master). | `[]` |
 
 The workflow uses `pages_upload.py` to upload the completed static site
 as the artifact named `pages`. Disabling the publisher stops both
-services and removes credentials, retaining published data.
+services and retains protected enrollment credentials and published data for reactivation. The account is restricted to read-only access to the configured repositories.
