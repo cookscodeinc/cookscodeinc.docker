@@ -13,6 +13,8 @@ forgejo_hostname: "127.0.0.1"
 forgejo_external_url: "http://127.0.0.1:3300/"
 forgejo_http_port: 3300
 forgejo_ssh_port: 2322
+# Native Forgejo Actions (CI). On in production since 2026-12-05; false disables CI.
+forgejo_actions_enabled: true
 forgejo_teardown_confirm: false
 forgejo_initialize: false
 forgejo_admin_reconcile_password: false

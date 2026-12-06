@@ -56,6 +56,10 @@ argument_specs:
         type: "int"
         description: "Published SSH port."
         default: 2322
+      forgejo_actions_enabled:
+        type: "bool"
+        description: "Enable native Forgejo Actions (CI runners and workflows); false disables CI."
+        default: true
       forgejo_teardown_confirm:
         type: "bool"
         description: "Explicit confirmation for destructive teardown."

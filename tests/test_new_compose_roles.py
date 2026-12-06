@@ -154,7 +154,9 @@ def test_forgejo_private_local_only() -> None:
     assert env["FORGEJO__service__DISABLE_REGISTRATION"] == "true"
     assert env["FORGEJO__service__REQUIRE_SIGNIN_VIEW"] == "true"
     assert env["FORGEJO__repository__FORCE_PRIVATE"] == "true"
-    assert env["FORGEJO__actions__ENABLED"] == "false"
+    # Native Actions is the owner-approved local CI (live since 2026-12-05);
+    # forgejo_actions_enabled: false still turns it off (tests/test_forgejo_compose.py).
+    assert env["FORGEJO__actions__ENABLED"] == "true"
     assert env["FORGEJO__security__INSTALL_LOCK"] == "true"
     assert env["FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION"] == "false"
     assert env["FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION_API"] == "false"
