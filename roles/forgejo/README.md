@@ -22,6 +22,7 @@ Ansible enforces the declared settings through the Compose environment.
 | `forgejo_external_url` | str | Local base URL with trailing slash. | `"http://127.0.0.1:3300/"` |
 | `forgejo_http_port` | int | Host HTTP port. | `3300` |
 | `forgejo_ssh_port` | int | Host SSH port. | `2322` |
+| `forgejo_actions_enabled` | bool | Native Forgejo Actions (CI); `false` disables CI. | `true` |
 | `forgejo_teardown_confirm` | bool | Required for destructive teardown. | `false` |
 | `forgejo_initialize` | bool | Explicit owner-authorized first administrator enrollment. | `false` |
 | `forgejo_admin_reconcile_password` | bool | Explicitly reconcile the sole matching bootstrap administrator. | `false` |
