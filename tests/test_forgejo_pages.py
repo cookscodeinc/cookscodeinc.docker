@@ -27,7 +27,7 @@ def artifact(entries: list[tuple[str | zipfile.ZipInfo, bytes]]) -> bytes:
             archive.writestr(name, content)
     outer = io.BytesIO()
     with zipfile.ZipFile(outer, "w") as archive:
-        archive.writestr("pages/site.zip", inner.getvalue())
+        archive.writestr("site.zip", inner.getvalue())
     return outer.getvalue()
 
 
@@ -83,6 +83,16 @@ class PagesTest(unittest.TestCase):
             self.assertEqual(
                 (Path(directory) / "site/index.html").read_bytes(), b"hello"
             )
+
+    def test_reject_wrong_outer_layout(self) -> None:
+        for names in (["pages/site.zip"], ["other.zip"], ["site.zip", "extra"]):
+            with self.subTest(names=names), tempfile.TemporaryDirectory() as directory:
+                outer = io.BytesIO()
+                with zipfile.ZipFile(outer, "w") as archive:
+                    for name in names:
+                        archive.writestr(name, b"invalid")
+                with self.assertRaisesRegex(ValueError, "Unexpected artifact contents"):
+                    PAGES.unpack(outer.getvalue(), Path(directory))
 
     def test_reject_unsafe_paths(self) -> None:
         for name in (
