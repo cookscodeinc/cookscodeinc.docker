@@ -120,6 +120,21 @@
   register: desktop_commander_home_status
   become: true
 
+# A traverse-only ACL entry (for example the owner's inbox access) shows up as
+# mode 0710: stat reports the ACL mask in the group bits. Accept it only when
+# every ACL entry grants nothing beyond traversal to a named user.
+- name: "Read the dedicated home ACL when the mode shows an ACL mask"
+  ansible.builtin.command:
+    argv:
+      - "getfacl"
+      - "--omit-header"
+      - "--absolute-names"
+      - "{{ desktop_commander_host_home }}"
+  register: desktop_commander_home_acl
+  changed_when: false
+  when: desktop_commander_home_status.stat.mode | default("") == "0710"
+  become: true
+
 - name: "Verify dedicated account ownership, permissions, and path"
   ansible.builtin.assert:
     that:
@@ -130,8 +145,22 @@
       - desktop_commander_home_status.stat.isdir | default(false)
       - not (desktop_commander_home_status.stat.islnk | default(false))
       - desktop_commander_home_status.stat.pw_name | default("") == desktop_commander_system_user
-      - desktop_commander_home_status.stat.mode | default("") == "0700"
-    fail_msg: "The dedicated home must exist, belong to chat-gpt, and have mode 0700."
+      - >-
+        desktop_commander_home_status.stat.mode | default("") == "0700"
+        or (desktop_commander_home_status.stat.mode | default("") == "0710"
+            and desktop_commander_home_acl_entries | length > 0
+            and (desktop_commander_home_acl_entries
+                 | reject('in', ['user::rwx', 'group::---', 'mask::--x', 'other::---'])
+                 | reject('match', '^user:[^:]+:--x$') | list | length) == 0
+            and (desktop_commander_home_acl_entries
+                 | select('match', '^user:[^:]+:--x$') | list | length) > 0)
+    fail_msg: >-
+      The dedicated home must exist, belong to chat-gpt, and have mode 0700, or 0710 only through
+      traverse-only (--x) ACL entries for named users.
+  vars:
+    desktop_commander_home_acl_entries: >-
+      {{ (desktop_commander_home_acl.stdout_lines | default([]))
+         | map('trim') | reject('equalto', '') | list }}
 
 # Docker Compose bind mounts include nested host mounts by default. Reject
 # nested mount points instead of accidentally exposing extra host filesystems.
