@@ -95,20 +95,23 @@ def session(base: str, username: str, password: str) -> urllib.request.OpenerDir
     with opener.open(base + "/user/login", timeout=30) as response:
         response.read(1024 * 1024)
     csrf = next((cookie.value for cookie in jar if cookie.name == "_csrf"), None)
-    if not csrf:
-        raise ValueError("Missing login CSRF cookie")
-    payload = urllib.parse.urlencode(
-        {"user_name": username, "password": password, "_csrf": csrf}
-    ).encode()
+    fields = {"user_name": username, "password": password}
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Origin": base,
+        "Referer": base + "/user/login",
+        "Sec-Fetch-Site": "same-origin",
+    }
+    if csrf:
+        fields["_csrf"] = csrf
+        headers["X-CSRF-Token"] = csrf
+    payload = urllib.parse.urlencode(fields).encode()
     try:
         with opener.open(
             urllib.request.Request(
                 base + "/user/login",
                 data=payload,
-                headers={
-                    "Content-Type": "application/x-www-form-urlencoded",
-                    "X-CSRF-Token": csrf,
-                },
+                headers=headers,
             ),
             timeout=30,
         ) as response:
