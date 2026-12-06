@@ -1,0 +1,148 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Optional read-only CI log relay: lets the local agent read finished Forgejo Actions job logs
+# of its approved repositories through ~/.forgejo-ci-logs.sock, the way `gh run view --log` works
+# on GitHub. Self-contained: it never renders or restarts the Forgejo container.
+# See docs/ci-log-relay.md.
+- name: "Validate CI log relay inputs"
+  ansible.builtin.assert:
+    that:
+      - forgejo_agent_host_user is match('^[a-z_][a-z0-9_-]{0,31}$')
+      - forgejo_agent_host_home is match('^/home/[^/]+$')
+      - forgejo_agent_repositories | length > 0
+      - forgejo_ci_log_relay_root is match('^/[^/].*[^/]$')
+      - "'..' not in forgejo_ci_log_relay_root.split('/')"
+      - forgejo_ci_log_relay_max_bytes | int >= 1024
+      - forgejo_ci_log_relay_max_bytes | int <= 16777216
+    quiet: true
+
+- name: "Inspect the Forgejo Actions log storage"
+  ansible.builtin.stat:
+    path: "{{ forgejo_ci_log_relay_root }}"
+    follow: false
+  register: forgejo_ci_log_root
+  become: true
+
+- name: "Require the log storage to be a real directory"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_log_root.stat.isdir | default(false)
+      - not forgejo_ci_log_root.stat.islnk | default(false)
+    fail_msg: >-
+      {{ forgejo_ci_log_relay_root }} is not Forgejo's actions_log directory. Point
+      forgejo_ci_log_relay_root at <Forgejo data volume>/actions_log on the host.
+
+- name: "Install zstd to read compressed logs"
+  ansible.builtin.package:
+    name: "zstd"
+    state: present
+  become: true
+
+- name: "Create the CI log relay program and configuration directories"
+  ansible.builtin.file:
+    path: "{{ forgejo_ci_log_relay_dir }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  loop:
+    - "{{ forgejo_ci_log_relay_paths.install }}"
+    - "{{ forgejo_ci_log_relay_paths.config }}"
+  loop_control:
+    loop_var: forgejo_ci_log_relay_dir
+    label: "{{ forgejo_ci_log_relay_dir }}"
+  become: true
+
+- name: "Install the CI log relay"
+  ansible.builtin.copy:
+    src: "ci_log_relay.py"
+    dest: "{{ forgejo_ci_log_relay_paths.install }}/ci_log_relay.py"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+
+- name: "Write the CI log relay configuration"
+  ansible.builtin.template:
+    src: "ci-log-relay-config.json.j2"
+    dest: "{{ forgejo_ci_log_relay_paths.config }}/config.json"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+
+- name: "Validate the CI log relay configuration"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_ci_log_relay_paths.install }}/ci_log_relay.py"
+      - "--validate"
+      - "{{ forgejo_ci_log_relay_paths.config }}/config.json"
+  changed_when: false
+  become: true
+
+- name: "Install the CI log relay socket and service units"
+  ansible.builtin.template:
+    src: "{{ forgejo_ci_log_relay_unit.src }}"
+    dest: "/etc/systemd/system/{{ forgejo_ci_log_relay_unit.dest }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop:
+    - {src: "cookscodeinc-forgejo-ci-logs.socket.j2", dest: "cookscodeinc-forgejo-ci-logs.socket"}
+    - {src: "cookscodeinc-forgejo-ci-logs@.service.j2", dest: "cookscodeinc-forgejo-ci-logs@.service"}
+  loop_control:
+    loop_var: forgejo_ci_log_relay_unit
+    label: "{{ forgejo_ci_log_relay_unit.dest }}"
+  become: true
+  notify: "Restart Forgejo CI log relay socket"
+
+- name: "Verify the CI log relay units"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/systemd-analyze"
+      - "verify"
+      - "/etc/systemd/system/cookscodeinc-forgejo-ci-logs.socket"
+      - "/etc/systemd/system/cookscodeinc-forgejo-ci-logs@.service"
+  changed_when: false
+  become: true
+
+- name: "Install the agent log command"
+  ansible.builtin.copy:
+    src: "forgejo-log"
+    dest: "{{ forgejo_agent_host_home }}/.forgejo-agent/forgejo-log"
+    owner: "{{ forgejo_agent_host_user }}"
+    mode: "0700"
+  become: true
+
+- name: "Enable and start the CI log relay socket"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-ci-logs.socket"
+    daemon_reload: true
+    enabled: true
+    state: started
+  become: true
+
+- name: "Flush handlers so a changed socket is restarted before acceptance"
+  ansible.builtin.meta: flush_handlers
+
+- name: "Accept: an unlisted repository is refused through the live socket"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-c"
+      - >-
+        import json, socket, sys;
+        s = socket.socket(socket.AF_UNIX); s.settimeout(30);
+        s.connect(sys.argv[1]);
+        s.sendall(json.dumps({"repository": "not-approved/not-approved", "task": 1}).encode() + b"\n");
+        s.shutdown(socket.SHUT_WR);
+        r = json.loads(s.makefile("rb").readline());
+        sys.exit(0 if r == {"ok": False, "error": "repository is not available to the agent"} else 1)
+      - "{{ forgejo_agent_host_home }}/.forgejo-ci-logs.sock"
+  changed_when: false
+  become: true
+  become_user: "{{ forgejo_agent_host_user }}"
