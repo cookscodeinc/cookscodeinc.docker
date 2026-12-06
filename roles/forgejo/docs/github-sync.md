@@ -15,7 +15,7 @@ sync below, for the repositories you name:
 
 1. GitHub-owned branches (`cla-signatures`) are fast-forwarded into Forgejo.
 2. Open GitHub pull requests are imported as Forgejo pull requests (`github-pr-N`).
-3. `develop` and `main` (or the branches you pass with `--branch`) are pushed to
+3. `develop` and the release branch (`main` or `master`, or the branches you pass with `--branch`) are pushed to
    GitHub fast-forward only, and only if they changed. If GitHub has commits that
    Forgejo lacks, nothing is pushed: a Forgejo pull request `github-sync-<branch>`
    brings them home first.
