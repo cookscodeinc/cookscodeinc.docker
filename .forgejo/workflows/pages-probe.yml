@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Temporary: can a job upload an Actions artifact (legacy v3 protocol) without remote actions? Removed after use.
+name: pages-probe
+on:
+  push:
+    branches:
+      - feat-078-verify-artifact-chunk-integrity
+permissions:
+  contents: read
+jobs:
+  p2-artifact-upload:
+    runs-on: cookscodeinc-native-ci-bootstrap
+    container:
+      image: cookscodeinc/ci-python311:8b75d80eb53e-jq171-node24-ruby33
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - env:
+          JOB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 -I - <<'PY'
+          import base64, hashlib, json, os, urllib.request, urllib.error
+          results = []
+          url = os.environ.get("ACTIONS_RUNTIME_URL", "")
+          tok = os.environ.get("ACTIONS_RUNTIME_TOKEN", "")
+          results.append(f"runtime_url={url} token={'yes' if tok else 'no'} results_url={os.environ.get('ACTIONS_RESULTS_URL','')} run_id={os.environ['RUN_ID']}")
+          def call(method, u, body=None, ctype="application/json", extra=None):
+              h = {"Authorization": "Bearer " + tok, "Accept": "application/json;api-version=6.0-preview", "Content-Type": ctype}
+              h.update(extra or {})
+              req = urllib.request.Request(u, data=body, method=method, headers=h)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()[:200]
+              except Exception as e:
+                  return 0, repr(e)[:200].encode()
+          if url and tok:
+              base = url.rstrip("/") + f"/_apis/pipelines/workflows/{os.environ['RUN_ID']}/artifacts?api-version=6.0-preview"
+              st, body = call("POST", base, json.dumps({"Type": "actions_storage", "Name": "probe-site"}).encode())
+              results.append(f"create {st} {body[:160]!r}")
+              if st in (200, 201):
+                  container = json.loads(body)["fileContainerResourceUrl"]
+                  origin = "/".join(url.split("/")[:3])
+                  container = origin + "/" + container.split("/", 3)[3]
+                  results.append(f"container {container[:120]}")
+                  data = b"<h1>probe</h1>"
+                  st2, b2 = call("PUT", container + "?itemPath=probe-site/index.html", data, "application/octet-stream",
+                                 {"Content-Range": f"bytes 0-{len(data)-1}/{len(data)}",
+                                  "x-actions-results-md5": base64.b64encode(hashlib.md5(data).digest()).decode()})
+                  results.append(f"upload {st2} {b2[:120]!r}")
+                  st3, b3 = call("PATCH", base.replace("?api-version", "?artifactName=probe-site&api-version"),
+                                 json.dumps({"Size": len(data)}).encode())
+                  results.append(f"finalize {st3} {b3[:120]!r}")
+          for i, line in enumerate(results):
+              body = json.dumps({"context": "art-%02d" % i, "state": "success", "description": line[:250]}).encode()
+              req = urllib.request.Request(f"http://192.168.253.65:13300/api/v1/repos/{os.environ['REPOSITORY']}/statuses/{os.environ['SHA']}",
+                  data=body, method="POST",
+                  headers={"Authorization": "token " + os.environ["JOB_TOKEN"], "Content-Type": "application/json"})
+              urllib.request.urlopen(req, timeout=10)
+          print("\n".join(results))
+          if not (st in (200, 201) and st2 in (200, 201) and st3 in (200, 201)):
+              raise SystemExit("artifact upload failed")
+          PY
