@@ -46,6 +46,19 @@
     - desktop_commander_install_codex | bool
   become: true
 
+- name: "Stage the hash-locked Ansible toolchain build inputs"
+  ansible.builtin.copy:
+    src: "ansible_toolchain/"
+    dest: "{{ desktop_commander_directory.build }}/ansible_toolchain/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_ansible | bool
+  become: true
+
 - name: "Stage the integrity-locked DeepSeek Harness build inputs"
   ansible.builtin.copy:
     src: "deepseek_cli/"

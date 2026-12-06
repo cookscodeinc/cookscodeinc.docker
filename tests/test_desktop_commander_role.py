@@ -494,6 +494,38 @@ def test_codex_cli_is_opt_in_and_integrity_locked() -> None:
     assert "codex login" not in enabled
 
 
+def test_ansible_toolchain_is_opt_in_and_hash_locked() -> None:
+    context = desktop_commander_context()
+    assert context["desktop_commander_install_ansible"] is False
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "ansible_toolchain" not in disabled
+    context["desktop_commander_install_ansible"] = True
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY ansible_toolchain/ /opt/cookscodeinc/ansible-toolchain/" in enabled
+    assert "--require-hashes -r /opt/cookscodeinc/ansible-toolchain/" in enabled
+    assert '= "2.19.15"' in enabled
+    for secret in (
+        "ansible_vault_password",
+        "vault_password_file",
+        "--vault-",
+        "id_rsa",
+        "id_ed25519",
+        "--inventory",
+    ):
+        assert secret not in enabled.lower()
+    lock = DESKTOP_COMMANDER_ROLE / "files/ansible_toolchain/requirements.lock"
+    lines = [line for line in lock.read_text().splitlines() if line.strip()]
+    assert lines
+    for line in lines:
+        name, _, rest = line.partition("==")
+        assert name and "--hash=sha256:" in rest, line
+    pins = {
+        line.split("==")[0].lower(): line.split("==")[1].split()[0] for line in lines
+    }
+    assert pins["ansible-core"] == "2.19.15"
+    assert pins["ansible-lint"] == "26.11.1"
+
+
 def test_website_verification_toolchain_is_opt_in() -> None:
     """Keep web testing optional and preserve the sandbox."""
     context = desktop_commander_context()
@@ -562,7 +594,9 @@ def test_deepseek_patch_selects_the_model_route(provider: str) -> None:
         desktop_commander_deepseek_ollama_url="http://ollama:11434/v1",
         desktop_commander_deepseek_ollama_model="deepseek-r1:14b",
     )
-    patch = yaml.safe_load(render_template(DESKTOP_COMMANDER_ROLE, "deepseek.cordis.patch.yml.j2", context))
+    patch = yaml.safe_load(
+        render_template(DESKTOP_COMMANDER_ROLE, "deepseek.cordis.patch.yml.j2", context)
+    )
     assert isinstance(patch, list)
     if provider == "api":
         assert patch == []
@@ -573,24 +607,35 @@ def test_deepseek_patch_selects_the_model_route(provider: str) -> None:
     assert route["api"] == "openai-completions"
     assert route["apiKeyEnv"] == "OLLAMA_API_KEY"
     assert route["models"] == [{"id": "deepseek-r1:14b"}]
-    assert entries["agent-default-model"] == {"provider": "ollama", "model": "deepseek-r1:14b"}
+    assert entries["agent-default-model"] == {
+        "provider": "ollama",
+        "model": "deepseek-r1:14b",
+    }
 
 
 def test_deepseek_credentials_task_is_redacted() -> None:
-    tasks = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "tasks/configure/06_deepseek.yml").read_text())
+    tasks = yaml.safe_load(
+        (DESKTOP_COMMANDER_ROLE / "tasks/configure/06_deepseek.yml").read_text()
+    )
     invocation = tasks[0]["community.docker.docker_container_exec"]
     assert tasks[0]["no_log"] is True
     assert "stdin" in invocation
     assert "env" not in invocation
     assert invocation["argv"][-1] == "/opt/cookscodeinc/deepseek-cli/configure.py"
-    specs = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "meta/argument_specs.yml").read_text())
+    specs = yaml.safe_load(
+        (DESKTOP_COMMANDER_ROLE / "meta/argument_specs.yml").read_text()
+    )
     options = specs["argument_specs"]["main"]["options"]
     assert options["desktop_commander_deepseek_api_key"]["no_log"] is True
 
 
 def run_deepseek_configure(home: Path, request: dict[str, Any]) -> list[str]:
     result = subprocess.run(
-        [sys.executable, "-I", str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py")],
+        [
+            sys.executable,
+            "-I",
+            str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py"),
+        ],
         input=json.dumps(request),
         capture_output=True,
         text=True,
@@ -606,13 +651,20 @@ def test_deepseek_configure_updates_only_managed_values(tmp_path: Path) -> None:
     dsh.mkdir(mode=0o700)
     (dsh / ".env").write_text("KEEP_ME=1\nexport DEEPSEEK_API_KEY=old\n")
     first = run_deepseek_configure(
-        tmp_path, {"patch": "[]\n", "set": {"DEEPSEEK_API_KEY": "sk-new"}, "unset": ["OLLAMA_API_KEY"]}
+        tmp_path,
+        {
+            "patch": "[]\n",
+            "set": {"DEEPSEEK_API_KEY": "sk-new"},
+            "unset": ["OLLAMA_API_KEY"],
+        },
     )
     assert first == ["changed", "api-key-configured=true"]
     assert (dsh / ".env").read_text() == "KEEP_ME=1\nDEEPSEEK_API_KEY=sk-new\n"
     assert (dsh / "cordis.patch.yml").read_text() == "[]\n"
     assert (dsh / ".env").stat().st_mode & 0o777 == 0o600
-    again = run_deepseek_configure(tmp_path, {"patch": "[]\n", "set": {}, "unset": ["OLLAMA_API_KEY"]})
+    again = run_deepseek_configure(
+        tmp_path, {"patch": "[]\n", "set": {}, "unset": ["OLLAMA_API_KEY"]}
+    )
     assert again == ["ok", "api-key-configured=true"]
     assert "sk-new" not in "".join(first + again)
 
@@ -624,7 +676,11 @@ def test_deepseek_configure_refuses_symlinked_files(tmp_path: Path) -> None:
     target.write_text("untouched\n")
     (dsh / "cordis.patch.yml").symlink_to(target)
     result = subprocess.run(
-        [sys.executable, "-I", str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py")],
+        [
+            sys.executable,
+            "-I",
+            str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py"),
+        ],
         input=json.dumps({"patch": "[]\n"}),
         capture_output=True,
         text=True,
