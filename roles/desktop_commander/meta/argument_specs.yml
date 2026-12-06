@@ -73,6 +73,30 @@ argument_specs:
         type: "bool"
         default: false
         description: "Install the integrity-locked Codex CLI into the development image."
+      desktop_commander_install_deepseek:
+        type: "bool"
+        default: false
+        description: "Install the integrity-locked DeepSeek Harness (dsh) CLI into the development image."
+      desktop_commander_deepseek_provider:
+        type: "str"
+        default: "api"
+        choices: ["api", "ollama"]
+        description: "Model route for dsh: the paid DeepSeek API, or a local Ollama server."
+      desktop_commander_deepseek_api_key:
+        type: "str"
+        default: ""
+        description: >-
+          Optional Vault-managed DeepSeek API key, written to the dedicated user's
+          ~/.dsh/.env. An empty value preserves any existing key.
+        no_log: true
+      desktop_commander_deepseek_ollama_url:
+        type: "str"
+        default: ""
+        description: "OpenAI-compatible Ollama endpoint ending in /v1, for example http://ollama:11434/v1."
+      desktop_commander_deepseek_ollama_model:
+        type: "str"
+        default: ""
+        description: "Ollama model tag dsh uses by default, for example deepseek-r1:14b."
       desktop_commander_install_web_test_tools:
         type: "bool"
         default: false
