@@ -1,0 +1,41 @@
+{#
+# cookscodeinc-forgejo-pages-publish.service.j2 for cookscodeinc.docker.forgejo
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#}
+{% macro pages_unit() -%}
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Managed by Ansible. Manual edits will be overwritten.
+[Unit]
+Description=Publish local Forgejo static artifacts
+[Service]
+Type=oneshot
+User=forgejo-pages
+Group=forgejo-pages
+UMask=0022
+ExecStart=/usr/bin/python3 -I /opt/cookscodeinc-forgejo-pages/pages_publish.py /etc/cookscodeinc-forgejo-pages/config.json /etc/cookscodeinc-forgejo-pages/token
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/cookscodeinc-forgejo-pages
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+{% endmacro %}
+{{- pages_unit() -}}
