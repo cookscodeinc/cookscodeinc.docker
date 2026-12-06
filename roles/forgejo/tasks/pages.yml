@@ -9,7 +9,8 @@
       - forgejo_pages_port | int != forgejo_http_port | int
       - forgejo_pages_port | int != forgejo_ssh_port | int
       - forgejo_pages_username | length > 0
-      - forgejo_pages_token | length > 0
+      - forgejo_admin_username | length > 0
+      - forgejo_admin_password | length > 0
       - forgejo_pages_sites | length > 0
       - forgejo_pages_sites | map(attribute='alias') | unique | length == forgejo_pages_sites | length
   no_log: true
@@ -17,6 +18,7 @@
 - name: Validate approved preview aliases
   ansible.builtin.assert:
     that:
+      - forgejo_pages_site.branch | default("main") in ["main", "master"]
       - forgejo_pages_site.alias is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
       - forgejo_pages_site.repository is match('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
       - "'.' not in forgejo_pages_site.repository.split('/')"
@@ -60,6 +62,8 @@
   loop:
     - "pages_publish.py"
     - "pages_serve.py"
+    - "pages_identity.py"
+    - "agent_access.py"
   loop_control:
     loop_var: forgejo_pages_program
     label: "{{ forgejo_pages_program }}"
@@ -76,13 +80,18 @@
     mode: "0640"
   become: true
 
-- name: Install protected publisher token
-  ansible.builtin.copy:
-    content: "{{ forgejo_pages_token }}"
-    dest: "/etc/cookscodeinc-forgejo-pages/token"
-    owner: "root"
-    group: "forgejo-pages"
-    mode: "0640"
+- name: Provision and verify the restricted preview account
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "/opt/cookscodeinc-forgejo-pages/pages_identity.py"
+    stdin: >-
+      {{ {'port': forgejo_http_port, 'admin_username': forgejo_admin_username,
+          'admin_password': forgejo_admin_password, 'username': forgejo_pages_username,
+          'email': forgejo_pages_email, 'sites': forgejo_pages_sites} | to_json }}
+  register: forgejo_pages_identity
+  changed_when: (forgejo_pages_identity.stdout | from_json).changed
   no_log: true
   become: true
 
