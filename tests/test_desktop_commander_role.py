@@ -594,9 +594,7 @@ def test_deepseek_patch_selects_the_model_route(provider: str) -> None:
         desktop_commander_deepseek_ollama_url="http://ollama:11434/v1",
         desktop_commander_deepseek_ollama_model="deepseek-r1:14b",
     )
-    patch = yaml.safe_load(
-        render_template(DESKTOP_COMMANDER_ROLE, "deepseek.cordis.patch.yml.j2", context)
-    )
+    patch = yaml.safe_load(render_template(DESKTOP_COMMANDER_ROLE, "deepseek.cordis.patch.yml.j2", context))
     assert isinstance(patch, list)
     if provider == "api":
         assert patch == []
@@ -607,35 +605,24 @@ def test_deepseek_patch_selects_the_model_route(provider: str) -> None:
     assert route["api"] == "openai-completions"
     assert route["apiKeyEnv"] == "OLLAMA_API_KEY"
     assert route["models"] == [{"id": "deepseek-r1:14b"}]
-    assert entries["agent-default-model"] == {
-        "provider": "ollama",
-        "model": "deepseek-r1:14b",
-    }
+    assert entries["agent-default-model"] == {"provider": "ollama", "model": "deepseek-r1:14b"}
 
 
 def test_deepseek_credentials_task_is_redacted() -> None:
-    tasks = yaml.safe_load(
-        (DESKTOP_COMMANDER_ROLE / "tasks/configure/06_deepseek.yml").read_text()
-    )
+    tasks = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "tasks/configure/06_deepseek.yml").read_text())
     invocation = tasks[0]["community.docker.docker_container_exec"]
     assert tasks[0]["no_log"] is True
     assert "stdin" in invocation
     assert "env" not in invocation
     assert invocation["argv"][-1] == "/opt/cookscodeinc/deepseek-cli/configure.py"
-    specs = yaml.safe_load(
-        (DESKTOP_COMMANDER_ROLE / "meta/argument_specs.yml").read_text()
-    )
+    specs = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "meta/argument_specs.yml").read_text())
     options = specs["argument_specs"]["main"]["options"]
     assert options["desktop_commander_deepseek_api_key"]["no_log"] is True
 
 
 def run_deepseek_configure(home: Path, request: dict[str, Any]) -> list[str]:
     result = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py"),
-        ],
+        [sys.executable, "-I", str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py")],
         input=json.dumps(request),
         capture_output=True,
         text=True,
@@ -651,20 +638,13 @@ def test_deepseek_configure_updates_only_managed_values(tmp_path: Path) -> None:
     dsh.mkdir(mode=0o700)
     (dsh / ".env").write_text("KEEP_ME=1\nexport DEEPSEEK_API_KEY=old\n")
     first = run_deepseek_configure(
-        tmp_path,
-        {
-            "patch": "[]\n",
-            "set": {"DEEPSEEK_API_KEY": "sk-new"},
-            "unset": ["OLLAMA_API_KEY"],
-        },
+        tmp_path, {"patch": "[]\n", "set": {"DEEPSEEK_API_KEY": "sk-new"}, "unset": ["OLLAMA_API_KEY"]}
     )
     assert first == ["changed", "api-key-configured=true"]
     assert (dsh / ".env").read_text() == "KEEP_ME=1\nDEEPSEEK_API_KEY=sk-new\n"
     assert (dsh / "cordis.patch.yml").read_text() == "[]\n"
     assert (dsh / ".env").stat().st_mode & 0o777 == 0o600
-    again = run_deepseek_configure(
-        tmp_path, {"patch": "[]\n", "set": {}, "unset": ["OLLAMA_API_KEY"]}
-    )
+    again = run_deepseek_configure(tmp_path, {"patch": "[]\n", "set": {}, "unset": ["OLLAMA_API_KEY"]})
     assert again == ["ok", "api-key-configured=true"]
     assert "sk-new" not in "".join(first + again)
 
@@ -676,11 +656,7 @@ def test_deepseek_configure_refuses_symlinked_files(tmp_path: Path) -> None:
     target.write_text("untouched\n")
     (dsh / "cordis.patch.yml").symlink_to(target)
     result = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py"),
-        ],
+        [sys.executable, "-I", str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py")],
         input=json.dumps({"patch": "[]\n"}),
         capture_output=True,
         text=True,
