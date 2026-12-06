@@ -76,11 +76,3 @@ def test_publish_is_safe_in_every_direction(tmp_path: Path) -> None:
     assert tip("forgejo.git", "github-sync-develop") == github_tip
     assert ("POST", "/repos/o/r/pulls") in forgejo.calls
 
-
-def test_local_only_repository_is_never_published(tmp_path: Path) -> None:
-    config = tmp_path / "config.json"
-    config.write_text('{"github_token_file": "%s", "repositories": {}}' % (tmp_path / "token"))
-    (tmp_path / "token").write_text("x")
-    pub = runpy.run_path(str(TOOL), run_name="lib")
-    with pytest.raises(SystemExit, match="local only"):
-        pub["main"](["jcook3701/ansible-config", "--config", str(config)])

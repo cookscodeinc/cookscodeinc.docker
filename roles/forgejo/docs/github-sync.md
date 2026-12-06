@@ -20,7 +20,7 @@ sync below, for the repositories you name:
    Forgejo lacks, nothing is pushed: a Forgejo pull request `github-sync-<branch>`
    brings them home first.
 
-It never force-pushes your branches, and `jcook3701/ansible-config` is refused.
+It never force-pushes your branches.
 Always look at `--dry-run` first: it prints every action and changes nothing.
 
 ```sh
