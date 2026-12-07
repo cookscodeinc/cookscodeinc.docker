@@ -84,7 +84,7 @@
 
 - name: Create shared Nginx proxy network
   community.docker.docker_network:
-    name: "{{ nginx_proxy_network_name | default('jcook3701_proxy') }}"
+    name: "{{ nginx_proxy_network_name }}"
     driver: "bridge"
     state: "present"
   become: true

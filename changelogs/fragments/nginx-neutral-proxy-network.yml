@@ -1,0 +1,5 @@
+---
+breaking_changes:
+  - >-
+    nginx - nginx_proxy_network_name defaults to the neutral name proxy instead of one company's network name.
+    Configurations that rely on the previous network set nginx_proxy_network_name in their group_vars.
