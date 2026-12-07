@@ -284,7 +284,11 @@ repositories are served; confidential builds must not be included.
 | `forgejo_pages_username` | str | Dedicated read-only Forgejo account. | `"forgejo-pages"` |
 | `forgejo_pages_email` | str | Dedicated local preview identity email. | `"forgejo-pages@localhost.invalid"` |
 | `forgejo_pages_sites` | list | Approved repository and alias pairs, optional protected branch (main, master or develop). | `[]` |
+| `forgejo_pages_prune_stale` | bool | Remove the published state (symlink, version directories) of sites no longer listed, for example under an old alias after a repository rename. | `true` |
+| `forgejo_pages_retired_aliases` | list | Host names `pages_accept` requires to be refused (old aliases). | `[]` |
 
 The workflow uses `pages_upload.py` to upload the completed static site
 as the artifact named `pages`. Disabling the publisher stops both
-services and retains protected enrollment credentials and published data for reactivation. The account is restricted to read-only access to the configured repositories.
+services and retains protected enrollment credentials and published data for reactivation.
+
+Entry points (`tasks_from`): `pages` installs or updates the publisher (needs `forgejo_admin_username` and `forgejo_admin_password` of a Forgejo administrator, used only to enroll and verify the restricted account; the retained credential is reused, never rotated); `pages_accept` runs the publisher once and proves every configured site answers on its own host name and that unconfigured and retired host names get 404; `pages_remove` stops and removes the services. Renaming a listed repository: change `repository` (and the alias) in `forgejo_pages_sites`, run `pages` then `pages_accept`; the old alias is pruned and, when listed in `forgejo_pages_retired_aliases`, proved refused. Until the site list is updated after a rename, the publisher fails on that site on every run and stops refreshing the sites listed after it; already published content keeps being served. The account is restricted to read-only access to the configured repositories.

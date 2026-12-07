@@ -255,6 +255,15 @@ argument_specs:
         elements: "dict"
         default: []
         description: "Approved repository and DNS label pairs."
+      forgejo_pages_prune_stale:
+        type: "bool"
+        default: true
+        description: "Remove the published state of sites that are no longer in forgejo_pages_sites."
+      forgejo_pages_retired_aliases:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Host names that pages_accept requires to be refused, for example a renamed site's old alias."
   initialize:
     short_description: "Initialize or verify the authorized local administrator."
     options: *forgejo_options
@@ -281,4 +290,10 @@ argument_specs:
     options: *forgejo_options
   pages:
     short_description: "Install the optional local static preview publisher."
+    options: *forgejo_options
+  pages_accept:
+    short_description: "Run the static preview publisher once and prove each configured site is served."
+    options: *forgejo_options
+  pages_remove:
+    short_description: "Stop and remove the static preview publisher and server (credentials and data stay)."
     options: *forgejo_options

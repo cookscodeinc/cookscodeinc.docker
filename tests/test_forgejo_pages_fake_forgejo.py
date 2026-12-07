@@ -1,0 +1,222 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The static preview publisher and server against a fake Forgejo (tests/fixtures/fake_forgejo.py).
+
+Exercises the real publisher path (web login, bounded API reads without redirects, artifact download over the web
+route, extraction, atomic symlink switch, old-version cleanup) and the host-name server, including what happens
+when a listed repository is renamed in Forgejo before the site list is updated.
+"""
+
+import importlib.util
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_module(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+FAKE = load_module("fake_forgejo", ROOT / "tests/fixtures/fake_forgejo.py")
+PUBLISH = load_module("pages_publish", ROOT / "roles/forgejo/files/pages_publish.py")
+SERVE = load_module("pages_serve", ROOT / "roles/forgejo/files/pages_serve.py")
+
+SITES = ["owner/website", "owner/hq", "personal/home"]
+READER = "forgejo-pages"
+PASSWORD = "synthetic-reader-password"
+
+
+@pytest.fixture
+def forgejo(tmp_path: Path) -> Any:
+    """A running fake Forgejo with three repositories and the restricted preview reader enrolled on all of them."""
+    state_path = tmp_path / "forgejo.json"
+    state = FAKE.new_state(SITES)
+    state["users"][READER] = {"password": PASSWORD, "admin": False, "restricted": True}
+    for repo in state["repos"].values():
+        repo["collaborators"].append(READER)
+    FAKE.save(state_path, state)
+    with FAKE.FakeForgejo(state_path) as server:
+        server.state_path = state_path
+        yield server
+
+
+def config(
+    forgejo: Any, tmp_path: Path, sites: list[tuple[str, str]]
+) -> dict[str, Any]:
+    state = tmp_path / "published"
+    state.mkdir(exist_ok=True)
+    return {
+        "base": f"http://127.0.0.1:{forgejo.port}",
+        "username": READER,
+        "state": str(state),
+        "sites": [
+            {"repository": repo, "alias": alias, "branch": "develop"}
+            for repo, alias in sites
+        ],
+    }
+
+
+def served(published: Path, alias: str) -> str:
+    return (published / alias / "index.html").read_text(encoding="utf-8")
+
+
+def test_publish_serves_every_site_and_repeats_without_change(
+    forgejo: Any, tmp_path: Path
+) -> None:
+    cfg = config(
+        forgejo,
+        tmp_path,
+        [("owner/website", "site"), ("owner/hq", "hq"), ("personal/home", "home")],
+    )
+    published = Path(cfg["state"])
+    PUBLISH.publish(cfg, PASSWORD)
+    for alias, repo in (
+        ("site", "owner/website"),
+        ("hq", "owner/hq"),
+        ("home", "personal/home"),
+    ):
+        assert served(published, alias) == f"<html>{repo} revision 1</html>"
+        assert (published / alias).is_symlink()
+    before = {path.name: path.lstat().st_mtime_ns for path in published.iterdir()}
+    PUBLISH.publish(cfg, PASSWORD)
+    assert {
+        path.name: path.lstat().st_mtime_ns for path in published.iterdir()
+    } == before
+
+
+def test_new_revision_replaces_the_old_version(forgejo: Any, tmp_path: Path) -> None:
+    cfg = config(forgejo, tmp_path, [("owner/website", "site")])
+    published = Path(cfg["state"])
+    PUBLISH.publish(cfg, PASSWORD)
+    first = (published / "site").resolve().name
+    state = FAKE.load(forgejo.state_path)
+    state["repos"]["owner/website"]["revision"] = 2
+    state["repos"]["owner/website"]["run_id"] = 2000
+    state["repos"]["owner/website"]["site"]["index.html"] = "<html>second</html>"
+    FAKE.save(forgejo.state_path, state)
+    PUBLISH.publish(cfg, PASSWORD)
+    assert served(published, "site") == "<html>second</html>"
+    assert not (published / first).exists()
+
+
+def test_reader_without_access_publishes_nothing(forgejo: Any, tmp_path: Path) -> None:
+    state = FAKE.load(forgejo.state_path)
+    state["repos"]["owner/website"]["collaborators"].remove(READER)
+    FAKE.save(forgejo.state_path, state)
+    cfg = config(forgejo, tmp_path, [("owner/website", "site")])
+    with pytest.raises(urllib.error.HTTPError) as error:
+        PUBLISH.publish(cfg, PASSWORD)
+    assert error.value.code == 404
+    assert not (Path(cfg["state"]) / "site").exists()
+
+
+def test_renamed_repository_fails_until_the_site_list_names_the_new_name(
+    forgejo: Any, tmp_path: Path
+) -> None:
+    """The window between the Forgejo rename and the Ansible run: the first site aborts the whole run."""
+    old = [("owner/website", "site"), ("owner/hq", "hq")]
+    cfg = config(forgejo, tmp_path, old)
+    published = Path(cfg["state"])
+    PUBLISH.publish(cfg, PASSWORD)
+    old_hq = served(published, "hq")
+
+    state = FAKE.load(forgejo.state_path)
+    FAKE.rename(state, "owner/website", "owner/renamed")
+    state["repos"]["owner/hq"]["revision"] = 2
+    state["repos"]["owner/hq"]["run_id"] = 2000
+    state["repos"]["owner/hq"]["site"]["index.html"] = "<html>hq two</html>"
+    FAKE.save(forgejo.state_path, state)
+
+    with pytest.raises(urllib.error.HTTPError) as error:
+        PUBLISH.publish(cfg, PASSWORD)
+    assert error.value.code == 404
+    # Nothing is lost, but the sites after the failing one stop refreshing, and published content stays served.
+    assert served(published, "site") == "<html>owner/website revision 1</html>"
+    assert served(published, "hq") == old_hq
+
+    new = config(forgejo, tmp_path, [("owner/renamed", "renamed"), ("owner/hq", "hq")])
+    PUBLISH.publish(new, PASSWORD)
+    assert served(published, "renamed") == "<html>owner/website revision 1</html>"
+    assert served(published, "hq") == "<html>hq two</html>"
+    # The old alias stays on disk until the role prunes it (tasks/pages.yml, forgejo_pages_prune_stale).
+    assert (published / "site").is_symlink()
+
+
+def test_server_answers_only_configured_host_names(
+    forgejo: Any, tmp_path: Path
+) -> None:
+    cfg = config(forgejo, tmp_path, [("owner/website", "renamed")])
+    PUBLISH.publish(cfg, PASSWORD)
+    server = SERVE.PreviewServer(("127.0.0.1", 0), SERVE.Handler)
+    server.root = Path(cfg["state"])
+    server.aliases = {"renamed"}
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+
+    def status(host: str) -> int:
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/", headers={"Host": host}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return int(response.status)
+        except urllib.error.HTTPError as error:
+            return error.code
+
+    try:
+        assert status(f"renamed.localhost:{port}") == 200
+        assert status(f"site.localhost:{port}") == 404
+        assert status(f"unexpected.localhost:{port}") == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_fake_cli_behaves_like_the_administrator_session_needs(tmp_path: Path) -> None:
+    state = FAKE.new_state(SITES, admin="ansible-admin")
+    listing = FAKE.cli(
+        state, ["admin", "user", "list", "--config", "x", "--admin"]
+    ).splitlines()
+    assert listing[0].split()[1] == "Username" and [
+        row.split()[1] for row in listing[1:]
+    ] == ["ansible-admin"]
+    FAKE.cli(
+        state,
+        [
+            "admin",
+            "user",
+            "change-password",
+            "--username",
+            "ansible-admin",
+            "--password",
+            "p2",
+        ],
+    )
+    assert state["users"]["ansible-admin"]["password"] == "p2"
+    FAKE.cli(
+        state,
+        [
+            "admin",
+            "user",
+            "create",
+            "--admin",
+            "--username",
+            "second",
+            "--password",
+            "p3",
+        ],
+    )
+    assert state["users"]["second"]["admin"] is True
