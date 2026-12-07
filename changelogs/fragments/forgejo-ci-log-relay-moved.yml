@@ -1,0 +1,5 @@
+---
+removed_features:
+  - >-
+    forgejo - the optional CI log relay (``ci_log_relay`` entry point, ``forgejo_ci_log_relay_*`` options) moved to
+    the ``cookscodeinc.ai.forgejo_ci_logs`` role, which takes an existing installation over in place or removes it.
