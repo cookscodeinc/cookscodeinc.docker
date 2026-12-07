@@ -1,0 +1,4 @@
+---
+removed_features:
+  - "frigate_nvr - moved to the private cookscodeinc.security collection (cookscodeinc.security.frigate_nvr)
+    with its history; ansible-config applies it from playbooks/apps/security.yml."
