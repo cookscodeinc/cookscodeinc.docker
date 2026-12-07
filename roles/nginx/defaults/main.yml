@@ -30,7 +30,7 @@ nginx_http_external_port: 8080
 nginx_http_internal_port: 8080
 nginx_https_external_port: 8443
 nginx_https_internal_port: 8443
-nginx_proxy_network_name: "jcook3701_proxy"
+nginx_proxy_network_name: "proxy"
 
 # ---------------------------------------------------------------------------
 # TLS Configuration
