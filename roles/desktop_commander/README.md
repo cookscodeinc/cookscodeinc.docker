@@ -73,6 +73,7 @@ The development image includes the following toolsets:
 | Validation | ShellCheck, yamllint |
 | Databases | SQLite CLI and development libraries |
 | File management | rsync, zip, unzip, xz-utils |
+| OCR | Tesseract with English and Spanish language data (`tesseract-ocr`, `-eng`, `-spa`) |
 
 The image creates a non-root `chat-gpt` account matching the host account's
 UID and GID. Conflicting account identifiers cause the build to fail.
