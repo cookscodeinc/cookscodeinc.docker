@@ -183,7 +183,6 @@ def test_role_yaml_files_are_valid(role: Path) -> None:
 @pytest.mark.parametrize(
     "role",
     [
-        "frigate_nvr",
         "headscale",
         "hello_world",
         "nvidia",
