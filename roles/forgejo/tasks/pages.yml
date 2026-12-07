@@ -125,3 +125,38 @@
     loop_var: forgejo_pages_service
     label: "{{ forgejo_pages_service }}"
   become: true
+
+# Published state belongs to this role: a site that is no longer configured (for example under its old alias after
+# a repository was renamed) keeps its symlink and version directories forever unless they are removed here. Only
+# symlinks and <alias>-<40 hex>-<run index> directories are touched, never the publisher scratch directories.
+- name: Find the published preview state
+  ansible.builtin.find:
+    paths: "/var/lib/cookscodeinc-forgejo-pages"
+    file_type: "any"
+  register: forgejo_pages_state_found
+  when: forgejo_pages_prune_stale | bool
+  become: true
+
+- name: Remove the published state of sites that are no longer configured
+  ansible.builtin.file:
+    path: "{{ forgejo_pages_stale.path }}"
+    state: "absent"
+  vars:
+    forgejo_pages_state_dir: "/var/lib/cookscodeinc-forgejo-pages"
+    forgejo_pages_alias_pattern: "{{ forgejo_pages_sites | map(attribute='alias') | join('|') }}"
+    forgejo_pages_stale_links: >-
+      {{ forgejo_pages_state_found.files | selectattr("islnk")
+         | rejectattr("path", "match", "^" ~ forgejo_pages_state_dir ~ "/(" ~ forgejo_pages_alias_pattern ~ ")$")
+         | list }}
+    forgejo_pages_stale_versions: >-
+      {{ forgejo_pages_state_found.files | selectattr("isdir")
+         | selectattr("path", "match", "^" ~ forgejo_pages_state_dir ~ "/[a-z0-9-]+-[0-9a-f]{40}-[0-9]+$")
+         | rejectattr("path", "match", "^" ~ forgejo_pages_state_dir ~ "/(" ~ forgejo_pages_alias_pattern
+                      ~ ")-[0-9a-f]{40}-[0-9]+$")
+         | list }}
+  loop: "{{ forgejo_pages_stale_links + forgejo_pages_stale_versions }}"
+  loop_control:
+    loop_var: forgejo_pages_stale
+    label: "{{ forgejo_pages_stale.path }}"
+  when: forgejo_pages_prune_stale | bool
+  become: true
