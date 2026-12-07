@@ -124,7 +124,7 @@ argument_specs:
       nginx_proxy_network_name:
         type: "str"
         required: false
-        default: "jcook3701_proxy"
+        default: "proxy"
         description:
           - "Shared external Docker bridge network for proxied services."
       # ---------------------------------------------------------------------
