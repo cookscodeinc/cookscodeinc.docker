@@ -1,8 +1,0 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-hapi_fhir_directory:
-  base: "{{ hapi_fhir_base_dir | default('/opt/hapi_fhir') }}"
-hapi_fhir_file:
-  compose: "{{ hapi_fhir_directory.base }}/compose.yml"
-  marker: "{{ hapi_fhir_directory.base }}/.cookscodeinc-managed"
