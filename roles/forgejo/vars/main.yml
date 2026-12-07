@@ -13,6 +13,3 @@ forgejo_github_sync_paths:
 forgejo_ci_package_proxy_paths:
   install: "/opt/cookscodeinc-forgejo-ci-package-proxy"
   config: "/etc/cookscodeinc-forgejo-ci-package-proxy"
-forgejo_ci_log_relay_paths:
-  install: "/opt/cookscodeinc-forgejo-ci-log-relay"
-  config: "/etc/cookscodeinc-forgejo-ci-log-relay"
