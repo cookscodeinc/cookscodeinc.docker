@@ -67,3 +67,8 @@ forgejo_pages_port: 4000
 forgejo_pages_username: "forgejo-pages"
 forgejo_pages_email: "forgejo-pages@localhost.invalid"
 forgejo_pages_sites: []
+# Remove the published state (symlink and version directories) of sites that are no longer in forgejo_pages_sites.
+forgejo_pages_prune_stale: true
+# Host names (the alias before .localhost) that tasks_from: pages_accept requires to be refused, for example the
+# old alias of a renamed site.
+forgejo_pages_retired_aliases: []

@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Accept the local preview after tasks_from: pages: run the publisher once now (it fails when Forgejo refuses it,
+# for example after a repository was renamed and the site list still names the old name), then prove each
+# configured site answers on its own host name, and that unconfigured and retired host names are refused.
+# Changes nothing (the publisher run only refreshes already published content).
+- name: Publish the current successful artifacts now
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-pages-publish.service"
+    state: "started"
+  changed_when: false
+  become: true
+
+- name: Require every configured site to answer on its own host name
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ forgejo_pages_port }}/"
+    headers:
+      Host: "{{ forgejo_pages_site.alias }}.localhost:{{ forgejo_pages_port }}"
+    status_code: 200
+    use_proxy: false
+  loop: "{{ forgejo_pages_sites }}"
+  loop_control:
+    loop_var: forgejo_pages_site
+    label: "{{ forgejo_pages_site.alias }}"
+
+- name: Require unconfigured and retired host names to be refused
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ forgejo_pages_port }}/"
+    headers:
+      Host: "{{ forgejo_pages_refused }}.localhost:{{ forgejo_pages_port }}"
+    status_code: 404
+    use_proxy: false
+  loop: "{{ ['unexpected'] + forgejo_pages_retired_aliases }}"
+  loop_control:
+    loop_var: forgejo_pages_refused
+    label: "{{ forgejo_pages_refused }}"
