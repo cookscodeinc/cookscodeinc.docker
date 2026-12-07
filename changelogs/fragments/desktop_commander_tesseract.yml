@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - "desktop_commander - the development image includes Tesseract OCR with English and Spanish language data
+    (tesseract-ocr, tesseract-ocr-eng, tesseract-ocr-spa)."
