@@ -263,24 +263,11 @@ table and checks the guest's libvirt UUID first.
 
 See [docs/ci-package-proxy.md](docs/ci-package-proxy.md) for the design, workflow usage and residual risks.
 
-## CI log relay (optional)
+## CI log relay
 
-Forgejo's API has no endpoint for Actions job logs, and the web page that shows them
-does not accept API tokens. Turn on `forgejo_ci_log_relay_enabled` so the local agent
-can read finished job logs of the repositories in `forgejo_agent_repositories`, the way
-`gh run view --log` works on GitHub. The relay is a socket-activated, read-only service
-on `~/.forgejo-ci-logs.sock` of `forgejo_agent_host_user`. It has no network, a
-read-only filesystem and no capability except reading Forgejo's data directory. It
-never starts, stops or reconfigures Forgejo. The agent command is
-`~/.forgejo-agent/forgejo-log`.
-
-| Variable | Type | Purpose | Default |
-| --- | --- | --- | --- |
-| `forgejo_ci_log_relay_enabled` | bool | Install (true) or remove (false) the relay. | `false` |
-| `forgejo_ci_log_relay_root` | str | Host path of Forgejo's `actions_log` directory. | `""` |
-| `forgejo_ci_log_relay_max_bytes` | int | Largest log tail returned per request. | `1048576` |
-
-See [docs/ci-log-relay.md](docs/ci-log-relay.md) for the design, usage and residual risks.
+The read-only CI log relay moved to the `cookscodeinc.ai.forgejo_ci_logs` role. Remove an installation made by
+this role's former `ci_log_relay` entry point with that role (`forgejo_ci_logs_state: absent`, using the same unit
+name and directories), or take it over in place with it.
 
 ## Local static previews (optional)
 
