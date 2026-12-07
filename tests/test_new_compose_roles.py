@@ -15,9 +15,7 @@ ROLES = (
     "forgejo",
     "gitlab",
     "guacamole",
-    "hapi_fhir",
     "libre_chat",
-    "mirth_connect",
     "openhab",
 )
 
@@ -39,16 +37,6 @@ def render(role: str, overrides: dict[str, Any] | None = None) -> dict[str, Any]
     env = Environment(undefined=StrictUndefined, autoescape=False, trim_blocks=True)
     env.filters["to_json"] = json.dumps
     env.filters["bool"] = bool
-    # Resolve legacy fallback defaults used by the Mirth role.
-    if role == "mirth_connect":
-        for key in (
-            "mirth_connect_db_name",
-            "mirth_connect_db_user",
-            "mirth_connect_mllp_port",
-        ):
-            value = defaults[key]
-            if isinstance(value, str) and "{{" in value:
-                defaults[key] = env.from_string(value).render(defaults)
     template = env.from_string((ROOT / role / "templates/compose.yml.j2").read_text())
     data = yaml.safe_load(template.render(defaults))
     assert isinstance(data, dict)
@@ -79,8 +67,6 @@ def test_compose_contract(role: str) -> None:
 @pytest.mark.parametrize(
     ("role", "app", "db", "password_key"),
     (
-        ("hapi_fhir", "app", "database", "SPRING_DATASOURCE_PASSWORD"),
-        ("mirth_connect", "app", "database", "DATABASE_PASSWORD"),
         ("guacamole", "guacamole", "postgres", "POSTGRESQL_PASSWORD"),
     ),
 )
@@ -121,21 +107,6 @@ def test_libre_chat_registration_default() -> None:
     data = render("libre_chat")["services"]
     assert data["api"]["environment"]["ALLOW_REGISTRATION"] == "false"
     assert "ports" not in data["mongodb"]
-
-
-def test_mirth_legacy_inventory_fallbacks() -> None:
-    """Legacy database and port variables still resolve unless overridden."""
-    services = render(
-        "mirth_connect",
-        {
-            "mirth_db_name": "legacy_db",
-            "mirth_db_user": "legacy_user",
-            "edan_mllp_port": 2580,
-        },
-    )["services"]
-    assert services["database"]["environment"]["POSTGRES_DB"] == "legacy_db"
-    assert services["database"]["environment"]["POSTGRES_USER"] == "legacy_user"
-    assert "127.0.0.1:2580:2580" in services["app"]["ports"]
 
 
 def test_forgejo_private_local_only() -> None:
