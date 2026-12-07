@@ -29,15 +29,3 @@
   ansible.builtin.systemd_service:
     daemon_reload: true
   become: true
-
-- name: "Restart Forgejo CI log relay socket"
-  ansible.builtin.systemd_service:
-    name: "cookscodeinc-forgejo-ci-logs.socket"
-    daemon_reload: true
-    state: restarted
-  become: true
-
-- name: "Reload systemd after Forgejo CI log relay removal"
-  ansible.builtin.systemd_service:
-    daemon_reload: true
-  become: true
