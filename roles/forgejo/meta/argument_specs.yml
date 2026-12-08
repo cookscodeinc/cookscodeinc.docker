@@ -264,6 +264,68 @@ argument_specs:
         elements: "str"
         default: []
         description: "Host names that pages_accept requires to be refused, for example a renamed site's old alias."
+      forgejo_flatpak_repo_enabled:
+        type: "bool"
+        default: false
+        description: "Enable the local Flatpak mirror of release bundles."
+      forgejo_flatpak_repo_bind:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Address the mirror listens on."
+      forgejo_flatpak_repo_port:
+        type: "int"
+        default: 4300
+        description: "Port the mirror listens on."
+      forgejo_flatpak_repo_allowed_networks:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Networks besides localhost that may reach the mirror (systemd IPAddressAllow syntax)."
+      forgejo_flatpak_repo_url:
+        type: "str"
+        default: "http://127.0.0.1:4300/"
+        description: "Address clients use for the mirror, ending in a slash."
+      forgejo_flatpak_repo_username:
+        type: "str"
+        default: "forgejo-flatpak"
+        description: "Dedicated Forgejo read-only identity for release downloads."
+      forgejo_flatpak_repo_email:
+        type: "str"
+        default: "forgejo-flatpak@localhost.invalid"
+        description: "Email of the mirror's Forgejo identity."
+      forgejo_flatpak_repo_name:
+        type: "str"
+        default: "local"
+        description: "Name of the full-version repository and the remote name suggested to clients."
+      forgejo_flatpak_repo_demo_name:
+        type: "str"
+        default: "local-demo"
+        description: "Name of the demo-edition repository and its suggested remote name."
+      forgejo_flatpak_repo_title:
+        type: "str"
+        default: "Local Flatpak mirror"
+        description: "Title shown by Flatpak clients."
+      forgejo_flatpak_repo_key_uid:
+        type: "str"
+        default: "Local Flatpak mirror <flatpak@localhost.invalid>"
+        description: "User ID of the signing key made on first install."
+      forgejo_flatpak_repo_runtime_repo:
+        type: "str"
+        default: "https://dl.flathub.org/repo/flathub.flatpakrepo"
+        description: "Runtime repository written into each .flatpakref."
+      forgejo_flatpak_repo_interval:
+        type: "str"
+        default: "5min"
+        description: "How often to look for new releases (systemd time span)."
+      forgejo_flatpak_repo_apps:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Apps to mirror: repository, app_id, title, bundle and optional demo_bundle (release asset names)."
+      forgejo_flatpak_repo_remove_data:
+        type: "bool"
+        default: false
+        description: "With flatpak_repo_remove, also remove published repositories, the signing key and the password."
   initialize:
     short_description: "Initialize or verify the authorized local administrator."
     options: *forgejo_options
@@ -296,4 +358,13 @@ argument_specs:
     options: *forgejo_options
   pages_remove:
     short_description: "Stop and remove the static preview publisher and server (credentials and data stay)."
+    options: *forgejo_options
+  flatpak_repo:
+    short_description: "Install the local Flatpak mirror: read-only account, signing key, release importer and server."
+    options: *forgejo_options
+  flatpak_repo_accept:
+    short_description: "Import new release bundles once and prove a client can add the mirror and see every app."
+    options: *forgejo_options
+  flatpak_repo_remove:
+    short_description: "Stop and remove the local Flatpak mirror (with forgejo_flatpak_repo_remove_data, its data too)."
     options: *forgejo_options
