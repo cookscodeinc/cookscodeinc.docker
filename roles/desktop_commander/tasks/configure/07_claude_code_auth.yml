@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Verify required Claude authentication as the dedicated container user"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/docker"
+      - "--host"
+      - "unix:///var/run/docker.sock"
+      - "exec"
+      - "--user"
+      - "chat-gpt"
+      - "--env"
+      - "HOME=/home/chat-gpt"
+      - "{{ desktop_commander_container_name }}"
+      - "claude"
+      - "auth"
+      - "status"
+  register: desktop_commander_claude_code_auth_status
+  changed_when: false
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: "Require a Claude subscription login without selecting paid API credentials"
+  vars:
+    desktop_commander_claude_code_auth: >-
+      {{ desktop_commander_claude_code_auth_status.stdout | default('{}', true) | from_json }}
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_claude_code_auth_status.rc == 0
+      - desktop_commander_claude_code_auth.loggedIn | default(false) is sameas true
+      - desktop_commander_claude_code_auth.apiProvider | default('') == "firstParty"
+      - (desktop_commander_claude_code_auth.authMethod | default('none') | lower) not in ["", "none"]
+      - "'api' not in (desktop_commander_claude_code_auth.authMethod | default('') | lower)"
+      - "'key' not in (desktop_commander_claude_code_auth.authMethod | default('') | lower)"
+    fail_msg: "Run the explicitly approved claude_enroll role entry on the managed host."

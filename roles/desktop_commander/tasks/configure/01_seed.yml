@@ -46,6 +46,19 @@
     - desktop_commander_install_codex | bool
   become: true
 
+- name: "Stage the integrity-locked Claude Code build inputs"
+  ansible.builtin.copy:
+    src: "claude_code/"
+    dest: "{{ desktop_commander_directory.build }}/claude_code/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_claude_code | bool
+  become: true
+
 - name: "Stage the hash-locked Ansible toolchain build inputs"
   ansible.builtin.copy:
     src: "ansible_toolchain/"

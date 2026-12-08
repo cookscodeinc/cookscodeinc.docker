@@ -237,6 +237,9 @@ other applications may still depend on it.
 | `desktop_commander_build_development_image` | bool | Build a local image with development utilities. | `false` |
 | `desktop_commander_development_image` | str | Local development image name and tag. | `desktop-commander-development:local` |
 | `desktop_commander_install_codex` | bool | Install the locked Codex CLI in the development image. | `false` |
+| `desktop_commander_install_claude_code` | bool | Install the locked Claude Code CLI in the development image. | `false` |
+| `desktop_commander_claude_code_auth_required` | bool | Verify an existing Claude subscription login after installation. | `false` |
+| `desktop_commander_claude_code_enrollment_approved` | bool | Explicit approval for the standalone owner `claude_enroll` entry. | `false` |
 | `desktop_commander_codex_auth_required` | bool | Verify an existing subscription login after installation. | `false` |
 | `desktop_commander_codex_enrollment_approved` | bool | Explicit approval for the standalone owner enrollment entry. | `false` |
 | `desktop_commander_install_deepseek` | bool | Install the locked DeepSeek Harness (`dsh`) CLI in the development image. | `false` |
@@ -785,6 +788,19 @@ provider routing and scoped task inputs. The operator-only Git commit/push
 and review workflow remains unchanged.
 
 
+### Optional Claude Code
+
+Set `desktop_commander_build_development_image: true` and
+`desktop_commander_install_claude_code: true` to install Claude Code
+2.1.337 from `files/claude_code/`. The npm lock records the integrity of the
+package and of its per-platform native binaries. Installation disables
+lifecycle scripts, so the image links the native binary for the image's
+architecture (amd64 or arm64) itself instead of running the package's
+postinstall step. `DISABLE_UPDATES=1` keeps the CLI's own updater off: the
+version changes only through this lock. Ansible checks the installed version
+as part of deployment. No API key, OAuth token or account login is put in the
+image; sign in with the `claude_enroll` entry below.
+
 ### Optional Ansible toolchain
 
 Set `desktop_commander_build_development_image: true` and
@@ -886,3 +902,29 @@ not replaced. No API key is created or used.
 Enrollment is distinct from inference acceptance. The role does not
 relax the existing container or guest sandbox, copy authentication files
 between identities, or claim a successful delegated assignment.
+
+### Managed Claude Code subscription sign-in
+
+Sign the existing development container in to the owner's Claude
+subscription with the standalone `claude_enroll` role entry. Invoke it on the
+actual managed host with `connection: local`, the dedicated inventory host,
+`desktop_commander_install_claude_code: true` and
+`desktop_commander_claude_code_enrollment_approved: true`. Before invoking
+the playbook from an interactive shell, export `CLAUDE_ENROLL_TTY="$(tty)"`.
+The action runs `claude auth login --claudeai` as the dedicated container
+user with that terminal for input and output: open the printed link in a
+browser, approve, and paste the code back if the page shows one. Links,
+codes and credentials never enter task results or role variables.
+
+The login is stored by the CLI in the dedicated user's persistent home
+(`/home/chat-gpt/.claude`, mode `0600`), so it survives container
+replacement. An existing subscription login is left unchanged; an API-key,
+API-key-helper or third-party-provider login is refused, not replaced. When
+the login expires, run the same entry again to renew it. Set
+`desktop_commander_claude_code_auth_required: true` to make deployment fail
+until the runtime is signed in.
+
+Signing in lets agents in the container run Claude Code, including
+non-interactive runs (`claude -p`), with the owner's subscription; their
+use counts against that subscription. The role does not relax the container
+sandbox or copy authentication files between identities.

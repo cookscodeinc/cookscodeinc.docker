@@ -34,6 +34,13 @@
     fail_msg: "Codex CLI installation requires the development image."
   when: desktop_commander_install_codex | bool
 
+- name: "Require the development image for the pinned Claude Code CLI"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Claude Code installation requires the development image."
+  when: desktop_commander_install_claude_code | bool
+
 - name: "Validate the optional DeepSeek Harness configuration"
   ansible.builtin.assert:
     that:
@@ -201,3 +208,9 @@
     that:
       - desktop_commander_install_codex | bool
   when: desktop_commander_codex_auth_required | bool
+
+- name: "Require the Claude Code runtime when subscription authentication is required"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_claude_code | bool
+  when: desktop_commander_claude_code_auth_required | bool
