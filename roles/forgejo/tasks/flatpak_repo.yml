@@ -38,10 +38,11 @@
     loop_var: forgejo_flatpak_repo_app
     label: "{{ forgejo_flatpak_repo_app.app_id }}"
 
-- name: Install Flatpak and GnuPG for the mirror
+- name: Install Flatpak, OSTree and GnuPG for the mirror
   ansible.builtin.package:
     name:
       - "flatpak"
+      - "ostree"
       - "gnupg"
     state: "present"
   become: true
@@ -116,6 +117,7 @@
       {{ {'base': forgejo_external_url, 'username': forgejo_flatpak_repo_username,
           'state': '/var/lib/cookscodeinc-forgejo-flatpak', 'gpg_home': '/var/lib/cookscodeinc-forgejo-flatpak/gnupg',
           'key': (forgejo_flatpak_repo_key.stdout | from_json).fingerprint, 'flatpak': '/usr/bin/flatpak',
+          'ostree': '/usr/bin/ostree',
           'url': forgejo_flatpak_repo_url, 'title': forgejo_flatpak_repo_title,
           'runtime_repo': forgejo_flatpak_repo_runtime_repo,
           'remotes': {'full': forgejo_flatpak_repo_name, 'demo': forgejo_flatpak_repo_demo_name},
