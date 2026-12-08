@@ -120,6 +120,7 @@ def main() -> None:
                 "gpg_home": str(gnupg),
                 "key": key["fingerprint"],
                 "flatpak": shutil.which("flatpak"),
+                "ostree": shutil.which("ostree"),
                 "url": f"http://127.0.0.1:{port}/",
                 "title": "Mirror probe",
                 "runtime_repo": "https://dl.flathub.org/repo/flathub.flatpakrepo",

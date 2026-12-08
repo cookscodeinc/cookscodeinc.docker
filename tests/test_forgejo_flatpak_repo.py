@@ -66,6 +66,10 @@ elif command == "repo":
     refs = json.loads((repo / "refs.json").read_text()) if (repo / "refs.json").exists() else {}
     for ref, commit in sorted(refs.items()):
         print(ref, commit)
+elif command == "init" and Path(sys.argv[0]).name == "ostree":
+    repo = Path(next(a for a in args if a.startswith("--repo=")).split("=", 1)[1])
+    repo.mkdir(parents=True)
+    (repo / "config").write_text("[core]\\nmode=archive-z2\\n")
 elif command == "build-update-repo":
     (Path(rest[0]) / "summary").write_text("signed")
 else:
@@ -114,6 +118,7 @@ def config(forgejo: Any, tmp_path: Path) -> dict[str, Any]:
     tool.parent.mkdir()
     tool.write_text(FAKE_FLATPAK)
     tool.chmod(0o755)
+    (tool.parent / "ostree").symlink_to(tool)
     state = tmp_path / "mirror"
     (state / "public").mkdir(parents=True)
     (state / "public" / "key.gpg").write_bytes(b"synthetic public key")
@@ -124,6 +129,7 @@ def config(forgejo: Any, tmp_path: Path) -> dict[str, Any]:
         "gpg_home": str(state / "gnupg"),
         "key": "ABCDEF0123456789",
         "flatpak": str(tool),
+        "ostree": str(tool.parent / "ostree"),
         "url": "http://mirror.example.com:4300/",
         "title": "Example",
         "runtime_repo": "https://dl.flathub.org/repo/flathub.flatpakrepo",

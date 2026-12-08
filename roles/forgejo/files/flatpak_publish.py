@@ -120,13 +120,16 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def flatpak(config: dict[str, Any], *args: str) -> str:
-    """Run flatpak with the mirror's signing key; raise with its output on failure."""
-    command = [config["flatpak"], *args]
-    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=1800)
+def run(*command: str) -> str:
+    """Run a tool; raise with its output on failure."""
+    result = subprocess.run(list(command), capture_output=True, text=True, check=False, timeout=1800)
     if result.returncode != 0:
         raise RuntimeError(f"{' '.join(command[:2])} failed: {result.stderr.strip()[-2000:]}")
     return result.stdout
+
+
+def flatpak(config: dict[str, Any], *args: str) -> str:
+    return run(config["flatpak"], *args)
 
 
 def signing(config: dict[str, Any]) -> list[str]:
@@ -215,6 +218,9 @@ def publish(config: dict[str, Any], password: str) -> list[str]:
             if web is None:
                 web = PAGES["session"](base, config["username"], password)
             repo = public / config["remotes"][edition]
+            if not (repo / "config").exists():
+                # flatpak build-import-bundle needs an existing archive repository.
+                run(config["ostree"], "init", "--mode=archive-z2", f"--repo={repo}")
             with tempfile.TemporaryDirectory(dir=state) as scratch:
                 bundle = Path(scratch) / name
                 sums = Path(scratch) / f"{name}.sha256"

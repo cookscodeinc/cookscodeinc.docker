@@ -70,4 +70,5 @@ jobs:
           python3 --version
           gpg --version | head -n 1
           flatpak --version
+          ostree --version | head -n 3
           python3 -I tests/integration/flatpak_mirror.py
