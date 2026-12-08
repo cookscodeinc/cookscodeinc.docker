@@ -77,6 +77,14 @@ def build_bundle(work: Path) -> bytes:
     return (work / "probe.flatpak").read_bytes()
 
 
+def client(*args: str) -> list[str]:
+    """A client flatpak command. Flatpak refuses user installations as root, so in the CI job (root) the client
+    steps run as the image's user "build", whose installation has the GNOME runtime."""
+    if os.geteuid() != 0:
+        return ["flatpak", *args]
+    return ["runuser", "-u", "build", "--", "env", "HOME=/build", "XDG_CACHE_HOME=/build/.cache", "flatpak", *args]
+
+
 def asset(content: bytes, name: str) -> dict[str, str]:
     digest = hashlib.sha256(content).hexdigest()
     return {
@@ -140,20 +148,20 @@ def main() -> None:
             assert publisher.publish(config, PASSWORD) == [], "a second run must import nothing"
         base = f"http://127.0.0.1:{port}"
         for remote in ("probe", "probe-demo"):
-            run("flatpak", "--user", "remote-add", "--if-not-exists", f"mirror-{remote}", f"{base}/{remote}.flatpakrepo")
-            listed = run("flatpak", "--user", "remote-ls", f"mirror-{remote}", "--app", "--columns=application")
+            run(*client("--user", "remote-add", "--if-not-exists", f"mirror-{remote}", f"{base}/{remote}.flatpakrepo"))
+            listed = run(*client("--user", "remote-ls", f"mirror-{remote}", "--app", "--columns=application"))
             assert APP in listed.split(), listed
-        run("flatpak", "--user", "install", "--noninteractive", "-y", "mirror-probe", APP)
-        output = run("flatpak", "run", APP)
+        run(*client("--user", "install", "--noninteractive", "-y", "mirror-probe", APP))
+        output = run(*client("run", APP))
         assert "mirror-probe-ok" in output, output
         ref = (state / "public" / f"{APP}.flatpakref").read_text()
         assert f"Url={base}/probe/" in ref and "GPGKey=" in ref, ref
         server.shutdown()
         print("flatpak mirror: import, signed summary, remote-add, install and run all work", flush=True)
     finally:
-        subprocess.run(["flatpak", "--user", "uninstall", "--noninteractive", "-y", APP], check=False)
+        subprocess.run(client("--user", "uninstall", "--noninteractive", "-y", APP), check=False)
         for remote in ("mirror-probe", "mirror-probe-demo"):
-            subprocess.run(["flatpak", "--user", "remote-delete", "--force", remote], check=False)
+            subprocess.run(client("--user", "remote-delete", "--force", remote), check=False)
         subprocess.run(["gpgconf", "--homedir", str(gnupg), "--kill", "all"], check=False)
         shutil.rmtree(work, ignore_errors=True)
 
