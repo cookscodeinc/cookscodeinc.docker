@@ -72,3 +72,29 @@ forgejo_pages_prune_stale: true
 # Host names (the alias before .localhost) that tasks_from: pages_accept requires to be refused, for example the
 # old alias of a renamed site.
 forgejo_pages_retired_aliases: []
+# The local Flatpak mirror (tasks_from: flatpak_repo, flatpak_repo_accept, flatpak_repo_remove). The newest release
+# bundles of each listed app are imported into two signed repositories, one for full versions and one for demo
+# editions, and served read only on forgejo_flatpak_repo_bind:forgejo_flatpak_repo_port.
+forgejo_flatpak_repo_enabled: false
+# Listen address and port; clients outside this host also need their network in forgejo_flatpak_repo_allowed_networks.
+forgejo_flatpak_repo_bind: "127.0.0.1"
+forgejo_flatpak_repo_port: 4300
+forgejo_flatpak_repo_allowed_networks: []
+# The address clients use, ending in "/", for example "http://mirror.example.com:4300/".
+forgejo_flatpak_repo_url: "http://127.0.0.1:4300/"
+forgejo_flatpak_repo_username: "forgejo-flatpak"
+forgejo_flatpak_repo_email: "forgejo-flatpak@localhost.invalid"
+# Remote names suggested to clients and used as the repositories' folder names.
+forgejo_flatpak_repo_name: "local"
+forgejo_flatpak_repo_demo_name: "local-demo"
+forgejo_flatpak_repo_title: "Local Flatpak mirror"
+forgejo_flatpak_repo_key_uid: "Local Flatpak mirror <flatpak@localhost.invalid>"
+# Where clients find runtimes the apps need (written into each .flatpakref).
+forgejo_flatpak_repo_runtime_repo: "https://dl.flathub.org/repo/flathub.flatpakrepo"
+# How often the timer looks for new releases (systemd time span).
+forgejo_flatpak_repo_interval: "5min"
+# Each app: repository (owner/name), app_id, title, bundle (release asset of the full version) and, optionally,
+# demo_bundle (release asset of the demo edition). Each asset needs <asset>.sha256 next to it in the release.
+forgejo_flatpak_repo_apps: []
+# With flatpak_repo_remove: also remove the published repositories, the signing key and the account password.
+forgejo_flatpak_repo_remove_data: false

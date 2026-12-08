@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The local Flatpak mirror (roles/forgejo, tasks_from flatpak_repo) with real Flatpak, on the privileged Flatpak
+# runner: tests/integration/flatpak_mirror.py builds a tiny app with the image's GNOME SDK, publishes it through the
+# real publisher (fake Forgejo, real signing key) and installs and runs it from the served mirror as a client would.
+# The job reaches only the local Forgejo relay.
+name: "flatpak-mirror"
+
+on:
+  push:
+    branches: ["feat-*"]
+    paths:
+      - "roles/forgejo/files/flatpak_*.py"
+      - "roles/forgejo/files/pages_publish.py"
+      - "tests/integration/flatpak_mirror.py"
+      - "tests/fixtures/fake_forgejo.py"
+      - ".forgejo/workflows/flatpak-mirror.yml"
+  pull_request:
+    branches: ["develop"]
+    paths:
+      - "roles/forgejo/files/flatpak_*.py"
+      - "roles/forgejo/files/pages_publish.py"
+      - "tests/integration/flatpak_mirror.py"
+      - "tests/fixtures/fake_forgejo.py"
+      - ".forgejo/workflows/flatpak-mirror.yml"
+
+permissions:
+  contents: "read"
+
+jobs:
+  mirror:
+    runs-on: "cookscodeinc-flatpak"
+    container:
+      image: "cookscodeinc/ci-flatpak:gnome50-8b075058d47c-limd140"
+      # The image's default user "build" owns the SDKs under /build; the runner creates the workspace as root.
+      options: "--user 0:0"
+    timeout-minutes: 30
+    steps:
+      - name: "Check out the exact commit from local Forgejo"
+        env:
+          JOB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          EXPECTED_SHA: "${{ github.event.pull_request.head.sha || github.sha }}"
+          SOURCE_REF: "${{ github.event.pull_request.head.ref || github.ref_name }}"
+          REPOSITORY: "${{ github.repository }}"
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.extraHeader"
+          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
+          git init -q src
+          cd src
+          git fetch -q --no-tags --depth=1 \
+            "http://192.168.253.65:13300/${REPOSITORY}.git" "refs/heads/${SOURCE_REF}"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='checked out %H'
+
+      - name: "Publish, serve, add, install and run an app through the mirror"
+        working-directory: "src"
+        env:
+          # flatpak --user finds the GNOME 50 SDK and Platform installed for the image's user "build".
+          HOME: "/build"
+          XDG_CACHE_HOME: "/root/.cache"
+          NO_PROXY: "localhost,127.0.0.1,::1,192.168.253.65"
+          no_proxy: "localhost,127.0.0.1,::1,192.168.253.65"
+        run: |
+          set -euo pipefail
+          python3 --version
+          gpg --version | head -n 1
+          flatpak --version
+          python3 -I tests/integration/flatpak_mirror.py
