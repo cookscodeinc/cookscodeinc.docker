@@ -292,3 +292,45 @@ as the artifact named `pages`. Disabling the publisher stops both
 services and retains protected enrollment credentials and published data for reactivation.
 
 Entry points (`tasks_from`): `pages` installs or updates the publisher (needs `forgejo_admin_username` and `forgejo_admin_password` of a Forgejo administrator, used only to enroll and verify the restricted account; the retained credential is reused, never rotated); `pages_accept` runs the publisher once and proves every configured site answers on its own host name and that unconfigured and retired host names get 404; `pages_remove` stops and removes the services. Renaming a listed repository: change `repository` (and the alias) in `forgejo_pages_sites`, run `pages` then `pages_accept`; the old alias is pruned and, when listed in `forgejo_pages_retired_aliases`, proved refused. Until the site list is updated after a rename, the publisher fails on that site on every run and stops refreshing the sites listed after it; already published content keeps being served. The account is restricted to read-only access to the configured repositories.
+
+## Local Flatpak mirror (optional)
+
+A Flatpak repository on this host for the apps built in Forgejo, so computers can add it once and get every new
+release with `flatpak update`. A timer reads the newest release (not a draft or pre-release) of each listed
+repository with a restricted read-only account, downloads each edition's bundle and its `.sha256` file, checks the
+checksum, imports the bundle into that edition's repository (full versions and demo editions are kept apart because
+they share an app ID) and signs it and the repository summary with a key made on this host. A read-only server
+publishes the repositories with a `.flatpakrepo` file for each and a `.flatpakref` file for each app. Clients:
+
+```bash
+flatpak remote-add --user <name> <forgejo_flatpak_repo_url><name>.flatpakrepo
+flatpak install --user <name> <app ID>
+```
+
+The apps' runtimes (for example GNOME) come from the runtime repository written into each `.flatpakref`
+(Flathub by default), which clients normally have already.
+
+| Variable | Type | Description | Default |
+| --- | --- | --- | --- |
+| `forgejo_flatpak_repo_enabled` | bool | Enable the mirror. | `false` |
+| `forgejo_flatpak_repo_bind` | str | Listen address. | `"127.0.0.1"` |
+| `forgejo_flatpak_repo_port` | int | Listen port. | `4300` |
+| `forgejo_flatpak_repo_allowed_networks` | list | Networks besides localhost that may connect (systemd `IPAddressAllow`). | `[]` |
+| `forgejo_flatpak_repo_url` | str | Address clients use, ending in `/`. | `"http://127.0.0.1:4300/"` |
+| `forgejo_flatpak_repo_username` | str | Dedicated read-only Forgejo account. | `"forgejo-flatpak"` |
+| `forgejo_flatpak_repo_email` | str | Its email. | `"forgejo-flatpak@localhost.invalid"` |
+| `forgejo_flatpak_repo_name` | str | Full-version repository and suggested remote name. | `"local"` |
+| `forgejo_flatpak_repo_demo_name` | str | Demo-edition repository and suggested remote name. | `"local-demo"` |
+| `forgejo_flatpak_repo_title` | str | Title shown by clients. | `"Local Flatpak mirror"` |
+| `forgejo_flatpak_repo_key_uid` | str | User ID of the signing key. | `"Local Flatpak mirror <flatpak@localhost.invalid>"` |
+| `forgejo_flatpak_repo_runtime_repo` | str | Runtime repository for `.flatpakref` files. | Flathub |
+| `forgejo_flatpak_repo_interval` | str | How often to look for new releases. | `"5min"` |
+| `forgejo_flatpak_repo_apps` | list | `repository`, `app_id`, `title`, `bundle` and optional `demo_bundle` (release asset names). | `[]` |
+| `forgejo_flatpak_repo_remove_data` | bool | With `flatpak_repo_remove`, also remove the repositories, key and password. | `false` |
+
+Entry points (`tasks_from`): `flatpak_repo` installs or updates the mirror (needs `forgejo_admin_username` and
+`forgejo_admin_password`, used only to enroll and verify the restricted account; the retained credential and the
+signing key are reused); `flatpak_repo_accept` imports new releases once and proves that a throwaway Flatpak
+installation can add the mirror (checking the signed summary) and lists every configured app; `flatpak_repo_remove`
+stops and removes the services, and with `forgejo_flatpak_repo_remove_data` the published repositories, the signing
+key and the password. To replace the key, remove with data and install again; clients then add the remote again.
