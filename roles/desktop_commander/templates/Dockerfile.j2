@@ -201,6 +201,56 @@ RUN python3 -m venv /opt/cookscodeinc/ansible \
 ENV ANSIBLE_NOCOWS="1"
 {% endif %}
 
+{% if desktop_commander_install_rust | default(false) | bool %}
+# The Rust toolchain of the native CI image: the official standalone tarball,
+# verified against the sha256 the Rust project publishes in
+# channel-rust-1.100.1.toml, installed in /opt/rust (rustc, cargo, std, clippy,
+# rustfmt). Cargo's downloads and caches stay in the agent home (~/.cargo).
+RUN case "$(dpkg --print-architecture)" in \
+         amd64) target=x86_64-unknown-linux-gnu; sum=cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea ;; \
+         arm64) target=aarch64-unknown-linux-gnu; sum=480fe52727ce7372f0b2597c24e462bb3f25d1dc534a05c3e003cf7254e69153 ;; \
+         *) echo "Unsupported architecture for Rust" >&2; exit 1 ;; \
+       esac \
+    && work="$(mktemp -d)" \
+    && curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+         --output "${work}/rust.tar.xz" \
+         "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-${target}.tar.xz" \
+    && printf '%s  %s\n' "${sum}" "${work}/rust.tar.xz" > "${work}/rust.sha256" \
+    && sha256sum --check --quiet "${work}/rust.sha256" \
+    && mkdir "${work}/src" \
+    && tar -xJf "${work}/rust.tar.xz" -C "${work}/src" --strip-components=1 \
+    && "${work}/src/install.sh" --prefix=/opt/rust --disable-ldconfig \
+         --components="rustc,cargo,rust-std-${target},clippy-preview,rustfmt-preview" >/dev/null \
+    && for tool in /opt/rust/bin/*; do ln -s "${tool}" "/usr/local/bin/$(basename "${tool}")"; done \
+    && rm -rf "${work}" \
+    && test "$(rustc --version | cut -d' ' -f1-2)" = "rustc 1.100.1" \
+    && test "$(cargo --version | cut -d' ' -f1-2)" = "cargo 1.100.1" \
+    && cargo clippy --version \
+    && rustfmt --version
+{% endif %}
+
+{% if desktop_commander_install_rsvg | default(false) | bool %}
+# rsvg-convert renders SVG files (application icons) to PNG.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends librsvg2-bin \
+    && rsvg-convert --version \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+{% endif %}
+
+{% if desktop_commander_install_gtk_dev | default(false) | bool %}
+# GTK 4 and libadwaita development files for building the Rust desktop apps
+# (gtk4-rs with v4_8 and libadwaita with v1_2, the Debian Bookworm versions).
+RUN . /etc/os-release \
+    && test "${VERSION_CODENAME:-}" = "bookworm" \
+    && apt-get update \
+    && apt-get install --yes --no-install-recommends libgtk-4-dev libadwaita-1-dev \
+    && pkg-config --atleast-version=4.8 gtk4 \
+    && pkg-config --atleast-version=1.2 libadwaita-1 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+{% endif %}
+
 {% if desktop_commander_install_agent_tools | default(false) | bool %}
 # ---------------------------------------------------------------------------
 # Optional portable local agent integrations
