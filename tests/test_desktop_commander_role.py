@@ -498,6 +498,34 @@ def test_codex_cli_is_opt_in_and_integrity_locked() -> None:
     assert "codex login" not in enabled
 
 
+def test_claude_code_is_opt_in_and_integrity_locked() -> None:
+    context = desktop_commander_context()
+    assert context["desktop_commander_install_claude_code"] is False
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY claude_code/" not in disabled
+    assert "DISABLE_UPDATES" not in disabled
+    context["desktop_commander_install_claude_code"] = True
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY claude_code/" in enabled
+    assert "ENV DISABLE_UPDATES=1" in enabled
+    assert "npm ci --ignore-scripts --omit=dev --no-audit --no-fund" in enabled
+    assert '"2.1.337 (Claude Code)"' in enabled
+    assert "claude-code-${platform}/claude" in enabled
+    source = DESKTOP_COMMANDER_ROLE / "files/claude_code"
+    package = json.loads((source / "package.json").read_text())
+    lock = json.loads((source / "package-lock.json").read_text())
+    assert package["dependencies"] == {"@anthropic-ai/claude-code": "2.1.337"}
+    assert lock["packages"][""]["dependencies"] == package["dependencies"]
+    for name, record in lock["packages"].items():
+        if name:
+            assert record["version"] == "2.1.337"
+            assert record["integrity"].startswith("sha512-")
+            assert record["resolved"].startswith("https://registry.npmjs.org/")
+    assert "ANTHROPIC_API_KEY" not in enabled
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in enabled
+    assert "auth login" not in enabled
+
+
 HOME_ACL_CASES = [
     # (stat mode, getfacl lines, accepted)
     ("0700", None, True),
