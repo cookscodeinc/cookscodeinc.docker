@@ -88,23 +88,11 @@ argument_specs:
       forgejo_agent_access_approved:
         type: "bool"
         default: false
-        description: "Explicit owner approval for scoped agent repository enrollment."
+        description: "Explicit owner approval for the integration entries that act on the agent account."
       forgejo_agent_username:
         type: "str"
         default: ""
         description: "Separate local non-administrator service account."
-      forgejo_agent_email:
-        type: "str"
-        default: ""
-        description: "Local service account email."
-      forgejo_agent_host_user:
-        type: "str"
-        default: ""
-        description: "Existing host account receiving only its scoped credential."
-      forgejo_agent_host_home:
-        type: "path"
-        default: ""
-        description: "Exact existing host account home directory."
       forgejo_agent_repositories:
         type: "list"
         elements: "dict"
@@ -328,12 +316,6 @@ argument_specs:
         description: "With flatpak_repo_remove, also remove published repositories, the signing key and the password."
   initialize:
     short_description: "Initialize or verify the authorized local administrator."
-    options: *forgejo_options
-  agent_access:
-    short_description: "Enroll the approved separate local development identity."
-    options: *forgejo_options
-  agent_tools:
-    short_description: "Update existing scoped agent tools without resetting credentials."
     options: *forgejo_options
   integration_policy:
     short_description: "Converge approved local Gitflow protection rules."

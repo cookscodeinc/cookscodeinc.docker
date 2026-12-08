@@ -120,7 +120,7 @@ def test_account_entries_do_not_invoke_docker_installation() -> None:
         == "cookscodeinc.pkgs.docker_ce"
         for task in installation
     )
-    for entry in ("initialize", "agent_access"):
+    for entry in ("initialize",):
         tasks = yaml.safe_load((ROLE / f"tasks/{entry}.yml").read_text())
         assert not any("ansible.builtin.include_role" in task for task in tasks)
 

@@ -23,9 +23,6 @@ forgejo_admin_email: ""
 forgejo_admin_password: ""
 forgejo_agent_access_approved: false
 forgejo_agent_username: ""
-forgejo_agent_email: ""
-forgejo_agent_host_user: ""
-forgejo_agent_host_home: ""
 forgejo_agent_repositories: []
 forgejo_integration_approved: false
 forgejo_integration_repositories: []

@@ -1,0 +1,8 @@
+---
+removed_features:
+  - >-
+    forgejo - the ``agent_access`` and ``agent_tools`` entry points, their settings ``forgejo_agent_email``,
+    ``forgejo_agent_host_user`` and ``forgejo_agent_host_home``, and ``files/git-remote-forgejo`` are removed: the
+    agent's setup (its account and token, ``git-remote-forgejo``, ``forgejo-pr`` and its API socket) is now
+    ``cookscodeinc.ai.forgejo_agent_access``. A Forgejo set up with this role works without the AI collection. The
+    integration entries (``integration_identity``, ``integration_policy``, ``integration_broker``) are unchanged.

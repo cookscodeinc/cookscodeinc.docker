@@ -31,8 +31,6 @@ with administrator credentials.
 | Entry | Purpose | Important inputs |
 | --- | --- | --- |
 | `initialize` | Bootstrap or verify the designated administrator. | Explicit initialization approval and administrator inputs. |
-| `agent_access` | Enroll a scoped non-administrator or verify existing access. | Agent approval, identity, host home and private repository list. |
-| `agent_tools` | Refresh tools without rotating credentials. | Existing agent approval, host user and home. |
 | `integration_identity` | Reconcile an existing account's approved email association. | Agent and identity approvals, expected account ID, existing and canonical addresses, repository scope. |
 | `integration_policy` | Create missing exact branch protection rules. | Agent and integration approvals, repository scope, signature writer and coordinator. |
 | `integration_broker` | Install the verifier and coordinator services (exact receipts and/or repository policies). | Broker approval, existing controller account, exact policy and private evidence directory. |
