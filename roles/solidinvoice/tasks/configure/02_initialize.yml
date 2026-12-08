@@ -18,6 +18,17 @@
   no_log: true
   become: true
 
+# The running application reads its configuration (application secret, database URL) only at start, so a fresh
+# installation is followed by one restart; without it native login fails until the next restart.
+- name: "Restart the application once after a fresh installation"
+  community.docker.docker_compose_v2:
+    project_src: "{{ solidinvoice_directory.base }}"
+    services:
+      - "solidinvoice"
+    state: "restarted"
+  when: solidinvoice_initialization is changed
+  become: true
+
 - name: "Verify the initialized application responds through loopback ingress"
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ solidinvoice_external_port }}/health"
