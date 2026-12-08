@@ -41,6 +41,16 @@
     fail_msg: "Claude Code installation requires the development image."
   when: desktop_commander_install_claude_code | bool
 
+- name: "Require the development image for the optional build tools"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Rust, rsvg-convert and GTK development files require the development image."
+  when: >-
+    desktop_commander_install_rust | bool
+    or desktop_commander_install_rsvg | bool
+    or desktop_commander_install_gtk_dev | bool
+
 - name: "Validate the optional DeepSeek Harness configuration"
   ansible.builtin.assert:
     that:

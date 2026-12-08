@@ -244,6 +244,9 @@ other applications may still depend on it.
 | `desktop_commander_codex_enrollment_approved` | bool | Explicit approval for the standalone owner enrollment entry. | `false` |
 | `desktop_commander_install_deepseek` | bool | Install the locked DeepSeek Harness (`dsh`) CLI in the development image. | `false` |
 | `desktop_commander_install_ansible` | bool | Install the hash-locked Ansible toolchain of the native CI image in the development image. | `false` |
+| `desktop_commander_install_rust` | bool | Install the native CI image's Rust toolchain (1.100.1) in the development image. | `false` |
+| `desktop_commander_install_rsvg` | bool | Install `rsvg-convert` (Debian `librsvg2-bin`) in the development image. | `false` |
+| `desktop_commander_install_gtk_dev` | bool | Install the GTK 4 and libadwaita development files in the development image. | `false` |
 | `desktop_commander_deepseek_provider` | str | `api` (paid DeepSeek API) or `ollama` (local Ollama server). | `api` |
 | `desktop_commander_deepseek_api_key` | str | Vault-managed DeepSeek API key; empty keeps the existing key. | `""` |
 | `desktop_commander_deepseek_ollama_url` | str | Ollama OpenAI-compatible endpoint ending in `/v1`. | `""` |
@@ -814,6 +817,33 @@ so installing it gives the container no new access to other hosts; the
 container's existing network and privilege limits still apply. Ansible checks the
 installed version as part of deployment. Keep the lock identical to the CI
 image's lock when either is upgraded.
+
+### Optional Rust toolchain
+
+Set `desktop_commander_build_development_image: true` and
+`desktop_commander_install_rust: true` to install the Rust toolchain of the
+native CI image: Rust 1.100.1 (rustc, cargo, the standard library, clippy and
+rustfmt) from the official standalone tarball, checked against the sha256 the
+Rust project publishes in `channel-rust-1.100.1.toml`, into `/opt/rust` with
+the commands linked into `/usr/local/bin`. amd64 and arm64 are supported.
+There is no rustup: a project's `rust-toolchain.toml` is not acted on, so keep
+this version in step with the CI image. Cargo keeps its registry, downloads and
+caches in the agent home (`~/.cargo`), and build output goes to each project's
+`target/` folder there, so neither is lost when the container is replaced.
+Ansible checks the version on deploy.
+
+### Optional rsvg-convert
+
+`desktop_commander_install_rsvg: true` installs `rsvg-convert` from the Debian
+package `librsvg2-bin`, to render SVG files such as application icons to PNG.
+
+### Optional GTK 4 and libadwaita development files
+
+`desktop_commander_install_gtk_dev: true` installs the Debian Bookworm
+development packages `libgtk-4-dev` and `libadwaita-1-dev` (GTK 4.8,
+libadwaita 1.2), so Rust desktop apps built with gtk4-rs (`v4_8`) and
+libadwaita (`v1_2`) compile and link in the container. The container has no
+display, so it builds and tests these apps but does not show their windows.
 
 ### Optional DeepSeek Harness
 

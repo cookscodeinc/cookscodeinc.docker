@@ -526,6 +526,53 @@ def test_claude_code_is_opt_in_and_integrity_locked() -> None:
     assert "auth login" not in enabled
 
 
+BUILD_TOOL_FLAGS = {
+    "desktop_commander_install_rust": [
+        "rust-1.100.1-${target}.tar.xz",
+        "cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea",
+        "480fe52727ce7372f0b2597c24e462bb3f25d1dc534a05c3e003cf7254e69153",
+        "sha256sum --check",
+        "--prefix=/opt/rust",
+        '"rustc 1.100.1"',
+    ],
+    "desktop_commander_install_rsvg": ["librsvg2-bin", "rsvg-convert --version"],
+    "desktop_commander_install_gtk_dev": [
+        "libgtk-4-dev libadwaita-1-dev",
+        "--atleast-version=4.8 gtk4",
+        "--atleast-version=1.2 libadwaita-1",
+    ],
+}
+
+
+def test_build_tools_are_separate_opt_in_flags() -> None:
+    defaults = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "defaults/main.yml").read_text())
+    specs = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "meta/argument_specs.yml").read_text())
+    for flag, markers in BUILD_TOOL_FLAGS.items():
+        assert defaults[flag] is False
+        assert specs["argument_specs"]["main"]["options"][flag]["default"] is False
+        context = desktop_commander_context()
+        disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+        for marker in markers:
+            assert marker not in disabled, (flag, marker)
+        context[flag] = True
+        enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+        for marker in markers:
+            assert marker in enabled, (flag, marker)
+        for other in BUILD_TOOL_FLAGS.keys() - {flag}:
+            assert BUILD_TOOL_FLAGS[other][0] not in enabled, (flag, other)
+
+
+def test_rust_download_is_pinned_and_verified() -> None:
+    context = desktop_commander_context()
+    context["desktop_commander_install_rust"] = True
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-" in enabled
+    assert "--proto '=https'" in enabled
+    # The checksum is checked before the tarball is unpacked or run.
+    assert enabled.index("sha256sum --check") < enabled.index("tar -xJf")
+    assert "rustup" not in enabled
+
+
 HOME_ACL_CASES = [
     # (stat mode, getfacl lines, accepted)
     ("0700", None, True),

@@ -93,6 +93,18 @@ argument_specs:
         type: "bool"
         default: false
         description: "Install the hash-locked Ansible toolchain of the native CI image into the development image."
+      desktop_commander_install_rust:
+        type: "bool"
+        default: false
+        description: "Install the native CI image Rust toolchain (1.100.1) into the development image."
+      desktop_commander_install_rsvg:
+        type: "bool"
+        default: false
+        description: "Install rsvg-convert (Debian librsvg2-bin) into the development image."
+      desktop_commander_install_gtk_dev:
+        type: "bool"
+        default: false
+        description: "Install the GTK 4 and libadwaita development files into the development image."
       desktop_commander_deepseek_provider:
         type: "str"
         default: "api"
