@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    solidinvoice - restart the application once after a fresh installation so it loads the new configuration;
+    without it, native login and company onboarding failed until the next restart (found on the test VM).
