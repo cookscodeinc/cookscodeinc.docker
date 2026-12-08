@@ -61,11 +61,11 @@ if command == "build-import-bundle":
     refs = json.loads((repo / "refs.json").read_text()) if (repo / "refs.json").exists() else {}
     refs[f"app/{bundle['app_id']}/x86_64/{bundle['branch']}"] = bundle["version"]
     (repo / "refs.json").write_text(json.dumps(refs))
-elif command == "repo":
-    repo = Path(rest[0])
+elif command == "refs" and Path(sys.argv[0]).name == "ostree":
+    repo = Path(next(a for a in args if a.startswith("--repo=")).split("=", 1)[1])
     refs = json.loads((repo / "refs.json").read_text()) if (repo / "refs.json").exists() else {}
-    for ref, commit in sorted(refs.items()):
-        print(ref, commit)
+    for ref in sorted(refs):
+        print(ref)
 elif command == "init" and Path(sys.argv[0]).name == "ostree":
     repo = Path(next(a for a in args if a.startswith("--repo=")).split("=", 1)[1])
     repo.mkdir(parents=True)
