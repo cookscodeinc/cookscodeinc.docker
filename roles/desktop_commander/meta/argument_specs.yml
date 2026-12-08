@@ -69,6 +69,18 @@ argument_specs:
         type: "bool"
         default: false
         description: "Approve owner-interactive device enrollment of the existing runtime."
+      desktop_commander_install_claude_code:
+        type: "bool"
+        default: false
+        description: "Install the integrity-locked Claude Code CLI into the development image."
+      desktop_commander_claude_code_auth_required:
+        type: "bool"
+        default: false
+        description: "Require an existing Claude subscription login on the managed Claude Code runtime."
+      desktop_commander_claude_code_enrollment_approved:
+        type: "bool"
+        default: false
+        description: "Approve owner-interactive subscription sign-in of the existing Claude Code runtime."
       desktop_commander_install_codex:
         type: "bool"
         default: false
@@ -198,4 +210,8 @@ argument_specs:
 
   codex_enroll:
     short_description: "Enroll Codex through owner device authorization on the managed host."
+    options: *desktop_commander_options
+
+  claude_enroll:
+    short_description: "Sign in Claude Code with the owner's Claude subscription on the managed host."
     options: *desktop_commander_options

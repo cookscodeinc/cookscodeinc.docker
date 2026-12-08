@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require the exact local managed development runtime"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_claude_code_enrollment_approved is sameas true
+      - desktop_commander_install_claude_code | bool
+      - desktop_commander_state == "present"
+      - ansible_connection == "local"
+      - ansible_play_hosts_all | length == 1
+      - desktop_commander_system_user == "chat-gpt"
+      - desktop_commander_host_home == "/home/chat-gpt"
+      - not ansible_check_mode
+
+- name: "Sign in the existing Claude Code runtime with the owner's subscription"
+  cookscodeinc.docker.claude_code_enrollment:
+    container: "{{ desktop_commander_container_name }}"
+    approved: "{{ desktop_commander_claude_code_enrollment_approved }}"
+    terminal: "{{ lookup('ansible.builtin.env', 'CLAUDE_ENROLL_TTY') }}"
+  become: false

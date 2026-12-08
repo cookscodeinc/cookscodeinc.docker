@@ -147,6 +147,28 @@ RUN cd /opt/cookscodeinc/codex-cli \
     && npm cache clean --force
 {% endif %}
 
+{% if desktop_commander_install_claude_code | default(false) | bool %}
+# Pinned Claude Code; no account login or inference credentials in the image.
+# Install scripts stay off, so the platform's native binary is linked here
+# instead of by the package's postinstall step. Updates come only from this
+# lock: the CLI's own updater is disabled.
+COPY claude_code/ /opt/cookscodeinc/claude-code/
+ENV DISABLE_UPDATES=1
+RUN cd /opt/cookscodeinc/claude-code \
+    && chmod 0755 . \
+    && chmod 0644 package.json package-lock.json \
+    && npm ci --ignore-scripts --omit=dev --no-audit --no-fund \
+    && chmod -R a+rX node_modules \
+    && case "$(dpkg --print-architecture)" in \
+         amd64) platform=linux-x64 ;; \
+         arm64) platform=linux-arm64 ;; \
+         *) echo "Unsupported architecture for Claude Code" >&2; exit 1 ;; \
+       esac \
+    && ln -s "/opt/cookscodeinc/claude-code/node_modules/@anthropic-ai/claude-code-${platform}/claude" /usr/local/bin/claude \
+    && test "$(HOME=/tmp claude --version)" = "2.1.337 (Claude Code)" \
+    && npm cache clean --force
+{% endif %}
+
 {% if desktop_commander_install_deepseek | default(false) | bool %}
 # Pinned DeepSeek Harness (dsh); no API key or account login in the image.
 # Native add-ons load in place: the container /tmp is noexec, so dsh's /tmp
