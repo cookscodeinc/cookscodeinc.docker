@@ -33,6 +33,24 @@
     - not ansible_check_mode
   become: true
 
+- name: "Verify the pinned Claude Code CLI inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "--env"
+      - "HOME=/tmp"
+      - "{{ desktop_commander_container_name }}"
+      - "claude"
+      - "--version"
+  register: desktop_commander_claude_code_version
+  changed_when: false
+  failed_when: desktop_commander_claude_code_version.stdout | trim != "2.1.337 (Claude Code)"
+  when:
+    - desktop_commander_install_claude_code | bool
+    - not ansible_check_mode
+  become: true
+
 - name: "Verify the pinned DeepSeek Harness inside the development container"
   ansible.builtin.command:
     argv:
@@ -96,4 +114,11 @@
   when:
     - desktop_commander_install_codex | bool
     - desktop_commander_codex_auth_required | bool
+    - not ansible_check_mode
+
+- name: "Verify required Claude subscription authentication"
+  ansible.builtin.include_tasks: "configure/07_claude_code_auth.yml"
+  when:
+    - desktop_commander_install_claude_code | bool
+    - desktop_commander_claude_code_auth_required | bool
     - not ansible_check_mode
