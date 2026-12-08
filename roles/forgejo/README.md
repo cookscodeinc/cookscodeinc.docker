@@ -31,9 +31,6 @@ Ansible enforces the declared settings through the Compose environment.
 | `forgejo_admin_password` | str | Caller-provided secret, never logged. | `""` |
 | `forgejo_agent_access_approved` | bool | Explicit owner authorization for scoped repository access. | `false` |
 | `forgejo_agent_username` | str | Separate non-administrator service account. | `""` |
-| `forgejo_agent_email` | str | Local service account email. | `""` |
-| `forgejo_agent_host_user` | str | Existing dedicated local account. | `""` |
-| `forgejo_agent_host_home` | path | Exact home of the dedicated local account. | `""` |
 | `forgejo_agent_repositories` | list | Explicit private repository namespace and name pairs. | `[]` |
 | `forgejo_integration_approved` | bool | Explicitly approve local branch protection creation. | `false` |
 | `forgejo_integration_repositories` | list | Private repository namespace, repository, signature writer and coordinator. | `[]` |
@@ -68,20 +65,8 @@ back up and verify restoration before using it. No existing GitHub remote is
 modified by this role. See https://forgejo.org/docs/v15.0/admin/installation/docker/.
 
 
-The explicitly approved `agent_access` entry uses the owner credentials only
-within the owner-run Ansible task. It creates a distinct non-administrator,
-scopes the token to user-read and repository-write, and grants write access
-only to the listed private repositories. The agent receives only its own
-credential in a dedicated private home directory. Existing accounts without
-their managed credential fail closed; no reset or unrestricted administrator
-access is performed. Repository contents and remote publication are separate.
-
-The role also installs a native Git remote helper beside the scoped credential.
-Use the managed helper directory in the development runtime's PATH and a
-`forgejo::namespace/repository` remote. The helper connects through the
-existing root-owned Unix socket using an ephemeral loopback relay; no public
-listener, administrator credential, remote GitHub write, or permanent proxy
-is required. Git invokes its own credential-helper protocol.
+The agent's own setup (its Forgejo account and token, the `git-remote-forgejo` and `forgejo-pr` tools and its
+API socket) is in `cookscodeinc.ai.forgejo_agent_access`: a Forgejo set up with this role works without it.
 
 Docker package management runs only in the normal installation state.
 The standalone account enrollment entries use an existing deployment and
@@ -89,14 +74,7 @@ do not invoke package installation or require operating-system facts.
 
 ## Local pull request management
 
-The `agent_tools` entry updates the existing private agent tool directory
-without reenrolling the account or resetting its credential. The
-`agent_access` entry also installs these tools. Both use the existing
-`forgejo_agent_access_approved`, `forgejo_agent_host_user` and
-`forgejo_agent_host_home` inputs. No new token, network listener or
-administrator privilege is granted to the agent.
-
-After installation, use the managed tool directory on PATH to inspect a local
+With the agent's tools installed (cookscodeinc.ai.forgejo_agent_access), use the tool directory on PATH to inspect a local
 pull request without changing it:
 
 ```bash

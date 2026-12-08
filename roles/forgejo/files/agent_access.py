@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Owner-controlled, repository-scoped local agent enrollment."""
+"""Local Forgejo client shared by the role's programs (Pages, the Flatpak mirror, the integration pipeline), and the
+integration identity and branch-policy operations. The agent setup moved to cookscodeinc.ai.forgejo_agent_access."""
 
 import base64
 import http.client
@@ -8,16 +9,13 @@ import json
 import os
 import pwd
 import re
-import secrets
 import stat
 import sys
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}\Z")
 TOKEN = re.compile(r"[a-f0-9]{40}\Z")
-SCOPES = ["read:user", "write:repository"]
 
 
 def require(value: bool, message: str) -> None:
@@ -86,40 +84,6 @@ def validate_name(name: str) -> str:
     return name
 
 
-def private_directory(user: str, home: str) -> int:
-    account = pwd.getpwnam(user)
-    require(
-        account.pw_uid > 0 and account.pw_dir == home, "Unexpected credential owner"
-    )
-    path = Path(home)
-    require(path.is_absolute() and path.resolve() == path, "Unexpected credential home")
-    home_fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        require(os.fstat(home_fd).st_uid == account.pw_uid, "Unexpected home owner")
-        try:
-            os.mkdir(".forgejo-agent", mode=0o700, dir_fd=home_fd)
-        except FileExistsError:
-            pass
-        fd = os.open(
-            ".forgejo-agent",
-            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
-            dir_fd=home_fd,
-        )
-        info = os.fstat(fd)
-        if info.st_uid == 0 and info.st_gid == 0:
-            os.fchown(fd, account.pw_uid, account.pw_gid)
-            info = os.fstat(fd)
-        require(
-            info.st_uid == account.pw_uid
-            and info.st_gid == account.pw_gid
-            and stat.S_IMODE(info.st_mode) == 0o700,
-            "Unexpected credential directory permissions",
-        )
-        return fd
-    finally:
-        os.close(home_fd)
-
-
 def read_credential(fd: int, user: str, username: str) -> str | None:
     try:
         handle = os.open(
@@ -148,153 +112,6 @@ def read_credential(fd: int, user: str, username: str) -> str | None:
         "Unexpected credential identity",
     )
     return str(data["token"])
-
-
-def store_credential(fd: int, user: str, username: str, token: str) -> None:
-    account = pwd.getpwnam(user)
-    handle = os.open(
-        "credentials.json",
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-        0o600,
-        dir_fd=fd,
-    )
-    with os.fdopen(handle, "w") as stream:
-        json.dump({"username": username, "token": token}, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-        os.fchown(stream.fileno(), account.pw_uid, account.pw_gid)
-
-
-def enroll(data: dict[str, Any], directory: int) -> tuple[Client, bool]:
-    port = int(data["port"])
-    username = validate_name(data["username"])
-    admin = Client.basic(port, data["admin_username"], data["admin_password"])
-    _, identity = admin.request("GET", "/api/v1/user", {200})
-    require(
-        identity["login"] == data["admin_username"] and identity["is_admin"] is True,
-        "Expected owner administrator",
-    )
-    token = read_credential(directory, data["host_user"], username)
-    if token is not None:
-        return Client(port, "token " + token), False
-    status, _ = admin.request("GET", f"/api/v1/users/{username}", {200, 404})
-    require(
-        status == 404, "Existing service account requires owner recovery; never reset"
-    )
-    temporary = secrets.token_urlsafe(48)
-    _, created = admin.request(
-        "POST",
-        "/api/v1/admin/users",
-        {201},
-        {
-            "username": username,
-            "email": data["email"],
-            "password": temporary,
-            "source_id": 0,
-            "login_name": username,
-            "admin": False,
-            "restricted": True,
-            "must_change_password": False,
-            "visibility": "private",
-        },
-    )
-    require(
-        created["login"] == username and created.get("is_admin") is not True,
-        "Unexpected created service account",
-    )
-    client = Client.basic(port, username, temporary)
-    _, result = client.request(
-        "POST",
-        f"/api/v1/users/{username}/tokens",
-        {201},
-        {"name": "managed-local-agent", "scopes": SCOPES},
-    )
-    token = result["sha1"]
-    require(
-        isinstance(token, str) and TOKEN.fullmatch(token) is not None,
-        "Unexpected scoped token",
-    )
-    store_credential(directory, data["host_user"], username, token)
-    return Client(port, "token " + token), True
-
-
-def repo_access(data: dict[str, Any], client: Client) -> int:
-    port = int(data["port"])
-    username = validate_name(data["username"])
-    admin = Client.basic(port, data["admin_username"], data["admin_password"])
-    _, identity = client.request("GET", "/api/v1/user", {200})
-    require(
-        identity["login"] == username and identity.get("is_admin") is False,
-        "Agent must be the intended non-administrator",
-    )
-    repositories = data["repositories"]
-    require(
-        isinstance(repositories, list) and 0 < len(repositories) <= 100,
-        "Invalid repository scope",
-    )
-    pairs = [
-        (validate_name(row["namespace"]), validate_name(row["repository"]))
-        for row in repositories
-    ]
-    require(len(set(pairs)) == len(pairs), "Duplicate repository scope")
-    changed = 0
-    for namespace in sorted({pair[0] for pair in pairs}):
-        status, org = admin.request("GET", f"/api/v1/orgs/{namespace}", {200, 404})
-        if status == 404:
-            _, org = admin.request(
-                "POST",
-                "/api/v1/orgs",
-                {201},
-                {"username": namespace, "visibility": "private"},
-            )
-            changed += 1
-        require(
-            org["username"] == namespace and org["visibility"] == "private",
-            "Unexpected local organization",
-        )
-    for namespace, name in pairs:
-        path = f"/api/v1/repos/{namespace}/{name}"
-        status, repository = admin.request("GET", path, {200, 404})
-        if status == 404:
-            _, repository = admin.request(
-                "POST",
-                f"/api/v1/orgs/{namespace}/repos",
-                {201},
-                {
-                    "name": name,
-                    "private": True,
-                    "auto_init": False,
-                    "default_branch": "main",
-                },
-            )
-            changed += 1
-        require(
-            repository["full_name"] == f"{namespace}/{name}"
-            and repository["private"] is True,
-            "Unexpected private repository",
-        )
-        status, existing = client.request("GET", path, {200, 403, 404})
-        permissions = existing.get("permissions", {}) if status == 200 else {}
-        require(
-            permissions.get("admin") is not True,
-            "Refuse unexpected agent repository administration",
-        )
-        if permissions.get("push") is not True:
-            admin.request(
-                "PUT",
-                f"{path}/collaborators/{username}",
-                {204},
-                {"permission": "write"},
-            )
-            changed += 1
-        _, result = client.request("GET", path, {200})
-        require(
-            result["private"] is True
-            and result["permissions"]["push"] is True
-            and result["permissions"]["admin"] is False,
-            "Agent repository authorization mismatch",
-        )
-    return changed
 
 
 INTEGRATION_CHECKS = ["local-quality", "local-cla"]
@@ -601,23 +418,10 @@ def main() -> None:
             changed = integration_policy(data, admin)
             print(json.dumps({"changed": bool(changed), "rules_created": changed}))
             return
-        fd = private_directory(data["host_user"], data["host_home"])
-        try:
-            client, created = enroll(data, fd)
-            changed = repo_access(data, client)
-            print(
-                json.dumps(
-                    {
-                        "changed": bool(created or changed),
-                        "repositories": len(data["repositories"]),
-                    }
-                )
-            )
-        finally:
-            os.close(fd)
+        require(False, "Unknown operation")
     except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException):
         print(
-            "Scoped local agent enrollment failed; no automatic credential reset.",
+            "Local integration operation failed; nothing was reset.",
             file=sys.stderr,
         )
         sys.exit(1)

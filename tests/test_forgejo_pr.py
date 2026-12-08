@@ -173,13 +173,12 @@ def test_push_created_pr_ref() -> None:
     PR["gate"](state, "feat-013", "develop", HEAD, BASE, verifier="fixture-signer")
 
 
-def test_install_without_credential_reset() -> None:
-    tasks = yaml.safe_load((ROLE / "tasks/agent_tools.yml").read_text())
-    assert tasks[-1]["loop"] == ["git-remote-forgejo", "forgejo-pr"]
-    assert tasks[-1]["ansible.builtin.copy"]["mode"] == "0700"
-    assert not any("ansible.builtin.command" in task for task in tasks)
+def test_agent_setup_moved_to_the_ai_collection() -> None:
+    """The agent's setup (account, token, tools) is in cookscodeinc.ai.forgejo_agent_access, not in this role."""
+    for gone in ("tasks/agent_access.yml", "tasks/agent_tools.yml", "files/git-remote-forgejo"):
+        assert not (ROLE / gone).exists(), gone
     specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())
-    assert "agent_tools" in specs["argument_specs"]
+    assert "agent_access" not in specs["argument_specs"] and "agent_tools" not in specs["argument_specs"]
 
 
 @pytest.mark.parametrize("tamper", ["writer", "base", "missing", "self"])
