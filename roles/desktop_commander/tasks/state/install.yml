@@ -51,6 +51,53 @@
     - not ansible_check_mode
   become: true
 
+- name: "Verify the Rust toolchain inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "--env"
+      - "HOME=/tmp"
+      - "{{ desktop_commander_container_name }}"
+      - "rustc"
+      - "--version"
+  register: desktop_commander_rust_version
+  changed_when: false
+  failed_when: not (desktop_commander_rust_version.stdout | trim).startswith("rustc 1.100.1 ")
+  when:
+    - desktop_commander_install_rust | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Verify rsvg-convert inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "rsvg-convert"
+      - "--version"
+  changed_when: false
+  when:
+    - desktop_commander_install_rsvg | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Verify the GTK 4 and libadwaita development files inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "pkg-config"
+      - "--atleast-version=4.8"
+      - "gtk4"
+  changed_when: false
+  when:
+    - desktop_commander_install_gtk_dev | bool
+    - not ansible_check_mode
+  become: true
+
 - name: "Verify the pinned DeepSeek Harness inside the development container"
   ansible.builtin.command:
     argv:
