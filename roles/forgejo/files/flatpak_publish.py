@@ -137,11 +137,10 @@ def signing(config: dict[str, Any]) -> list[str]:
 
 
 def branches(config: dict[str, Any], repo: Path) -> dict[str, str]:
-    """app ID -> branch for every app ref in a repository."""
+    """app ID -> branch for every app ref in a repository (read from the refs: there may be no summary yet)."""
     found: dict[str, str] = {}
-    for line in flatpak(config, "repo", "--branches", str(repo)).splitlines():
-        ref = line.split()[0] if line.split() else ""
-        parts = ref.split("/")
+    for line in run(config["ostree"], "refs", f"--repo={repo}").splitlines():
+        parts = line.strip().split("/")
         if len(parts) == 4 and parts[0] == "app":
             found[parts[1]] = parts[3]
     return found
