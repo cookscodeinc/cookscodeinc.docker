@@ -31,6 +31,9 @@ desktop_commander_claude_code_auth_required: false
 desktop_commander_claude_code_enrollment_approved: false
 desktop_commander_install_deepseek: false
 desktop_commander_install_ansible: false
+desktop_commander_install_rust: false
+desktop_commander_install_rsvg: false
+desktop_commander_install_gtk_dev: false
 desktop_commander_deepseek_provider: "api"
 desktop_commander_deepseek_api_key: ""
 desktop_commander_deepseek_ollama_url: ""
