@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Enroll a restricted Forgejo account for local artifact downloads."""
+"""Enroll a restricted Forgejo account for local artifact downloads.
+
+Used by the static preview (the defaults) and by the local Flatpak mirror, which passes its own ``credential``
+(password file) and ``group`` (the system group that may read it).
+"""
 
 import json
 import os
@@ -23,7 +27,8 @@ def enroll(config: dict[str, Any]) -> bool:
     _, identity = admin.request("GET", "/api/v1/user", {200})
     if identity["is_admin"] is not True:
         raise ValueError("Expected administrator")
-    path = Path("/etc/cookscodeinc-forgejo-pages/password")
+    path = Path(config.get("credential", "/etc/cookscodeinc-forgejo-pages/password"))
+    group = config.get("group", "forgejo-pages")
     changed = False
     status, _ = admin.request("GET", f"/api/v1/users/{username}", {200, 404})
     if path.exists():
@@ -60,7 +65,7 @@ def enroll(config: dict[str, Any]) -> bool:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as stream:
             stream.write(password)
-            os.fchown(stream.fileno(), 0, pwd.getpwnam("forgejo-pages").pw_gid)
+            os.fchown(stream.fileno(), 0, pwd.getpwnam(group).pw_gid)
             os.fchmod(stream.fileno(), 0o640)
         changed = True
     reader = client.basic(config["port"], username, password)

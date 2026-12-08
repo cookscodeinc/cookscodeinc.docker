@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Accept the local Flatpak mirror after tasks_from: flatpak_repo: import any new release bundles now (this fails
+# when Forgejo refuses the restricted account or a bundle fails its checksum), then prove what a client sees: the
+# .flatpakrepo file answers, a throwaway Flatpak installation can add the mirror (which checks the signed summary)
+# and lists every configured app. Changes nothing on the host beyond importing releases that are already published.
+- name: Import the newest release bundles now
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-flatpak-publish.service"
+    state: "started"
+  changed_when: false
+  become: true
+
+- name: Require the mirror description to answer
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ forgejo_flatpak_repo_port }}/{{ forgejo_flatpak_repo_name }}.flatpakrepo"
+    return_content: true
+    status_code: 200
+    use_proxy: false
+  register: forgejo_flatpak_repo_description
+
+- name: Require the mirror description to carry the signing key
+  ansible.builtin.assert:
+    that:
+      - "'[Flatpak Repo]' in forgejo_flatpak_repo_description.content"
+      - "'GPGKey=' in forgejo_flatpak_repo_description.content"
+
+- name: Make a throwaway Flatpak installation for the client check
+  ansible.builtin.tempfile:
+    state: "directory"
+    suffix: "-flatpak-mirror-check"
+  register: forgejo_flatpak_repo_probe
+  changed_when: false
+
+- name: Check the mirror the way a client does
+  block:
+    - name: Add the mirror to the throwaway installation (verifies the signed summary)
+      ansible.builtin.command:
+        argv:
+          - "flatpak"
+          - "--user"
+          - "remote-add"
+          - "probe"
+          - "http://127.0.0.1:{{ forgejo_flatpak_repo_port }}/{{ forgejo_flatpak_repo_name }}.flatpakrepo"
+      environment:
+        FLATPAK_USER_DIR: "{{ forgejo_flatpak_repo_probe.path }}"
+      changed_when: false
+
+    - name: List the apps the mirror offers
+      ansible.builtin.command:
+        argv: ["flatpak", "--user", "remote-ls", "probe", "--app", "--columns=application"]
+      environment:
+        FLATPAK_USER_DIR: "{{ forgejo_flatpak_repo_probe.path }}"
+      register: forgejo_flatpak_repo_listed
+      changed_when: false
+
+    - name: Require every configured app in the mirror
+      ansible.builtin.assert:
+        that:
+          - forgejo_flatpak_repo_app.app_id in forgejo_flatpak_repo_listed.stdout_lines
+        fail_msg: >-
+          {{ forgejo_flatpak_repo_app.app_id }} is not in the mirror. Its repository
+          ({{ forgejo_flatpak_repo_app.repository }}) needs a published release with {{ forgejo_flatpak_repo_app.bundle }}
+          and {{ forgejo_flatpak_repo_app.bundle }}.sha256 attached.
+      loop: "{{ forgejo_flatpak_repo_apps }}"
+      loop_control:
+        loop_var: forgejo_flatpak_repo_app
+        label: "{{ forgejo_flatpak_repo_app.app_id }}"
+  always:
+    - name: Remove the throwaway Flatpak installation
+      ansible.builtin.file:
+        path: "{{ forgejo_flatpak_repo_probe.path }}"
+        state: "absent"
+      changed_when: false

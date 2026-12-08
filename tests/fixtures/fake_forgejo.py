@@ -6,6 +6,9 @@ It answers only what roles/forgejo/files/pages_identity.py, pages_publish.py and
 tasks ask for, on the loopback interface, with synthetic data:
 
 - the web login (a CSRF cookie, then a session cookie) and the web artifact download of a pages run;
+- for the local Flatpak mirror: ``/api/v1/repos/<owner>/<repo>/releases/latest`` and the web download of a release
+  asset (``/<owner>/<repo>/releases/download/<tag>/<name>``), from a repository's optional ``releases`` list
+  (``{"tag_name", "draft", "prerelease", "assets": {name: base64 content}}``, newest last);
 - the API routes ``/api/v1/user``, ``/api/v1/users/<name>``, ``/api/v1/admin/users``,
   ``/api/v1/repos/<owner>/<repo>`` (with the caller's permissions), ``.../collaborators/<name>``,
   ``.../branches/<branch>`` and ``.../actions/runs``;
@@ -210,7 +213,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             )
             if match:
                 return self.web_artifact(state, login, match)
+            match = re.fullmatch(r"/([^/]+)/([^/]+)/releases/download/([^/]+)/([^/]+)", path)
+            if match:
+                return self.web_release_asset(state, login, match)
             return self.send(404)
+
+    def web_release_asset(
+        self, state: dict[str, Any], login: str | None, match: "re.Match[str]"
+    ) -> None:
+        repo = state["repos"].get(f"{match[1]}/{match[2]}")
+        if repo is None or login is None or self.level(state, login, repo) is None:
+            return self.send(404)
+        for release in repo.get("releases", []):
+            if release["tag_name"] == unquote_plus(match[3]):
+                content = release["assets"].get(unquote_plus(match[4]))
+                if content is not None:
+                    return self.send(200, base64.b64decode(content), "application/octet-stream")
+        return self.send(404)
 
     def web_artifact(
         self, state: dict[str, Any], login: str | None, match: "re.Match[str]"
@@ -244,7 +263,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 200 if known else 404, {"login": match[1]} if known else {}
             )
         match = re.fullmatch(
-            r"repos/([^/]+/[^/]+)(?:/(branches/[^/]+|actions/runs))?", route
+            r"repos/([^/]+/[^/]+)(?:/(branches/[^/]+|actions/runs|releases/latest))?", route
         )
         if not match:
             return self.json(404, {})
@@ -256,6 +275,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         head = head_of(name, repo)
         if tail is None:
             return self.json(200, {"full_name": name, "permissions": permissions})
+        if tail == "releases/latest":
+            published = [
+                r for r in repo.get("releases", []) if not r.get("draft") and not r.get("prerelease")
+            ]
+            if not published:
+                return self.json(404, {"message": "not found"})
+            latest = published[-1]
+            return self.json(
+                200,
+                {
+                    "tag_name": latest["tag_name"],
+                    "draft": False,
+                    "prerelease": False,
+                    "assets": [{"name": name} for name in sorted(latest["assets"])],
+                },
+            )
         if tail.startswith("branches/"):
             if tail != f"branches/{BRANCH}":
                 return self.json(404, {})
