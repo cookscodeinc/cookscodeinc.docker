@@ -44,14 +44,6 @@ forgejo_agent_username: ""
 forgejo_agent_repositories: []
 forgejo_integration_approved: false
 forgejo_integration_repositories: []
-forgejo_integration_broker_approved: false
-forgejo_integration_broker_client_user: ""
-forgejo_integration_broker_policy: {}
-forgejo_identity_reconcile_approved: false
-forgejo_identity_expected_user_id: 0
-forgejo_identity_expected_email: ""
-forgejo_identity_canonical_email: ""
-forgejo_integration_broker_evidence_dir: ""
 forgejo_github_sync_enabled: false
 forgejo_github_sync_host_user: "forgejo-github-sync"
 forgejo_github_sync_interval: "5min"
