@@ -87,6 +87,20 @@ def test_convergence_and_protections() -> None:
     assert api.rules[2]["push_whitelist_usernames"] == ["fixture-signer"]
 
 
+def test_without_a_coordinator_any_writer_merges() -> None:
+    """'Only the coordinator may merge' is a setting: strict merge names the coordinator; without one, no merge list."""
+    data = copy.deepcopy(DATA)
+    del data["integration_repositories"][0]["coordinator"]
+    api = Fixture()
+    assert ACCESS["integration_policy"](data, api) == 3
+    for rule in api.rules[:2]:
+        assert rule["enable_merge_whitelist"] is False
+        assert rule["merge_whitelist_usernames"] == []
+        assert set(rule["status_check_contexts"]) == {"local-quality", "local-cla"}
+    assert api.rules[2]["merge_whitelist_usernames"] == ["fixture-signer"]
+    assert ACCESS["integration_policy"](data, api) == 0
+
+
 def test_existing_rule_not_overwritten() -> None:
     api = Fixture()
     rule = ACCESS["desired_protection"](

@@ -1,0 +1,18 @@
+---
+removed_features:
+  - >-
+    forgejo - the ``integration_broker`` and ``integration_identity`` entry points (coordinator, independent verifier,
+    automation identity reconciliation) and their ``forgejo_integration_broker_*`` and ``forgejo_identity_*``
+    settings moved to cookscodeinc.ai's ``forgejo_strict_merge`` role, off by default. Already installed
+    coordinator and verifier units are not touched.
+minor_changes:
+  - >-
+    forgejo - new entry point ``client`` installs the local Forgejo client (``agent_access.py``) for another
+    program, such as cookscodeinc.ai's strict merge, so there is one client.
+  - >-
+    forgejo - ``integration_policy``: "only the coordinator may merge" is now a setting. A repository's
+    ``coordinator`` is optional; when it is set (by the strict merge) only that account may merge into main and
+    develop, otherwise any writer merges once the checks pass.
+bugfixes:
+  - >-
+    cubicle - the status relay reloads systemd only when one of its unit files changed.
