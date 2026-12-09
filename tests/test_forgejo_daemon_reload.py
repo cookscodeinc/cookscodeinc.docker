@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The forgejo role reloads systemd only when a unit file changed.
+"""Every role in the collection reloads systemd only when a unit file changed.
 
 On second-chance a daemon-reload stalled PID 1 for about 45 s; D-Bus dropped its connection, systemd lost
 track of logind and stopped it, and the owner's desktop session ended (owner run, 2026-12-08). A run that
@@ -14,7 +14,7 @@ from typing import Any
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-TASKS = ROOT / "roles/forgejo/tasks"
+ROLES = ROOT / "roles"
 
 
 def tasks_in(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -28,8 +28,10 @@ def tasks_in(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def test_no_unconditional_daemon_reload() -> None:
     offenders = []
-    for path in sorted(TASKS.rglob("*.yml")):
+    for path in sorted(ROLES.glob("*/tasks/**/*.yml")):
         for task in tasks_in(yaml.safe_load(path.read_text(encoding="utf-8")) or []):
+            if not isinstance(task, dict):
+                continue
             module = task.get("ansible.builtin.systemd_service") or task.get("ansible.builtin.systemd")
             if not isinstance(module, dict) or "daemon_reload" not in module:
                 continue
