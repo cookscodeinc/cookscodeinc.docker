@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One previous access (__forgejo_ci_guest_identity_old): {key_file} or {inventory, host, config, vars_file,
+# vault_password_file}. Its key file or inventory must still exist, so a refusal really is the guest's answer.
+- name: "Find the previous access's key file or inventory"
+  ansible.builtin.stat:
+    path: >-
+      {{ __forgejo_ci_guest_identity_old.key_file | default(__forgejo_ci_guest_identity_old.inventory | default('')) | expanduser }}
+    get_checksum: false
+  register: __forgejo_ci_guest_identity_old_stat
+  delegate_to: "localhost"
+  become: false
+
+- name: "Require the previous access's key file or inventory"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_ci_guest_identity_old_stat.stat.exists
+    fail_msg: >-
+      {{ __forgejo_ci_guest_identity_old.key_file | default(__forgejo_ci_guest_identity_old.inventory | default('')) }} does not
+      exist, so it cannot be proven refused. If that previous access is gone for good, remove it from
+      forgejo_ci_guest_identity_refused_access.
+    quiet: true
+
+- name: "Try to log in with the previous access"
+  ansible.builtin.command:
+    argv: >-
+      {{ (["ssh"] + __forgejo_ci_guest_identity_ssh_options + forgejo_ci_guest_identity_ssh_extra_args
+          + ["-i", __forgejo_ci_guest_identity_old.key_file | expanduser, "-p", forgejo_ci_guest_identity_guest_port | string,
+             "-l", forgejo_ci_guest_identity_guest_user, forgejo_ci_guest_identity_guest_address, "true"])
+         if __forgejo_ci_guest_identity_old.key_file is defined else
+         ([forgejo_ci_guest_identity_ansible_command, __forgejo_ci_guest_identity_old.host,
+           "-i", __forgejo_ci_guest_identity_old.inventory | expanduser, "-T", forgejo_ci_guest_identity_connect_timeout | string]
+          + (["-e", "@" ~ (__forgejo_ci_guest_identity_old.vars_file | expanduser)]
+             if __forgejo_ci_guest_identity_old.vars_file | default("") | length > 0 else [])
+          + (["--vault-password-file", __forgejo_ci_guest_identity_old.vault_password_file | expanduser]
+             if __forgejo_ci_guest_identity_old.vault_password_file | default("") | length > 0 else [])
+          + ["-e", {"ansible_become": false} | to_json, "-m", "ansible.builtin.ping"]) }}
+  environment: >-
+    {{ {"ANSIBLE_NOCOLOR": "1", "ANSIBLE_NOCOWS": "1"}
+       | combine({"ANSIBLE_CONFIG": __forgejo_ci_guest_identity_old.config | expanduser}
+                 if __forgejo_ci_guest_identity_old.config | default("") | length > 0 else {}) }}
+  register: __forgejo_ci_guest_identity_old_run
+  delegate_to: "localhost"
+  become: false
+  changed_when: false
+  failed_when: false
+
+- name: "Require the guest to refuse the previous access"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_ci_guest_identity_old_run.rc != 0
+      - "'Permission denied' in (__forgejo_ci_guest_identity_old_run.stdout ~ __forgejo_ci_guest_identity_old_run.stderr)"
+      # A key ssh could not even load proves nothing about the guest.
+      - (__forgejo_ci_guest_identity_old_run.stdout ~ __forgejo_ci_guest_identity_old_run.stderr)
+        is not search("Load key|not accessible|bad permissions|UNPROTECTED PRIVATE KEY")
+      - __forgejo_ci_guest_identity_old.key_file is defined
+        or __forgejo_ci_guest_identity_old.host in __forgejo_ci_guest_identity_old_run.stdout
+    fail_msg: >-
+      The previous administrator access
+      {{ __forgejo_ci_guest_identity_old.key_file | default(__forgejo_ci_guest_identity_old.inventory | default('') ~ ' '
+         ~ __forgejo_ci_guest_identity_old.host | default('')) }}
+      was not refused by {{ forgejo_ci_guest_identity_guest_name }} with "Permission denied" (rc
+      {{ __forgejo_ci_guest_identity_old_run.rc }}): {{ (__forgejo_ci_guest_identity_old_run.stdout ~ ' '
+      ~ __forgejo_ci_guest_identity_old_run.stderr) | trim | truncate(400) }}
+    success_msg: "The previous administrator access is refused."

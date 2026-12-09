@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake docker for tests: images and containers are directory trees under $FAKE_DOCKER.
+
+An image's ID is the content of its .id file (set by pull, commit or a registry fixture), so tag, save and load
+carry it like real Docker. $FAKE_REGISTRY holds pullable images (directory per reference). $FAKE_DOCKER_LOAD_TAMPER
+makes load change the ID (a corrupted or wrong archive).
+"""
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+
+state = os.environ["FAKE_DOCKER"]
+images, containers = os.path.join(state, "images"), os.path.join(state, "containers")
+os.makedirs(images, exist_ok=True)
+os.makedirs(containers, exist_ok=True)
+log = os.environ.get("FAKE_DOCKER_LOG")
+if log:
+    with open(log, "a") as fh:
+        fh.write(" ".join(sys.argv[1:]) + "\n")
+
+
+def path(base, name):
+    return os.path.join(base, name.replace("/", "_").replace(":", "@"))
+
+
+def image_id(directory, name):
+    marker = os.path.join(directory, ".id")
+    if os.path.exists(marker):
+        return open(marker).read().strip()
+    return "sha256:" + hashlib.sha256(name.encode()).hexdigest()
+
+
+def content(directory, name):
+    """Layer diff IDs and platform, as `{{json .RootFS.Layers}} {{.Os}}/{{.Architecture}}` prints them."""
+    marker, config = os.path.join(directory, ".layers"), os.path.join(directory, ".config")
+    if os.path.exists(marker):
+        layers = open(marker).read().strip()
+    else:
+        layers = '["sha256:' + hashlib.sha256(("layer " + name).encode()).hexdigest() + '"] linux/amd64'
+    env = open(config).read().strip() if os.path.exists(config) else '{"Env":["PATH=/usr/bin"]}'
+    return layers + " " + env
+
+
+def set_id(directory, value):
+    with open(os.path.join(directory, ".id"), "w") as fh:
+        fh.write(value + "\n")
+
+
+def run_in(root, argv, env_extra=None):
+    env = dict(os.environ, PATH=f"{root}/usr/local/bin:{os.environ['PATH']}")
+    env.update(env_extra or {})
+    return subprocess.run(argv, env=env).returncode
+
+
+a = sys.argv[1:]
+if a[:2] == ["image", "inspect"]:
+    name = a[-1]
+    if os.path.isdir(path(images, name)):
+        fmt = a[a.index("--format") + 1]
+        if "RootFS" in fmt:
+            print(content(path(images, name), name))
+        elif ".Config.User" in fmt:
+            marker = os.path.join(path(images, name), ".user")
+            print(open(marker).read().strip() if os.path.exists(marker) else "")
+        else:
+            print(image_id(path(images, name), name))
+        sys.exit(0)
+    sys.stderr.write(f"Error: No such image: {name}\n")
+    sys.exit(1)
+if a[:2] == ["image", "rm"]:
+    if a[-1].startswith("sha256:"):
+        matches = [d for d in os.listdir(images) if image_id(os.path.join(images, d), d) == a[-1]]
+        for d in matches:
+            shutil.rmtree(os.path.join(images, d))
+            print("Deleted: " + a[-1])
+        sys.exit(0 if matches else 1)
+    p = path(images, a[-1])
+    if not os.path.isdir(p):
+        sys.stderr.write(f"Error: No such image: {a[-1]}\n")
+        sys.exit(1)
+    shutil.rmtree(p)
+    print("Untagged: " + a[-1])
+    sys.exit(0)
+if a[0] == "rm":
+    p = path(containers, a[-1])
+    if os.path.isdir(p):
+        shutil.rmtree(p)
+        print(a[-1])
+        sys.exit(0)
+    sys.stderr.write(f"Error: No such container: {a[-1]}\n")
+    sys.exit(1)
+if a[0] == "commit":
+    src, dst = path(containers, a[-2]), path(images, a[-1])
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst, symlinks=False)  # absolute links into the container become files
+    set_id(dst, "sha256:" + hashlib.sha256(a[-1].encode()).hexdigest())
+    marker = os.path.join(dst, ".user")
+    if os.path.exists(marker):
+        os.remove(marker)  # docker commit keeps the container's user: only an explicit USER change sets it here
+    for i, x in enumerate(a[:-2]):
+        if x == "--change" and a[i + 1].startswith("USER "):
+            with open(marker, "w") as fh:
+                fh.write(a[i + 1][len("USER "):] + "\n")
+    print(image_id(dst, a[-1]))
+    sys.exit(0)
+if a[0] == "pull":
+    src = path(os.environ.get("FAKE_REGISTRY", os.path.join(state, "registry")), a[-1])
+    if not os.path.isdir(src):
+        sys.stderr.write(f"Error response from daemon: manifest for {a[-1]} not found\n")
+        sys.exit(1)
+    dst = path(images, a[-1])
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst, symlinks=True)
+    if not os.path.exists(os.path.join(dst, ".id")):
+        set_id(dst, "sha256:" + hashlib.sha256(a[-1].encode()).hexdigest())
+    print(a[-1])
+    sys.exit(0)
+if a[0] == "tag":
+    src, dst = path(images, a[1]), path(images, a[2])
+    if not os.path.isdir(src):
+        sys.stderr.write(f"Error response from daemon: No such image: {a[1]}\n")
+        sys.exit(1)
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst, symlinks=True)
+    sys.exit(0)
+if a[0] == "save":
+    output, name = a[a.index("--output") + 1], a[-1]
+    src = path(images, name)
+    if not os.path.isdir(src):
+        sys.stderr.write(f"Error response from daemon: No such image: {name}\n")
+        sys.exit(1)
+    with tarfile.open(output, "w") as archive:
+        archive.add(src, arcname=os.path.basename(src))
+    sys.exit(0)
+if a[0] == "load":
+    with tarfile.open(a[a.index("--input") + 1]) as archive:
+        top = archive.getnames()[0].split("/")[0]
+        shutil.rmtree(os.path.join(images, top), ignore_errors=True)
+        archive.extractall(images)
+    if os.environ.get("FAKE_DOCKER_LOAD_TAMPER"):
+        with open(os.path.join(images, top, ".layers"), "w") as fh:
+            fh.write('["sha256:' + "f" * 64 + '"] linux/amd64\n')
+    elif os.environ.get("FAKE_DOCKER_LOAD_TAMPER_CONFIG"):
+        with open(os.path.join(images, top, ".config"), "w") as fh:
+            fh.write('{"Env":["PATH=/usr/bin","INJECTED=1"]}\n')
+    elif os.environ.get("FAKE_DOCKER_LOAD_NEW_ID"):
+        set_id(os.path.join(images, top), "sha256:" + "e" * 64)  # another image store, same content
+    print("Loaded image: " + top)
+    sys.exit(0)
+if a[0] == "run":
+    i, name, volume, rm = 1, None, None, False
+    while a[i].startswith("--"):
+        if a[i] == "--rm":
+            rm, i = True, i + 1
+            continue
+        if a[i] == "--name":
+            name = a[i + 1]
+        elif a[i] == "--volume":
+            volume = a[i + 1].split(":")[0]
+        elif a[i] == "--network":
+            assert a[i + 1] == "none", "network must be none"
+        i += 2
+    image, argv = a[i], a[i + 1:]
+    src = path(images, image)
+    if not os.path.isdir(src):
+        sys.stderr.write(f"Unable to find image '{image}' locally\n")
+        sys.exit(125)
+    if rm:
+        sys.exit(run_in(src, argv))
+    root = path(containers, name)
+    shutil.copytree(src, root, symlinks=True)
+    argv = [x.replace("/ctx/", volume + "/") for x in argv]
+    sys.exit(run_in(root, argv, {"CTX": volume, "OPT": f"{root}/opt", "BIN": f"{root}/usr/local/bin",
+                                 "WORK": f"{root}/tmp"}))
+sys.stderr.write("fake docker: unsupported " + " ".join(a) + "\n")
+sys.exit(2)

@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Every listed runner is removed (the plan sets them all absent), then the binary and the account.
+- name: "Open the Forgejo administrator session"
+  ansible.builtin.include_tasks: "ci_runner/guest/session.yml"
+  vars:
+    __forgejo_ci_runner_session_state: "present"
+
+- name: "Remove the runners, then always close the session"
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: "{{ forgejo_ci_runner_admin_user }}"
+      url_password: "{{ forgejo_admin_session_password }}"
+      force_basic_auth: true
+      use_proxy: false
+      return_content: true
+  block:
+    - name: "Read the runners Forgejo knows"
+      ansible.builtin.include_tasks: "ci_runner/guest/list.yml"
+
+    - name: "Remove each runner and its registration"
+      ansible.builtin.include_tasks: "ci_runner/guest/runner_absent.yml"
+      loop: "{{ __forgejo_ci_runner_plan }}"
+      loop_control:
+        loop_var: "__runner"
+        label: "{{ __runner.name }}"
+
+    - name: "Prove no listed runner is left in Forgejo"
+      ansible.builtin.uri:
+        url: "{{ forgejo_ci_runner_forgejo_url }}/api/v1/admin/actions/runners"
+      register: __forgejo_ci_runner_left
+      delegate_to: "{{ forgejo_ci_runner_forgejo_host }}"
+      failed_when: >-
+        __forgejo_ci_runner_left.json | map(attribute='name')
+        | select('in', __forgejo_ci_runner_plan | map(attribute='name') | list) | list | length > 0
+  always:
+    - name: "Close the Forgejo administrator session"
+      ansible.builtin.include_tasks: "ci_runner/guest/session.yml"
+      vars:
+        __forgejo_ci_runner_session_state: "absent"
+
+- name: "Remove the runner binary"
+  ansible.builtin.file:
+    path: "{{ forgejo_ci_runner_binary_path }}"
+    state: "absent"
+  become: true
+
+- name: "Remove the runner account and its group"
+  ansible.builtin.user:
+    name: "{{ forgejo_ci_runner_user }}"
+    state: "absent"
+  become: true
+
+- name: "Remove the runner group"
+  ansible.builtin.group:
+    name: "{{ forgejo_ci_runner_group }}"
+    state: "absent"
+  become: true

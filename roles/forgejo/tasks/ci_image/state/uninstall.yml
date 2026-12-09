@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One image (loop_var __ci_image): remove only its tag, plus a base this role imported (from_pull) when no present
+# image still uses it. Docker refuses while a container still uses a tag; a base the role did not import is never
+# touched.
+- name: "Find the image tag {{ __ci_image.name }}"
+  ansible.builtin.command:
+    argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format", "{{ '{{' }}.Id{{ '}}' }}",
+           "{{ __ci_image.name }}"]
+  register: __forgejo_ci_image_absent_inspect
+  become: true
+  changed_when: false
+  failed_when: false
+
+- name: "Remove the image tag"
+  ansible.builtin.command:
+    argv: ["{{ forgejo_ci_image_docker_command }}", "image", "rm", "{{ __ci_image.name }}"]
+  become: true
+  changed_when: true
+  when: __forgejo_ci_image_absent_inspect.rc == 0
+
+- name: "Remove the imported base when nothing present uses it"
+  when: __ci_image.from_pull is defined and __ci_image.from not in __forgejo_ci_image_bases_in_use
+  become: true
+  block:
+    - name: "Find the imported base"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format", "{{ '{{' }}.Id{{ '}}' }}",
+               "{{ __ci_image.from }}"]
+      register: __forgejo_ci_image_absent_base
+      changed_when: false
+      failed_when: false
+
+    - name: "Remove the imported base tag"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "rm", "{{ __ci_image.from }}"]
+      changed_when: true
+      when: __forgejo_ci_image_absent_base.rc == 0
+
+- name: "Remove any leftover build container and staged files"
+  become: true
+  block:
+    - name: "Remove the build container"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "rm", "--force", "{{ forgejo_ci_image_build_container }}"]
+      register: __forgejo_ci_image_absent_container
+      changed_when: >-
+        __forgejo_ci_image_absent_container.rc == 0
+        and forgejo_ci_image_build_container in __forgejo_ci_image_absent_container.stdout
+      failed_when: false
+
+    - name: "Remove the staging directory"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_stage_dir }}"
+        state: "absent"

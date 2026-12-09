@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point "connect": reach the guest with the managed key for the rest of the run (no changes).
+# Other roles (for example ci_image) run after this on the same host.
+- name: "Check the guest identity settings"
+  ansible.builtin.include_tasks: "ci_guest_identity/validate.yml"
+  when: __forgejo_ci_guest_identity_validated is not defined
+
+- name: "Use the managed key and the pinned host key for this guest"
+  ansible.builtin.set_fact:
+    ansible_host: "{{ forgejo_ci_guest_identity_guest_address }}"  # noqa: var-naming[no-role-prefix]
+    ansible_port: "{{ forgejo_ci_guest_identity_guest_port | int }}"  # noqa: var-naming[no-role-prefix]
+    ansible_user: "{{ forgejo_ci_guest_identity_guest_user }}"  # noqa: var-naming[no-role-prefix]
+    ansible_connection: "ssh"  # noqa: var-naming[no-role-prefix]
+    ansible_ssh_private_key_file: "{{ __forgejo_ci_guest_identity_key }}"  # noqa: var-naming[no-role-prefix]
+    ansible_ssh_common_args: >-  # noqa: var-naming[no-role-prefix]
+      {{ (__forgejo_ci_guest_identity_ssh_options + forgejo_ci_guest_identity_ssh_extra_args) | map("quote") | join(" ") }}
+    # No shared (ControlMaster) connections to the guest: every task logs in with the key that is managed at that
+    # moment, so a rotated or revoked key takes effect at once without meta: reset_connection (which cannot take
+    # the conditions that site.yml's imports put on every task: "does not support when conditional").
+    ansible_ssh_args: "-C -o ControlMaster=no"  # noqa: var-naming[no-role-prefix]
+    __forgejo_ci_guest_identity_validated: true
+
+- name: "Require the managed key to work"
+  ansible.builtin.ping:
+
+- name: "Require the expected guest"
+  when: forgejo_ci_guest_identity_guest_uuid | length > 0
+  block:
+    - name: "Read the guest's hypervisor UUID"
+      ansible.builtin.slurp:
+        src: "/sys/class/dmi/id/product_uuid"
+      register: __forgejo_ci_guest_identity_uuid
+      become: true
+
+    - name: "Stop on a different guest"
+      ansible.builtin.assert:
+        that:
+          - (__forgejo_ci_guest_identity_uuid.content | b64decode | trim | lower) == (forgejo_ci_guest_identity_guest_uuid | lower)
+        fail_msg: "{{ forgejo_ci_guest_identity_guest_address }} is not the guest {{ forgejo_ci_guest_identity_guest_uuid }}."
+        quiet: true
+
+# state/install.yml runs this check itself, after it has revoked every other key.
+- name: "Require every previous administrator access to be refused"
+  ansible.builtin.include_tasks: "ci_guest_identity/refused.yml"
+  when: not __forgejo_ci_guest_identity_refused_later | default(false) | bool

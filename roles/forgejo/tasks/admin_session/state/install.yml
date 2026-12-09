@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Open: the dedicated administrator exists and has a fresh random password for this run only. The CLI changes the
+# password directly in Forgejo's database (no old password, no token); the value is never written or logged.
+- name: "Require the Forgejo CLI"
+  ansible.builtin.command:
+    argv: "{{ forgejo_admin_session_cli + ['--version'] }}"
+  register: __forgejo_admin_session_version
+  changed_when: false
+  become: true
+
+- name: "List the administrators"
+  ansible.builtin.command:
+    argv: "{{ forgejo_admin_session_cli + ['admin', 'user', 'list'] + forgejo_admin_session_cli_options
+              + ['--admin'] }}"
+  register: __forgejo_admin_session_admins
+  changed_when: false
+  become: true
+
+- name: "Make a fresh password for this run"
+  ansible.builtin.set_fact:
+    forgejo_admin_session_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=40,
+                                        chars=['ascii_letters', 'digits']) }}"
+  no_log: true
+
+- name: "Create the administrator account"
+  ansible.builtin.command:
+    argv: "{{ forgejo_admin_session_cli + ['admin', 'user', 'create'] + forgejo_admin_session_cli_options
+              + ['--admin', '--username',
+              forgejo_admin_session_user, '--email', forgejo_admin_session_email, '--password',
+              forgejo_admin_session_password, '--must-change-password=false'] }}"
+  when: forgejo_admin_session_user not in __forgejo_admin_session_names
+  become: true
+  no_log: true
+  changed_when: true
+
+- name: "Give the administrator the fresh password (a per-run session credential, not a configuration change)"
+  ansible.builtin.command:
+    argv: "{{ forgejo_admin_session_cli + ['admin', 'user', 'change-password'] + forgejo_admin_session_cli_options
+              + ['--username',
+              forgejo_admin_session_user, '--password', forgejo_admin_session_password,
+              '--must-change-password=false'] }}"
+  when: forgejo_admin_session_user in __forgejo_admin_session_names
+  become: true
+  no_log: true
+  changed_when: false
+
+- name: "Accept: the session signs in as an active administrator"
+  ansible.builtin.uri:
+    url: "{{ forgejo_admin_session_url }}/api/v1/user"
+    url_username: "{{ forgejo_admin_session_user }}"
+    url_password: "{{ forgejo_admin_session_password }}"
+    force_basic_auth: true
+    use_proxy: false
+    status_code: 200
+  register: __forgejo_admin_session_whoami
+  no_log: true
+
+- name: "Require the expected administrator"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_admin_session_whoami.json.login == forgejo_admin_session_user
+      - __forgejo_admin_session_whoami.json.is_admin is sameas true
+    fail_msg: "The session did not sign in as administrator {{ forgejo_admin_session_user }}."
+    quiet: true
