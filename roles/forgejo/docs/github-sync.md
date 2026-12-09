@@ -50,7 +50,24 @@ login and their Forgejo socket (config `{"forgejo": "agent-socket", ...}`).
 If GitHub requires pull requests on `develop` or `main`, add the publishing
 account (or a ruleset bypass for it) so its fast-forward push is accepted.
 
-## Purpose
+## Repositories match the Forgejo list: `github_repos.py`
+
+`files/github_repos.py` makes the set of GitHub repositories match the Forgejo repository list (ansible-config's
+`forgejo_repositories`, without `forgejo_repositories_not_on_github`). It changes repositories, never their
+contents: publishing stays with `github_publish.py`, so it starts no GitHub Actions run. Plan by default; `--apply`
+changes. Run it through ansible-config's `bin/github-repos [plan|apply]`, which uses the owner's `gh auth login`.
+
+| On GitHub | What apply does |
+| --- | --- |
+| Already under the listed owner and name | Nothing |
+| Under a `previous_names` entry (same owner) | Renames it (GitHub keeps history, issues, pull requests, stars; the old name redirects) |
+| Under its `previous_owner` (same name) | Transfers it to the listed owner (the old path redirects) |
+| Nowhere | Creates it empty, private by default (`create_private`) |
+| Under the listed name and also under a previous name or owner | Stops for that repository and changes nothing |
+
+It never deletes a repository, never changes an existing repository's visibility or settings, and never pushes.
+Every applied step is read back from GitHub before the next.
+
 
 Local Forgejo is the private workshop: you and the AI agents create feature
 branches, open pull requests, run CI on the isolated local runner and merge
