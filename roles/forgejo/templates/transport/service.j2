@@ -1,0 +1,22 @@
+[Unit]
+Description=Forgejo private Unix backend transport (application authentication required)
+Requires={{ forgejo_transport_unit }}.socket
+After={{ forgejo_transport_unit }}.socket
+[Service]
+ExecStart=/lib/systemd/systemd-socket-proxyd {{ forgejo_transport_backend_dir }}/http.sock
+DynamicUser=yes
+SupplementaryGroups={{ forgejo_transport_group }}
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+IPAddressDeny=any
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+TasksMax=32
+MemoryMax=64M

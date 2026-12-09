@@ -53,11 +53,21 @@ services:
       FORGEJO__repository__ENABLE_PUSH_CREATE_USER: "false"
       FORGEJO__repository__ENABLE_PUSH_CREATE_ORG: "false"
       FORGEJO__actions__ENABLED: "{{ 'true' if forgejo_actions_enabled | bool else 'false' }}"
+{% if forgejo_http_transport == 'unix' %}
+      FORGEJO__server__PROTOCOL: "http+unix"
+      FORGEJO__server__HTTP_ADDR: "/run/forgejo-backend/http.sock"
+      FORGEJO__server__UNIX_SOCKET_PERMISSION: "660"
+{% endif %}
     ports:
+{% if forgejo_http_transport != 'unix' %}
       - "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}:3000"
+{% endif %}
       - "{{ forgejo_bind_ip }}:{{ forgejo_ssh_port }}:2222"
     volumes:
       - data:/var/lib/gitea
+{% if forgejo_http_transport == 'unix' %}
+      - "{{ forgejo_transport_backend_dir }}:/run/forgejo-backend"
+{% endif %}
 volumes:
   data:
 {% endmacro %}

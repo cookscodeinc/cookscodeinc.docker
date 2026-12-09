@@ -56,6 +56,51 @@ argument_specs:
         type: "int"
         description: "Published SSH port."
         default: 2322
+      forgejo_client_dir:
+        type: "str"
+        default: ""
+        description: "client entry point: existing directory to install agent_access.py (the Forgejo client) and
+          integration_cla.py (the CLA check) in."
+      forgejo_client_owner:
+        type: "str"
+        default: "root"
+        description: "client entry point: owner of the installed files."
+      forgejo_client_group:
+        type: "str"
+        default: "root"
+        description: "client entry point: group of the installed files."
+      forgejo_client_mode:
+        type: "str"
+        default: "0644"
+        description: "client entry point: mode of the installed files."
+      forgejo_http_transport:
+        type: "str"
+        choices: ["tcp", "unix"]
+        description: "tcp publishes container port 3000 on forgejo_bind_ip:forgejo_http_port; unix makes Forgejo
+          listen on <forgejo_transport_backend_dir>/http.sock behind the transport entry point's loopback front."
+        default: "tcp"
+      forgejo_transport_state:
+        type: "str"
+        choices: ["present", "absent"]
+        description: "transport entry point: keep the backend directory, proxy group and loopback front, or remove
+          the front and its boot entry."
+        default: "present"
+      forgejo_transport_backend_dir:
+        type: "str"
+        description: "Host directory (under /run) that holds Forgejo's backend socket http.sock."
+        default: "/run/cookscodeinc-forgejo-backend"
+      forgejo_transport_group:
+        type: "str"
+        description: "Group allowed to open the backend socket (the loopback front and other local proxies)."
+        default: "cookscodeinc-forgejo-proxy"
+      forgejo_transport_unit:
+        type: "str"
+        description: "Name of the loopback front's socket and service units."
+        default: "cookscodeinc-forgejo-http"
+      forgejo_transport_owner_uid:
+        type: "int"
+        description: "The container's user ID, owner of the backend directory."
+        default: 1000
       forgejo_actions_enabled:
         type: "bool"
         description: "Enable native Forgejo Actions (CI runners and workflows); false disables CI."
@@ -971,4 +1016,10 @@ argument_specs:
     options: *forgejo_options
   admin_session:
     short_description: "Ansible-managed Forgejo administrator identity with a fresh password per run."
+    options: *forgejo_options
+  client:
+    short_description: "Install the Forgejo client and the CLA check for another program (cookscodeinc.ai's strict merge)."
+    options: *forgejo_options
+  transport:
+    short_description: "Forgejo's HTTP transport: the backend socket directory and the loopback front."
     options: *forgejo_options

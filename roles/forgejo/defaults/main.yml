@@ -13,6 +13,24 @@ forgejo_hostname: "127.0.0.1"
 forgejo_external_url: "http://127.0.0.1:3300/"
 forgejo_http_port: 3300
 forgejo_ssh_port: 2322
+# client entry point: directory to install the Forgejo client (agent_access.py) and the CLA check (integration_cla.py)
+# in, for cookscodeinc.ai's strict merge.
+forgejo_client_dir: ""
+forgejo_client_owner: "root"
+forgejo_client_group: "root"
+forgejo_client_mode: "0644"
+# How Forgejo serves HTTP: tcp publishes container port 3000 on forgejo_bind_ip:forgejo_http_port; unix makes
+# Forgejo listen on <forgejo_transport_backend_dir>/http.sock and the transport entry point keeps a socket-activated
+# loopback front on forgejo_bind_ip:forgejo_http_port that only reaches that socket.
+forgejo_http_transport: "tcp"
+# transport entry point: present keeps the backend directory (tmpfiles), the proxy group and the loopback front;
+# absent removes the front and the boot entry.
+forgejo_transport_state: "present"
+forgejo_transport_backend_dir: "/run/cookscodeinc-forgejo-backend"
+forgejo_transport_group: "cookscodeinc-forgejo-proxy"
+forgejo_transport_unit: "cookscodeinc-forgejo-http"
+# The container's user ID (compose.yml runs Forgejo as 1000:1000); it owns the backend socket.
+forgejo_transport_owner_uid: 1000
 # Native Forgejo Actions (CI). On in production since 2026-12-05; false disables CI.
 forgejo_actions_enabled: true
 forgejo_teardown_confirm: false
