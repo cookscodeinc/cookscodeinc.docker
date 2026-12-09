@@ -1,0 +1,90 @@
+# forgejo role: ci_image entry point
+
+Builds a list of CI images on a CI guest. Each image is a base image plus version-pinned, checksum-verified
+toolchains, installed with `--network none` and proven by a smoke test. Bases are never changed, and a failed build
+leaves nothing behind.
+
+The role runs against the guest (Docker, `become`). Downloads happen on the controller, into an operator-owned
+cache, and are verified again on the guest. Reach the guest first, for example with
+`cookscodeinc.ai.ci_guest_identity` (`tasks_from: connect`).
+
+A base the guest does not have can come from a registry, pinned by digest (`from_pull`, for example the official
+ROS 2 image). The controller pulls it, tags it with the image's `from` name and saves it in the cache; the guest
+loads that archive, and its image ID must equal the controller's. The guest never reaches a registry.
+
+## Lifecycle
+
+`forgejo_ci_image_state` applies to every listed image; while it is `present`, an image's own `state` can retire it.
+
+- `present`: if an image exists and passes its smoke test, nothing changes. Otherwise the role imports its pinned
+  base if needed, stages the downloads and installers in a root-only directory, runs them in a container from the
+  base without network, commits the image and runs the smoke test again. Installers run as root, like a Dockerfile `RUN`; a base
+  that declares another default user (the GNOME runtime images use `build`) keeps it in the committed image. On failure it removes only the new tag
+  (and an unproven imported base).
+- `absent`: removes only the image tag (Docker refuses while a container uses it), plus a base the role imported
+  when no present image still uses it, and any leftover build container or staging directory.
+- `teardown`: `absent`, plus the image's toolchain downloads and saved base archive in the controller cache, the
+  controller's copy of the pinned base, and the cache directory when it is then empty.
+
+## Toolchains
+
+Each item of an image's `toolchains` names one of the role's installers (`files/installers/<name>.sh`):
+
+| Name | Download | Installs | Smoke test |
+| :--- | :--- | :--- | :--- |
+| `rust` | official standalone `rust-<version>-<target>.tar.xz` | rustc, cargo, std, clippy, rustfmt in `/opt/rust`, linked into `/usr/local/bin` | versions of rustc, cargo, clippy, rustfmt |
+| `actionlint` | official `actionlint_<version>_linux_amd64.tar.gz` | `actionlint` in `/usr/local/bin` | `actionlint -version` |
+| `hadolint` | official `hadolint-linux-x86_64` binary | `hadolint` in `/usr/local/bin` | `hadolint --version` |
+| `git-cliff` | official `git-cliff-<version>-<target>.tar.gz` | `git-cliff` in `/usr/local/bin` | `git-cliff --version` |
+| `flatpak-source` | a source archive a Flatpak manifest lists (`url`, `sha256`) | the archive at `/opt/flatpak-sources/downloads/<sha256>/<file>`, for `flatpak-builder --extra-sources=/opt/flatpak-sources` (the CI proxy never allows GitHub, so such sources come with the image) | the file is listed (`version` appears in its name) |
+| `debian-package` | one `.deb` from the base image's distribution archive, pinned by a snapshot URL (for example `https://snapshot.debian.org/archive/debian/<time>/pool/...`), with the SHA-256 from that snapshot's `Packages` index | staged, then installed together with every other staged package by one offline `apt-get install` before the other installers run (they may need them, for example `xz` on a slim base); the list must include every dependency the base lacks | `dpkg-query` lists the `version` |
+
+Each toolchain's `checksum` uses the `ansible.builtin.get_url` form, `<algorithm>:<hex digest>` with `sha256`,
+`sha384` or `sha512` (a bare digest means `sha256`). Take it from what the publisher releases (its checksum file
+or release page), never from a file you downloaded yourself, and keep the source URL next to it. The download
+is verified on the controller and again on the guest with the same algorithm.
+
+An image's `smoke_checks` add checks for what its base already provides (each: `command`, `expect`).
+Every image is also checked for the commands the standard CI workflow runs (`forgejo_ci_image_required_commands`), one
+`command -v` per name: `/bin/sh` on Debian and Ubuntu is dash, whose `command -v a b c` prints only the first name
+and still exits 0, so never list several names in one smoke check. An image that runs another workflow lists its
+own `required_commands` instead (the Flatpak build image needs `flatpak-builder`, not `make`).
+
+## Example
+
+```yaml
+forgejo_ci_image_images:
+  - name: "example/ci-python311:base-rust1100"
+    from: "example/ci-python311:base"
+    toolchains:
+      - name: "rust"
+        version: "1.100.1"
+        url: "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+        file: "rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+        # sha256 published by the Rust project (channel-rust-1.100.1.toml, xz_hash)
+        checksum: "sha256:cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea"
+    smoke_checks:
+      - command: "node --version"
+        expect: ["v24.23.0"]
+  - name: "example/ci-ros2:lyrical"
+    from: "example/ros-base:lyrical"
+    from_pull: "ros:lyrical-ros-base-resolute@sha256:<digest>"
+    smoke_checks:
+      - command: "colcon --help"
+        expect: ["usage: colcon"]
+```
+
+## Role Variables
+
+| Variable | Type | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `forgejo_ci_image_state` | str | `present`, `absent` or `teardown` for every listed image. | `present` |
+| `forgejo_ci_image_images` | list | Images: `name`, `from`, optional `from_pull`, `toolchains` (`name`, `version`, `url`, `file`, `checksum`), `smoke_checks` (`command`, `expect`), optional `required_commands`, `state`. | `[]` (required) |
+| `forgejo_ci_image_required_commands` | list | Commands every image must provide for the standard CI workflow, each checked on its own. | `["python3", "git", "make", "useradd", "runuser"]` |
+| `forgejo_ci_image_cache_dir` | str | Controller download cache (toolchains and saved bases). | `~/.cache/cookscodeinc-ci-toolchains` |
+| `forgejo_ci_image_stage_dir` | str | Root-only staging directory on the guest. | `/var/lib/cookscodeinc-ci-images/stage` |
+| `forgejo_ci_image_build_container` | str | Temporary build container name. | `cookscodeinc-ci-image-build` |
+| `forgejo_ci_image_docker_command` | str | Docker CLI on the guest. | `/usr/bin/docker` |
+| `forgejo_ci_image_controller_docker_command` | str | Docker CLI on the controller (`from_pull` only). | `/usr/bin/docker` |
+| `forgejo_ci_image_controller_docker_become` | bool | Run the controller's Docker CLI with become. | `true` |
+

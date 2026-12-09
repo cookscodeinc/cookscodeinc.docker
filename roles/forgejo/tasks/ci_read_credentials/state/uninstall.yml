@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Revoke one credential (loop var __credential): delete the account (with its tokens and collaborations) after
+# proving that a token of it is refused once the account is gone, then delete the consumer's secret.
+- name: "Read the consumer's account"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/users/{{ __credential.user }}"
+    status_code: [200, 404]
+  register: __forgejo_ci_read_credentials_account
+
+- name: "Revoke the account and prove a revoked token is refused"
+  when: __forgejo_ci_read_credentials_account.status == 200
+  block:
+    - name: "Give the account a password for this run (to issue the proof token)"
+      ansible.builtin.set_fact:
+        __forgejo_ci_read_credentials_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=40,
+                                                    chars=['ascii_letters', 'digits']) }}"
+      no_log: true
+
+    - name: "Set that password"
+      ansible.builtin.uri:
+        url: "{{ __forgejo_ci_read_credentials_api }}/admin/users/{{ __credential.user }}"
+        method: "PATCH"
+        body_format: "json"
+        body:
+          login_name: "{{ __credential.user }}"
+          source_id: 0
+          password: "{{ __forgejo_ci_read_credentials_password }}"
+          must_change_password: false
+          prohibit_login: false
+          active: true
+        status_code: 200
+      no_log: true
+      changed_when: false
+
+    - name: "Issue a proof token"
+      ansible.builtin.include_tasks: "ci_read_credentials/issue.yml"
+      vars:
+        __forgejo_ci_read_credentials_name: "{{ __forgejo_ci_read_credentials_probe }}"
+
+    - name: "Keep the proof token value"
+      ansible.builtin.set_fact:
+        __forgejo_ci_read_credentials_probe_token: "{{ __forgejo_ci_read_credentials_issued.json.sha1 }}"
+      no_log: true
+
+    - name: "Delete the account, its tokens and its collaborations"
+      ansible.builtin.uri:
+        url: "{{ __forgejo_ci_read_credentials_api }}/admin/users/{{ __credential.user }}?purge=true"
+        method: "DELETE"
+        status_code: 204
+      changed_when: true
+
+    - name: "Accept: a token of the revoked account is refused"
+      ansible.builtin.uri:
+        url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __credential.reads | first }}"
+        url_username: ""
+        url_password: ""
+        force_basic_auth: false
+        headers:
+          Authorization: "token {{ __forgejo_ci_read_credentials_probe_token }}"
+        status_code: 401
+      no_log: true
+
+- name: "Delete the consumer's secret"
+  ansible.builtin.uri:
+    url: >-
+      {{ __forgejo_ci_read_credentials_api }}/repos/{{ __credential.repository }}/actions/secrets/{{
+         __credential.secret }}
+    method: "DELETE"
+    status_code: [204, 404]
+  register: __forgejo_ci_read_credentials_secret_deleted
+  changed_when: __forgejo_ci_read_credentials_secret_deleted.status == 204
+
+- name: "Accept: the account is gone"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/users/{{ __credential.user }}"
+    status_code: 404
+
+- name: "Accept: the secret is gone (or the consumer repository is)"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __credential.repository }}/actions/secrets?limit=50"
+    status_code: [200, 404]
+  register: __forgejo_ci_read_credentials_secrets_after
+  failed_when: >-
+    __forgejo_ci_read_credentials_secrets_after.status == 200 and __credential.secret in
+    (__forgejo_ci_read_credentials_secrets_after.json | map(attribute='name') | map('upper') | list)
+
+- name: "Forget the proof token"
+  ansible.builtin.set_fact:
+    __forgejo_ci_read_credentials_probe_token: ""

@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# No side effects: __forgejo_ci_runner_config for __runner (with __forgejo_ci_runner_connection: url-less uuid and
+# token) and __forgejo_ci_runner_changes, the names of the settings that differ from __forgejo_ci_runner_live_config.
+- name: "Work out {{ __runner.name }}'s configuration"
+  ansible.builtin.set_fact:
+    __forgejo_ci_runner_config:
+      log:
+        level: "{{ forgejo_ci_runner_log_level }}"
+      runner:
+        capacity: "{{ __runner.capacity | int }}"
+        timeout: "{{ forgejo_ci_runner_timeout }}"
+        shutdown_timeout: "{{ forgejo_ci_runner_shutdown_timeout }}"
+        labels: "{{ __runner.labels }}"
+      cache:
+        enabled: false
+      container:
+        privileged: "{{ __runner.privileged | bool }}"
+        valid_volumes: []
+        docker_host: "-"
+        force_pull: false
+      server:
+        connections: >-
+          {{ {__runner.connection: {'url': forgejo_ci_runner_server_url, 'uuid': __forgejo_ci_runner_connection.uuid,
+              'token': __forgejo_ci_runner_connection.token}} }}
+  no_log: true
+
+# Names only, never values (the connection holds the runner's token).
+- name: "List the changed settings of {{ __runner.name }}"
+  ansible.builtin.set_fact:
+    __forgejo_ci_runner_changes: >-
+      {%- set out = [] -%}
+      {%- for section in (__new.keys() | list + __old.keys() | list) | unique -%}
+      {%- set a = __new.get(section, {}) -%}{%- set b = __old.get(section, {}) -%}
+      {%- if a is mapping and b is mapping -%}
+      {%- for key in (a.keys() | list + b.keys() | list) | unique -%}
+      {%- if a.get(key) != b.get(key) -%}{%- set _ = out.append(section ~ '.' ~ key) -%}{%- endif -%}
+      {%- endfor -%}
+      {%- elif a != b -%}{%- set _ = out.append(section) -%}{%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+  vars:
+    __new: "{{ __forgejo_ci_runner_config }}"
+    __old: "{{ __forgejo_ci_runner_live_config }}"
+  no_log: true

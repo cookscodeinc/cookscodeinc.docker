@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Does __forgejo_ci_guest_identity_probe_key log in to the guest as the guest user? Sets __forgejo_ci_guest_identity_probe_ok.
+- name: "Try to log in with {{ __forgejo_ci_guest_identity_probe_key | basename }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ["ssh"] + __forgejo_ci_guest_identity_ssh_options + forgejo_ci_guest_identity_ssh_extra_args
+         + ["-i", __forgejo_ci_guest_identity_probe_key, "-p", forgejo_ci_guest_identity_guest_port | string,
+            "-l", forgejo_ci_guest_identity_guest_user, forgejo_ci_guest_identity_guest_address, "true"] }}
+  register: __forgejo_ci_guest_identity_probe
+  delegate_to: "localhost"
+  become: false
+  changed_when: false
+  failed_when: false
+
+- name: "Record whether the key works"
+  ansible.builtin.set_fact:
+    __forgejo_ci_guest_identity_probe_ok: "{{ __forgejo_ci_guest_identity_probe.rc == 0 }}"

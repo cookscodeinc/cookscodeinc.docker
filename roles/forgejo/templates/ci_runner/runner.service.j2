@@ -1,0 +1,18 @@
+[Unit]
+Description={{ __runner.unit_description }}
+After={{ forgejo_ci_runner_container_service }} network-online.target
+Requires={{ forgejo_ci_runner_container_service }}
+[Service]
+User={{ forgejo_ci_runner_user }}
+Group={{ forgejo_ci_runner_group }}
+SupplementaryGroups={{ forgejo_ci_runner_container_group }}
+WorkingDirectory={{ __runner.home }}
+Environment=DOCKER_HOST={{ forgejo_ci_runner_docker_host }}
+ExecStart={{ forgejo_ci_runner_binary_path }} daemon --config {{ __runner.config }}
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs on the CI guest over its managed key (become). Forgejo API calls are delegated to forgejo_ci_runner_forgejo_host
+# with a one-run administrator session (admin_session entry point of this role), closed in every case.
+- name: "Keep the pinned runner binary"
+  ansible.builtin.include_tasks: "ci_runner/guest/binary.yml"
+
+- name: "Keep the runner account"
+  ansible.builtin.include_tasks: "ci_runner/guest/account.yml"
+
+- name: "Open the Forgejo administrator session"
+  ansible.builtin.include_tasks: "ci_runner/guest/session.yml"
+  vars:
+    __forgejo_ci_runner_session_state: "present"
+
+- name: "Manage the runners, then always close the session"
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: "{{ forgejo_ci_runner_admin_user }}"
+      url_password: "{{ forgejo_admin_session_password }}"
+      force_basic_auth: true
+      use_proxy: false
+      return_content: true
+  block:
+    - name: "Read the runners Forgejo knows"
+      ansible.builtin.include_tasks: "ci_runner/guest/list.yml"
+
+    - name: "Keep each present runner: registration, configuration, service"
+      ansible.builtin.include_tasks: "ci_runner/guest/runner.yml"
+      loop: "{{ __forgejo_ci_runner_plan | selectattr('state', 'equalto', 'present') | list }}"
+      loop_control:
+        loop_var: "__runner"
+        label: "{{ __runner.name }}"
+
+    - name: "Remove each runner set to absent"
+      ansible.builtin.include_tasks: "ci_runner/guest/runner_absent.yml"
+      loop: "{{ __forgejo_ci_runner_plan | selectattr('state', 'equalto', 'absent') | list }}"
+      loop_control:
+        loop_var: "__runner"
+        label: "{{ __runner.name }}"
+
+    - name: "Prove every present runner registered and online in Forgejo, and every absent one gone"
+      ansible.builtin.uri:
+        url: "{{ forgejo_ci_runner_forgejo_url }}/api/v1/admin/actions/runners"
+      register: __forgejo_ci_runner_live
+      delegate_to: "{{ forgejo_ci_runner_forgejo_host }}"
+      until: >-
+        __forgejo_ci_runner_live.json is defined
+        and __present | difference(__forgejo_ci_runner_live.json | selectattr('status', 'in', __online)
+        | map(attribute='name') | list) | length == 0
+        and __forgejo_ci_runner_live.json | map(attribute='name') | select('in', __present) | list | length
+        == __present | length
+        and __forgejo_ci_runner_live.json | map(attribute='name') | select('in', __absent) | list | length == 0
+      retries: "{{ forgejo_ci_runner_online_retries }}"
+      delay: 2
+      vars:
+        __online: ["online", "idle", "active"]
+        __present: >-
+          {{ __forgejo_ci_runner_plan | selectattr('state', 'equalto', 'present') | map(attribute='name') | list }}
+        __absent: >-
+          {{ __forgejo_ci_runner_plan | selectattr('state', 'equalto', 'absent') | map(attribute='name') | list }}
+  always:
+    - name: "Close the Forgejo administrator session"
+      ansible.builtin.include_tasks: "ci_runner/guest/session.yml"
+      vars:
+        __forgejo_ci_runner_session_state: "absent"

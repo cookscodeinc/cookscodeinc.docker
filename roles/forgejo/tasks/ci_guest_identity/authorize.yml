@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The guest user's authorized_keys becomes exactly the keys in __forgejo_ci_guest_identity_authorized_files (private key
+# paths on the controller) plus forgejo_ci_guest_identity_extra_authorized_keys. Every other key, including the previous
+# administrator access used for the bootstrap, is revoked. Runs over the managed connection (connect.yml).
+- name: "Read the public keys to authorize"
+  ansible.builtin.include_tasks: "ci_guest_identity/public_lines.yml"
+  vars:
+    __forgejo_ci_guest_identity_public_keys: "{{ __forgejo_ci_guest_identity_authorized_files }}"
+
+- name: "Ensure the guest user's private SSH directory"
+  ansible.builtin.file:
+    path: "~/.ssh"
+    state: "directory"
+    mode: "0700"
+
+- name: "Authorize exactly the managed keys for the guest user"
+  ansible.builtin.copy:
+    dest: "~/.ssh/authorized_keys"
+    content: "{{ (__forgejo_ci_guest_identity_public_lines + forgejo_ci_guest_identity_extra_authorized_keys) | join('\n') }}\n"
+    mode: "0600"
+
+# A new login (connect.yml turns connection sharing off), so this proves the rewritten authorized_keys.
+- name: "Require the managed key to still work"
+  ansible.builtin.ping:

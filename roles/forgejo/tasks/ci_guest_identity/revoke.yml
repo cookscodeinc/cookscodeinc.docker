@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The managed key still logs in (state/uninstall.yml): take it out of the guest user's authorized_keys.
+- name: "Connect with the managed key"
+  ansible.builtin.include_tasks: "ci_guest_identity/connect.yml"
+
+- name: "Read the managed public key"
+  ansible.builtin.include_tasks: "ci_guest_identity/public_lines.yml"
+  vars:
+    __forgejo_ci_guest_identity_public_keys: ["{{ __forgejo_ci_guest_identity_key }}"]
+
+# Pipelining runs the module within one login. Without it Ansible logs in again after the module to remove its
+# temporary files, and the key this task has just removed is refused (connect.yml shares no ssh connections).
+- name: "Revoke the managed key"
+  vars:
+    ansible_pipelining: true  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.lineinfile:
+    path: "~/.ssh/authorized_keys"
+    regexp: "^{{ __forgejo_ci_guest_identity_public_lines[0].split()[:2] | join(' ') | regex_escape }}( |$)"
+    state: "absent"
