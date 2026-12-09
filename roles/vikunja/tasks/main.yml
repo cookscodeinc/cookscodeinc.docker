@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Deploy Vikunja
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: vikunja_state == "present"
+
+- name: Remove the Vikunja stack
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: vikunja_state == "absent"
+
+- name: Tear down the Vikunja deployment
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: vikunja_state == "teardown"
