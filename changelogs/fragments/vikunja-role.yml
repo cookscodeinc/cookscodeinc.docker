@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    vikunja - new role deploying Vikunja, the self-hosted task and project board app, for the company project boards
+    (owner decision 2026-12-09). Local only by default (127.0.0.1:3456, like Forgejo), a pinned image, SQLite and files
+    inside the deployment directory, a service secret made once on the host and kept out of the Compose file and the
+    log, registration off, and the usual present, absent and teardown lifecycle.

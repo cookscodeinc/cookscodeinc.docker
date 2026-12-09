@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# ---------------------------------------------------------------------------
+# Runtime Orchestration Engine and Service State
+# ---------------------------------------------------------------------------
+vikunja_container_engine: "docker"
+vikunja_state: "present"
+vikunja_teardown_remove_data: false
+vikunja_teardown_remove_images: false
+
+# ---------------------------------------------------------------------------
+# Container Image and Lifecycle
+# ---------------------------------------------------------------------------
+vikunja_image: "vikunja/vikunja:2.8.0"
+vikunja_container_name: "vikunja"
+vikunja_pull_policy: "missing"
+vikunja_pull_images: false
+vikunja_restart_policy: "unless-stopped"
+
+# ---------------------------------------------------------------------------
+# Deployment Paths and Network Publication
+# ---------------------------------------------------------------------------
+vikunja_base_dir: "/opt/vikunja"
+vikunja_bind_ip: "127.0.0.1"
+vikunja_external_port: 3456
+vikunja_internal_port: 3456
+
+# ---------------------------------------------------------------------------
+# Vikunja Configuration
+# ---------------------------------------------------------------------------
+vikunja_files_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
+vikunja_db_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
+vikunja_public_url: ""
+vikunja_timezone: "UTC"
+vikunja_enable_registration: false

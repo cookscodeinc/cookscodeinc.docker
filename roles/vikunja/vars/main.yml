@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Infrastructure Directory Structure
+vikunja_directory:
+  base: "{{ vikunja_base_dir | default('/opt/vikunja') }}"
+  files: "{{ vikunja_files_dir }}"
+  db: "{{ vikunja_db_dir }}"
+
+# Infrastructure File Locations
+vikunja_file:
+  compose: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/compose.yml' }}"
+  secret_env: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/secret.env' }}"
+
+# The application runs as this user inside the image (Vikunja documentation).
+vikunja_runtime_uid: 1000
