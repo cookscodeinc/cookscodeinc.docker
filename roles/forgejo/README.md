@@ -34,14 +34,6 @@ Ansible enforces the declared settings through the Compose environment.
 | `forgejo_agent_repositories` | list | Explicit private repository namespace and name pairs. | `[]` |
 | `forgejo_integration_approved` | bool | Explicitly approve local branch protection creation. | `false` |
 | `forgejo_integration_repositories` | list | Private repository namespace, repository, signature writer and coordinator. | `[]` |
-| `forgejo_integration_broker_approved` | bool | Explicit approval for the receipt-bound local coordinator. | `false` |
-| `forgejo_integration_broker_client_user` | str | Existing controller account authorized to use the private socket. | `""` |
-| `forgejo_integration_broker_policy` | dict | Distinct service identities plus exact per-PR receipts and/or once-approved repository policies. | `{}` |
-| `forgejo_integration_broker_evidence_dir` | path | Private directory containing approved independent quality evidence. | `""` |
-| `forgejo_identity_reconcile_approved` | bool | Explicit approval of automation email reconciliation. | `false` |
-| `forgejo_identity_expected_user_id` | int | Exact existing local automation account ID. | `0` |
-| `forgejo_identity_expected_email` | str | Existing verified address to preserve. | `""` |
-| `forgejo_identity_canonical_email` | str | Independently reviewed canonical automation address. | `""` |
 
 The standalone `initialize` entry creates the designated administrator on
 an empty instance and sets the caller's password through the authenticated
@@ -92,13 +84,13 @@ No force merge, queued merge, automatic branch deletion, credential export
 or GitHub publication is provided. Inspect uncertain results before retrying.
 
 The separate owner-run `integration_policy` entry requires explicit approval
-and a list of private repositories with preexisting non-administrator
-`signature_writer` and `coordinator` identities, each distinct from the feature
+and a list of private repositories with a preexisting non-administrator
+`signature_writer` and, optionally, a `coordinator` (set by the strict merge), each distinct from the feature
 writer and owner. It creates only
 missing exact main, develop and cla-signatures rules, and refuses conflicting
 existing or wildcard rules. Main/develop require local-quality and local-cla
-checks, reject direct pushes and outdated PRs, apply rules to administrators, and
-restrict merges to the designated coordinator. The client also requires each
+checks, reject direct pushes and outdated PRs, apply rules to administrators, and,
+when a coordinator is named, restrict merges to it (otherwise any writer merges once the checks pass). The client also requires each
 status to come from the exact trusted verifier identity and bind the reviewed
 base SHA, not just a matching status name.
 The signature branch allows only the designated signing identity to push.
@@ -110,79 +102,24 @@ before enabling integration on a production repository. Never manufacture
 successful checks or substitute GitHub check results. Local checks must cover
 the exact head and reviewed base. GitHub remains owner-published.
 
-The standalone `integration_broker` entry provides a native-fixture-tested
-local, receipt-bound coordinator and independent verifier. It requires an existing private controller
-tool directory, a separate non-login coordinator account, and an independently
-managed verifier identity. The controller submits only the exact approved
-repository, PR number, source, target, head and base. The broker checks the
-native PR policy, a bound owner-approved CLA receipt, required status
-provenance and merge parents. The pilot
-accepts only numbered features into develop. It does not run project CI,
-publish statuses, reconcile CLA identity, or grant account privileges.
-The disposable fixture and initial production pilot demonstrated independent
-verification and a native protected merge. The disposable adversarial
-security matrix passed. Every new receipt requires exact live evidence
-binding and reviewed policy activation.
-
-### Independent verification
-
-The verifier library is deliberately separate from the merge process. It
-accepts only an owner-pinned manifest and log from a separately trusted
-quality execution boundary. The manifest binds repository, pull request,
-source and target refs, head and base, source tree, quality workflow blob,
-runner and profile, and the exact required step exit results. The verifier
-rechecks the live PR and CLA evidence before publishing either required
-status; the verifier must have neither direct push nor merge authority on
-the target. Untrusted status creators, failed or duplicate required checks,
-and stale branch revisions are rejected rather than overwritten.
-
-The publisher service uses a separate root-managed verifier socket and
-service identity, and reads only checksum-pinned root-owned evidence.
-The independent project runner and native fixture execution have passed.
-Each new receipt requires production evidence binding and owner-approved
-activation. Do not use a feature writer's log or a synthetic test fixture
-as production quality evidence.
-
-### Repository policy mode (no per-PR owner step)
-
-Exact receipts need an owner approval for every pull request. A repository
-policy is approved once per repository instead. For each pull request into
-`develop`, the verifier then proves live that the newest Forgejo Actions run
-of the pinned native workflow on the exact head commit succeeded, that the
-workflow is unchanged on head and base, and that every commit author and
-committer maps to an approved identity covered by the CLA. It then publishes
-`local-quality` and `local-cla`, and the coordinator merges through the same
-protected gate. Branch protection and identity separation are unchanged.
-See [Repository policy mode](docs/integration.md#repository-policy-mode)
-for the fields, the one-time bootstrap of the workflow itself, and the
-residual risks.
-
-The `integration_identity` entry is an owner-run, native-fixture-tested
-identity reconciliation operation. It
-requires the exact account ID, original verified address, canonical reviewed
-address, and existing repository scope. It uses only the native email field
-of the existing account and verifies preservation of account properties,
-verified addresses and declared repository permissions. It does not create
-a user, reset credentials, modify access or publish CLA statuses. A failed
-postcondition is an uncertain mutation, not authorization to retry. Pinned-version fixture acceptance demonstrated repeat convergence and
-original token usability. Production reconciliation is a separate operation
-and requires its own postconditions.
+The coordinator, the independent verifier and the automation identity reconciliation (strict merge) are
+cookscodeinc.ai's `forgejo_strict_merge` role, off by default. It installs this role's client with the `client`
+entry point and, when turned on, names the coordinator in the `integration_policy` repositories.
 
 ## Integration operations and acceptance
 
-The detailed [integration guide](docs/integration.md) documents account
+The [branch protection guide](docs/integration_policy.md) and cookscodeinc.ai's strict merge guide document account
 separation, approval inputs, exact receipt and evidence contracts, protected
 branch rules, CLA verification, coordinator usage, and failure recovery.
 
-The [validation record](docs/integration-validation.md) distinguishes native
-fixture acceptance from source-only and development checks, and lists the
-per-receipt production activation gates and initial production results.
-The role does not yet provide a
+The strict merge's validation record (native fixture acceptance, per-receipt production activation gates and
+initial production results) moved with it to cookscodeinc.ai. The role does not yet provide a
 complete autonomous CI or release pipeline.
 
 Examples use fictional accounts and repositories. Deployment-specific
 identity mappings, credentials, private evidence and approval records belong
 in protected operator-managed configuration, not in role documentation.
+
 ## GitHub publish and contribution sync (optional)
 
 Off by default. Set `forgejo_github_sync_enabled: true` to install a small

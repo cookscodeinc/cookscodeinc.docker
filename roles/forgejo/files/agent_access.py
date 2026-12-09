@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Local Forgejo client shared by the role's programs (Pages, the Flatpak mirror, the integration pipeline), and the
-integration identity and branch-policy operations. The agent setup moved to cookscodeinc.ai.forgejo_agent_access."""
+"""Local Forgejo client shared by the role's programs (Pages, the Flatpak mirror) and by cookscodeinc.ai's strict merge
+(installed with tasks_from: client), and the branch-protection policy. The agent setup and the strict merge (coordinator,
+verifier, automation identity) live in cookscodeinc.ai."""
 
 import base64
 import http.client
@@ -12,7 +13,6 @@ import re
 import stat
 import sys
 from typing import Any
-from urllib.parse import quote
 
 NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}\Z")
 TOKEN = re.compile(r"[a-f0-9]{40}\Z")
@@ -118,12 +118,14 @@ INTEGRATION_CHECKS = ["local-quality", "local-cla"]
 
 
 def desired_protection(branch: str, signer: str, coordinator: str) -> dict[str, Any]:
+    """Protection for main, develop and cla-signatures. With a coordinator (cookscodeinc.ai's strict merge), only
+    that account may merge into main and develop; without one, any writer may merge once the checks pass."""
     common = {
         "rule_name": branch,
         "apply_to_admins": True,
         "enable_push_whitelist": False,
-        "enable_merge_whitelist": True,
-        "merge_whitelist_usernames": [coordinator],
+        "enable_merge_whitelist": bool(coordinator),
+        "merge_whitelist_usernames": [coordinator] if coordinator else [],
         "merge_whitelist_teams": [],
         "enable_status_check": True,
         "status_check_contexts": INTEGRATION_CHECKS,
@@ -180,9 +182,11 @@ def integration_policy(data: dict[str, Any], admin: Client) -> int:
         namespace = validate_name(row["namespace"])
         name = validate_name(row["repository"])
         signer = validate_name(row["signature_writer"])
-        coordinator = validate_name(row["coordinator"])
+        # The coordinator is optional: set by the strict merge option (only the coordinator may merge).
+        coordinator = validate_name(row["coordinator"]) if row.get("coordinator") else ""
+        people = [signer, data["admin_username"], data["username"]] + ([coordinator] if coordinator else [])
         require(
-            len({signer, coordinator, data["admin_username"], data["username"]}) == 4,
+            len(set(people)) == len(people),
             "Separate local feature writer, coordinator and signature writer required",
         )
         require((namespace, name) not in seen, "Duplicate repository")
@@ -198,15 +202,16 @@ def integration_policy(data: dict[str, Any], admin: Client) -> int:
             writer["login"] == signer and writer.get("is_admin") is False,
             "Unexpected signature writer",
         )
-        _, integration_user = admin.request(
-            "GET", f"/api/v1/users/{coordinator}", {200}
-        )
-        require(
-            integration_user["login"] == coordinator
-            and integration_user.get("is_admin") is False,
-            "Unexpected integration identity",
-        )
-        for name_ in (signer, coordinator):
+        if coordinator:
+            _, integration_user = admin.request(
+                "GET", f"/api/v1/users/{coordinator}", {200}
+            )
+            require(
+                integration_user["login"] == coordinator
+                and integration_user.get("is_admin") is False,
+                "Unexpected integration identity",
+            )
+        for name_ in [signer] + ([coordinator] if coordinator else []):
             _, permission = admin.request(
                 "GET", f"{path}/collaborators/{name_}/permission", {200}
             )
@@ -247,153 +252,6 @@ def integration_policy(data: dict[str, Any], admin: Client) -> int:
     return changed
 
 
-def exact_email_search(admin: Client, address: str) -> list[dict[str, Any]]:
-    _, matches = admin.request(
-        "GET",
-        f"/api/v1/admin/emails/search?q={quote(address, safe='')}&page=1&limit=100",
-        {200},
-    )
-    require(isinstance(matches, list) and len(matches) < 100, "Incomplete email search")
-    return [row for row in matches if row["email"].casefold() == address.casefold()]
-
-
-def identity_snapshot(
-    data: dict[str, Any], admin: Client
-) -> tuple[dict[str, Any], dict[str, bool], dict[str, str]]:
-    """Read only the exact existing account, email associations and declared access."""
-    username = validate_name(data["username"])
-    _, user = admin.request("GET", f"/api/v1/users/{username}", {200})
-    fields = (
-        "id",
-        "login",
-        "login_name",
-        "source_id",
-        "active",
-        "is_admin",
-        "restricted",
-        "prohibit_login",
-        "visibility",
-    )
-    account = {key: user[key] for key in fields}
-    require(
-        account["id"] == data["user_id"]
-        and account["login"] == username
-        and account["is_admin"] is False
-        and account["restricted"] is True
-        and account["active"] is True
-        and account["prohibit_login"] is False
-        and account["source_id"] == 0,
-        "Unexpected existing restricted automation account",
-    )
-    _, records = admin.request("GET", f"/api/v1/admin/users/{username}/emails", {200})
-    require(isinstance(records, list), "Invalid account email response")
-    emails = {}
-    for row in records:
-        address = row["email"]
-        require(
-            isinstance(address, str)
-            and address.casefold() not in emails
-            and row["user_id"] in (0, data["user_id"])
-            and row["username"] in ("", username)
-            and type(row["verified"]) is bool,
-            "Unexpected existing email association",
-        )
-        # Forgejo 15's per-account endpoint may omit owner metadata (0/"").
-        # Independently corroborate the address against the global admin search.
-        matches = exact_email_search(admin, address)
-        require(
-            len(matches) == 1
-            and matches[0]["user_id"] == data["user_id"]
-            and matches[0]["username"] == username
-            and matches[0]["verified"] is row["verified"],
-            "Global verified email ownership does not match",
-        )
-        emails[address.casefold()] = row["verified"]
-    scope = data["repositories"]
-    require(
-        isinstance(scope, list) and 0 < len(scope) <= 100, "Invalid repository scope"
-    )
-    pairs = [
-        (validate_name(row["namespace"]), validate_name(row["repository"]))
-        for row in scope
-    ]
-    require(len(set(pairs)) == len(pairs), "Duplicate repository scope")
-    permissions = {}
-    for namespace, name in pairs:
-        repository = f"{namespace}/{name}"
-        _, repo = admin.request("GET", f"/api/v1/repos/{repository}", {200})
-        require(
-            repo["private"] is True and repo["full_name"] == repository,
-            "Unexpected repository",
-        )
-        _, access = admin.request(
-            "GET",
-            f"/api/v1/repos/{repository}/collaborators/{username}/permission",
-            {200},
-        )
-        require(
-            access["permission"] == "write",
-            "Unexpected existing automation permissions",
-        )
-        permissions[repository] = access["permission"]
-    return account, emails, permissions
-
-
-def reconcile_identity(data: dict[str, Any], admin: Client) -> bool:
-    """Candidate email-only reconciliation; requires native runtime acceptance before use."""
-    require(data.get("identity_approved") is True, "Exact identity approval required")
-    username = validate_name(data["username"])
-    owner = validate_name(data["admin_username"])
-    require(username != owner, "Separate owner and automation required")
-    require(type(data["user_id"]) is int and data["user_id"] > 0, "Invalid account ID")
-    old, canonical = data["expected_email"], data["canonical_email"]
-    for address in (old, canonical):
-        require(
-            isinstance(address, str)
-            and len(address) <= 254
-            and re.fullmatch(r"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+", address) is not None,
-            "Invalid approved email",
-        )
-    require(old.casefold() != canonical.casefold(), "Require distinct approved emails")
-    _, identity = admin.request("GET", "/api/v1/user", {200})
-    require(
-        identity["login"] == owner and identity["is_admin"] is True,
-        "Expected owner administrator",
-    )
-    account, emails, permissions = identity_snapshot(data, admin)
-    require(emails.get(old.casefold()) is True, "Prior verified address missing")
-    matches = exact_email_search(admin, canonical)
-    require(
-        all(
-            row["user_id"] == data["user_id"] and row["username"] == username
-            for row in matches
-        ),
-        "Approved address belongs to another account",
-    )
-    if emails.get(canonical.casefold()) is True:
-        return False
-    require(
-        canonical.casefold() not in emails,
-        "Existing unverified address requires owner review",
-    )
-    # Only the native email field changes; never send a password, token, permission or other user field.
-    admin.request(
-        "PATCH", f"/api/v1/admin/users/{username}", {200}, {"email": canonical}
-    )
-    after, addresses, after_permissions = identity_snapshot(data, admin)
-    require(
-        after == account
-        and after_permissions == permissions
-        and all(
-            addresses.get(address) is verified for address, verified in emails.items()
-        )
-        and addresses.get(canonical.casefold()) is True
-        and set(addresses) == set(emails) | {canonical.casefold()},
-        "Identity reconciliation uncertain; owner must inspect before retrying",
-    )
-    return True
-
-
 def main() -> None:
     try:
         data = json.load(sys.stdin)
@@ -404,13 +262,6 @@ def main() -> None:
         require(
             data["username"] != data["admin_username"], "Separate identities required"
         )
-        if data.get("operation") == "integration_identity":
-            admin = Client.basic(
-                int(data["port"]), data["admin_username"], data["admin_password"]
-            )
-            identity_changed = reconcile_identity(data, admin)
-            print(json.dumps({"changed": identity_changed, "identity_verified": True}))
-            return
         if data.get("operation") == "integration_policy":
             admin = Client.basic(
                 int(data["port"]), data["admin_username"], data["admin_password"]
