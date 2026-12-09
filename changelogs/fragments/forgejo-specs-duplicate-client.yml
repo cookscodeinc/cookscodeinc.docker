@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    forgejo - the argument specs defined the ``client`` entry point twice, so every run warned "Found duplicate
+    mapping key 'client'"; it is defined once now, and a test rejects duplicate keys.

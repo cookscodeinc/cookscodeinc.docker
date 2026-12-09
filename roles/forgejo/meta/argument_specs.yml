@@ -981,9 +981,6 @@ argument_specs:
   client:
     short_description: "Install the Forgejo client and the CLA check for another program (cookscodeinc.ai's strict merge)."
     options: *forgejo_options
-  client:
-    short_description: "Install the local Forgejo client for another program (for example cookscodeinc.ai's strict merge)."
-    options: *forgejo_options
   transport:
     short_description: "Forgejo's HTTP transport: the backend socket directory and the loopback front."
     options: *forgejo_options
