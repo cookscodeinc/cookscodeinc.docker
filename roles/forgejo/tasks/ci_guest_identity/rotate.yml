@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# New key next to the current one: authorize both, prove the new key, make it the managed key. authorize.yml then
+# revokes the old key. The current key keeps working until the new one is proven.
+- name: "Generate the next key"
+  ansible.builtin.include_tasks: "ci_guest_identity/keygen.yml"
+  vars:
+    __forgejo_ci_guest_identity_keygen_path: "{{ __forgejo_ci_guest_identity_next_key }}"
+
+- name: "Authorize the current and the next key"
+  ansible.builtin.include_tasks: "ci_guest_identity/authorize.yml"
+  vars:
+    __forgejo_ci_guest_identity_authorized_files:
+      - "{{ __forgejo_ci_guest_identity_key }}"
+      - "{{ __forgejo_ci_guest_identity_next_key }}"
+
+- name: "Prove the next key"
+  ansible.builtin.include_tasks: "ci_guest_identity/probe.yml"
+  vars:
+    __forgejo_ci_guest_identity_probe_key: "{{ __forgejo_ci_guest_identity_next_key }}"
+
+- name: "Require the next key to work"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_ci_guest_identity_probe_ok | bool
+    fail_msg: "The rotated key cannot log in; the current key stays in use."
+    quiet: true
+
+- name: "Make the next key the managed key"
+  ansible.builtin.command:
+    argv: ["mv", "-f", "{{ item.from }}", "{{ item.to }}"]
+  loop:
+    - {from: "{{ __forgejo_ci_guest_identity_next_key }}.pub", to: "{{ __forgejo_ci_guest_identity_key }}.pub"}
+    - {from: "{{ __forgejo_ci_guest_identity_next_key }}", to: "{{ __forgejo_ci_guest_identity_key }}"}
+  delegate_to: "localhost"
+  become: false
+  changed_when: true
+
+- name: "Connect with the rotated key"
+  ansible.builtin.include_tasks: "ci_guest_identity/connect.yml"
+  vars:
+    __forgejo_ci_guest_identity_refused_later: true

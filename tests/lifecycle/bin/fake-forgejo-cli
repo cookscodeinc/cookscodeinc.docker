@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake `forgejo` CLI for tests: forwards argv to the fake server (FAKE_FORGEJO_URL) and prints its answer."""
+
+import json
+import os
+import sys
+import urllib.request
+
+request = urllib.request.Request(
+    os.environ["FAKE_FORGEJO_URL"] + "/_cli",
+    data=json.dumps({"argv": sys.argv[1:]}).encode(),
+    headers={"Content-Type": "application/json"},
+    method="POST",
+)
+with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310 - loopback test server
+    answer = json.load(response)
+sys.stdout.write(answer["out"])
+sys.exit(answer["rc"])

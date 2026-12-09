@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The guest has no route to the internet: a missing or different binary is downloaded on the controller (checked
+# against forgejo_ci_runner_binary_checksum) and copied. A matching binary is never touched.
+- name: "Read the installed runner binary"
+  ansible.builtin.stat:
+    path: "{{ forgejo_ci_runner_binary_path }}"
+    checksum_algorithm: "sha256"
+  register: __forgejo_ci_runner_binary
+  become: true
+
+- name: "Replace a missing or different binary"
+  when: >-
+    not __forgejo_ci_runner_binary.stat.exists
+    or (forgejo_ci_runner_binary_checksum | length > 0
+        and __forgejo_ci_runner_binary.stat.checksum != forgejo_ci_runner_binary_checksum.split(':')[1])
+  block:
+    - name: "Require a download source"
+      ansible.builtin.assert:
+        that:
+          - forgejo_ci_runner_binary_url is match("^https://")
+          - forgejo_ci_runner_binary_checksum | length > 0
+        fail_msg: "Set forgejo_ci_runner_binary_url and forgejo_ci_runner_binary_checksum to install the runner."
+        quiet: true
+
+    - name: "Create a private download directory on the controller"
+      ansible.builtin.tempfile:
+        state: "directory"
+        suffix: ".forgejo-runner"
+      register: __forgejo_ci_runner_download
+      delegate_to: "localhost"
+      become: false
+
+    - name: "Download the runner binary on the controller"
+      ansible.builtin.get_url:
+        url: "{{ forgejo_ci_runner_binary_url }}"
+        dest: "{{ __forgejo_ci_runner_download.path }}/forgejo-runner"
+        checksum: "{{ forgejo_ci_runner_binary_checksum }}"
+        mode: "0600"
+      delegate_to: "localhost"
+      become: false
+
+    - name: "Install the runner binary"
+      ansible.builtin.copy:
+        src: "{{ __forgejo_ci_runner_download.path }}/forgejo-runner"
+        dest: "{{ forgejo_ci_runner_binary_path }}"
+        owner: "root"
+        group: "root"
+        mode: "0755"
+      become: true
+  always:
+    - name: "Remove the download directory"
+      ansible.builtin.file:
+        path: "{{ __forgejo_ci_runner_download.path }}"
+        state: "absent"
+      delegate_to: "localhost"
+      become: false
+      when: __forgejo_ci_runner_download.path is defined
+
+- name: "Require the pinned binary"
+  ansible.builtin.stat:
+    path: "{{ forgejo_ci_runner_binary_path }}"
+    checksum_algorithm: "sha256"
+  register: __forgejo_ci_runner_binary_after
+  failed_when: >-
+    not __forgejo_ci_runner_binary_after.stat.exists
+    or __forgejo_ci_runner_binary_after.stat.uid != 0
+    or (forgejo_ci_runner_binary_checksum | length > 0
+        and __forgejo_ci_runner_binary_after.stat.checksum != forgejo_ci_runner_binary_checksum.split(':')[1])
+  become: true

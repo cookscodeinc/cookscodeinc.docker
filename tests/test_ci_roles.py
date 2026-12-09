@@ -1,0 +1,323 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Offline checks for the forgejo role's ci_guest_identity and ci_image entry points."""
+
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+ENTRIES = ("ci_guest_identity", "ci_image")
+ROLE = ROOT / "roles/forgejo"
+
+
+def load(path: Path) -> Any:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("entry", ENTRIES)
+def test_entry_point_has_its_settings_and_states(entry: str) -> None:
+    """The forgejo role's entry point exists, has an argument spec, and present / absent / teardown dispatch."""
+    specs = load(ROLE / "meta/argument_specs.yml")["argument_specs"]
+    assert entry in specs
+    options = specs["main"]["options"]
+    assert options[f"forgejo_{entry}_state"]["choices"] == ["present", "absent", "teardown"]
+    defaults = load(ROLE / "defaults/main.yml")
+    for name, spec in options.items():
+        if name.startswith(f"forgejo_{entry}_") and "default" in spec:
+            assert spec["default"] == defaults[name], name
+    main = (ROLE / "tasks" / f"{entry}.yml").read_text(encoding="utf-8")
+    assert f"{entry}/state/install.yml" in main and f"{entry}/state/uninstall.yml" in main
+    assert '["absent", "teardown"]' in main
+
+
+def test_no_machine_specific_values_in_the_ci_parts() -> None:
+    """The CI parts of the forgejo role carry no hosts, addresses, UUIDs or home paths; those belong in the inventory."""
+    banned = ("192.168.", "10.0.0.", "second-chance", "/home/", "jcook", "03e7b3a3")
+    for entry in ("ci_runner", "ci_image", "ci_guest_identity", "ci_read_credentials", "admin_session"):
+        paths = [ROLE / "tasks" / f"{entry}.yml", ROLE / "docs" / f"{entry}.md"]
+        for kind in ("tasks", "files", "templates"):
+            paths += [p for p in (ROLE / kind / entry).rglob("*") if p.is_file()]
+        for path in paths:
+            text = path.read_text(encoding="utf-8")
+            for word in banned:
+                assert word not in text, f"{path.relative_to(ROOT)}: {word}"
+
+
+def test_installers_match_the_argument_spec() -> None:
+    """Every supported toolchain has an installer and a smoke test, and nothing else is accepted."""
+    role = ROOT / "roles/forgejo"
+    installers = {p.stem for p in (role / "files/ci_image/installers").glob("*.sh")}
+    checks = load(role / "vars/main.yml")["__forgejo_ci_image_installers"]
+    spec = load(role / "meta/argument_specs.yml")["argument_specs"]["main"]["options"]
+    toolchains = spec["forgejo_ci_image_images"]["options"]["toolchains"]["options"]
+    assert installers == set(checks) == set(toolchains["name"]["choices"])
+    for check in checks.values():
+        assert any("{version}" in item for item in check["expect"])
+
+
+def fake_rust_tarball(tmp: Path, version: str) -> Path:
+    """A tarball shaped like an official Rust standalone installer, with fake tools."""
+    name = f"rust-{version}-x86_64-unknown-linux-gnu"
+    top = tmp / name
+    top.mkdir()
+    (top / "install.sh").write_text(
+        "#!/bin/sh\nset -eu\nprefix=\nfor a; do case $a in --prefix=*) prefix=${a#--prefix=};;"
+        " --components=*) echo \"$a\" > \"$prefix.components\";; esac; done\n"
+        "mkdir -p \"$prefix/bin\"\n"
+        f"printf '#!/bin/sh\\necho rustc {version}\\n' > \"$prefix/bin/rustc\"\n"
+        f"printf '#!/bin/sh\\nif [ \"$1\" = clippy ]; then echo clippy 0.1; else echo cargo {version}; fi\\n'"
+        " > \"$prefix/bin/cargo\"\n"
+        "printf '#!/bin/sh\\necho rustfmt 1.8\\n' > \"$prefix/bin/rustfmt\"\n"
+        "chmod +x \"$prefix\"/bin/*\n",
+        encoding="utf-8",
+    )
+    (top / "install.sh").chmod(0o755)
+    tarball = tmp / f"{name}.tar.xz"
+    with tarfile.open(tarball, "w:xz") as archive:
+        archive.add(top, arcname=name)
+    shutil.rmtree(top)
+    return tarball
+
+
+def test_install_toolchains_runs_offline_without_root(tmp_path: Path) -> None:
+    """The staged layout the role builds installs Rust through the driver script."""
+    ctx, opt, bin_dir, work = (tmp_path / d for d in ("ctx", "opt", "bin", "work"))
+    for folder in (ctx / "installers", opt, bin_dir, work):
+        folder.mkdir(parents=True)
+    tarball = fake_rust_tarball(ctx, "1.100.1")
+    files = ROOT / "roles/forgejo/files/ci_image"
+    shutil.copy(files / "install-toolchains.sh", ctx)
+    shutil.copy(files / "installers/rust.sh", ctx / "installers")
+    (ctx / "toolchains.list").write_text(f"# name file\n\nrust {tarball.name}\n", encoding="utf-8")
+    env = dict(os.environ, CTX=str(ctx), OPT=str(opt), BIN=str(bin_dir), WORK=str(work))
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    for line in ("rustc 1.100.1", "cargo 1.100.1", "clippy", "rustfmt"):
+        assert line in result.stdout
+    components = (opt / "rust.components").read_text(encoding="utf-8")
+    assert "rust-std-x86_64-unknown-linux-gnu" in components
+    assert {p.name for p in bin_dir.iterdir()} == {"rustc", "cargo", "rustfmt"}
+    assert not (work / "rust-src").exists()
+
+
+def test_binary_installers_run_offline_without_root(tmp_path: Path) -> None:
+    """actionlint, hadolint and git-cliff install from archives shaped like their official releases."""
+    ctx, bin_dir, work = (tmp_path / d for d in ("ctx", "bin", "work"))
+    for folder in (ctx / "installers", bin_dir, work):
+        folder.mkdir(parents=True)
+
+    def tool(name: str, output: str) -> Path:
+        script = tmp_path / "src" / name
+        script.parent.mkdir(exist_ok=True)
+        script.write_text(f"#!/bin/sh\necho '{output}'\n", encoding="utf-8")
+        script.chmod(0o755)
+        return script
+
+    with tarfile.open(ctx / "actionlint_1.7.12_linux_amd64.tar.gz", "w:gz") as archive:
+        archive.add(tool("actionlint", "1.7.12"), arcname="actionlint")
+        archive.add(tool("README.md", "docs"), arcname="README.md")
+    shutil.copy(tool("hadolint", "Haskell Dockerfile Linter 2.15.1"), ctx / "hadolint-linux-x86_64")
+    with tarfile.open(ctx / "git-cliff-2.14.2-x86_64-unknown-linux-gnu.tar.gz", "w:gz") as archive:
+        archive.add(tool("git-cliff", "git-cliff 2.14.2"), arcname="git-cliff-2.14.2/git-cliff")
+    files = ROOT / "roles/forgejo/files/ci_image"
+    shutil.copy(files / "install-toolchains.sh", ctx)
+    for name in ("actionlint", "hadolint", "git-cliff"):
+        shutil.copy(files / f"installers/{name}.sh", ctx / "installers")
+    (ctx / "toolchains.list").write_text(
+        "actionlint actionlint_1.7.12_linux_amd64.tar.gz\nhadolint hadolint-linux-x86_64\n"
+        "git-cliff git-cliff-2.14.2-x86_64-unknown-linux-gnu.tar.gz\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ, CTX=str(ctx), BIN=str(bin_dir), WORK=str(work))
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    checks = load(ROOT / "roles/forgejo/vars/main.yml")["__forgejo_ci_image_installers"]
+    for name, version in (("actionlint", "1.7.12"), ("hadolint", "2.15.1"), ("git-cliff", "2.14.2")):
+        for expect in checks[name]["expect"]:
+            assert expect.replace("{version}", version) in result.stdout
+    assert {p.name for p in bin_dir.iterdir()} == {"actionlint", "hadolint", "git-cliff"}
+    assert list(work.iterdir()) == []
+
+
+def test_playbook_syntax(tmp_path: Path) -> None:
+    """Both roles and both entry points load in a playbook."""
+    collections = tmp_path / "ansible_collections/cookscodeinc"
+    collections.mkdir(parents=True)
+    (collections / "docker").symlink_to(ROOT)
+    playbook = tmp_path / "play.yml"
+    playbook.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "hosts": "all",
+                    "gather_facts": False,
+                    "tasks": [
+                        {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_guest_identity"}},
+                        {
+                            "ansible.builtin.include_role": {
+                                "name": "cookscodeinc.docker.forgejo",
+                                "tasks_from": "ci_guest_identity/connect",
+                            }
+                        },
+                        {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_image"}},
+                    ],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    path = os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")])
+    playbook_cmd = shutil.which("ansible-playbook", path=path)
+    assert playbook_cmd, "ansible-playbook is not on PATH (install the project venv); this test never skips"
+    env = dict(os.environ, ANSIBLE_COLLECTIONS_PATH=str(tmp_path), ANSIBLE_LOCAL_TEMP=str(tmp_path / "tmp"), PATH=path)
+    result = subprocess.run(
+        [playbook_cmd, "-i", "localhost,", "--syntax-check", str(playbook)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_toolchain_checksum_uses_the_get_url_form() -> None:
+    """checksum is "<algorithm>:<hex>" as ansible.builtin.get_url takes it; a bare digest means sha256."""
+    spec = load(ROOT / "roles/forgejo/meta/argument_specs.yml")["argument_specs"]["main"]["options"]
+    options = spec["forgejo_ci_image_images"]["options"]["toolchains"]["options"]
+    assert options["checksum"]["required"] is True
+    assert "sha256" not in options
+    role_vars = load(ROOT / "roles/forgejo/vars/main.yml")
+    find, replace = role_vars["__forgejo_ci_image_checksum_default"]
+    pattern = re.compile(role_vars["__forgejo_ci_image_checksum"])
+
+    def normalised(value: str) -> str:
+        return re.sub(find, replace.replace("\\1", r"\1"), value)
+
+    accepted = ["a" * 64, "sha256:" + "b" * 64, "sha384:" + "c" * 96, "sha512:" + "d" * 128]
+    refused = ["md5:" + "e" * 32, "sha1:" + "f" * 40, "sha512:" + "0" * 64, "sha256:" + "A" * 64, "", "sha256:"]
+    for value in accepted:
+        assert pattern.fullmatch(normalised(value)), value
+    for value in refused:
+        assert not pattern.fullmatch(normalised(value)), value
+    assert normalised("a" * 64) == "sha256:" + "a" * 64
+
+
+def test_required_commands_are_checked_one_name_each() -> None:
+    """`command -v a b` in dash (Debian/Ubuntu /bin/sh) prints only `a` and exits 0: one name per check."""
+    role = ROOT / "roles/forgejo"
+    install = (role / "tasks/ci_image/state/install.yml").read_text(encoding="utf-8")
+    assert '"command -v " ~ (item | quote)' in install
+    assert "loop: \"{{ __ci_image.required_commands | default(forgejo_ci_image_required_commands) }}\"" in install
+    defaults = load(role / "defaults/main.yml")
+    assert {"useradd", "runuser"} <= set(defaults["forgejo_ci_image_required_commands"])
+    several = re.compile(r"command -v +[^\s&|;'\"]+ +[A-Za-z0-9_./-]")
+    for path in [*role.glob("tasks/**/*.yml"), *role.glob("vars/*.yml"), *role.glob("files/**/*.sh")]:
+        if path.is_file():
+            assert not several.search(path.read_text(encoding="utf-8")), path.relative_to(ROOT)
+
+
+
+def test_flatpak_source_installer_files_archives_where_flatpak_builder_looks(tmp_path: Path) -> None:
+    """downloads/<sha256>/<file name> under FLATPAK_SOURCES, as flatpak-builder --extra-sources expects."""
+    ctx, sources = tmp_path / "ctx", tmp_path / "flatpak-sources"
+    (ctx / "installers").mkdir(parents=True)
+    files = ROOT / "roles/forgejo/files/ci_image"
+    shutil.copy(files / "install-toolchains.sh", ctx)
+    shutil.copy(files / "installers/flatpak-source.sh", ctx / "installers")
+    archives = {"libexample-2.8.1.tar.bz2": b"one", "libother-1.4.0.tar.bz2": b"two"}
+    for name, data in archives.items():
+        (ctx / name).write_bytes(data)
+    (ctx / "toolchains.list").write_text("".join(f"flatpak-source {n}\n" for n in archives), encoding="utf-8")
+    env = dict(os.environ, CTX=str(ctx), FLATPAK_SOURCES=str(sources))
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    for name, data in archives.items():
+        target = sources / "downloads" / hashlib.sha256(data).hexdigest() / name
+        assert target.read_bytes() == data
+    check = load(ROOT / "roles/forgejo/vars/main.yml")["__forgejo_ci_image_installers"]["flatpak-source"]
+    assert check["expect"] == ["{version}"]
+
+
+def test_debian_package_installer_installs_all_staged_packages_together(tmp_path: Path) -> None:
+    """Each item is only staged; one offline apt-get install takes them all, then the staged files go."""
+    ctx, debs = tmp_path / "ctx", tmp_path / "debs"
+    (ctx / "installers").mkdir(parents=True)
+    files = ROOT / "roles/forgejo/files/ci_image"
+    shutil.copy(files / "install-toolchains.sh", ctx)
+    shutil.copy(files / "installers/debian-package.sh", ctx / "installers")
+    packages = {"libexample1_1.2-3_amd64.deb": b"one", "tool_2.0-1_all.deb": b"two"}
+    for name, data in packages.items():
+        (ctx / name).write_bytes(data)
+    (ctx / "toolchains.list").write_text("".join(f"debian-package {n}\n" for n in packages), encoding="utf-8")
+    calls = tmp_path / "apt-get.calls"
+    fake = tmp_path / "apt-get"
+    fake.write_text(f'#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done > {calls}\nshift 3\nls -- "$@" >/dev/null\n')
+    fake.chmod(0o755)
+    env = dict(os.environ, CTX=str(ctx), DEBIAN_PACKAGES=str(debs), APT_GET=str(fake))
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    args = calls.read_text(encoding="utf-8").split("\n")
+    assert args[:3] == ["install", "-y", "--no-install-recommends"]
+    assert sorted(Path(a).name for a in args[3:] if a) == sorted(packages)
+    assert not debs.exists()
+    check = load(ROOT / "roles/forgejo/vars/main.yml")["__forgejo_ci_image_installers"]["debian-package"]
+    assert check["expect"] == ["{version}"]
+    assert check["command"].startswith("dpkg-query -W ")
+
+
+def test_identical_smoke_commands_run_once() -> None:
+    install = (ROOT / "roles/forgejo/tasks/ci_image/state/install.yml").read_text(encoding="utf-8")
+    assert "map(attribute='command') | unique | join(' && ')" in install
+
+
+def test_debian_packages_install_before_the_other_installers(tmp_path: Path) -> None:
+    """A slim base may lack tools the other installers use (xz for the Rust tarball): Debian packages go first."""
+    ctx, debs = tmp_path / "ctx", tmp_path / "debs"
+    (ctx / "installers").mkdir(parents=True)
+    shutil.copy(ROOT / "roles/forgejo/files/ci_image/install-toolchains.sh", ctx)
+    shutil.copy(ROOT / "roles/forgejo/files/ci_image/installers/debian-package.sh", ctx / "installers")
+    order = tmp_path / "order"
+    (ctx / "installers/later.sh").write_text(f'echo later >> {order}\n', encoding="utf-8")
+    (ctx / "tool.tar").write_bytes(b"x")
+    (ctx / "xz-utils_5.8.1-1_amd64.deb").write_bytes(b"deb")
+    # The other toolchain is listed first; it must still run after the Debian packages are installed.
+    (ctx / "toolchains.list").write_text("later tool.tar\ndebian-package xz-utils_5.8.1-1_amd64.deb\n", encoding="utf-8")
+    fake = tmp_path / "apt-get"
+    fake.write_text(f"#!/bin/sh\necho apt-get >> {order}\n", encoding="utf-8")
+    fake.chmod(0o755)
+    env = dict(os.environ, CTX=str(ctx), DEBIAN_PACKAGES=str(debs), APT_GET=str(fake))
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert order.read_text(encoding="utf-8").split() == ["apt-get", "later"]
+
+
+def test_toolchain_file_names_allow_debian_versions_but_no_paths() -> None:
+    """Debian file names carry "~" in versions; a file name still never names a path or a hidden file."""
+    tasks = (ROOT / "roles/forgejo/tasks/ci_image.yml").read_text(encoding="utf-8")
+    assert 'select("match", __forgejo_ci_image_file_name)' in tasks
+    pattern = re.compile(load(ROOT / "roles/forgejo/vars/main.yml")["__forgejo_ci_image_file_name"])
+    for good in ("libwine_10.0~repack-6_amd64.deb", "libgd3_2.3.3-14~deb13u1_amd64.deb",
+                 "rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz", "libx264-164_0.164.3108+git31e19f9-2+b1_amd64.deb"):
+        assert pattern.match(good), good
+    for bad in ("~evil.deb", ".hidden", "../up.deb", "dir/file.deb", "two words.deb", "", "-flag.deb"):
+        assert not pattern.match(bad), bad

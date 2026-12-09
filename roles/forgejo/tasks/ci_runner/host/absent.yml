@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Remove the relay: listener, backend, unit files and its two accept rules. The guard's base rules, the package
+# proxy (its own role) and the guest are kept. The guard saved for reboots is refreshed by the next host
+# lifecycle transaction (the boot-time VM recovery); until then a reboot reloads two accept rules for a port
+# nothing listens on.
+- name: "Stop and disable the relay"
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_ci_runner_relay_unit }}.{{ item }}"
+    state: "stopped"
+    enabled: false
+  loop: ["socket", "service"]
+  register: __forgejo_ci_runner_relay_stop
+  # A unit that is already gone is what this task wants: systemd_service says "Could not find the requested service".
+  failed_when: >-
+    __forgejo_ci_runner_relay_stop.failed
+    and 'Could not find the requested service' not in __forgejo_ci_runner_relay_stop.msg | default('')
+    and 'not be found' not in __forgejo_ci_runner_relay_stop.msg | default('')
+    and 'not found' not in __forgejo_ci_runner_relay_stop.msg | default('')
+  become: true
+
+- name: "Remove the relay units"
+  ansible.builtin.file:
+    path: "{{ forgejo_ci_runner_unit_dir }}/{{ forgejo_ci_runner_relay_unit }}.{{ item }}"
+    state: "absent"
+  loop: ["socket", "service"]
+  register: __forgejo_ci_runner_relay_removed
+  become: true
+
+- name: "Reload systemd"  # noqa: no-handler
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __forgejo_ci_runner_relay_removed.changed
+  become: true
+
+- name: "Read whether the guest's network still exists"
+  ansible.builtin.command:
+    argv: ["virsh", "-r", "-c", "{{ forgejo_ci_runner_libvirt_uri }}", "net-uuid",
+           "{{ forgejo_ci_runner_guest_name }}"]
+  register: __forgejo_ci_runner_net
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: "Remove the relay's two accept rules from the guard"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', 'ci_runner/relay_guard.py') }}"
+      - "{{ forgejo_ci_runner_guest_name }}"
+      - "{{ forgejo_ci_runner_bridge }}"
+      - "{{ __forgejo_ci_runner_guard_table }}"
+      - "{{ forgejo_ci_runner_relay_port }}"
+      - "{{ forgejo_ci_runner_guest_uuid }}"
+      - "remove"
+  register: __forgejo_ci_runner_relay_unguard
+  changed_when: (__forgejo_ci_runner_relay_unguard.stdout | from_json).changed
+  when: __forgejo_ci_runner_net.rc == 0
+  become: true

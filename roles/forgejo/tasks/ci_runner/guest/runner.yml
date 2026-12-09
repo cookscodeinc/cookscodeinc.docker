@@ -1,0 +1,146 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One runner (__runner from the plan). An existing registration (its configuration file) is always kept: the
+# runner is registered only when it has no configuration, and never when Forgejo already has that name.
+- name: "Read {{ __runner.name }}'s configuration"
+  ansible.builtin.slurp:
+    src: "{{ __runner.config }}"
+  register: __forgejo_ci_runner_config_raw
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: "Keep {{ __runner.name }}'s existing registration"
+  ansible.builtin.set_fact:
+    __forgejo_ci_runner_live_config: "{{ __forgejo_ci_runner_config_raw.content | b64decode | from_yaml }}"
+    __forgejo_ci_runner_connection: >-
+      {{ (__forgejo_ci_runner_config_raw.content | b64decode | from_yaml).server.connections[__runner.connection] }}
+  when: __forgejo_ci_runner_config_raw.content is defined
+  no_log: true
+
+- name: "Register {{ __runner.name }} once (it has no configuration yet)"
+  when: __forgejo_ci_runner_config_raw.content is not defined
+  block:
+    - name: "Refuse a second registration of the same name"
+      ansible.builtin.assert:
+        that:
+          - __forgejo_ci_runner_registered.json | selectattr('name', 'equalto', __runner.name) | list | length == 0
+        fail_msg: >-
+          Forgejo already has a runner named {{ __runner.name }} but the guest has no configuration for it
+          ({{ __runner.config }}). Remove that registration in Forgejo, or restore the file; nothing was changed.
+        quiet: true
+
+    - name: "Register {{ __runner.name }} through the administrator runner API"
+      ansible.builtin.uri:
+        url: "{{ forgejo_ci_runner_forgejo_url }}/api/v1/admin/actions/runners"
+        method: "POST"
+        body_format: "json"
+        body:
+          name: "{{ __runner.name }}"
+          description: "{{ __runner.description }}"
+        status_code: 201
+      register: __forgejo_ci_runner_new
+      delegate_to: "{{ forgejo_ci_runner_forgejo_host }}"
+      changed_when: true
+      no_log: true
+
+    - name: "Use the new registration"
+      ansible.builtin.set_fact:
+        __forgejo_ci_runner_live_config: {}
+        __forgejo_ci_runner_connection:
+          uuid: "{{ __forgejo_ci_runner_new.json.uuid }}"
+          token: "{{ __forgejo_ci_runner_new.json.token }}"
+      no_log: true
+
+- name: "Work out {{ __runner.name }}'s configuration and what would change"
+  ansible.builtin.include_tasks: "ci_runner/guest/compose.yml"
+
+- name: "Report {{ __runner.name }}'s changed settings (names only)"
+  ansible.builtin.debug:
+    msg: "{{ __forgejo_ci_runner_changes if __forgejo_ci_runner_live_config else 'new runner' }}"
+
+- name: "Refuse changes the change guard does not allow"
+  ansible.builtin.assert:
+    that:
+      - >-
+        forgejo_ci_runner_change_guard | length == 0 or not __forgejo_ci_runner_live_config
+        or __forgejo_ci_runner_changes | difference(forgejo_ci_runner_change_guard) | length == 0
+    fail_msg: >-
+      {{ __runner.name }}: these settings would change but forgejo_ci_runner_change_guard does not allow them:
+      {{ __forgejo_ci_runner_changes | difference(forgejo_ci_runner_change_guard) | join(', ') }}. Nothing was changed.
+    quiet: true
+
+- name: "Read {{ __runner.name }}'s service unit"
+  ansible.builtin.slurp:
+    src: "/etc/systemd/system/{{ __runner.unit }}.service"
+  register: __forgejo_ci_runner_unit_live
+  failed_when: false
+  become: true
+
+- name: "Refuse a unit change the change guard does not allow"
+  ansible.builtin.assert:
+    that: >-
+      forgejo_ci_runner_change_guard | length == 0 or "unit" in forgejo_ci_runner_change_guard
+      or __forgejo_ci_runner_unit_live.content is not defined
+      or (__forgejo_ci_runner_unit_live.content | b64decode) == lookup("ansible.builtin.template", "ci_runner/runner.service.j2")
+    fail_msg: >-
+      /etc/systemd/system/{{ __runner.unit }}.service differs from these settings, and forgejo_ci_runner_change_guard
+      does not list "unit". Nothing was changed.
+    quiet: true
+
+- name: "Keep {{ __runner.name }}'s private state directory"
+  ansible.builtin.file:
+    path: "{{ __runner.home }}"
+    state: "directory"
+    owner: "{{ forgejo_ci_runner_user }}"
+    group: "{{ forgejo_ci_runner_group }}"
+    mode: "0700"
+  become: true
+
+- name: "Write {{ __runner.name }}'s configuration (readable by root and the runner group only)"
+  ansible.builtin.copy:
+    dest: "{{ __runner.config }}"
+    content: "{{ __forgejo_ci_runner_config | to_nice_json }}\n"
+    owner: "root"
+    group: "{{ forgejo_ci_runner_group }}"
+    mode: "0640"
+  register: __forgejo_ci_runner_config_file
+  no_log: true
+  become: true
+
+- name: "Install {{ __runner.name }}'s service"
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ __runner.unit }}.service"
+    content: "{{ lookup('ansible.builtin.template', 'ci_runner/runner.service.j2') }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  register: __forgejo_ci_runner_unit_file
+  become: true
+
+- name: "Enable and start {{ __runner.name }}"
+  ansible.builtin.systemd_service:
+    name: "{{ __runner.unit }}.service"
+    state: "started"
+    enabled: true
+    daemon_reload: "{{ __forgejo_ci_runner_unit_file.changed }}"
+  register: __forgejo_ci_runner_started_unit
+  become: true
+
+# The runner reads its configuration at start; running jobs get the configured shutdown_timeout to finish.
+- name: "Restart {{ __runner.name }} for its new configuration"
+  ansible.builtin.systemd_service:
+    name: "{{ __runner.unit }}.service"
+    state: "restarted"
+  when:
+    - __forgejo_ci_runner_config_file.changed or __forgejo_ci_runner_unit_file.changed
+    - not __forgejo_ci_runner_started_unit.changed
+  become: true
+
+- name: "Forget {{ __runner.name }}'s registration"
+  ansible.builtin.set_fact:
+    __forgejo_ci_runner_connection: {}
+    __forgejo_ci_runner_config: {}
+    __forgejo_ci_runner_live_config: {}
+  no_log: true

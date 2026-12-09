@@ -1,0 +1,114 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One credential (loop var __credential): account, access, token, secret, rotation and proof.
+- name: "Read the consumer's account"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/users/{{ __credential.user }}"
+    status_code: [200, 404]
+  register: __forgejo_ci_read_credentials_account
+
+- name: "Require the consumer repository"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __credential.repository }}"
+    status_code: 200
+
+- name: "Make a fresh password for the account (this run only)"
+  ansible.builtin.set_fact:
+    __forgejo_ci_read_credentials_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=40,
+                                                chars=['ascii_letters', 'digits']) }}"
+  no_log: true
+
+- name: "Create the restricted account"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/admin/users"
+    method: "POST"
+    body_format: "json"
+    body:
+      username: "{{ __credential.user }}"
+      login_name: "{{ __credential.user }}"
+      source_id: 0
+      email: "{{ __credential.user }}@{{ forgejo_ci_read_credentials_email_domain }}"
+      password: "{{ __forgejo_ci_read_credentials_password }}"
+      must_change_password: false
+      restricted: true
+      visibility: "private"
+    status_code: 201
+  when: __forgejo_ci_read_credentials_account.status == 404
+  no_log: true
+  changed_when: true
+
+- name: "Keep the account restricted, able to sign in, and give it the run's password (a session credential)"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/admin/users/{{ __credential.user }}"
+    method: "PATCH"
+    body_format: "json"
+    body:
+      login_name: "{{ __credential.user }}"
+      source_id: 0
+      password: "{{ __forgejo_ci_read_credentials_password }}"
+      must_change_password: false
+      restricted: true
+      admin: false
+      prohibit_login: false
+      active: true
+    status_code: 200
+  register: __forgejo_ci_read_credentials_patched
+  no_log: true
+  changed_when: >-
+    __forgejo_ci_read_credentials_account.status == 200
+    and (__forgejo_ci_read_credentials_account.json.restricted is not sameas true
+         or __forgejo_ci_read_credentials_account.json.is_admin is sameas true)
+
+- name: "Read the account's permission on each listed repository"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __read }}/collaborators/{{ __credential.user }}/permission"
+    status_code: [200, 403, 404]
+  loop: "{{ __credential.reads }}"
+  loop_control:
+    loop_var: "__read"
+  register: __forgejo_ci_read_credentials_permissions
+
+- name: "Make the account a read collaborator where it is not exactly that"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __result.__read }}/collaborators/{{ __credential.user }}"
+    method: "PUT"
+    body_format: "json"
+    body:
+      permission: "read"
+    status_code: 204
+  loop: >-
+    {{ __forgejo_ci_read_credentials_permissions.results
+       | rejectattr('json.permission', 'defined') | list
+       + (__forgejo_ci_read_credentials_permissions.results | selectattr('json.permission', 'defined')
+          | rejectattr('json.permission', 'equalto', 'read') | list) }}
+  loop_control:
+    loop_var: "__result"
+    label: "{{ __result.__read }}"
+  changed_when: true
+
+- name: "List every repository the account can reach"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/user/repos?limit=50"
+    url_username: "{{ __credential.user }}"
+    url_password: "{{ __forgejo_ci_read_credentials_password }}"
+    status_code: 200
+  register: __forgejo_ci_read_credentials_reach
+  # A read-only account never needs 50 repositories; more would need paging.
+  failed_when: >-
+    __forgejo_ci_read_credentials_reach.status != 200 or __forgejo_ci_read_credentials_reach.json | length >= 50
+  no_log: true
+
+- name: "Remove access to anything not listed"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __extra }}/collaborators/{{ __credential.user }}"
+    method: "DELETE"
+    status_code: 204
+  loop: >-
+    {{ __forgejo_ci_read_credentials_reach.json | map(attribute='full_name') | difference(__credential.reads) }}
+  loop_control:
+    loop_var: "__extra"
+  changed_when: true
+
+- name: "Tokens and the secret"
+  ansible.builtin.include_tasks: "ci_read_credentials/token.yml"

@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The controller's Docker for tests: the same fake, with its own image store ($FAKE_DOCKER_CONTROLLER).
+FAKE_DOCKER=$FAKE_DOCKER_CONTROLLER exec "$(dirname "$0")/fake-docker" "$@"

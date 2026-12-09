@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Test control of the fake host, used by the stand-ins for cookscodeinc.utils: probe, recover, persist, start."""
+
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakelib  # noqa: E402
+
+state = fakelib.load()
+guest = state["guest"]
+command = sys.argv[1]
+if command == "probe":
+    running = state["domstate"] == "running"
+    if running and not (state["net"] and state["guard"] and state["ipv6_disabled"] == "1"):
+        fakelib.fail("Running guest lacks containment")
+    print(
+        json.dumps(
+            {
+                "present": state["net"],
+                "running": running,
+                "guard": state["guard"],
+                "ipv6_disabled": state["ipv6_disabled"] == "1",
+                "persistent": state["persistent"],
+                "autostart": state["persistent"] and state["net_autostart"],
+                "guest_autostart": state["guest_autostart"],
+                "addresses": {"host": guest["host_address"], "guest": guest["guest_address"], "prefix": 28},
+            }
+        )
+    )
+elif command == "recover":
+    state.update(net=True, guard=True, ipv6_disabled="1")
+elif command == "persist":
+    state.update(persistent=True, net_autostart=True, guest_autostart=True)
+elif command == "start":
+    state["domstate"] = "running"
+else:
+    fakelib.fail("unknown " + command)
+fakelib.save(state)
