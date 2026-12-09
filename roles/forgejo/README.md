@@ -253,6 +253,7 @@ CI/CD is part of the Forgejo package. Each part is an entry point (`tasks_from`)
 | `ci_guest_identity` | The CI guest's Ansible-managed administrator key (`ci_guest_identity/connect` connects with it) | [docs/ci_guest_identity.md](docs/ci_guest_identity.md) |
 | `ci_read_credentials` | Read-only credentials that let CI clone the listed private repositories | [docs/ci_read_credentials.md](docs/ci_read_credentials.md) |
 | `admin_session` | A Forgejo administrator login with a fresh password for one run | [docs/admin_session.md](docs/admin_session.md) |
+| `transport` | Forgejo on a Unix socket (`forgejo_http_transport: unix`): the backend directory, proxy group and loopback front | [docs/transport.md](docs/transport.md) |
 
 These came from the `cookscodeinc.ai` roles `forgejo_ci_runner`, `ci_image`, `ci_guest_identity`,
 `forgejo_ci_read_credentials` and `forgejo_admin_session`. The `ci_image_*` and `ci_guest_identity_*` settings are

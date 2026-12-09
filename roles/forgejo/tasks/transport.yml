@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Forgejo's HTTP transport on the host (forgejo_http_transport: unix): the private backend socket directory (kept at
+# boot by systemd-tmpfiles, shared with the container's user and the proxy group) and the loopback front
+# 127.0.0.1:<forgejo_http_port>, a socket-activated systemd-socket-proxyd that only reaches that Unix socket.
+# Forgejo itself listens on <backend dir>/http.sock (compose.yml, PROTOCOL http+unix). Every client, including
+# cookscodeinc.ai's agent API socket, signs in to Forgejo: the transport adds no authentication of its own.
+# systemd is reloaded only when a unit file changed (a reload can stall PID 1 long enough to drop logind).
+- name: "Transport: require usable settings"
+  ansible.builtin.assert:
+    that:
+      - forgejo_transport_state in ["present", "absent"]
+      - forgejo_http_transport in ["tcp", "unix"]
+      - forgejo_transport_backend_dir is match("^/run/[A-Za-z0-9][A-Za-z0-9._-]*$")
+      - forgejo_transport_group is match("^[a-z_][a-z0-9_-]{0,31}$")
+      - forgejo_transport_unit is match("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+      - forgejo_transport_owner_uid | int > 0
+      - forgejo_bind_ip == "127.0.0.1"
+    fail_msg: >-
+      forgejo_transport_state is present or absent; the backend directory is one level under /run; the group and
+      unit names are plain names; the owner is the container's (non-root) user ID; the front listens on 127.0.0.1.
+    quiet: true
+
+- name: "Transport: keep the backend socket and the loopback front"
+  when: forgejo_transport_state == "present" and forgejo_http_transport == "unix"
+  become: true
+  block:
+    - name: "Transport: the proxy group that may open the backend socket"
+      ansible.builtin.group:
+        name: "{{ forgejo_transport_group }}"
+        system: true
+
+    - name: "Transport: recreate the backend directory at every boot"
+      ansible.builtin.template:
+        src: "transport/backend.tmpfiles.conf.j2"
+        dest: "/etc/tmpfiles.d/{{ forgejo_transport_backend_dir | basename }}.conf"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      register: __forgejo_transport_tmpfiles
+
+    - name: "Transport: create the backend directory now when it is missing"
+      ansible.builtin.command:
+        argv: ["systemd-tmpfiles", "--create", "/etc/tmpfiles.d/{{ forgejo_transport_backend_dir | basename }}.conf"]
+      when: __forgejo_transport_tmpfiles is changed
+
+    - name: "Transport: the loopback front (socket and proxy units)"
+      ansible.builtin.template:
+        src: "transport/{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ forgejo_transport_unit }}.{{ item }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      loop: ["socket", "service"]
+      register: __forgejo_transport_units
+
+    - name: "Transport: listen now and at boot (reloading systemd only after a unit change)"
+      ansible.builtin.systemd_service:
+        name: "{{ forgejo_transport_unit }}.socket"
+        daemon_reload: "{{ __forgejo_transport_units is changed }}"
+        enabled: true
+        state: "{{ 'restarted' if __forgejo_transport_units is changed else 'started' }}"
+
+    - name: "Transport: accept: Forgejo answers through the loopback front"
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ forgejo_http_port }}/api/healthz"
+        status_code: 200
+        use_proxy: false
+      register: __forgejo_transport_health
+      until: __forgejo_transport_health.status | default(0) == 200
+      retries: 10
+      delay: 3
+      become: false
+      # The main install proves health itself, after the container starts.
+      when: not (__forgejo_transport_skip_accept | default(false))
+
+- name: "Transport: remove the loopback front and the boot entry (the container's socket file stays)"
+  when: forgejo_transport_state == "absent"
+  become: true
+  block:
+    - name: "Transport: stop the front"
+      ansible.builtin.systemd_service:
+        name: "{{ forgejo_transport_unit }}.{{ item }}"
+        state: "stopped"
+        enabled: false
+      loop: ["socket", "service"]
+      failed_when: false
+
+    - name: "Transport: remove the unit files and the boot entry"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "absent"
+      loop:
+        - "/etc/systemd/system/{{ forgejo_transport_unit }}.socket"
+        - "/etc/systemd/system/{{ forgejo_transport_unit }}.service"
+        - "/etc/tmpfiles.d/{{ forgejo_transport_backend_dir | basename }}.conf"
+      register: __forgejo_transport_removed
+
+    - name: "Transport: reload systemd after the removal"
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: __forgejo_transport_removed is changed
