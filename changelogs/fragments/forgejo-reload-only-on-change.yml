@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    forgejo - ``ci_package_proxy``, ``github_sync``, ``pages`` and ``flatpak_repo`` reload systemd only when one of
+    their unit files changed. They reloaded on every run; on second-chance a daemon-reload stalled PID 1 for about
+    45 seconds, D-Bus dropped its connection, systemd stopped logind and the desktop session ended.

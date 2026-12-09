@@ -117,6 +117,7 @@
     owner: "root"
     group: "root"
     mode: "0644"
+  register: forgejo_ci_proxy_unit
   become: true
   notify: "Restart Forgejo CI package proxy"
 
@@ -145,7 +146,9 @@
 - name: "Enable and start the CI package proxy"
   ansible.builtin.systemd_service:
     name: "cookscodeinc-forgejo-ci-package-proxy.service"
-    daemon_reload: true
+    # Reload systemd only when a unit file changed: on some hosts a daemon-reload stalls PID 1 long enough for
+    # D-Bus to drop it, and logind (and every desktop session) goes with it (owner run 2026-12-08).
+    daemon_reload: "{{ forgejo_ci_proxy_unit is changed }}"
     enabled: true
     state: started
   become: true

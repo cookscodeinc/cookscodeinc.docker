@@ -163,6 +163,7 @@
   loop_control:
     loop_var: forgejo_github_sync_unit
     label: "{{ forgejo_github_sync_unit }}"
+  register: forgejo_github_sync_units
   become: true
   notify: "Restart Forgejo GitHub sync timer"
 
@@ -171,5 +172,7 @@
     name: "cookscodeinc-forgejo-github-sync.timer"
     enabled: true
     state: started
-    daemon_reload: true
+    # Reload systemd only when a unit file changed: on some hosts a daemon-reload stalls PID 1 long enough for
+    # D-Bus to drop it, and logind (and every desktop session) goes with it (owner run 2026-12-08).
+    daemon_reload: "{{ forgejo_github_sync_units is changed }}"
   become: true
