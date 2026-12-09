@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy Vikunja, the self-hosted task and project board app, in Docker."
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_container_engine:
+        type: "str"
+        default: "docker"
+        choices: ["docker"]
+        description: "Container engine."
+      vikunja_state:
+        type: "str"
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+        description: "Deployment lifecycle."
+      vikunja_teardown_remove_data:
+        type: "bool"
+        default: false
+        description: "Permanently remove the deployment directory: boards, uploaded files and the service secret."
+      vikunja_teardown_remove_images:
+        type: "bool"
+        default: false
+        description: "Remove the Compose service image during teardown."
+      vikunja_image:
+        type: "str"
+        default: "vikunja/vikunja:2.8.0"
+        description: "Container image reference, pinned to a release."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "Container name."
+      vikunja_pull_policy:
+        type: "str"
+        default: "missing"
+        choices: ["missing", "always", "never"]
+        description: "Compose pull policy."
+      vikunja_pull_images:
+        type: "bool"
+        default: false
+        description: "Ask the shared container engine to force image pulls."
+      vikunja_restart_policy:
+        type: "str"
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+        description: "Container restart policy."
+      vikunja_base_dir:
+        type: "path"
+        default: "/opt/vikunja"
+        description: "Deployment directory for the Compose file, the service secret and the data directories."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Published host address. The default keeps Vikunja local to the host, like Forgejo."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Published host port."
+      vikunja_internal_port:
+        type: "int"
+        default: 3456
+        description: "Service port inside the container."
+      vikunja_files_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
+        description: "Uploaded attachments and avatars."
+      vikunja_db_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
+        description: "SQLite database directory (boards, tasks, users and API tokens)."
+      vikunja_public_url:
+        type: "str"
+        default: ""
+        description: "Address people and agents use. Empty uses http://<bind address>:<external port>/."
+      vikunja_timezone:
+        type: "str"
+        default: "UTC"
+        description: "Timezone for due dates and reminders."
+      vikunja_enable_registration:
+        type: "bool"
+        default: false
+        description: "Let anyone who can reach the page sign up. Off; turn on once to create the first account."
