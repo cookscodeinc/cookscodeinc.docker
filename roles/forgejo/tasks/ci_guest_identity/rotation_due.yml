@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read the managed key's age"
+  ansible.builtin.stat:
+    path: "{{ __forgejo_ci_guest_identity_key }}"
+    get_checksum: false
+  register: __forgejo_ci_guest_identity_key_stat
+  delegate_to: "localhost"
+  become: false
+
+- name: "Rotate when asked or when the key is older than the maximum age"
+  ansible.builtin.set_fact:
+    __forgejo_ci_guest_identity_rotation_due: >-
+      {{ forgejo_ci_guest_identity_rotate | bool
+         or (forgejo_ci_guest_identity_max_age_days | int > 0
+             and (now(utc=true).timestamp() - __forgejo_ci_guest_identity_key_stat.stat.mtime)
+                 > forgejo_ci_guest_identity_max_age_days | int * 86400) }}

@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require usable guest identity settings"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_guest_identity_guest_address | string | length > 0
+      - forgejo_ci_guest_identity_guest_user is match("^[a-z_][a-z0-9_-]*$")
+      - forgejo_ci_guest_identity_key_name is match("^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+      - forgejo_ci_guest_identity_dir | string | length > 0
+      - forgejo_ci_guest_identity_host_key | length == 0
+        or forgejo_ci_guest_identity_host_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
+      - forgejo_ci_guest_identity_extra_authorized_keys
+        | reject("match", "^(ssh-ed25519|ecdsa-sha2-nistp[0-9]+|ssh-rsa|sk-[a-z0-9@.-]+) [A-Za-z0-9+/=]+( [^\n]*)?$")
+        | list | length == 0
+      - forgejo_ci_guest_identity_bootstrap_inventory | length == 0 or forgejo_ci_guest_identity_bootstrap_host | length > 0
+      - forgejo_ci_guest_identity_bootstrap_inventory | length == 0 or forgejo_ci_guest_identity_bootstrap_key_file | length == 0
+      - forgejo_ci_guest_identity_refused_access | rejectattr("key_file", "defined")
+        | rejectattr("inventory", "defined") | list | length == 0
+      - forgejo_ci_guest_identity_refused_access | selectattr("inventory", "defined")
+        | rejectattr("host", "defined") | list | length == 0
+      - forgejo_ci_guest_identity_refused_access | selectattr("key_file", "defined")
+        | selectattr("inventory", "defined") | list | length == 0
+    fail_msg: >-
+      Check the forgejo_ci_guest_identity_* settings: guest address and user, key name, host key, extra authorized keys
+      (one public key line each), the bootstrap and each refused access (an inventory with its host, or a key
+      file, not both).
+    quiet: true

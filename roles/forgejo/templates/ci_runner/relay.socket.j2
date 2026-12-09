@@ -1,0 +1,8 @@
+[Unit]
+Description=Dedicated CI guest Forgejo relay
+[Socket]
+ListenStream={{ forgejo_ci_runner_host_address }}:{{ forgejo_ci_runner_relay_port }}
+BindToDevice={{ forgejo_ci_runner_bridge }}
+Backlog=64
+[Install]
+WantedBy=sockets.target

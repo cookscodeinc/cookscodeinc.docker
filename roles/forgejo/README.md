@@ -241,6 +241,24 @@ table and checks the guest's libvirt UUID first.
 
 See [docs/ci-package-proxy.md](docs/ci-package-proxy.md) for the design, workflow usage and residual risks.
 
+## CI runner, CI images, guest key and CI read credentials
+
+CI/CD is part of the Forgejo package. Each part is an entry point (`tasks_from`) with its own settings in
+`meta/argument_specs.yml` and `state` of `present`, `absent` or `teardown`:
+
+| Entry point | What it manages | Guide |
+| --- | --- | --- |
+| `ci_runner` | The CI runner guest VM (host part) and its registered runners (guest part) | [docs/ci_runner.md](docs/ci_runner.md) |
+| `ci_image` | The offline CI images on the CI guest | [docs/ci_image.md](docs/ci_image.md) |
+| `ci_guest_identity` | The CI guest's Ansible-managed administrator key (`ci_guest_identity/connect` connects with it) | [docs/ci_guest_identity.md](docs/ci_guest_identity.md) |
+| `ci_read_credentials` | Read-only credentials that let CI clone the listed private repositories | [docs/ci_read_credentials.md](docs/ci_read_credentials.md) |
+| `admin_session` | A Forgejo administrator login with a fresh password for one run | [docs/admin_session.md](docs/admin_session.md) |
+
+These came from the `cookscodeinc.ai` roles `forgejo_ci_runner`, `ci_image`, `ci_guest_identity`,
+`forgejo_ci_read_credentials` and `forgejo_admin_session`. The `ci_image_*` and `ci_guest_identity_*` settings are
+now `forgejo_ci_image_*` and `forgejo_ci_guest_identity_*`; the other settings keep their names. Nothing installed
+names the collection, so switching an existing installation to these entry points changes nothing on the host.
+
 ## CI log relay
 
 The read-only CI log relay moved to the `cookscodeinc.ai.forgejo_ci_logs` role. Remove an installation made by

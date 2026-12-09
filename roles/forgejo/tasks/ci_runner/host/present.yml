@@ -1,0 +1,107 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Take over the existing guest in place: never create, re-key, replace or resize it (README.md, "Takeover").
+- name: "Require Forgejo healthy before touching CI"
+  ansible.builtin.uri:
+    url: "{{ forgejo_ci_runner_forgejo_health_url }}"
+    use_proxy: false
+    status_code: 200
+  register: __forgejo_ci_runner_health
+  until: __forgejo_ci_runner_health.status | default(0) == 200
+  retries: 20
+  delay: 3
+
+- name: "Read the guest's libvirt identity and state"
+  ansible.builtin.command:
+    argv: ["virsh", "-r", "-c", "{{ forgejo_ci_runner_libvirt_uri }}", "{{ item }}",
+           "{{ forgejo_ci_runner_guest_name }}"]
+  loop: ["domuuid", "domstate"]
+  register: __forgejo_ci_runner_domain
+  changed_when: false
+  failed_when: false
+  become: true
+  environment:
+    LC_ALL: "C"
+
+- name: "Refuse a missing, different or busy guest"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_ci_runner_domain.results[0].rc == 0
+      - __forgejo_ci_runner_domain.results[0].stdout | trim == forgejo_ci_runner_guest_uuid
+      - __forgejo_ci_runner_domain.results[1].stdout | trim in ["running", "shut off"]
+    fail_msg: >-
+      {{ forgejo_ci_runner_guest_name }} is missing, is not the guest {{ forgejo_ci_runner_guest_uuid }}, or is in
+      state '{{ __forgejo_ci_runner_domain.results[1].stdout | default('') | trim }}'. This role takes over the
+      existing guest and never creates or replaces one; inspect it instead of forcing a change.
+    quiet: true
+
+- name: "Read the network's identity, if it exists"
+  ansible.builtin.command:
+    argv: ["virsh", "-r", "-c", "{{ forgejo_ci_runner_libvirt_uri }}", "net-uuid",
+           "{{ forgejo_ci_runner_guest_name }}"]
+  register: __forgejo_ci_runner_net_uuid
+  changed_when: false
+  failed_when: >-
+    __forgejo_ci_runner_net_uuid.rc == 0
+    and __forgejo_ci_runner_net_uuid.stdout | trim != forgejo_ci_runner_network_uuid
+  become: true
+
+- name: "Read the guest's size"
+  ansible.builtin.command:
+    argv: ["virsh", "-r", "-c", "{{ forgejo_ci_runner_libvirt_uri }}", "dominfo", "{{ forgejo_ci_runner_guest_uuid }}"]
+  register: __forgejo_ci_runner_dominfo
+  changed_when: false
+  become: true
+  environment:
+    LC_ALL: "C"
+
+# The size is read from the plain "Key:   value" lines of `virsh dominfo` with filters only: a regular expression with
+# a backslash back-reference inside a Jinja string loses the backslash, and fail_msg is templated even when the
+# assertion holds.
+- name: "Require the guest size the runner capacity was planned for"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_runner_vcpus | int == 0 or __cpus | int == forgejo_ci_runner_vcpus | int
+      - forgejo_ci_runner_memory_mib | int == 0 or __mem_kib | int == forgejo_ci_runner_memory_mib | int * 1024
+    fail_msg: >-
+      {{ forgejo_ci_runner_guest_name }} has {{ __cpus }} vCPUs and {{ __mem_kib }} KiB of memory; the settings
+      say {{ forgejo_ci_runner_vcpus }} vCPUs and {{ forgejo_ci_runner_memory_mib }} MiB
+      ({{ forgejo_ci_runner_memory_mib | int * 1024 }} KiB). Resizing needs the guest
+      stopped and is not done by this role: resize it in a host lifecycle transaction, or correct the settings.
+    quiet: true
+  vars:
+    __cpus: >-
+      {{ __forgejo_ci_runner_dominfo.stdout_lines | select('search', '^CPU.s.:') | list | first | default('CPU(s): 0')
+         | split(':') | last | trim | int }}
+    __mem_kib: >-
+      {{ __forgejo_ci_runner_dominfo.stdout_lines | select('search', '^Max memory:') | list | first
+         | default('Max memory: 0 KiB') | split(':') | last | trim | split(' ') | first | int }}
+
+- name: "Probe the network, its guard and the guest"
+  ansible.builtin.include_tasks: "ci_runner/host/probe.yml"
+
+- name: "Start what a host reboot stopped (host lifecycle transaction only)"
+  ansible.builtin.include_tasks: "ci_runner/host/lifecycle.yml"
+  vars:
+    __forgejo_ci_runner_lifecycle_state: "start"
+  when: >-
+    not __forgejo_ci_runner_lifecycle.running
+    or not (__forgejo_ci_runner_lifecycle.present and __forgejo_ci_runner_lifecycle.guard
+    and __forgejo_ci_runner_lifecycle.ipv6_disabled)
+
+- name: "Keep the relay to Forgejo and the guard rules on the bridge"
+  ansible.builtin.include_tasks: "ci_runner/host/relay.yml"
+
+- name: "Keep the network, guard and guest autostart across host reboots (host lifecycle transaction only)"
+  ansible.builtin.include_tasks: "ci_runner/host/lifecycle.yml"
+  vars:
+    __forgejo_ci_runner_lifecycle_state: "persist"
+  when: >-
+    __forgejo_ci_runner_guard_changed
+    or not __forgejo_ci_runner_lifecycle.persistent
+    or not __forgejo_ci_runner_lifecycle.autostart
+    or (forgejo_ci_runner_guest_autostart and not __forgejo_ci_runner_lifecycle.guest_autostart)
+
+- name: "Prove the guest reachable from the host and Forgejo still healthy"
+  ansible.builtin.include_tasks: "ci_runner/host/verify.yml"

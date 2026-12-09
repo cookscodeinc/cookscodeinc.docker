@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# teardown = absent (state/uninstall.yml ran first). The guest, its disk and its network are shared with the
+# packages that run on the guest (its administrator key, its CI images); this role never deletes them.
+# cookscodeinc.utils.libvirt_guest retires only disposable network-less guests, so deleting a connected guest
+# needs a reviewed lifecycle in that collection first (README.md, "Removal").
+- name: "Report what teardown keeps"
+  ansible.builtin.debug:
+    msg: >-
+      {{ forgejo_ci_runner_guest_name if forgejo_ci_runner_part == 'host' else inventory_hostname }}: runners and
+      relay removed; the guest, its disk and its network are kept.

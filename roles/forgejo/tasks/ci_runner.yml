@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Two parts (README.md): "host" runs on the libvirt host with become, "guest" on the CI guest over its managed key.
+- name: "Require a known state and part"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_runner_state in ["present", "absent", "teardown"]
+      - forgejo_ci_runner_part in ["host", "guest"]
+    fail_msg: "forgejo_ci_runner_state: present, absent or teardown; forgejo_ci_runner_part: host or guest."
+    quiet: true
+
+- name: "Check the settings this part needs"
+  ansible.builtin.include_tasks: "ci_runner/{{ forgejo_ci_runner_part }}/validate.yml"
+
+- name: "Take over, recover and prove the CI runner"
+  ansible.builtin.include_tasks: "ci_runner/state/install.yml"
+  when: forgejo_ci_runner_state == "present"
+
+- name: "Remove the CI runner"
+  ansible.builtin.include_tasks: "ci_runner/state/uninstall.yml"
+  when: forgejo_ci_runner_state in ["absent", "teardown"]
+
+- name: "Tear down what absent keeps"
+  ansible.builtin.include_tasks: "ci_runner/state/teardown.yml"
+  when: forgejo_ci_runner_state == "teardown"

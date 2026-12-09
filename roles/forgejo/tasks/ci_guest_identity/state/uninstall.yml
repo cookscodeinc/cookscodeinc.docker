@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Revoke the managed key on the guest (when it can still log in), then remove its files from the controller.
+# Afterwards only forgejo_ci_guest_identity_extra_authorized_keys (if any) can administer the guest.
+- name: "Find the managed key"
+  ansible.builtin.stat:
+    path: "{{ __forgejo_ci_guest_identity_key }}"
+    get_checksum: false
+  register: __forgejo_ci_guest_identity_absent_key
+  delegate_to: "localhost"
+  become: false
+
+# Conditional includes rather than a conditional block: a block's condition would reach every included task.
+- name: "Check whether the managed key still logs in"
+  ansible.builtin.include_tasks: "ci_guest_identity/probe.yml"
+  vars:
+    __forgejo_ci_guest_identity_probe_key: "{{ __forgejo_ci_guest_identity_key }}"
+  when: __forgejo_ci_guest_identity_absent_key.stat.exists
+
+- name: "Report a guest that cannot be reached"
+  ansible.builtin.debug:
+    msg: >-
+      {{ forgejo_ci_guest_identity_guest_name }} did not accept the managed key
+      ({{ __forgejo_ci_guest_identity_probe.stderr | default('') | trim }}); nothing to revoke there.
+  when: __forgejo_ci_guest_identity_absent_key.stat.exists and not __forgejo_ci_guest_identity_probe_ok | bool
+
+- name: "Remove the managed key from the guest user's authorized_keys"
+  ansible.builtin.include_tasks: "ci_guest_identity/revoke.yml"
+  when: __forgejo_ci_guest_identity_absent_key.stat.exists and __forgejo_ci_guest_identity_probe_ok | bool
+
+- name: "Remove the managed key files and the pinned host key"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "absent"
+  loop:
+    - "{{ __forgejo_ci_guest_identity_key }}"
+    - "{{ __forgejo_ci_guest_identity_key }}.pub"
+    - "{{ __forgejo_ci_guest_identity_next_key }}"
+    - "{{ __forgejo_ci_guest_identity_next_key }}.pub"
+    - "{{ __forgejo_ci_guest_identity_known_hosts }}"
+  delegate_to: "localhost"
+  become: false
+
+- name: "Find anything else in the identity directory"
+  ansible.builtin.find:
+    paths: "{{ __forgejo_ci_guest_identity_dir }}"
+    hidden: true
+    file_type: "any"
+  register: __forgejo_ci_guest_identity_leftovers
+  delegate_to: "localhost"
+  become: false
+  failed_when: false
+
+- name: "Remove the identity directory when it is empty"
+  ansible.builtin.file:
+    path: "{{ __forgejo_ci_guest_identity_dir }}"
+    state: "absent"
+  when: __forgejo_ci_guest_identity_leftovers.matched | default(0) == 0
+  delegate_to: "localhost"
+  become: false

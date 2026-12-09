@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One runner (__runner): stop it, remove its service, configuration and state, then its Forgejo registration.
+- name: "Stop and disable {{ __runner.name }}"
+  ansible.builtin.systemd_service:
+    name: "{{ __runner.unit }}.service"
+    state: "stopped"
+    enabled: false
+  register: __forgejo_ci_runner_stop
+  failed_when: >-
+    __forgejo_ci_runner_stop.failed and 'not be found' not in __forgejo_ci_runner_stop.msg | default('')
+    and 'not found' not in __forgejo_ci_runner_stop.msg | default('')
+  become: true
+
+- name: "Remove {{ __runner.name }}'s service, configuration and state"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "absent"
+  loop:
+    - "/etc/systemd/system/{{ __runner.unit }}.service"
+    - "{{ __runner.config }}"
+    - "{{ __runner.home }}"
+  register: __forgejo_ci_runner_removed
+  become: true
+
+- name: "Reload systemd"  # noqa: no-handler
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __forgejo_ci_runner_removed.results[0].changed
+  become: true
+
+- name: "Remove {{ __runner.name }}'s registration from Forgejo"
+  ansible.builtin.uri:
+    url: "{{ forgejo_ci_runner_forgejo_url }}/api/v1/admin/actions/runners/{{ item.id }}"
+    method: "DELETE"
+    status_code: [204, 404]
+  loop: "{{ __forgejo_ci_runner_registered.json | selectattr('name', 'equalto', __runner.name) | list }}"
+  loop_control:
+    label: "{{ item.id }}"
+  delegate_to: "{{ forgejo_ci_runner_forgejo_host }}"
+  changed_when: true

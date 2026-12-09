@@ -1,0 +1,159 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Import one pinned base (__ci_image.from_pull, by digest) onto the offline guest as __ci_image.from. The guest never
+# reaches a registry. Integrity, in order:
+#   1. anchor: the controller pulls by digest (Docker verifies the content against the digest);
+#   2. transfer: the sha256 of the saved archive on the guest equals the controller's;
+#   3. content: after loading, the layer diff IDs, OS/architecture and image config equal the controller's.
+# Image IDs are not compared: Docker's classic and containerd image stores give the same image different IDs.
+# Any mismatch fails the run and removes the guest's copy (its tag and the loaded image). Staged files always go.
+- name: "Name the base archive"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_archive: "{{ __ci_image.from | regex_replace('[^A-Za-z0-9._-]', '_') }}.tar"
+
+- name: "Pull the pinned base on the controller and save it"
+  delegate_to: "localhost"
+  block:
+    - name: "Create the private download cache"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_cache_dir | expanduser }}"
+        state: "directory"
+        mode: "0700"
+      become: false
+
+    - name: "Find the operator who owns the cache"
+      ansible.builtin.command:
+        argv: ["id", "-un"]
+      register: __forgejo_ci_image_operator
+      become: false
+      changed_when: false
+
+    - name: "Pull the base by digest"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_controller_docker_command }}", "pull", "--quiet", "{{ __ci_image.from_pull }}"]
+      become: "{{ forgejo_ci_image_controller_docker_become }}"
+      changed_when: true
+
+    - name: "Tag it with the name the guest will use"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_controller_docker_command }}", "tag", "{{ __ci_image.from_pull }}", "{{ __ci_image.from }}"]
+      become: "{{ forgejo_ci_image_controller_docker_become }}"
+      changed_when: true
+
+    - name: "Read the controller's image content (layer diff IDs, OS/architecture, config)"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_controller_docker_command }}", "image", "inspect", "--format", "{{ __forgejo_ci_image_content }}",
+               "{{ __ci_image.from }}"]
+      register: __forgejo_ci_image_controller_content
+      become: "{{ forgejo_ci_image_controller_docker_become }}"
+      changed_when: false
+
+    - name: "Save the base to the cache"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_controller_docker_command }}", "save", "--output",
+               "{{ forgejo_ci_image_cache_dir | expanduser }}/{{ __forgejo_ci_image_archive }}", "{{ __ci_image.from }}"]
+      become: "{{ forgejo_ci_image_controller_docker_become }}"
+      changed_when: true
+
+    - name: "Give the archive to the operator, private"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_cache_dir | expanduser }}/{{ __forgejo_ci_image_archive }}"
+        owner: "{{ __forgejo_ci_image_operator.stdout }}"
+        mode: "0600"
+      become: "{{ forgejo_ci_image_controller_docker_become }}"
+
+    - name: "Checksum the saved archive on the controller"
+      ansible.builtin.stat:
+        path: "{{ forgejo_ci_image_cache_dir | expanduser }}/{{ __forgejo_ci_image_archive }}"
+        checksum_algorithm: "sha256"
+      register: __forgejo_ci_image_controller_archive
+      become: false
+      failed_when: not __forgejo_ci_image_controller_archive.stat.exists
+
+- name: "Forget any image ID loaded by an earlier import"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_loaded_id: {"stdout": ""}
+
+- name: "Load the base on the guest and prove it is the pinned image"
+  become: true
+  block:
+    - name: "Create the root-only staging directory"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_stage_dir }}"
+        state: "directory"
+        mode: "0700"
+
+    - name: "Stage the base archive"
+      ansible.builtin.copy:
+        src: "{{ forgejo_ci_image_cache_dir | expanduser }}/{{ __forgejo_ci_image_archive }}"
+        dest: "{{ forgejo_ci_image_stage_dir }}/{{ __forgejo_ci_image_archive }}"
+        mode: "0600"
+
+    - name: "Checksum the archive on the guest"
+      ansible.builtin.stat:
+        path: "{{ forgejo_ci_image_stage_dir }}/{{ __forgejo_ci_image_archive }}"
+        checksum_algorithm: "sha256"
+      register: __forgejo_ci_image_guest_archive
+
+    - name: "Require the archive the controller saved"
+      ansible.builtin.assert:
+        that:
+          - __forgejo_ci_image_guest_archive.stat.checksum | default("") == __forgejo_ci_image_controller_archive.stat.checksum
+        fail_msg: >-
+          The staged {{ __forgejo_ci_image_archive }} on the guest (sha256 {{ __forgejo_ci_image_guest_archive.stat.checksum
+          | default('missing') }}) is not the archive saved on the controller (sha256
+          {{ __forgejo_ci_image_controller_archive.stat.checksum }}).
+        quiet: true
+
+    - name: "Load the base"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "load", "--quiet", "--input",
+               "{{ forgejo_ci_image_stage_dir }}/{{ __forgejo_ci_image_archive }}"]
+      changed_when: true
+
+    - name: "Record the loaded image's ID on the guest (for removal on failure)"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format", "{{ '{{' }}.Id{{ '}}' }}",
+               "{{ __ci_image.from }}"]
+      register: __forgejo_ci_image_loaded_id
+      changed_when: false
+
+    - name: "Read the guest's image content (layer diff IDs, OS/architecture, config)"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format", "{{ __forgejo_ci_image_content }}",
+               "{{ __ci_image.from }}"]
+      register: __forgejo_ci_image_guest_content
+      changed_when: false
+
+    - name: "Require the same image as the pinned pull"
+      ansible.builtin.assert:
+        that:
+          - __forgejo_ci_image_guest_content.stdout | trim == __forgejo_ci_image_controller_content.stdout | trim
+        fail_msg: >-
+          {{ __ci_image.from }} on the guest is not the image pulled from {{ __ci_image.from_pull }}: its layers,
+          platform or config differ (guest {{ __forgejo_ci_image_guest_content.stdout | trim }}; controller
+          {{ __forgejo_ci_image_controller_content.stdout | trim }}).
+        quiet: true
+
+  rescue:
+    - name: "Remove the unproven base from the guest: its tag and the loaded image"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "rm", "--force", "{{ item }}"]
+      loop: "{{ [__ci_image.from] + ([__forgejo_ci_image_loaded_id.stdout | trim] if __forgejo_ci_image_loaded_id.stdout | default('')
+                | trim | length > 0 else []) }}"
+      register: __forgejo_ci_image_unproven_rm
+      changed_when: __forgejo_ci_image_unproven_rm.rc == 0
+      failed_when: false
+
+    - name: "Stop on import failure"
+      ansible.builtin.fail:
+        msg: >-
+          Importing {{ __ci_image.from_pull }} as {{ __ci_image.from }} failed at
+          "{{ ansible_failed_task.name | default('?') }}"; the guest's copy was removed.
+
+  always:
+    - name: "Remove the staged archive"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_stage_dir }}"
+        state: "absent"

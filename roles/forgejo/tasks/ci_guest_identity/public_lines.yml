@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# authorized_keys lines for the private keys in __forgejo_ci_guest_identity_public_keys (derived from the private
+# key, so a missing or edited .pub file cannot authorize the wrong key). Sets __forgejo_ci_guest_identity_public_lines.
+- name: "Derive the public keys from the private keys"
+  ansible.builtin.command:
+    argv: ["ssh-keygen", "-y", "-f", "{{ item }}"]
+  loop: "{{ __forgejo_ci_guest_identity_public_keys }}"
+  register: __forgejo_ci_guest_identity_public_derived
+  delegate_to: "localhost"
+  become: false
+  changed_when: false
+
+- name: "Build the authorized_keys lines"
+  ansible.builtin.set_fact:
+    __forgejo_ci_guest_identity_public_lines: >-
+      {{ __forgejo_ci_guest_identity_public_derived.results | map(attribute="stdout")
+         | map("split") | map("batch", 2) | map("first") | map("join", " ")
+         | map("regex_replace", "$", " " ~ forgejo_ci_guest_identity_key_comment) | list }}

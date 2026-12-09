@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake sysctl: `sysctl -n net.ipv6.conf.BRIDGE.disable_ipv6`."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakelib  # noqa: E402
+
+args = sys.argv[1:]
+state = fakelib.load()
+if args == ["-n", f"net.ipv6.conf.{state['guest']['bridge']}.disable_ipv6"]:
+    print(state["ipv6_disabled"])
+else:
+    fakelib.fail(f"sysctl: cannot stat /proc/sys/{'/'.join(args[-1].split('.'))}: No such file or directory")

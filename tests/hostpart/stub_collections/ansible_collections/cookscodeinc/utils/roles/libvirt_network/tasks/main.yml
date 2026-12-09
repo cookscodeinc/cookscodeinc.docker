@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Stand-in for cookscodeinc.utils.libvirt_network (recover, persist) over the fake host; like the real role it
+# changes nothing unless the caller holds the host's libvirt lifecycle lock (FAKE_LOCK_HELD=1 here).
+- name: "Require the host lifecycle lock"
+  ansible.builtin.fail:
+    msg: "the libvirt lifecycle lock is not held"
+  when: lookup('ansible.builtin.env', 'FAKE_LOCK_HELD') != "1"
+
+- name: "Change the fake host"
+  ansible.builtin.command:
+    argv: ["fakectl", "{{ 'recover' if libvirt_network_state == 'recover' else 'persist' }}"]
+  changed_when: true

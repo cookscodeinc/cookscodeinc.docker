@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Use the placeholder connection for {{ __runner.name }}"
+  ansible.builtin.set_fact:
+    __forgejo_ci_runner_connection: "{{ forgejo_ci_runner_render_connection }}"
+    __forgejo_ci_runner_live_config: {}
+
+- name: "Work out {{ __runner.name }}'s configuration"
+  ansible.builtin.include_tasks: "ci_runner/guest/compose.yml"
+
+- name: "Render {{ __runner.name }}'s configuration and service"
+  ansible.builtin.copy:
+    dest: "{{ forgejo_ci_runner_render_dir }}/{{ item.name }}"
+    content: "{{ item.content }}"
+    mode: "0600"
+  loop:
+    - {name: "{{ __runner.config | basename }}", content: "{{ __forgejo_ci_runner_config | to_nice_json }}\n"}
+    - {name: "{{ __runner.unit }}.service", content: "{{ lookup('ansible.builtin.template', 'ci_runner/runner.service.j2') }}"}
+  loop_control:
+    label: "{{ item.name }}"
+  delegate_to: "localhost"
+  become: false

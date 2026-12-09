@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Every run: a throw-away token of the same account, scope and repository limit must pass the proof, and must be
+# refused once revoked. The stored token's value is never read back; this proves the access model it gets.
+- name: "Issue the probe token"
+  ansible.builtin.include_tasks: "ci_read_credentials/issue.yml"
+  vars:
+    __forgejo_ci_read_credentials_name: "{{ __forgejo_ci_read_credentials_probe }}"
+
+- name: "Keep the probe token value for the proof"
+  ansible.builtin.set_fact:
+    __forgejo_ci_read_credentials_probe_token: "{{ __forgejo_ci_read_credentials_issued.json.sha1 }}"
+  no_log: true
+
+- name: "Prove the probe token, and always revoke it"
+  block:
+    - name: "Prove the probe token"
+      ansible.builtin.include_tasks: "ci_read_credentials/prove.yml"
+      vars:
+        __forgejo_ci_read_credentials_token: "{{ __forgejo_ci_read_credentials_probe_token }}"
+  always:
+    - name: "Revoke the probe token"
+      ansible.builtin.uri:
+        url: >-
+          {{ __forgejo_ci_read_credentials_api }}/users/{{ __credential.user }}/tokens/{{
+             __forgejo_ci_read_credentials_probe }}
+        method: "DELETE"
+        url_username: "{{ __credential.user }}"
+        url_password: "{{ __forgejo_ci_read_credentials_password }}"
+        status_code: 204
+      no_log: true
+
+- name: "Accept: the revoked probe token is refused"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __credential.reads | first }}"
+    url_username: ""
+    url_password: ""
+    force_basic_auth: false
+    headers:
+      Authorization: "token {{ __forgejo_ci_read_credentials_probe_token }}"
+    status_code: 401
+  no_log: true
+
+- name: "Forget the probe token"
+  ansible.builtin.set_fact:
+    __forgejo_ci_read_credentials_probe_token: ""
