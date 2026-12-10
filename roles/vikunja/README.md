@@ -47,6 +47,37 @@ Agents get local accounts and API tokens made by an administrator (Project Board
     vikunja_forgejo_admin_password: "{{ forgejo_admin_session_password }}"
 ```
 
+## Agent accounts (entry point `agent_accounts`)
+
+AI agents get local Vikunja accounts with one scoped API token each (Project Boards PB-05; owner decision D7: this
+collection makes the accounts, `cookscodeinc.ai` only uses the token). Nothing is done by hand:
+
+1. Each agent in `vikunja_agent_accounts` (`{username, email}`) is looked up and, if missing, created with Vikunja's
+   own command line in the running container (`vikunja user create`). Vikunja has no admin API for users.
+2. The account gets a random password for this run only, signs in once through the API, and gets that password
+   replaced by another unknown one at the end, like the forgejo role's `admin_session`.
+3. The token: a saved one (`<vikunja_base_dir>/agent-tokens/<username>.json`, root, 0600) that still works and is
+   more than `vikunja_agent_token_renew_days` from its end is kept, so a re-run changes nothing. Otherwise a new one
+   is made (`vikunja_agent_token_days` long), saved, and the agent's older tokens of the same title are removed.
+4. Permissions: every permission Vikunja offers (`/api/v1/routes`) in the groups starting with
+   `vikunja_agent_token_group_prefixes` (projects, tasks, labels), minus `vikunja_agent_token_denied`: agents never
+   delete boards, their views or their columns.
+5. The run proves each token reads the boards, then hands the tokens to the caller as the fact
+   `vikunja_agent_tokens` (`{username: token}`), never logged.
+
+```yaml
+- ansible.builtin.include_role:
+    name: "cookscodeinc.docker.vikunja"
+    tasks_from: "agent_accounts"
+  vars:
+    vikunja_agent_accounts:
+      - {username: "cookscodeinc-local-agent", email: "cookscodeinc-local-agent@noreply.localhost"}
+# then pass vikunja_agent_tokens['cookscodeinc-local-agent'] to the agent's role
+```
+
+The Vikunja command line receives the one-run password as an argument inside the container for a moment; it is
+replaced before the run ends.
+
 ## Service secret
 
 The secret that signs sign-ins is generated once on the host into `secret.env` (mode 0600, root) and is never

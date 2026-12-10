@@ -60,3 +60,24 @@ vikunja_forgejo_oauth_app_name: "Vikunja project boards"
 # How long a run waits for Vikunja to answer after it starts.
 vikunja_ready_retries: 30
 vikunja_ready_delay: 2
+
+# ---------------------------------------------------------------------------
+# Agent accounts (entry point agent_accounts)
+# ---------------------------------------------------------------------------
+# Local Vikunja accounts for AI agents, each with one scoped API token, made with Vikunja's own command line in the
+# running container. The tokens are handed to the caller as the fact vikunja_agent_tokens ({username: token}), the
+# way the forgejo role's admin_session hands over its password; the caller passes them on (cookscodeinc.ai).
+# Each item: {username: "...", email: "..."}.
+vikunja_agent_accounts: []
+# The token title in Vikunja (Settings > API Tokens); one token per agent carries it.
+vikunja_agent_token_title: "cookscodeinc-agent"
+# A token lasts this many days and is replaced on the first run within vikunja_agent_token_renew_days of its end.
+vikunja_agent_token_days: 365
+vikunja_agent_token_renew_days: 30
+# The token may use every permission in these route groups (Vikunja's /api/v1/routes)...
+vikunja_agent_token_group_prefixes: ["projects", "tasks", "labels"]
+# ...except these: agents never delete boards, their views or their columns.
+vikunja_agent_token_denied:
+  projects: ["delete"]
+  projects_views: ["delete"]
+  projects_views_buckets: ["delete"]

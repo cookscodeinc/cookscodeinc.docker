@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Sets __vikunja_agent_id ('' when no account has the agent's email). `vikunja user list --email` exits non-zero with
+# "No user found" when there is none; otherwise it prints a table whose rows start with the id and the username.
+- name: "Agent account: list the account with the agent's email"
+  ansible.builtin.command:
+    argv: "{{ vikunja_cli + ['user', 'list', '--email', __vikunja_agent.email] }}"
+  register: __vikunja_agent_lookup
+  changed_when: false
+  failed_when:
+    - __vikunja_agent_lookup.rc != 0
+    - "'No user found' not in (__vikunja_agent_lookup.stdout ~ __vikunja_agent_lookup.stderr)"
+  become: true
+
+- name: "Agent account: read the account id"
+  ansible.builtin.set_fact:
+    __vikunja_agent_id: >-
+      {{ (__vikunja_agent_lookup.stdout
+          | regex_search('(?m)^\W*(\d+)\W+' ~ (__vikunja_agent.username | regex_escape) ~ '(\W|$)', '\1')
+          | default([''], true) | first) if __vikunja_agent_lookup.rc == 0 else '' }}
+
+- name: "Agent account: refuse an email that belongs to another account"
+  ansible.builtin.assert:
+    that: __vikunja_agent_lookup.rc != 0 or __vikunja_agent_id | length > 0
+    fail_msg: >-
+      {{ __vikunja_agent.email }} belongs to a Vikunja account that is not {{ __vikunja_agent.username }}. Nothing
+      was changed.
+    quiet: true

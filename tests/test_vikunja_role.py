@@ -328,3 +328,110 @@ def test_issuer_matches_what_forgejo_reports() -> None:
         "auth"
     ]["openid"]["providers"]
     assert custom["forgejo"]["authurl"] == "https://git.example.invalid/"
+
+
+# --- Agent accounts (PB-05; owner decision D7: the server makes them, cookscodeinc.ai only uses the token) ---
+
+
+def agent_tasks() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for name in (
+        "agent_accounts.yml",
+        "agent_accounts/account.yml",
+        "agent_accounts/lookup.yml",
+        "agent_accounts/token.yml",
+    ):
+        out.extend(flatten(tasks_of(name)))
+    return out
+
+
+def test_agents_never_get_board_deletion() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
+    assert defaults["vikunja_agent_accounts"] == []
+    assert defaults["vikunja_agent_token_group_prefixes"] == [
+        "projects",
+        "tasks",
+        "labels",
+    ]
+    denied = defaults["vikunja_agent_token_denied"]
+    for group in ("projects", "projects_views", "projects_views_buckets"):
+        assert denied[group] == ["delete"]
+    block = next(t for t in tasks_of("agent_accounts/token.yml") if "block" in t)
+    check = next(t for t in block["block"] if "ansible.builtin.assert" in t)
+    assert (
+        "'delete' not in (__vikunja_agent_permissions.projects | default([]))"
+        in check["ansible.builtin.assert"]["that"]
+    )
+
+
+def test_agent_secrets_are_never_logged() -> None:
+    secret_words = (
+        "password",
+        "__vikunja_agent_login",
+        "__vikunja_agent_new",
+        "__vikunja_agent_saved",
+        "record_file",
+        "vikunja_agent_tokens",
+    )
+    in_quiet_block = [
+        child
+        for task in agent_tasks()
+        if "block" in task and task.get("no_log") is True
+        for child in flatten(task["block"])
+    ]
+    for task in agent_tasks():
+        if any(
+            k in task
+            for k in (
+                "block",
+                "ansible.builtin.assert",
+                "ansible.builtin.include_tasks",
+            )
+        ):
+            continue
+        text = json.dumps({k: v for k, v in task.items() if k != "name"})
+        if any(word in text for word in secret_words):
+            assert task.get("no_log") is True or task in in_quiet_block, task["name"]
+
+
+def test_token_record_is_root_only() -> None:
+    tasks = agent_tasks()
+    record = next(
+        t for t in tasks if t["name"] == "Agent token: save the record root-only"
+    )
+    copy = record["ansible.builtin.copy"]
+    assert (copy["owner"], copy["group"], copy["mode"]) == ("root", "root", "0600")
+    folder = next(
+        t
+        for t in tasks
+        if t["name"] == "Keep the token records in a root-only directory"
+    )
+    assert folder["ansible.builtin.file"]["mode"] == "0700"
+
+
+def test_agent_accounts_use_vikunjas_own_command_line() -> None:
+    role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
+    assert role_vars["vikunja_cli"] == [
+        "docker",
+        "exec",
+        "{{ vikunja_container_name }}",
+        "/app/vikunja/vikunja",
+    ]
+    argvs = [
+        json.dumps(t["ansible.builtin.command"]["argv"])
+        for t in agent_tasks()
+        if "ansible.builtin.command" in t
+    ]
+    assert any("'user', 'create'" in a for a in argvs)
+    # this run's password, then an unknown one at the end
+    assert sum("'reset-password'" in a for a in argvs) == 2
+
+
+def test_agent_accounts_entry_point_is_documented() -> None:
+    specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text("utf-8"))[
+        "argument_specs"
+    ]
+    assert (
+        specs["agent_accounts"]["options"]["vikunja_agent_accounts"]["required"] is True
+    )
+    assert "agent_accounts" in (ROLE / "README.md").read_text("utf-8")
