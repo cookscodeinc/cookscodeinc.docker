@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One agent (__vikunja_agent: {username, email}). The account gets a fresh random password for this run only, used to
+# sign in once through the API; at the end it is replaced by another unknown one. Only the token record is kept.
+- name: "Agent account: make a one-run password"
+  ansible.builtin.set_fact:
+    __vikunja_agent_password: >-
+      {{ lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits']) }}
+    __vikunja_agent_record: "{{ vikunja_file.agent_tokens }}/{{ __vikunja_agent.username }}.json"
+    __vikunja_agent_now: "{{ '%s' | ansible.builtin.strftime | int }}"
+    __vikunja_agent_permissions: {}
+  no_log: true
+
+- name: "Agent account: look the account up by email"
+  ansible.builtin.include_tasks: "agent_accounts/lookup.yml"
+
+- name: "Agent account: create the account"
+  ansible.builtin.command:
+    argv: >-
+      {{ vikunja_cli + ['user', 'create', '--username', __vikunja_agent.username, '--email', __vikunja_agent.email,
+                        '--password', __vikunja_agent_password] }}
+  when: __vikunja_agent_id | length == 0
+  register: __vikunja_agent_created
+  no_log: true
+  become: true
+
+- name: "Agent account: read the new account's id"
+  ansible.builtin.include_tasks: "agent_accounts/lookup.yml"
+  when: __vikunja_agent_id | length == 0
+
+- name: "Agent account: require the account"
+  ansible.builtin.assert:
+    that: __vikunja_agent_id | length > 0
+    fail_msg: "Vikunja has no account {{ __vikunja_agent.username }} after creating it."
+    quiet: true
+
+- name: "Agent account: give the account this run's password (a session credential, not a configuration change)"
+  ansible.builtin.command:
+    argv: >-
+      {{ vikunja_cli + ['user', 'reset-password', __vikunja_agent_id, '--direct', '--password',
+                        __vikunja_agent_password] }}
+  when: __vikunja_agent_created is not changed
+  changed_when: false
+  no_log: true
+  become: true
+
+- name: "Agent account: sign in once"
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/login"
+    method: "POST"
+    body_format: "json"
+    body:
+      username: "{{ __vikunja_agent.username }}"
+      password: "{{ __vikunja_agent_password }}"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+    return_content: true
+  register: __vikunja_agent_login
+  no_log: true
+
+- name: "Agent account: make or reuse the token, then retire this run's password"
+  ansible.builtin.include_tasks: "agent_accounts/token.yml"
