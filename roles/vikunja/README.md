@@ -106,6 +106,20 @@ team and sets the fact `vikunja_team_id`.
       members: ["cookscodeinc-local-agent", "cookscodeinc-board-mirror"]
 ```
 
+## GitHub Projects (`files/github_boards.py`)
+
+The program that connects the company's GitHub Projects with the Vikunja boards (design "Project Boards", D8 to
+D13). It runs on the owner's machine with the owner's own `gh` login, only through ansible-config's
+`bin/github-boards`, never as an agent. The GitHub login needs the Projects permission once:
+`gh auth refresh -s project` (finish the sign-in in the browser; `gh auth status` lists `project` among the scopes).
+
+- `export` (PB-20): reads every open project of the organization (or the listed ones) with read-only GraphQL
+  queries and writes one file per project, `<board inbox>/<owner>-<number>.json` (mode 0640), with the project,
+  its Status options and its items (archived items left out). The board inbox is made by
+  `cookscodeinc.ai.vikunja_agent_access`: the owner writes, the agent's group reads. The agent's `board-import
+  --github` then makes or updates one Vikunja board per project, which from then on owns it (D13).
+- The one-way mirror back to the same GitHub projects (plan and apply, PB-10 to PB-12) comes next in this program.
+
 ## Service secret
 
 The secret that signs sign-ins is generated once on the host into `secret.env` (mode 0600, root) and is never
