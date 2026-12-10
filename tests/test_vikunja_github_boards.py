@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """vikunja: github_boards.py export, the company's GitHub Projects for the board import (PB-20)."""
 
+import ast
 import json
 import runpy
 import stat
@@ -195,3 +196,10 @@ def test_export_needs_the_board_inbox_and_a_token(
     err = capsys.readouterr().err
     assert "No board inbox" in err and "gho_" not in err
     assert NS["main"](["plan"]) == 2
+
+
+def test_the_program_runs_on_the_owners_python_3_10() -> None:
+    # The owner's /usr/bin/python3 on second-chance is 3.10 (first export, 2026-12-10): no datetime.UTC.
+    text = PROGRAM.read_text(encoding="utf-8")
+    assert "import UTC" not in text and "datetime.UTC" not in text
+    ast.parse(text, feature_version=(3, 10))

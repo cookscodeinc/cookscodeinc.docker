@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    vikunja - ``files/github_boards.py`` runs on Python 3.10 (the owner's ``/usr/bin/python3`` on second-chance): it
+    no longer imports ``datetime.UTC``, which only Python 3.11 has.
