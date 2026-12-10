@@ -138,3 +138,58 @@ argument_specs:
         type: "int"
         default: 2
         description: "Seconds between those checks."
+  agent_accounts:
+    short_description: "Local Vikunja accounts for AI agents, each with one scoped API token handed to the caller."
+    description:
+      - >-
+        Makes each listed account with Vikunja's own command line in the running container and one API token, kept
+        root-only on the host and reused until it nears its end. Sets the fact vikunja_agent_tokens ({username:
+        token}) for the caller to pass on (cookscodeinc.ai). Never logged.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_agent_accounts:
+        type: "list"
+        elements: "dict"
+        required: true
+        description: "Agents, each {username, email}."
+      vikunja_agent_token_title:
+        type: "str"
+        default: "cookscodeinc-agent"
+        description: "Token title in Vikunja; one token per agent carries it."
+      vikunja_agent_token_days:
+        type: "int"
+        default: 365
+        description: "How many days a token lasts."
+      vikunja_agent_token_renew_days:
+        type: "int"
+        default: 30
+        description: "A token this close to its end is replaced on the next run."
+      vikunja_agent_token_group_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["projects", "tasks", "labels"]
+        description: "Permission groups (Vikunja's /api/v1/routes) the token may use, by prefix."
+      vikunja_agent_token_denied:
+        type: "dict"
+        default:
+          projects: ["delete"]
+          projects_views: ["delete"]
+          projects_views_buckets: ["delete"]
+        description: "Permissions withheld per group: agents never delete boards, their views or their columns."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "The running Vikunja container."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
+      vikunja_base_dir:
+        type: "path"
+        default: "/opt/vikunja"
+        description: "Deployment directory; the token records live in its agent-tokens directory."
