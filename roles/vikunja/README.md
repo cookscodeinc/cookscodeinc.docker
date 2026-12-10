@@ -61,7 +61,9 @@ collection makes the accounts, `cookscodeinc.ai` only uses the token). Nothing i
    is made (`vikunja_agent_token_days` long), saved, and the agent's older tokens of the same title are removed.
 4. Permissions: every permission Vikunja offers (`/api/v1/routes`) in the groups starting with
    `vikunja_agent_token_group_prefixes` (projects, tasks, labels), minus `vikunja_agent_token_denied`: agents never
-   delete boards, their views or their columns.
+   delete boards, their views or their columns. Plus only the read permissions of the groups starting with
+   `vikunja_agent_token_read_group_prefixes` (teams): an agent finds the company team and its people, to share a new
+   board with the team and assign its tasks (the board import, cookscodeinc.ai), but never changes a team.
 5. The run proves each token reads the boards, then hands the tokens to the caller as the fact
    `vikunja_agent_tokens` (`{username: token}`), never logged.
 
@@ -80,7 +82,8 @@ replaced before the run ends.
 
 `access: read` on an account (the GitHub mirror, design D9) gives its token only the read permissions of those
 groups. Each token record keeps its access and `vikunja_agent_token_policy`; when either changes, the token is
-replaced on the next run (policy 2, 2026-12-10: tokens also never take a board's sharing away).
+replaced on the next run (policy 2, 2026-12-10: tokens also never take a board's sharing away; policy 3, 2026-12-10:
+tokens also read the company team).
 
 ## The company team (entry point `team`)
 
