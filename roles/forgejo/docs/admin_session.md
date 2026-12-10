@@ -1,8 +1,10 @@
 # forgejo role: admin_session entry point
 
-An administrator session for Ansible on a Forgejo server, with nothing stored anywhere. The roles
-`forgejo_agent_access` and `forgejo_ci_read_credentials` open it at the start of a run and close it at the end
-(in an `always` block, so also after a failure).
+An administrator session for Ansible on a Forgejo server, with nothing stored anywhere. The caller (for example a
+site playbook) opens it at the start of a run and closes it at the end in an `always` block, so also after a
+failure. `ci_read_credentials`, `pages` and `flatpak_repo` use it; so does `cookscodeinc.ai`'s
+`forgejo_agent_access`, which receives the password as `forgejo_agent_access_admin_password` and never opens a
+session itself (see [architecture.md](architecture.md), "The interface cookscodeinc.ai uses").
 
 - `present` (open): runs the Forgejo CLI (`forgejo_admin_session_cli`, with `become`) to create the dedicated
   administrator account `forgejo_admin_session_user` when it is missing, or to give it a fresh random password.

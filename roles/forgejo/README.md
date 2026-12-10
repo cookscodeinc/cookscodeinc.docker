@@ -6,6 +6,22 @@ anonymous viewing and registration, and forces private repositories. The
 application owns generated settings and persistent keys in its data volume;
 Ansible enforces the declared settings through the Compose environment.
 
+## Guides
+
+Start with the architecture page; it maps every part of the Forgejo package and the line between this collection
+and `cookscodeinc.ai`.
+
+| Guide | What it covers |
+| --- | --- |
+| [Architecture](docs/architecture.md) | The parts, where they run, every entry point, the interface `cookscodeinc.ai` uses, conventions |
+| [Operations](docs/operations.md) | Running order, services and logs, rules that keep the host healthy, recovery, upgrades |
+| [Local package mirrors](docs/packages.md) | The one shape every mirror follows, the checklist for a new format, the plan |
+| [Flatpak mirror](docs/flatpak-mirror.md) | How a release reaches a computer, clients, adding apps, operating it |
+| [Pages](docs/pages.md) | Local static site previews |
+| [GitHub sync](docs/github-sync.md) | Publishing to GitHub, contribution sync, making GitHub's repositories match |
+| [Branch protection](docs/integration_policy.md), [admin session](docs/admin_session.md), [transport](docs/transport.md) | Server-side building blocks |
+| [CI runner](docs/ci_runner.md), [CI images](docs/ci_image.md), [CI guest key](docs/ci_guest_identity.md), [CI read credentials](docs/ci_read_credentials.md), [CI package proxy](docs/ci-package-proxy.md) | CI/CD |
+
 ## Role Variables
 
 | Variable | Type | Description / Choices | Default |

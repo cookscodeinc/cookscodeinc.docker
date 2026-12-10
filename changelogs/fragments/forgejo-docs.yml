@@ -1,0 +1,6 @@
+---
+trivial:
+  - >-
+    forgejo - documentation: architecture (every part, entry point and the interface cookscodeinc.ai uses),
+    operations, local package mirrors (the one shape every mirror follows and the checklist for a new format, from the
+    Local Package Mirrors design), Flatpak mirror and Pages guides with SVG diagrams, and a guide index in the README.

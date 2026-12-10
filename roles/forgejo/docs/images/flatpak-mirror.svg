@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="590" viewBox="0 0 1200 590" font-family="Arial, Liberation Sans, Helvetica, sans-serif">
+<title>Flatpak mirror: how a release reaches a computer</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1F7F99"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6B7785"/></marker></defs>
+<rect width="1200" height="590" fill="#FFFFFF"/>
+<text x="30" y="44" font-size="26" font-weight="bold" fill="#1F7F99">Flatpak mirror: how a release reaches a computer</text>
+<text x="30" y="72" font-size="16" fill="#6B7785">As built (cookscodeinc.docker forgejo role, flatpak_repo part; backbay and wheelhouse CI)</text>
+<rect x="30" y="100" width="360" height="150" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
+<circle cx="52" cy="124" r="13" fill="#1F7F99"/><text x="52" y="129" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
+<text x="74" y="130" font-size="18" font-weight="bold" fill="#1F7F99">Tag a version</text>
+<text x="46" y="158" font-size="15" fill="#2B3A42">git tag v0.2.1 in the app repo</text>
+<text x="46" y="180" font-size="15" fill="#2B3A42">(cookscodeinc/backbay)</text>
+<text x="46" y="202" font-size="15" fill="#2B3A42">push to the local Forgejo</text>
+<rect x="420" y="100" width="360" height="150" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
+<circle cx="442" cy="124" r="13" fill="#1F7F99"/><text x="442" y="129" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
+<text x="464" y="130" font-size="18" font-weight="bold" fill="#1F7F99">Forgejo CI builds it</text>
+<text x="436" y="158" font-size="15" fill="#2B3A42">workflow .forgejo/workflows/flatpak.yml</text>
+<text x="436" y="180" font-size="15" fill="#2B3A42">runner label cookscodeinc-flatpak</text>
+<text x="436" y="202" font-size="15" fill="#2B3A42">pinned image ci-flatpak (GNOME 50 SDK)</text>
+<text x="436" y="224" font-size="15" fill="#2B3A42">crates via the CI package proxy only</text>
+<rect x="810" y="100" width="360" height="150" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
+<circle cx="832" cy="124" r="13" fill="#1F7F99"/><text x="832" y="129" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">3</text>
+<text x="854" y="130" font-size="18" font-weight="bold" fill="#1F7F99">Release assets</text>
+<text x="826" y="158" font-size="15" fill="#2B3A42">attached with the job token (no secrets)</text>
+<text x="826" y="180" font-size="15" fill="#2B3A42">app.flatpak + app.flatpak.sha256</text>
+<text x="826" y="202" font-size="15" fill="#2B3A42">app-demo.flatpak + .sha256</text>
+<line x1="390" y1="175" x2="418" y2="175" stroke="#1F7F99" stroke-width="2.5" marker-end="url(#a)"/>
+<line x1="780" y1="175" x2="808" y2="175" stroke="#1F7F99" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="810" y="300" width="360" height="180" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
+<circle cx="832" cy="324" r="13" fill="#1F7F99"/><text x="832" y="329" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">4</text>
+<text x="854" y="330" font-size="18" font-weight="bold" fill="#1F7F99">Publish timer (every 5 min)</text>
+<text x="826" y="358" font-size="15" fill="#2B3A42">cookscodeinc-forgejo-flatpak-publish</text>
+<text x="826" y="380" font-size="15" fill="#2B3A42">read-only account forgejo-flatpak</text>
+<text x="826" y="402" font-size="15" fill="#2B3A42">newest release per listed app</text>
+<text x="826" y="424" font-size="15" fill="#2B3A42">refuses a bad checksum or app ID</text>
+<text x="826" y="446" font-size="15" fill="#2B3A42">imports once per tag, signs</text>
+<line x1="990" y1="252" x2="990" y2="298" stroke="#1F7F99" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="420" y="300" width="360" height="180" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
+<circle cx="442" cy="324" r="13" fill="#1F7F99"/><text x="442" y="329" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">5</text>
+<text x="464" y="330" font-size="18" font-weight="bold" fill="#1F7F99">Signed repositories</text>
+<text x="436" y="358" font-size="15" fill="#2B3A42">cookscode (full) and cookscode-demo</text>
+<text x="436" y="380" font-size="15" fill="#2B3A42">OSTree repos signed with a GPG key</text>
+<text x="436" y="402" font-size="15" fill="#2B3A42">made on second-chance (never leaves)</text>
+<text x="436" y="424" font-size="15" fill="#2B3A42">.flatpakrepo and .flatpakref files</text>
+<line x1="808" y1="390" x2="782" y2="390" stroke="#1F7F99" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="30" y="300" width="360" height="180" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
+<circle cx="52" cy="324" r="13" fill="#1F7F99"/><text x="52" y="329" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">6</text>
+<text x="74" y="330" font-size="18" font-weight="bold" fill="#1F7F99">Serve :4300, read-only</text>
+<text x="46" y="358" font-size="15" fill="#2B3A42">cookscodeinc-forgejo-flatpak-serve</text>
+<text x="46" y="380" font-size="15" fill="#2B3A42">LAN networks allowed by systemd</text>
+<text x="46" y="402" font-size="15" fill="#2B3A42">computers on the LAN:</text>
+<text x="46" y="424" font-size="15" fill="#2B3A42">flatpak remote-add / install / update</text>
+<line x1="418" y1="390" x2="392" y2="390" stroke="#1F7F99" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="30" y="515" width="1140" height="48" rx="10" fill="#F3F5F8" stroke="#6B7785" stroke-width="2"/>
+<text x="46" y="545" font-size="18" font-weight="bold" fill="#6B7785">List of apps: ansible-config group_vars/ai_forgejo_flatpak_repo.yml</text>
+</svg>
