@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    vikunja - new entry point ``team``: one company team in Vikunja, created and kept by a dedicated service account
+    (Vikunja's command line, one-run password), with the listed admins and members; people are only ever added.
+    ``agent_accounts`` accounts take ``access: read`` for a read-only token (the GitHub mirror). Tokens never take a
+    board's sharing away (``vikunja_agent_token_policy`` 2; older tokens are replaced on the next run).

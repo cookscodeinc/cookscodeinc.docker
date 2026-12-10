@@ -67,13 +67,17 @@ vikunja_ready_delay: 2
 # Local Vikunja accounts for AI agents, each with one scoped API token, made with Vikunja's own command line in the
 # running container. The tokens are handed to the caller as the fact vikunja_agent_tokens ({username: token}), the
 # way the forgejo role's admin_session hands over its password; the caller passes them on (cookscodeinc.ai).
-# Each item: {username: "...", email: "..."}.
+# Each item: {username: "...", email: "...", access: "write" (default) or "read"}. A read account's token gets only
+# the read permissions of those groups (the GitHub mirror, design D9).
 vikunja_agent_accounts: []
 # The token title in Vikunja (Settings > API Tokens); one token per agent carries it.
 vikunja_agent_token_title: "cookscodeinc-agent"
 # A token lasts this many days and is replaced on the first run within vikunja_agent_token_renew_days of its end.
 vikunja_agent_token_days: 365
 vikunja_agent_token_renew_days: 30
+# Raise when the permission rules below change: every token made under an older policy is replaced on the next run.
+# 2 (2026-12-10): tokens also never take a board's sharing away.
+vikunja_agent_token_policy: 2
 # The token may use every permission in these route groups (Vikunja's /api/v1/routes)...
 vikunja_agent_token_group_prefixes: ["projects", "tasks", "labels"]
 # ...except these: agents never delete boards, their views or their columns.
@@ -81,3 +85,17 @@ vikunja_agent_token_denied:
   projects: ["delete"]
   projects_views: ["delete"]
   projects_views_buckets: ["delete"]
+  # ...and never take a board's sharing away (a team or a person losing the board).
+  projects_teams: ["delete"]
+  projects_users: ["delete"]
+
+# ---------------------------------------------------------------------------
+# The company team (entry point team)
+# ---------------------------------------------------------------------------
+# One team in Vikunja; a board shared with it is visible to everyone on it (design D10).
+# {name: "...", description: "...", admins: [usernames], members: [usernames]}. People are only ever added.
+vikunja_team: {}
+# The account that creates and keeps the team (made with Vikunja's command line; never an agent or a person).
+vikunja_team_service_account:
+  username: "cookscodeinc-ansible"
+  email: "cookscodeinc-ansible@noreply.localhost"

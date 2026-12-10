@@ -435,3 +435,75 @@ def test_agent_accounts_entry_point_is_documented() -> None:
         specs["agent_accounts"]["options"]["vikunja_agent_accounts"]["required"] is True
     )
     assert "agent_accounts" in (ROLE / "README.md").read_text("utf-8")
+
+
+# --- Read-only accounts and the company team (GitHub mirror design D9, D10) ---
+
+
+def test_read_accounts_get_only_read_permissions() -> None:
+    token = next(t for t in tasks_of("agent_accounts/token.yml") if "block" in t)
+    choose = next(t for t in token["block"] if "ansible.builtin.set_fact" in t)
+    text = choose["ansible.builtin.set_fact"]["__vikunja_agent_permissions"]
+    assert (
+        "select('match', '^read' if __vikunja_agent_access == 'read' else '.')" in text
+    )
+    account = tasks_of("agent_accounts/account.yml")
+    known = next(
+        t for t in account if t["name"] == "Agent account: require a known access level"
+    )
+    assert (
+        known["ansible.builtin.assert"]["that"]
+        == "__vikunja_agent_access in ['write', 'read']"
+    )
+
+
+def test_tokens_are_replaced_when_access_or_policy_changes() -> None:
+    tasks = tasks_of("agent_accounts/token.yml")
+    keep = next(
+        t for t in tasks if t["name"] == "Agent token: decide whether to keep it"
+    )
+    rule = keep["ansible.builtin.set_fact"]["__vikunja_agent_keep"]
+    assert (
+        "__vikunja_agent_saved.access | default('write') == __vikunja_agent_access"
+        in rule
+    )
+    assert (
+        "__vikunja_agent_saved.policy | default(1) | int == vikunja_agent_token_policy | int"
+        in rule
+    )
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
+    assert defaults["vikunja_agent_token_policy"] == 2
+    assert defaults["vikunja_agent_token_denied"]["projects_teams"] == ["delete"]
+    assert defaults["vikunja_agent_token_denied"]["projects_users"] == ["delete"]
+
+
+def test_team_is_kept_by_a_service_account_and_never_loses_people() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
+    assert defaults["vikunja_team"] == {}
+    assert (
+        defaults["vikunja_team_service_account"]["username"] == "cookscodeinc-ansible"
+    )
+    team = flatten(tasks_of("team.yml"))
+    signin = next(
+        t for t in team if t["name"] == "Team: sign the service account in for this run"
+    )
+    assert signin["vars"]["__vikunja_agent"]["token"] is False
+    methods = [
+        t["ansible.builtin.uri"].get("method", "GET")
+        for t in team
+        if "ansible.builtin.uri" in t
+    ]
+    assert "DELETE" not in methods
+    block = next(t for t in tasks_of("team.yml") if "block" in t)
+    retire = block["always"][0]
+    assert "'reset-password'" in json.dumps(retire["ansible.builtin.command"]["argv"])
+    assert retire["no_log"] is True
+
+
+def test_team_entry_point_is_documented() -> None:
+    specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text("utf-8"))[
+        "argument_specs"
+    ]
+    assert specs["team"]["options"]["vikunja_team"]["required"] is True
+    readme = (ROLE / "README.md").read_text("utf-8")
+    assert "entry point `team`" in readme and "access: read" in readme
