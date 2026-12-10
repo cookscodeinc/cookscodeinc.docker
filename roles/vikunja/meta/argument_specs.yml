@@ -104,7 +104,13 @@ argument_specs:
       vikunja_forgejo_url:
         type: "str"
         default: "http://127.0.0.1:3300/"
-        description: "Forgejo's ROOT_URL, exactly, ending in a slash. It is the OpenID Connect issuer."
+        description: "Forgejo's address ending in a slash (its ROOT_URL). The role calls Forgejo's API there."
+      vikunja_forgejo_issuer:
+        type: "str"
+        default: ""
+        description: >-
+          The OpenID Connect issuer exactly as Forgejo's discovery document reports it. Empty uses vikunja_forgejo_url
+          without its trailing slash, which is what Forgejo reports.
       vikunja_forgejo_admin_username:
         type: "str"
         default: ""

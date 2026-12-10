@@ -22,6 +22,10 @@ vikunja_runtime_uid: 1000
 # Provider key: part of the redirect address /auth/openid/<key>.
 vikunja_forgejo_provider_key: "forgejo"
 
+# The issuer Vikunja checks against Forgejo's discovery document (exact match, no trailing slash from Forgejo).
+vikunja_forgejo_issuer_url: >-
+  {{ vikunja_forgejo_issuer if vikunja_forgejo_issuer | length > 0 else vikunja_forgejo_url.rstrip('/') }}
+
 # Where the role itself checks that Vikunja answers (the bind address, never the public name).
 # (Folded lines keep the same indentation so YAML joins them with spaces.)
 vikunja_local_url: >-
