@@ -43,3 +43,9 @@ vikunja_url: >-
   else 'http://' ~ ('[' ~ vikunja_bind_ip ~ ']' if ':' in vikunja_bind_ip else vikunja_bind_ip)
   ~ ':' ~ vikunja_external_port ~ '/')
   ~ ('' if (vikunja_public_url | length == 0 or vikunja_public_url.endswith('/')) else '/') }}
+
+# Permission groups an agent token may only read (vikunja_agent_token_read_group_prefixes, plain group names), as one
+# pattern.
+__vikunja_agent_read_only_groups: >-
+  {{ ('^(' ~ (vikunja_agent_token_read_group_prefixes | join('|')) ~ ')(_|$)')
+  if vikunja_agent_token_read_group_prefixes | length > 0 else '^$' }}

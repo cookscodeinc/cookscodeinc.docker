@@ -64,11 +64,15 @@
           {{ __vikunja_agent_permissions | combine({__vikunja_agent_group.key:
              __vikunja_agent_group.value | list
              | difference(vikunja_agent_token_denied[__vikunja_agent_group.key] | default([]))
-             | select('match', '^read' if __vikunja_agent_access == 'read' else '.')
+             | select('match', '^read' if (__vikunja_agent_access == 'read'
+                                            or __vikunja_agent_group.key is match(__vikunja_agent_read_only_groups))
+                                         else '.')
              | list}) }}
       loop: >-
         {{ __vikunja_agent_routes.json | dict2items
-           | selectattr('key', 'match', '^(' ~ (vikunja_agent_token_group_prefixes | map('regex_escape') | join('|'))
+           | selectattr('key', 'match', '^(' ~ ((vikunja_agent_token_group_prefixes
+                                                  + vikunja_agent_token_read_group_prefixes)
+                                                 | map('regex_escape') | join('|'))
                                         ~ ')(_|$)') | list }}
       loop_control:
         loop_var: __vikunja_agent_group

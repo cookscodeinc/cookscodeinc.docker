@@ -172,6 +172,13 @@ argument_specs:
         elements: "str"
         default: ["projects", "tasks", "labels"]
         description: "Permission groups (Vikunja's /api/v1/routes) the token may use, by prefix."
+      vikunja_agent_token_read_group_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["teams"]
+        description: >-
+          Permission groups the token may only read, by prefix: agents see the company team (to share a board with it
+          and assign its people) but never change a team.
       vikunja_agent_token_denied:
         type: "dict"
         default:
@@ -185,7 +192,7 @@ argument_specs:
           a board's sharing away.
       vikunja_agent_token_policy:
         type: "int"
-        default: 2
+        default: 3
         description: "Raise when the permission rules change; tokens made under an older policy are replaced."
       vikunja_container_name:
         type: "str"
