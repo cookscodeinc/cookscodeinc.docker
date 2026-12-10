@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    forgejo - new tasks_from flatpak_repo, flatpak_repo_accept and flatpak_repo_remove: a local Flatpak mirror that
+    imports the newest release bundles of listed apps (full and demo editions, checked against their .sha256 files)
+    with a restricted read-only account into two repositories signed by a key made on the host, and serves them read
+    only for ``flatpak remote-add``. pages_identity.py takes an optional credential path and group so the mirror can
+    enroll its own account; the static preview is unchanged.

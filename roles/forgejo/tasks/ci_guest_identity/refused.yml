@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Acceptance check on every run: each previous administrator access (forgejo_ci_guest_identity_refused_access, plus the
+# bootstrap access when one is set) must be refused by the guest with "Permission denied", after the managed key
+# has been proven to work. Anything else (a login, a missing key or inventory, an unreachable guest) fails the run.
+- name: "Prove each previous administrator access is refused"
+  ansible.builtin.include_tasks: "ci_guest_identity/refused_one.yml"
+  loop: "{{ __forgejo_ci_guest_identity_refused }}"
+  loop_control:
+    loop_var: __forgejo_ci_guest_identity_old
+    label: >-
+      {{ __forgejo_ci_guest_identity_old.key_file | default(__forgejo_ci_guest_identity_old.inventory | default('')
+         ~ ' ' ~ __forgejo_ci_guest_identity_old.host | default('')) }}

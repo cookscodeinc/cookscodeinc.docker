@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    forgejo - add forgejo_actions_enabled (default true) so the role keeps native
+    Actions on, matching the running service, instead of always rendering it off.

@@ -1,0 +1,179 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The agent's one API token. A saved token that still works and is not near its end is kept, so a re-run changes
+# nothing; otherwise a new one is made, saved root-only, and the agent's older tokens of the same title are removed.
+- name: "Agent token: read the saved record"
+  ansible.builtin.slurp:
+    src: "{{ __vikunja_agent_record }}"
+  register: __vikunja_agent_record_file
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: "Agent token: settle the saved record"
+  ansible.builtin.set_fact:
+    __vikunja_agent_saved: >-
+      {{ (__vikunja_agent_record_file.content | b64decode | from_json)
+         if (__vikunja_agent_record_file.content | default('') | length > 0) else {} }}
+  no_log: true
+
+- name: "Agent token: check whether the saved token still works"
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/projects"
+    headers:
+      Authorization: "Bearer {{ __vikunja_agent_saved.token | default('none') }}"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: [200, 401, 403]
+  register: __vikunja_agent_probe
+  no_log: true
+
+- name: "Agent token: decide whether to keep it"
+  ansible.builtin.set_fact:
+    __vikunja_agent_keep: >-
+      {{ __vikunja_agent_probe.status == 200
+         and __vikunja_agent_saved.access | default('write') == __vikunja_agent_access
+         and __vikunja_agent_saved.policy | default(1) | int == vikunja_agent_token_policy | int
+         and (__vikunja_agent_saved.expires_epoch | default(0) | int) - (__vikunja_agent_now | int)
+             > (vikunja_agent_token_renew_days | int) * 86400 }}
+  no_log: true
+
+- name: "Agent token: make a new one"
+  when: not (__vikunja_agent_keep | bool)
+  no_log: true
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ __vikunja_agent_login.json.token }}"
+      use_proxy: false
+      follow_redirects: "none"
+      timeout: 10
+  block:
+    - name: "Agent token: read the permission groups Vikunja offers"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/routes"
+        status_code: 200
+        return_content: true
+      register: __vikunja_agent_routes
+
+    - name: "Agent token: choose the permissions (listed groups, never deleting boards, views or columns)"
+      ansible.builtin.set_fact:
+        __vikunja_agent_permissions: >-
+          {{ __vikunja_agent_permissions | combine({__vikunja_agent_group.key:
+             __vikunja_agent_group.value | list
+             | difference(vikunja_agent_token_denied[__vikunja_agent_group.key] | default([]))
+             | select('match', '^read' if (__vikunja_agent_access == 'read'
+                                            or __vikunja_agent_group.key is match(__vikunja_agent_read_only_groups))
+                                         else '.')
+             | list}) }}
+      loop: >-
+        {{ __vikunja_agent_routes.json | dict2items
+           | selectattr('key', 'match', '^(' ~ ((vikunja_agent_token_group_prefixes
+                                                  + vikunja_agent_token_read_group_prefixes)
+                                                 | map('regex_escape') | join('|'))
+                                        ~ ')(_|$)') | list }}
+      loop_control:
+        loop_var: __vikunja_agent_group
+        label: "{{ __vikunja_agent_group.key }}"
+
+    - name: "Agent token: require permissions to grant, and no board deletion among them"
+      ansible.builtin.assert:
+        that:
+          - __vikunja_agent_permissions | dict2items | rejectattr('value', 'equalto', []) | list | length > 0
+          - "'delete' not in (__vikunja_agent_permissions.projects | default([]))"
+        fail_msg: "Vikunja offered no permission groups matching vikunja_agent_token_group_prefixes."
+        quiet: true
+
+    - name: "Agent token: create it"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/tokens"
+        method: "PUT"
+        body_format: "json"
+        body:
+          title: "{{ vikunja_agent_token_title }}"
+          expires_at: >-
+            {{ '%Y-%m-%dT%H:%M:%SZ' | ansible.builtin.strftime(
+               (__vikunja_agent_now | int) + (vikunja_agent_token_days | int) * 86400, utc=true) }}
+          permissions: >-
+            {{ __vikunja_agent_permissions | dict2items | rejectattr('value', 'equalto', []) | items2dict }}
+        status_code: [200, 201]
+        return_content: true
+      register: __vikunja_agent_new
+      changed_when: true
+
+    - name: "Agent token: require the token text"
+      ansible.builtin.assert:
+        that:
+          - __vikunja_agent_new.json.token | default('') | length > 0
+          - __vikunja_agent_new.json.id | default(0) | int > 0
+        fail_msg: "Vikunja created the token but returned no token text."
+        quiet: true
+
+    - name: "Agent token: save the record root-only"
+      ansible.builtin.copy:
+        content: >-
+          {{ {'id': __vikunja_agent_new.json.id, 'token': __vikunja_agent_new.json.token,
+              'access': __vikunja_agent_access, 'policy': vikunja_agent_token_policy | int,
+              'expires_epoch': (__vikunja_agent_now | int) + (vikunja_agent_token_days | int) * 86400} | to_json }}
+        dest: "{{ __vikunja_agent_record }}"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+      become: true
+
+    - name: "Agent token: list the agent's tokens"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/tokens"
+        status_code: 200
+        return_content: true
+      register: __vikunja_agent_all_tokens
+
+    - name: "Agent token: remove its older tokens of the same title"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/tokens/{{ __vikunja_agent_old.id }}"
+        method: "DELETE"
+        status_code: [200, 204]
+      loop: >-
+        {{ __vikunja_agent_all_tokens.json | default([], true)
+           | selectattr('title', 'equalto', vikunja_agent_token_title)
+           | rejectattr('id', 'equalto', __vikunja_agent_new.json.id) | list }}
+      loop_control:
+        loop_var: __vikunja_agent_old
+        label: "{{ __vikunja_agent_old.id }}"
+      changed_when: true
+
+    - name: "Agent token: use the new one"
+      ansible.builtin.set_fact:
+        __vikunja_agent_saved:
+          id: "{{ __vikunja_agent_new.json.id }}"
+          token: "{{ __vikunja_agent_new.json.token }}"
+
+- name: "Agent token: replace this run's password with an unknown one"
+  ansible.builtin.command:
+    argv: >-
+      {{ vikunja_cli + ['user', 'reset-password', __vikunja_agent_id, '--direct', '--password',
+                        lookup('ansible.builtin.password', '/dev/null', length=40,
+                               chars=['ascii_letters', 'digits'])] }}
+  changed_when: false
+  no_log: true
+  become: true
+
+- name: "Agent token: accept, the token reads the boards"
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/projects"
+    headers:
+      Authorization: "Bearer {{ __vikunja_agent_saved.token }}"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+  no_log: true
+
+- name: "Agent token: hand it to the caller"
+  ansible.builtin.set_fact:
+    vikunja_agent_tokens: >-
+      {{ vikunja_agent_tokens | combine({__vikunja_agent.username: __vikunja_agent_saved.token}) }}
+    __vikunja_agent_password: ""
+  no_log: true

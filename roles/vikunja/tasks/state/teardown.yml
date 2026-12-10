@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate the Vikunja data removal path
+  ansible.builtin.assert:
+    that:
+      - vikunja_directory.base is match("^/.+/[^/]+$")
+      - >-
+        ".." not in vikunja_directory.base.split("/")
+      - vikunja_directory.base.split("/") | last == "vikunja"
+    fail_msg: "For destructive teardown, the deployment path must end in vikunja."
+  when: vikunja_teardown_remove_data | bool
+
+- name: Stop Vikunja
+  ansible.builtin.include_tasks: "uninstall.yml"
+  when: not (vikunja_teardown_remove_images | bool)
+
+- name: Stop Vikunja and remove its Compose images
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ vikunja_directory.base }}"
+    container_engine_platform_type: "{{ vikunja_container_engine }}"
+    container_engine_desired_state: "teardown"
+    container_engine_trigger_condition: true
+  become: true
+  when: vikunja_teardown_remove_images | bool
+
+- name: Remove the Vikunja Compose file
+  ansible.builtin.file:
+    path: "{{ vikunja_file.compose }}"
+    state: "absent"
+  become: true
+  when: not (vikunja_teardown_remove_data | bool)
+
+- name: Remove the Vikunja deployment, boards and files
+  ansible.builtin.file:
+    path: "{{ vikunja_directory.base }}"
+    state: "absent"
+  become: true
+  when: vikunja_teardown_remove_data | bool

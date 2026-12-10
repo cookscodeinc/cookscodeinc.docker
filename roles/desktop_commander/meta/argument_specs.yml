@@ -12,7 +12,7 @@ argument_specs:
       - "Optionally connect to a private shared Docker network."
     author:
       - "Jared W. Cook"
-    options:
+    options: &desktop_commander_options
       desktop_commander_container_engine:
         type: "str"
         default: "docker"
@@ -61,10 +61,70 @@ argument_specs:
         type: "str"
         default: "desktop-commander-development:local"
         description: "Local image name and tag used when building the development image."
+      desktop_commander_codex_auth_required:
+        type: "bool"
+        default: false
+        description: "Require an existing ChatGPT login on the managed Codex runtime."
+      desktop_commander_codex_enrollment_approved:
+        type: "bool"
+        default: false
+        description: "Approve owner-interactive device enrollment of the existing runtime."
+      desktop_commander_install_claude_code:
+        type: "bool"
+        default: false
+        description: "Install the integrity-locked Claude Code CLI into the development image."
+      desktop_commander_claude_code_auth_required:
+        type: "bool"
+        default: false
+        description: "Require an existing Claude subscription login on the managed Claude Code runtime."
+      desktop_commander_claude_code_enrollment_approved:
+        type: "bool"
+        default: false
+        description: "Approve owner-interactive subscription sign-in of the existing Claude Code runtime."
       desktop_commander_install_codex:
         type: "bool"
         default: false
         description: "Install the integrity-locked Codex CLI into the development image."
+      desktop_commander_install_deepseek:
+        type: "bool"
+        default: false
+        description: "Install the integrity-locked DeepSeek Harness (dsh) CLI into the development image."
+      desktop_commander_install_ansible:
+        type: "bool"
+        default: false
+        description: "Install the hash-locked Ansible toolchain of the native CI image into the development image."
+      desktop_commander_install_rust:
+        type: "bool"
+        default: false
+        description: "Install the native CI image Rust toolchain (1.100.1) into the development image."
+      desktop_commander_install_rsvg:
+        type: "bool"
+        default: false
+        description: "Install rsvg-convert (Debian librsvg2-bin) into the development image."
+      desktop_commander_install_gtk_dev:
+        type: "bool"
+        default: false
+        description: "Install the GTK 4 and libadwaita development files into the development image."
+      desktop_commander_deepseek_provider:
+        type: "str"
+        default: "api"
+        choices: ["api", "ollama"]
+        description: "Model route for dsh: the paid DeepSeek API, or a local Ollama server."
+      desktop_commander_deepseek_api_key:
+        type: "str"
+        default: ""
+        description: >-
+          Optional Vault-managed DeepSeek API key, written to the dedicated user's
+          ~/.dsh/.env. An empty value preserves any existing key.
+        no_log: true
+      desktop_commander_deepseek_ollama_url:
+        type: "str"
+        default: ""
+        description: "OpenAI-compatible Ollama endpoint ending in /v1, for example http://ollama:11434/v1."
+      desktop_commander_deepseek_ollama_model:
+        type: "str"
+        default: ""
+        description: "Ollama model tag dsh uses by default, for example deepseek-r1:14b."
       desktop_commander_install_web_test_tools:
         type: "bool"
         default: false
@@ -159,3 +219,11 @@ argument_specs:
         type: "int"
         default: 512
         description: "Maximum number of processes allowed in the container."
+
+  codex_enroll:
+    short_description: "Enroll Codex through owner device authorization on the managed host."
+    options: *desktop_commander_options
+
+  claude_enroll:
+    short_description: "Sign in Claude Code with the owner's Claude subscription on the managed host."
+    options: *desktop_commander_options

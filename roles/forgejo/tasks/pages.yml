@@ -1,0 +1,164 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate local preview settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_pages_enabled | bool
+      - forgejo_pages_port | int >= 1024 and forgejo_pages_port | int <= 65535
+      - forgejo_pages_port | int != forgejo_http_port | int
+      - forgejo_pages_port | int != forgejo_ssh_port | int
+      - forgejo_pages_username | length > 0
+      - forgejo_admin_username | length > 0
+      - forgejo_admin_password | length > 0
+      - forgejo_pages_sites | length > 0
+      - forgejo_pages_sites | map(attribute='alias') | unique | length == forgejo_pages_sites | length
+  no_log: true
+
+- name: Validate approved preview aliases
+  ansible.builtin.assert:
+    that:
+      - forgejo_pages_site.branch | default("main") in ["main", "master", "develop"]
+      - forgejo_pages_site.alias is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - forgejo_pages_site.repository is match('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+      - "'.' not in forgejo_pages_site.repository.split('/')"
+      - "'..' not in forgejo_pages_site.repository.split('/')"
+  loop: "{{ forgejo_pages_sites }}"
+  loop_control:
+    loop_var: forgejo_pages_site
+    label: "{{ forgejo_pages_site.alias }}"
+
+- name: Create isolated publisher account
+  ansible.builtin.user:
+    name: "forgejo-pages"
+    system: true
+    shell: "/usr/sbin/nologin"
+    create_home: false
+  become: true
+
+- name: Create preview directories
+  ansible.builtin.file:
+    path: "{{ forgejo_pages_dir.path }}"
+    owner: "{{ forgejo_pages_dir.owner }}"
+    group: "forgejo-pages"
+    mode: "{{ forgejo_pages_dir.mode }}"
+    state: "directory"
+  loop:
+    - {path: "/opt/cookscodeinc-forgejo-pages", owner: "root", mode: "0755"}
+    - {path: "/etc/cookscodeinc-forgejo-pages", owner: "root", mode: "0750"}
+    - {path: "/var/lib/cookscodeinc-forgejo-pages", owner: "forgejo-pages", mode: "0755"}
+  loop_control:
+    loop_var: forgejo_pages_dir
+    label: "{{ forgejo_pages_dir.path }}"
+  become: true
+
+- name: Install preview programs
+  ansible.builtin.copy:
+    src: "{{ forgejo_pages_program }}"
+    dest: "/opt/cookscodeinc-forgejo-pages/{{ forgejo_pages_program }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  loop:
+    - "pages_publish.py"
+    - "pages_serve.py"
+    - "pages_identity.py"
+    - "agent_access.py"
+  loop_control:
+    loop_var: forgejo_pages_program
+    label: "{{ forgejo_pages_program }}"
+  become: true
+
+- name: Install protected publisher configuration
+  ansible.builtin.copy:
+    content: >-
+      {{ {'base': forgejo_external_url, 'username': forgejo_pages_username,
+          'state': '/var/lib/cookscodeinc-forgejo-pages', 'sites': forgejo_pages_sites} | to_json }}
+    dest: "/etc/cookscodeinc-forgejo-pages/config.json"
+    owner: "root"
+    group: "forgejo-pages"
+    mode: "0640"
+  become: true
+
+- name: Provision and verify the restricted preview account
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "/opt/cookscodeinc-forgejo-pages/pages_identity.py"
+    stdin: >-
+      {{ {'port': forgejo_http_port, 'admin_username': forgejo_admin_username,
+          'admin_password': forgejo_admin_password, 'username': forgejo_pages_username,
+          'email': forgejo_pages_email, 'sites': forgejo_pages_sites} | to_json }}
+  register: forgejo_pages_identity
+  changed_when: (forgejo_pages_identity.stdout | from_json).changed
+  no_log: true
+  become: true
+
+- name: Install preview service units
+  ansible.builtin.template:
+    src: "{{ forgejo_pages_unit }}.j2"
+    dest: "/etc/systemd/system/{{ forgejo_pages_unit }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop:
+    - "cookscodeinc-forgejo-pages-publish.service"
+    - "cookscodeinc-forgejo-pages-publish.timer"
+    - "cookscodeinc-forgejo-pages-serve.service"
+  loop_control:
+    loop_var: forgejo_pages_unit
+    label: "{{ forgejo_pages_unit }}"
+  register: forgejo_pages_units
+  become: true
+
+- name: Enable local preview services
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_pages_service }}"
+    # Reload systemd only when a unit file changed: on some hosts a daemon-reload stalls PID 1 long enough for
+    # D-Bus to drop it, and logind (and every desktop session) goes with it (owner run 2026-12-08).
+    daemon_reload: "{{ forgejo_pages_units is changed }}"
+    enabled: true
+    state: "{{ 'restarted' if forgejo_pages_units.changed else 'started' }}"
+  loop:
+    - "cookscodeinc-forgejo-pages-publish.timer"
+    - "cookscodeinc-forgejo-pages-serve.service"
+  loop_control:
+    loop_var: forgejo_pages_service
+    label: "{{ forgejo_pages_service }}"
+  become: true
+
+# Published state belongs to this role: a site that is no longer configured (for example under its old alias after
+# a repository was renamed) keeps its symlink and version directories forever unless they are removed here. Only
+# symlinks and <alias>-<40 hex>-<run index> directories are touched, never the publisher scratch directories.
+- name: Find the published preview state
+  ansible.builtin.find:
+    paths: "/var/lib/cookscodeinc-forgejo-pages"
+    file_type: "any"
+  register: forgejo_pages_state_found
+  when: forgejo_pages_prune_stale | bool
+  become: true
+
+- name: Remove the published state of sites that are no longer configured
+  ansible.builtin.file:
+    path: "{{ forgejo_pages_stale.path }}"
+    state: "absent"
+  vars:
+    forgejo_pages_state_dir: "/var/lib/cookscodeinc-forgejo-pages"
+    forgejo_pages_alias_pattern: "{{ forgejo_pages_sites | map(attribute='alias') | join('|') }}"
+    forgejo_pages_stale_links: >-
+      {{ forgejo_pages_state_found.files | selectattr("islnk")
+         | rejectattr("path", "match", "^" ~ forgejo_pages_state_dir ~ "/(" ~ forgejo_pages_alias_pattern ~ ")$")
+         | list }}
+    forgejo_pages_stale_versions: >-
+      {{ forgejo_pages_state_found.files | selectattr("isdir")
+         | selectattr("path", "match", "^" ~ forgejo_pages_state_dir ~ "/[a-z0-9-]+-[0-9a-f]{40}-[0-9]+$")
+         | rejectattr("path", "match", "^" ~ forgejo_pages_state_dir ~ "/(" ~ forgejo_pages_alias_pattern
+                      ~ ")-[0-9a-f]{40}-[0-9]+$")
+         | list }}
+  loop: "{{ forgejo_pages_stale_links + forgejo_pages_stale_versions }}"
+  loop_control:
+    loop_var: forgejo_pages_stale
+    label: "{{ forgejo_pages_stale.path }}"
+  when: forgejo_pages_prune_stale | bool
+  become: true

@@ -1,0 +1,38 @@
+# forgejo role: Pages, local static site previews (pages entry points)
+
+Static sites built in Forgejo CI (Jekyll, Sphinx and similar) served on this host, one host name per site:
+`http://<alias>.localhost:<forgejo_pages_port>/`. Pages is the first of this role's release publishers; the
+[Flatpak mirror](flatpak-mirror.md) reuses its Forgejo client and safe-download helpers.
+
+## How a site gets published
+
+1. **The site's CI** runs a `pages.yml` workflow on a push to a protected branch (`main`, `master` or `develop`, as
+   listed per site). It builds the site and uploads it with `pages_upload.py` as the workflow artifact named `pages`.
+2. **The publish timer** (`cookscodeinc-forgejo-pages-publish.timer`, every 60 seconds) uses the restricted
+   read-only account `forgejo_pages_username` to find, for each listed site, the successful `pages.yml` push run of
+   the branch's current revision. It downloads the `pages` artifact, validates and extracts it, and switches the
+   site to the new version atomically. Only listed repositories are ever read or served.
+3. **The server** (`cookscodeinc-forgejo-pages-serve`) serves each site on its own host name on loopback; unknown
+   and retired host names get 404.
+
+Pages never publishes to GitHub and never listens beyond loopback. Confidential builds must not be listed.
+
+## Entry points
+
+| Entry point | Does |
+| --- | --- |
+| `pages` | Installs or updates the publisher, timer and server for `forgejo_pages_sites`. Needs `forgejo_admin_username` and `forgejo_admin_password` (from `admin_session`) only to enroll and verify the restricted account; the retained credential is reused, never rotated. |
+| `pages_accept` | Publishes once and proves every listed site answers on its host name, and that unlisted and `forgejo_pages_retired_aliases` names are refused. |
+| `pages_remove` | Stops and removes the services; the enrollment credential and published data stay for reactivation. |
+
+## Operating it
+
+| Need | Do |
+| --- | --- |
+| Add a site | Add `{repository, alias, branch}` to `forgejo_pages_sites`, give the repository a `pages.yml` that uploads the `pages` artifact, run `pages` then `pages_accept`. |
+| Rename a repository | Change `repository` (and the alias) in the list in the same change, run `pages` then `pages_accept`; the old alias is pruned (`forgejo_pages_prune_stale`) and, if listed as retired, proven refused. Until the list is updated, the publisher fails on that site on every run and stops refreshing the sites listed after it; published content keeps being served. |
+| See why a site did not update | `journalctl -u cookscodeinc-forgejo-pages-publish.service`; check the branch's newest push run of `pages.yml` succeeded and uploaded `pages`. |
+
+Files: `/opt/cookscodeinc-forgejo-pages` (programs), `/etc/cookscodeinc-forgejo-pages` (config and password, root
+only), `/var/lib/cookscodeinc-forgejo-pages` (published versions). The publisher runs as `forgejo-pages`, the
+server with `DynamicUser`. Every setting is in the README ("Local static previews") and `meta/argument_specs.yml`.

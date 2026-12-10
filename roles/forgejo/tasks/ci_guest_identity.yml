@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs against the guest host; key files live on the controller (delegate_to: localhost).
+- name: "Check the guest identity settings"
+  ansible.builtin.include_tasks: "ci_guest_identity/validate.yml"
+
+- name: "Generate, authorize, verify and keep only the managed guest administrator key"
+  ansible.builtin.include_tasks: "ci_guest_identity/state/install.yml"
+  when: forgejo_ci_guest_identity_state == "present"
+
+# teardown is the same as absent: the role keeps nothing else to remove.
+- name: "Revoke the managed guest administrator key and remove its files"
+  ansible.builtin.include_tasks: "ci_guest_identity/state/uninstall.yml"
+  when: forgejo_ci_guest_identity_state in ["absent", "teardown"]

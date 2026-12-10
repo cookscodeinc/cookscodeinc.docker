@@ -1,0 +1,244 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy Vikunja, the self-hosted task and project board app, in Docker."
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_container_engine:
+        type: "str"
+        default: "docker"
+        choices: ["docker"]
+        description: "Container engine."
+      vikunja_state:
+        type: "str"
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+        description: "Deployment lifecycle."
+      vikunja_teardown_remove_data:
+        type: "bool"
+        default: false
+        description: "Permanently remove the deployment directory: boards, uploaded files and the service secret."
+      vikunja_teardown_remove_images:
+        type: "bool"
+        default: false
+        description: "Remove the Compose service image during teardown."
+      vikunja_image:
+        type: "str"
+        default: "vikunja/vikunja:2.8.0"
+        description: "Container image reference, pinned to a release."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "Container name."
+      vikunja_pull_policy:
+        type: "str"
+        default: "missing"
+        choices: ["missing", "always", "never"]
+        description: "Compose pull policy."
+      vikunja_pull_images:
+        type: "bool"
+        default: false
+        description: "Ask the shared container engine to force image pulls."
+      vikunja_restart_policy:
+        type: "str"
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+        description: "Container restart policy."
+      vikunja_base_dir:
+        type: "path"
+        default: "/opt/vikunja"
+        description: "Deployment directory for the Compose file, the service secret and the data directories."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Published host address. The default keeps Vikunja local to the host, like Forgejo."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Published host port."
+      vikunja_internal_port:
+        type: "int"
+        default: 3456
+        description: "Service port inside the container."
+      vikunja_files_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
+        description: "Uploaded attachments and avatars."
+      vikunja_db_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
+        description: "SQLite database directory (boards, tasks, users and API tokens)."
+      vikunja_public_url:
+        type: "str"
+        default: ""
+        description: "Address people and agents use. Empty uses http://<bind address>:<external port>/."
+      vikunja_timezone:
+        type: "str"
+        default: "UTC"
+        description: "Timezone for due dates and reminders."
+      vikunja_enable_registration:
+        type: "bool"
+        default: false
+        description: >-
+          Let anyone who can reach the page sign up with a local password. Off; accounts come from Forgejo sign-in.
+      vikunja_local_login_enabled:
+        type: "bool"
+        default: true
+        description: >-
+          Allow local username and password sign-in (accounts made by an administrator, for example agents).
+      vikunja_host_network:
+        type: "bool"
+        default: false
+        description: >-
+          Share the host's network instead of publishing a port, so Vikunja can reach a Forgejo on the host's loopback
+          address. Vikunja then listens on vikunja_bind_ip:vikunja_external_port.
+      vikunja_forgejo_login_enabled:
+        type: "bool"
+        default: false
+        description: >-
+          Add a Log in with Forgejo button: register Vikunja as an OAuth2 application in Forgejo and configure it as
+          the OpenID Connect provider.
+      vikunja_forgejo_url:
+        type: "str"
+        default: "http://127.0.0.1:3300/"
+        description: "Forgejo's address ending in a slash (its ROOT_URL). The role calls Forgejo's API there."
+      vikunja_forgejo_issuer:
+        type: "str"
+        default: ""
+        description: >-
+          The OpenID Connect issuer exactly as Forgejo's discovery document reports it. Empty uses vikunja_forgejo_url
+          without its trailing slash, which is what Forgejo reports.
+      vikunja_forgejo_admin_username:
+        type: "str"
+        default: ""
+        description: "Administrator from the caller's Forgejo admin_session; owns the OAuth2 application."
+      vikunja_forgejo_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "That session's one-run password (forgejo_admin_session_password). Never logged."
+      vikunja_forgejo_login_name:
+        type: "str"
+        default: "Forgejo"
+        description: "Provider name on the login button."
+      vikunja_forgejo_oauth_app_name:
+        type: "str"
+        default: "Vikunja project boards"
+        description: >-
+          Name of the OAuth2 application in Forgejo. Keep it dedicated to this role: same-named applications are
+          replaced.
+      vikunja_ready_retries:
+        type: "int"
+        default: 30
+        description: "How many times a run checks that Vikunja answers after it starts."
+      vikunja_ready_delay:
+        type: "int"
+        default: 2
+        description: "Seconds between those checks."
+  agent_accounts:
+    short_description: "Local Vikunja accounts for AI agents, each with one scoped API token handed to the caller."
+    description:
+      - >-
+        Makes each listed account with Vikunja's own command line in the running container and one API token, kept
+        root-only on the host and reused until it nears its end. Sets the fact vikunja_agent_tokens ({username:
+        token}) for the caller to pass on (cookscodeinc.ai). Never logged.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_agent_accounts:
+        type: "list"
+        elements: "dict"
+        required: true
+        description: >-
+          Agents, each {username, email, access}. access is write (default) or read; a read account's token gets
+          only the read permissions (the GitHub mirror).
+      vikunja_agent_token_title:
+        type: "str"
+        default: "cookscodeinc-agent"
+        description: "Token title in Vikunja; one token per agent carries it."
+      vikunja_agent_token_days:
+        type: "int"
+        default: 365
+        description: "How many days a token lasts."
+      vikunja_agent_token_renew_days:
+        type: "int"
+        default: 30
+        description: "A token this close to its end is replaced on the next run."
+      vikunja_agent_token_group_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["projects", "tasks", "labels"]
+        description: "Permission groups (Vikunja's /api/v1/routes) the token may use, by prefix."
+      vikunja_agent_token_read_group_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["teams"]
+        description: >-
+          Permission groups the token may only read, by prefix: agents see the company team (to share a board with it
+          and assign its people) but never change a team.
+      vikunja_agent_token_denied:
+        type: "dict"
+        default:
+          projects: ["delete"]
+          projects_views: ["delete"]
+          projects_views_buckets: ["delete"]
+          projects_teams: ["delete"]
+          projects_users: ["delete"]
+        description: >-
+          Permissions withheld per group: agents never delete boards, their views or their columns, and never take
+          a board's sharing away.
+      vikunja_agent_token_policy:
+        type: "int"
+        default: 3
+        description: "Raise when the permission rules change; tokens made under an older policy are replaced."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "The running Vikunja container."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
+      vikunja_base_dir:
+        type: "path"
+        default: "/opt/vikunja"
+        description: "Deployment directory; the token records live in its agent-tokens directory."
+  team:
+    short_description: "One company team in Vikunja: boards shared with it are visible to everyone on it."
+    description:
+      - >-
+        A dedicated service account (Vikunja's command line, one-run password replaced at the end) creates the team
+        and adds the listed admins and members. People are only ever added. A person must have signed in to Vikunja
+        once; agent and mirror accounts come from agent_accounts. Sets the fact vikunja_team_id.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_team:
+        type: "dict"
+        required: true
+        description: "{name, description, admins: [usernames], members: [usernames]}."
+      vikunja_team_service_account:
+        type: "dict"
+        default:
+          username: "cookscodeinc-ansible"
+          email: "cookscodeinc-ansible@noreply.localhost"
+        description: "The account that creates and keeps the team; never an agent or a person."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "The running Vikunja container."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."

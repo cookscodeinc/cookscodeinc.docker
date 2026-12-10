@@ -1,0 +1,17 @@
+[Unit]
+Description=Dedicated CI guest Forgejo relay backend
+Requires={{ forgejo_ci_runner_relay_unit }}.socket
+After={{ forgejo_ci_runner_relay_unit }}.socket
+[Service]
+ExecStart=/lib/systemd/systemd-socket-proxyd {{ forgejo_ci_runner_relay_upstream }}
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32 {{ forgejo_ci_runner_guest_address }}/32
+RestrictSUIDSGID=yes

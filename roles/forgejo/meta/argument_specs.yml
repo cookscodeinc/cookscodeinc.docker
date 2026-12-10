@@ -1,0 +1,986 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Manage Forgejo using Docker Compose."
+    options: &forgejo_options
+      forgejo_state:
+        type: "str"
+        description: "Container lifecycle state."
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+      forgejo_debug:
+        type: "bool"
+        description: "Display non-sensitive configuration."
+        default: false
+      forgejo_container_engine:
+        type: "str"
+        description: "Supported Compose engine."
+        default: "docker"
+        choices: ["docker"]
+      forgejo_base_dir:
+        type: "path"
+        description: "Absolute role-owned deployment directory."
+        default: "/opt/forgejo"
+      forgejo_bind_ip:
+        type: "str"
+        description: "Host bind address for published ports."
+        default: "127.0.0.1"
+      forgejo_pull_images:
+        type: "bool"
+        description: "Pull images before starting the stack."
+        default: false
+      forgejo_restart_policy:
+        type: "str"
+        description: "Container restart policy."
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+      forgejo_image:
+        type: "str"
+        description: "Version-pinned rootless Forgejo container image."
+        default: "codeberg.org/forgejo/forgejo:15.0.12-rootless"
+      forgejo_hostname:
+        type: "str"
+        description: "Forgejo container hostname."
+        default: "127.0.0.1"
+      forgejo_external_url:
+        type: "str"
+        description: "Local base URL with a trailing slash."
+        default: "http://127.0.0.1:3300/"
+      forgejo_http_port:
+        type: "int"
+        description: "HTTP host port (container port 3000)."
+        default: 3300
+      forgejo_ssh_port:
+        type: "int"
+        description: "Published SSH port."
+        default: 2322
+      forgejo_client_dir:
+        type: "str"
+        default: ""
+        description: "client entry point: existing directory to install agent_access.py (the Forgejo client) and
+          integration_cla.py (the CLA check) in."
+      forgejo_client_owner:
+        type: "str"
+        default: "root"
+        description: "client entry point: owner of the installed files."
+      forgejo_client_group:
+        type: "str"
+        default: "root"
+        description: "client entry point: group of the installed files."
+      forgejo_client_mode:
+        type: "str"
+        default: "0644"
+        description: "client entry point: mode of the installed files."
+      forgejo_http_transport:
+        type: "str"
+        choices: ["tcp", "unix"]
+        description: "tcp publishes container port 3000 on forgejo_bind_ip:forgejo_http_port; unix makes Forgejo
+          listen on <forgejo_transport_backend_dir>/http.sock behind the transport entry point's loopback front."
+        default: "tcp"
+      forgejo_transport_state:
+        type: "str"
+        choices: ["present", "absent"]
+        description: "transport entry point: keep the backend directory, proxy group and loopback front, or remove
+          the front and its boot entry."
+        default: "present"
+      forgejo_transport_backend_dir:
+        type: "str"
+        description: "Host directory (under /run) that holds Forgejo's backend socket http.sock."
+        default: "/run/cookscodeinc-forgejo-backend"
+      forgejo_transport_group:
+        type: "str"
+        description: "Group allowed to open the backend socket (the loopback front and other local proxies)."
+        default: "cookscodeinc-forgejo-proxy"
+      forgejo_transport_unit:
+        type: "str"
+        description: "Name of the loopback front's socket and service units."
+        default: "cookscodeinc-forgejo-http"
+      forgejo_transport_owner_uid:
+        type: "int"
+        description: "The container's user ID, owner of the backend directory."
+        default: 1000
+      forgejo_actions_enabled:
+        type: "bool"
+        description: "Enable native Forgejo Actions (CI runners and workflows); false disables CI."
+        default: true
+      forgejo_teardown_confirm:
+        type: "bool"
+        description: "Explicit confirmation for destructive teardown."
+        default: false
+      forgejo_initialize:
+        type: "bool"
+        default: false
+        description: "Explicitly enable owner-authorized first administrator enrollment."
+      forgejo_admin_reconcile_password:
+        type: "bool"
+        default: false
+        description: "Allow password reconciliation for the sole matching bootstrap administrator."
+      forgejo_admin_username:
+        type: "str"
+        default: ""
+        description: "Expected administrator username."
+      forgejo_admin_email:
+        type: "str"
+        default: ""
+        description: "Expected administrator email."
+      forgejo_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Initial administrator password supplied by the caller."
+      forgejo_agent_access_approved:
+        type: "bool"
+        default: false
+        description: "Explicit owner approval for the integration entries that act on the agent account."
+      forgejo_agent_username:
+        type: "str"
+        default: ""
+        description: "Separate local non-administrator service account."
+      forgejo_agent_repositories:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Explicit local private repositories, by namespace and repository."
+      forgejo_integration_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval for creating local Gitflow protection rules."
+      forgejo_integration_repositories:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Exact private repositories and a separate signature writer; an optional coordinator (set by
+          cookscodeinc.ai's strict merge) makes it the only account that may merge into main and develop."
+      forgejo_github_sync_enabled:
+        type: "bool"
+        default: false
+        description: "Install and run the optional GitHub publish and contribution sync; false removes it."
+      forgejo_github_sync_host_user:
+        type: "str"
+        default: "forgejo-github-sync"
+        description: "Dedicated non-login service account created for the sync."
+      forgejo_github_sync_interval:
+        type: "str"
+        default: "5min"
+        description: "systemd interval between sync runs, such as 5min."
+      forgejo_github_sync_forgejo_token:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Forgejo token with write access to the synchronized repositories; keep in Vault."
+      forgejo_github_sync_github_token:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "GitHub token with read-only pull request and metadata access; keep in Vault."
+      forgejo_github_sync_github_known_hosts:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Pinned github.com known_hosts lines; empty reads GitHub's published keys over HTTPS."
+      forgejo_github_sync_repositories:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Forgejo and GitHub repository pairs with a write deploy key and optional branch overrides."
+      forgejo_github_sync_default_publish:
+        type: "list"
+        elements: "str"
+        default: ["main"]
+        description: "Branches published to GitHub by fast-forward when a repository sets none."
+      forgejo_github_sync_default_copy_from_github:
+        type: "list"
+        elements: "str"
+        default: ["cla-signatures"]
+        description: "GitHub-owned branches copied into Forgejo when a repository sets none."
+      forgejo_github_sync_default_intake_bases:
+        type: "list"
+        elements: "str"
+        default: ["develop"]
+        description: "GitHub pull request base branches imported for review when a repository sets none."
+      forgejo_github_sync_remove_cache:
+        type: "bool"
+        default: false
+        description: "Also delete the local git cache when the sync is turned off."
+      forgejo_ci_package_proxy_enabled:
+        type: "bool"
+        default: false
+        description: "Install the allowlisted package proxy for the isolated CI guest; false removes it."
+      forgejo_ci_package_proxy_guest_uuid:
+        type: "str"
+        default: ""
+        description: "libvirt UUID of the dedicated CI guest; the guard refuses any other guest."
+      forgejo_ci_package_proxy_port:
+        type: "int"
+        default: 3128
+        description: "Proxy port on the host side of the isolated CI bridge."
+      forgejo_ci_package_proxy_allowed_hosts:
+        type: "list"
+        elements: "str"
+        default:
+          - "pypi.org"
+          - "files.pythonhosted.org"
+          - "registry.npmjs.org"
+          - "rubygems.org"
+          - "index.rubygems.org"
+        description: "Exact registry host names CI jobs may reach over HTTPS; no wildcards."
+      forgejo_ci_package_proxy_max_clients:
+        type: "int"
+        default: 64
+        description: "Maximum concurrent proxied connections."
+      forgejo_ci_package_proxy_idle_timeout:
+        type: "int"
+        default: 300
+        description: "Seconds before an idle tunnel is closed."
+      forgejo_pages_enabled:
+        type: "bool"
+        default: false
+        description: "Enable the loopback-only static artifact publisher."
+      forgejo_pages_port:
+        type: "int"
+        default: 4000
+        description: "Loopback static preview port."
+      forgejo_pages_username:
+        type: "str"
+        default: "forgejo-pages"
+        description: "Dedicated Forgejo read-only identity."
+      forgejo_pages_email:
+        type: "str"
+        default: "forgejo-pages@localhost.invalid"
+        description: "Dedicated local preview identity email."
+      forgejo_pages_sites:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Approved repository and DNS label pairs."
+      forgejo_pages_prune_stale:
+        type: "bool"
+        default: true
+        description: "Remove the published state of sites that are no longer in forgejo_pages_sites."
+      forgejo_pages_retired_aliases:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Host names that pages_accept requires to be refused, for example a renamed site's old alias."
+      forgejo_flatpak_repo_enabled:
+        type: "bool"
+        default: false
+        description: "Enable the local Flatpak mirror of release bundles."
+      forgejo_flatpak_repo_bind:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Address the mirror listens on."
+      forgejo_flatpak_repo_port:
+        type: "int"
+        default: 4300
+        description: "Port the mirror listens on."
+      forgejo_flatpak_repo_allowed_networks:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Networks besides localhost that may reach the mirror (systemd IPAddressAllow syntax)."
+      forgejo_flatpak_repo_url:
+        type: "str"
+        default: "http://127.0.0.1:4300/"
+        description: "Address clients use for the mirror, ending in a slash."
+      forgejo_flatpak_repo_username:
+        type: "str"
+        default: "forgejo-flatpak"
+        description: "Dedicated Forgejo read-only identity for release downloads."
+      forgejo_flatpak_repo_email:
+        type: "str"
+        default: "forgejo-flatpak@localhost.invalid"
+        description: "Email of the mirror's Forgejo identity."
+      forgejo_flatpak_repo_name:
+        type: "str"
+        default: "local"
+        description: "Name of the full-version repository and the remote name suggested to clients."
+      forgejo_flatpak_repo_demo_name:
+        type: "str"
+        default: "local-demo"
+        description: "Name of the demo-edition repository and its suggested remote name."
+      forgejo_flatpak_repo_title:
+        type: "str"
+        default: "Local Flatpak mirror"
+        description: "Title shown by Flatpak clients."
+      forgejo_flatpak_repo_key_uid:
+        type: "str"
+        default: "Local Flatpak mirror <flatpak@localhost.invalid>"
+        description: "User ID of the signing key made on first install."
+      forgejo_flatpak_repo_runtime_repo:
+        type: "str"
+        default: "https://dl.flathub.org/repo/flathub.flatpakrepo"
+        description: "Runtime repository written into each .flatpakref."
+      forgejo_flatpak_repo_interval:
+        type: "str"
+        default: "5min"
+        description: "How often to look for new releases (systemd time span)."
+      forgejo_flatpak_repo_apps:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Apps to mirror: repository, app_id, title, bundle and optional demo_bundle (release asset names)."
+      forgejo_flatpak_repo_remove_data:
+        type: "bool"
+        default: false
+        description: "With flatpak_repo_remove, also remove published repositories, the signing key and the password."
+      forgejo_ci_runner_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: >-
+          present: take over (or recover) the guest, keep the relay and every listed runner registered,
+          configured and online. absent: remove the relay, the runners, their registrations, binary and
+          account; the guest, its disk and network stay. teardown: the same as absent (README.md,
+          Removal).
+      forgejo_ci_runner_part:
+        type: "str"
+        choices: ["host", "guest"]
+        default: "host"
+        description: >-
+          host: the libvirt host (guest, network, relay, listeners). guest: the CI guest itself (runner
+          services).
+      forgejo_ci_runner_guest_name:
+        type: "str"
+        default: ""
+        description: >-
+          Libvirt name of the guest and of its network (agent-...). Required for the host part.
+      forgejo_ci_runner_guest_uuid:
+        type: "str"
+        default: ""
+        description: >-
+          The guest's libvirt UUID. The run stops on any other guest of that name.
+      forgejo_ci_runner_host_uuid:
+        type: "str"
+        default: ""
+        description: >-
+          The libvirt host's UUID (virsh sysinfo), checked by cookscodeinc.utils.libvirt_network.
+      forgejo_ci_runner_network_uuid:
+        type: "str"
+        default: ""
+        description: >-
+          The network's UUID. A network of that name with another UUID stops the run.
+      forgejo_ci_runner_bridge:
+        type: "str"
+        default: ""
+        description: >-
+          Bridge of the isolated network (virbr-..., at most 15 characters).
+      forgejo_ci_runner_subnet:
+        type: "str"
+        default: ""
+        description: >-
+          The network's private /28 (host .1, guest .2).
+      forgejo_ci_runner_mac:
+        type: "str"
+        default: ""
+        description: >-
+          The guest's MAC address (52:54:00:...).
+      forgejo_ci_runner_host_address:
+        type: "str"
+        default: ""
+        description: >-
+          The host's address on the bridge; the relay and the package proxy listen there.
+      forgejo_ci_runner_guest_address:
+        type: "str"
+        default: ""
+        description: >-
+          The guest's address on the bridge.
+      forgejo_ci_runner_disk_gib:
+        type: "int"
+        default: 0
+        description: >-
+          The guest's disk size in GiB (checked when the guest is started).
+      forgejo_ci_runner_vcpus:
+        type: "int"
+        default: 0
+        description: >-
+          vCPUs the guest must have (0: not checked). The role never resizes the guest; a mismatch stops
+          the run.
+      forgejo_ci_runner_memory_mib:
+        type: "int"
+        default: 0
+        description: >-
+          Memory in MiB the guest must have (0: not checked). A mismatch stops the run.
+      forgejo_ci_runner_guest_autostart:
+        type: "bool"
+        default: true
+        description: >-
+          Start the guest with libvirt at host boot.
+      forgejo_ci_runner_boot_timeout:
+        type: "int"
+        default: 240
+        description: >-
+          Seconds to wait for the guest's SSH port.
+      forgejo_ci_runner_libvirt_uri:
+        type: "str"
+        default: "qemu:///system"
+        description: >-
+          Libvirt connection URI.
+      forgejo_ci_runner_guard_extra_comments:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Comments of tagged accept rules that other roles add to the guest's guard (for example the
+          package proxy); kept when the guard is saved. The relay's own tags are always kept.
+      forgejo_ci_runner_forgejo_health_url:
+        type: "str"
+        default: ""
+        description: >-
+          Forgejo's health URL on the host (for example http://127.0.0.1:3000/api/healthz).
+      forgejo_ci_runner_relay_unit:
+        type: "str"
+        default: "forgejo-ci-relay"
+        description: >-
+          Name of the relay's socket and service units.
+      forgejo_ci_runner_unit_dir:
+        type: "str"
+        default: "/etc/systemd/system"
+        description: >-
+          Directory of the relay's unit files on the host (host part). Only the tests change it.
+      forgejo_ci_runner_relay_port:
+        type: "int"
+        default: 0
+        description: >-
+          Port of the relay on the host's bridge address.
+      forgejo_ci_runner_relay_upstream:
+        type: "str"
+        default: ""
+        description: >-
+          Forgejo's loopback address and port the relay forwards to (for example 127.0.0.1:3000).
+      forgejo_ci_runner_proxy_unit:
+        type: "str"
+        default: ""
+        description: >-
+          Service unit of the package proxy (restarted when its listener is missing).
+      forgejo_ci_runner_proxy_port:
+        type: "int"
+        default: 0
+        description: >-
+          Port of the package proxy on the bridge address.
+      forgejo_ci_runner_proxy_guard:
+        type: "str"
+        default: ""
+        description: >-
+          Path of the package proxy's guard helper on the host (empty: no package proxy).
+      forgejo_ci_runner_capacity:
+        type: "int"
+        default: 1
+        description: >-
+          Jobs each runner runs at the same time, unless a runner sets its own capacity.
+      forgejo_ci_runner_runners:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Runners on the guest, each with its own registration: name (required) and optionally state
+          (present|absent), capacity, labels, privileged (default false: job containers run privileged,
+          only for builds that need it, such as flatpak-builder; its labels must not overlap an
+          unprivileged runner's), description (in Forgejo), unit_description, unit, config, home,
+          connection. Unset values come from the role-wide settings.
+      forgejo_ci_runner_labels:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Labels every runner declares (name or name:docker://image), unless a runner sets its own.
+      forgejo_ci_runner_server_url:
+        type: "str"
+        default: ""
+        description: >-
+          Forgejo's URL as the guest reaches it (the relay), ending in /.
+      forgejo_ci_runner_connection:
+        type: "str"
+        default: "forgejo"
+        description: >-
+          Name of the server connection in each runner's configuration.
+      forgejo_ci_runner_timeout:
+        type: "str"
+        default: "3h"
+        description: >-
+          Longest a job may run.
+      forgejo_ci_runner_shutdown_timeout:
+        type: "str"
+        default: "2m"
+        description: >-
+          How long running jobs may finish when the runner stops or restarts.
+      forgejo_ci_runner_log_level:
+        type: "str"
+        default: "info"
+        description: >-
+          Runner log level.
+      forgejo_ci_runner_user:
+        type: "str"
+        default: "forgejo-runner"
+        description: >-
+          Account the runners run as (no login).
+      forgejo_ci_runner_group:
+        type: "str"
+        default: "forgejo-runner"
+        description: >-
+          Group of that account; it may read the runner configurations.
+      forgejo_ci_runner_container_group:
+        type: "str"
+        default: "docker"
+        description: >-
+          Group that may use the container engine (supplementary group of the runner account).
+      forgejo_ci_runner_container_service:
+        type: "str"
+        default: "docker.service"
+        description: >-
+          Container engine unit the runners need.
+      forgejo_ci_runner_docker_host:
+        type: "str"
+        default: "unix:///var/run/docker.sock"
+        description: >-
+          Container engine socket the runners use.
+      forgejo_ci_runner_binary_path:
+        type: "str"
+        default: "/usr/local/bin/forgejo-runner"
+        description: >-
+          Where the runner binary is installed.
+      forgejo_ci_runner_binary_url:
+        type: "str"
+        default: ""
+        description: >-
+          HTTPS URL of the runner binary, downloaded on the controller only when the guest's copy is
+          missing or different.
+      forgejo_ci_runner_binary_checksum:
+        type: "str"
+        default: ""
+        description: >-
+          sha256:<hex> of the runner binary; the run stops when the installed binary differs and cannot be
+          replaced.
+      forgejo_ci_runner_change_guard:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Settings an existing runner's configuration may change in this run (names such as
+          runner.capacity, runner.labels, unit, relay). Empty: any change. Anything else that differs
+          stops the run before a change (takeover safety).
+      forgejo_ci_runner_online_retries:
+        type: "int"
+        default: 30
+        description: >-
+          Attempts (2 s apart) to see every present runner online in Forgejo.
+      forgejo_ci_runner_forgejo_host:
+        type: "str"
+        default: ""
+        description: >-
+          Inventory host that runs Forgejo; registration and the online proof are delegated to it.
+      forgejo_ci_runner_forgejo_url:
+        type: "str"
+        default: ""
+        description: >-
+          Forgejo's URL on that host (for example http://127.0.0.1:3000).
+      forgejo_ci_runner_admin_cli:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Command that runs the Forgejo CLI on that host (with become), for the administrator session.
+      forgejo_ci_runner_admin_cli_options:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Options passed to the Forgejo CLI.
+      forgejo_ci_runner_admin_user:
+        type: "str"
+        default: ""
+        description: >-
+          Forgejo account reserved for Ansible (cookscodeinc.ai.forgejo_admin_session).
+      forgejo_ci_runner_admin_email:
+        type: "str"
+        default: ""
+        description: >-
+          E-mail address of that account.
+      forgejo_ci_runner_render_dir:
+        type: "str"
+        default: ""
+        description: >-
+          Entry point render: absolute controller directory the files are written to.
+      forgejo_ci_runner_render_connection:
+        type: "dict"
+        default: {"uuid": "00000000-0000-0000-0000-000000000000", "token": "render-placeholder"}
+        description: >-
+          Entry point render: placeholder uuid and token written instead of a registration.
+      forgejo_ci_image_state:
+        type: "str"
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+        description: "Lifecycle of every listed image (teardown also removes the controller downloads)."
+      forgejo_ci_image_images:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "The CI images to manage on the guest."
+        options:
+          name:
+            type: "str"
+            required: true
+            description: "Tag this role builds (must differ from the base)."
+          from:
+            type: "str"
+            required: true
+            description: "Base image tag on the guest; never changed."
+          from_pull:
+            type: "str"
+            description: >-
+              Registry reference pinned by digest (repo[:tag]@sha256:...), imported as from via the controller.
+          state:
+            type: "str"
+            default: "present"
+            choices: ["present", "absent", "teardown"]
+            description: "This image's lifecycle when forgejo_ci_image_state is present (retire an image from the list)."
+          toolchains:
+            type: "list"
+            elements: "dict"
+            default: []
+            description: "Toolchains added on top of the base."
+            options:
+              name:
+                type: "str"
+                required: true
+                choices: ["actionlint", "debian-package", "flatpak-source", "git-cliff", "hadolint", "rust"]
+                description: "Installer to use (files/installers/<name>.sh)."
+              version:
+                type: "str"
+                required: true
+                description: "Version, also checked by the smoke test."
+              url:
+                type: "str"
+                required: true
+                description: "Official https download URL."
+              file:
+                type: "str"
+                required: true
+                description: "File name of the download."
+              checksum:
+                type: "str"
+                required: true
+                description: >-
+                  Checksum of the download in ansible.builtin.get_url form, <algorithm>:<hex digest> with sha256, sha384
+                  or sha512 (a bare digest means sha256). Take it from what the publisher releases.
+          smoke_checks:
+            type: "list"
+            elements: "dict"
+            default: []
+            description: "Checks for what the base already provides; each runs offline in the new image."
+            options:
+              command:
+                type: "str"
+                required: true
+                description: "Shell command run with sh -c."
+              expect:
+                type: "list"
+                elements: "str"
+                required: true
+                description: "Strings that must appear in the output."
+          required_commands:
+            type: "list"
+            elements: "str"
+            description: >-
+              Commands this image must provide, instead of forgejo_ci_image_required_commands, for an image that does not
+              run the standard CI workflow (for example the Flatpak build image, which has no make).
+      forgejo_ci_image_required_commands:
+        type: "list"
+        elements: "str"
+        default: ["python3", "git", "make", "useradd", "runuser"]
+        description: >-
+          Commands every image must provide for the standard CI workflow; each is checked on its own with
+          command -v in every image's smoke test.
+      forgejo_ci_image_cache_dir:
+        type: "str"
+        default: "~/.cache/cookscodeinc-ci-toolchains"
+        description: "Operator-owned download cache on the controller (toolchains and saved bases)."
+      forgejo_ci_image_stage_dir:
+        type: "str"
+        default: "/var/lib/cookscodeinc-ci-images/stage"
+        description: "Root-only staging directory on the guest, removed after every build or import."
+      forgejo_ci_image_build_container:
+        type: "str"
+        default: "cookscodeinc-ci-image-build"
+        description: "Name of the temporary build container."
+      forgejo_ci_image_docker_command:
+        type: "str"
+        default: "/usr/bin/docker"
+        description: "Docker CLI on the guest."
+      forgejo_ci_image_controller_docker_command:
+        type: "str"
+        default: "/usr/bin/docker"
+        description: "Docker CLI on the controller (bases with from_pull only)."
+      forgejo_ci_image_controller_docker_become:
+        type: "bool"
+        default: true
+        description: "Run the controller's Docker CLI with become."
+      forgejo_ci_guest_identity_state:
+        type: "str"
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+        description: "Lifecycle of the managed key (teardown is the same as absent)."
+      forgejo_ci_guest_identity_rotate:
+        type: "bool"
+        default: false
+        description: "Rotate the key on this run."
+      forgejo_ci_guest_identity_max_age_days:
+        type: "int"
+        default: 0
+        description: "Rotate automatically when the key is older than this many days (0 = never)."
+      forgejo_ci_guest_identity_guest_name:
+        type: "str"
+        default: "{{ inventory_hostname }}"
+        description: "Guest name, used in the default key directory and key comment."
+      forgejo_ci_guest_identity_guest_address:
+        type: "str"
+        default: "{{ ansible_host | default(inventory_hostname) }}"
+        description: "Address the controller uses to reach the guest."
+      forgejo_ci_guest_identity_guest_port:
+        type: "int"
+        default: 22
+        description: "SSH port of the guest."
+      forgejo_ci_guest_identity_guest_user:
+        type: "str"
+        default: "fixture-admin"
+        description: "Administrator account on the guest."
+      forgejo_ci_guest_identity_guest_uuid:
+        type: "str"
+        default: ""
+        description: "Expected hypervisor UUID of the guest; checked before any change when set."
+      forgejo_ci_guest_identity_host_key:
+        type: "str"
+        default: ""
+        description: "Known guest host key (ssh-ed25519 AAAA...). Empty reads it once and pins it."
+      forgejo_ci_guest_identity_dir:
+        type: "str"
+        default: "~/.ssh/cookscodeinc/{{ forgejo_ci_guest_identity_guest_name }}"
+        description: "Operator-owned directory on the controller for the key and the pinned host key."
+      forgejo_ci_guest_identity_key_name:
+        type: "str"
+        default: "admin_ed25519"
+        description: "File name of the private key in the identity directory."
+      forgejo_ci_guest_identity_key_comment:
+        type: "str"
+        default: "cookscodeinc-{{ forgejo_ci_guest_identity_guest_name }}-admin"
+        description: "Comment written with the key on the guest."
+      forgejo_ci_guest_identity_extra_authorized_keys:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Other public key lines that stay authorized for the guest user."
+      forgejo_ci_guest_identity_ssh_extra_args:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Extra ssh arguments for every connection, for example a ProxyJump option."
+      forgejo_ci_guest_identity_connect_timeout:
+        type: "int"
+        default: 10
+        description: "SSH connect timeout in seconds."
+      forgejo_ci_guest_identity_bootstrap_inventory:
+        type: "str"
+        default: ""
+        description: "Inventory that reached the guest before; used once to authorize the managed key."
+      forgejo_ci_guest_identity_bootstrap_host:
+        type: "str"
+        default: ""
+        description: "The guest's host name in the bootstrap inventory."
+      forgejo_ci_guest_identity_bootstrap_config:
+        type: "str"
+        default: ""
+        description: "ansible.cfg that goes with the bootstrap inventory."
+      forgejo_ci_guest_identity_bootstrap_vars_file:
+        type: "str"
+        default: ""
+        description: "Extra vars file that goes with the bootstrap inventory."
+      forgejo_ci_guest_identity_bootstrap_vault_password_file:
+        type: "str"
+        default: ""
+        description: "Vault password file for the bootstrap inventory or vars file."
+      forgejo_ci_guest_identity_bootstrap_key_file:
+        type: "str"
+        default: ""
+        description: "Alternative to the bootstrap inventory, a private key that can log in as the guest user."
+      forgejo_ci_guest_identity_refused_access:
+        type: "list"
+        elements: "dict"
+        default: []
+        description:
+          - "Previous administrator accesses that every run must prove refused (Permission denied)."
+          - "Each is a key_file, or an inventory with its host (optionally config, vars_file, vault_password_file)."
+        options:
+          key_file:
+            type: "str"
+            description: "Private key that used to log in as the guest user."
+          inventory:
+            type: "str"
+            description: "Inventory that used to reach the guest."
+          host:
+            type: "str"
+            description: "The guest's host name in that inventory."
+          config:
+            type: "str"
+            description: "ansible.cfg that goes with that inventory."
+          vars_file:
+            type: "str"
+            description: "Extra vars file that goes with that inventory."
+          vault_password_file:
+            type: "str"
+            description: "Vault password file for that inventory or vars file."
+      forgejo_ci_guest_identity_ansible_command:
+        type: "str"
+        description: "ansible command for the one-time bootstrap (default: next to the running Python, else PATH)."
+      forgejo_ci_read_credentials_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: "present manages and proves the credentials; absent revokes them; teardown also deletes the
+          Ansible administrator account."
+      forgejo_ci_read_credentials_url:
+        type: "str"
+        default: ""
+        description: "Forgejo base URL as reached from the managed host (required)."
+      forgejo_ci_read_credentials_cli:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "argv that runs the Forgejo CLI on the managed host (required)."
+      forgejo_ci_read_credentials_cli_options:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Options placed after each `admin user <command>` of that CLI (--work-path, --config)."
+      forgejo_ci_read_credentials_admin_user:
+        type: "str"
+        default: ""
+        description: "Dedicated administrator account used by Ansible (required)."
+      forgejo_ci_read_credentials_admin_email:
+        type: "str"
+        default: ""
+        description: "E-mail address of that account (required)."
+      forgejo_ci_read_credentials_list:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Consuming repositories and what their CI may read."
+        options:
+          repository:
+            type: "str"
+            required: true
+            description: "Consuming repository (owner/name); the secret is stored there."
+          reads:
+            type: "list"
+            elements: "str"
+            required: true
+            description: "Repositories (owner/name) its CI may read; the consuming repository itself is not allowed."
+          secret:
+            type: "str"
+            description: "Actions secret name (default forgejo_ci_read_credentials_secret)."
+          state:
+            type: "str"
+            choices: ["present", "absent"]
+            description: "absent revokes this credential while the role is present (default present)."
+      forgejo_ci_read_credentials_secret:
+        type: "str"
+        default: "CI_READ_TOKEN"
+        description: "Default Actions secret name (A-Z, 0-9, _; not starting with GITHUB_, GITEA_ or FORGEJO_)."
+      forgejo_ci_read_credentials_user_prefix:
+        type: "str"
+        default: "ci-read-"
+        description: "Prefix of the per-consumer accounts (<prefix><owner>-<name>, lower case, at most 40 characters)."
+      forgejo_ci_read_credentials_email_domain:
+        type: "str"
+        default: "noreply.localhost"
+        description: "E-mail domain of those accounts."
+      forgejo_ci_read_credentials_rotate_days:
+        type: "int"
+        default: 30
+        description: "Rotate a token older than this many days."
+      forgejo_ci_read_credentials_rotate:
+        type: "bool"
+        default: false
+        description: "Rotate every token in this run."
+      forgejo_admin_session_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: "present opens a session; absent closes it; teardown closes it and deletes the account."
+      forgejo_admin_session_url:
+        type: "str"
+        default: ""
+        description: "Forgejo base URL as reached from the managed host (required)."
+      forgejo_admin_session_cli:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "argv that runs the Forgejo CLI on the managed host (required)."
+      forgejo_admin_session_cli_options:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Options placed after each `admin user <command>`, for example --work-path and --config."
+      forgejo_admin_session_user:
+        type: "str"
+        default: ""
+        description: "Dedicated administrator account used by Ansible (required; never a person's account)."
+      forgejo_admin_session_email:
+        type: "str"
+        default: ""
+        description: "E-mail address of that account (required to create it)."
+  initialize:
+    short_description: "Initialize or verify the authorized local administrator."
+    options: *forgejo_options
+  integration_policy:
+    short_description: "Converge approved local Gitflow protection rules."
+    options: *forgejo_options
+  github_sync:
+    short_description: "Install or update the optional GitHub publish and contribution sync."
+    options: *forgejo_options
+  ci_package_proxy:
+    short_description: "Install or update the allowlisted package proxy for the isolated CI guest."
+    options: *forgejo_options
+  pages:
+    short_description: "Install the optional local static preview publisher."
+    options: *forgejo_options
+  pages_accept:
+    short_description: "Run the static preview publisher once and prove each configured site is served."
+    options: *forgejo_options
+  pages_remove:
+    short_description: "Stop and remove the static preview publisher and server (credentials and data stay)."
+    options: *forgejo_options
+  flatpak_repo:
+    short_description: "Install the local Flatpak mirror: read-only account, signing key, release importer and server."
+    options: *forgejo_options
+  flatpak_repo_accept:
+    short_description: "Import new release bundles once and prove a client can add the mirror and see every app."
+    options: *forgejo_options
+  flatpak_repo_remove:
+    short_description: "Stop and remove the local Flatpak mirror (with forgejo_flatpak_repo_remove_data, its data too)."
+    options: *forgejo_options
+  ci_runner:
+    short_description: "Forgejo Actions CI runner guest: guest, relay, listeners and runners (capacity, count)."
+    options: *forgejo_options
+  ci_image:
+    short_description: "Build a list of offline CI images on a CI guest from pinned bases and verified toolchains."
+    options: *forgejo_options
+  ci_guest_identity:
+    short_description: "Manage a CI guest's administrator SSH key with Ansible: generate, authorize, rotate, revoke."
+    options: *forgejo_options
+  ci_guest_identity/connect:
+    short_description: "Reach the guest with the managed key for the rest of the run, without changes."
+    options: *forgejo_options
+  ci_read_credentials:
+    short_description: "Ansible-managed read-only Forgejo credentials for a repository's CI."
+    options: *forgejo_options
+  admin_session:
+    short_description: "Ansible-managed Forgejo administrator identity with a fresh password per run."
+    options: *forgejo_options
+  client:
+    short_description: "Install the Forgejo client and the CLA check for another program (cookscodeinc.ai's strict merge)."
+    options: *forgejo_options
+  transport:
+    short_description: "Forgejo's HTTP transport: the backend socket directory and the loopback front."
+    options: *forgejo_options

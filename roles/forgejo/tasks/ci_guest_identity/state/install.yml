@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Create the private identity directory on the controller"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "directory"
+    mode: "0700"
+  loop:
+    - "{{ __forgejo_ci_guest_identity_dir | dirname }}"
+    - "{{ __forgejo_ci_guest_identity_dir }}"
+  delegate_to: "localhost"
+  become: false
+
+- name: "Pin the guest host key"
+  ansible.builtin.include_tasks: "ci_guest_identity/pin_host_key.yml"
+
+- name: "Generate the managed key once"
+  ansible.builtin.include_tasks: "ci_guest_identity/keygen.yml"
+  vars:
+    __forgejo_ci_guest_identity_keygen_path: "{{ __forgejo_ci_guest_identity_key }}"
+
+- name: "Check whether the managed key is already authorized"
+  ansible.builtin.include_tasks: "ci_guest_identity/probe.yml"
+  vars:
+    __forgejo_ci_guest_identity_probe_key: "{{ __forgejo_ci_guest_identity_key }}"
+
+- name: "Authorize the managed key once through the previous administrator access"
+  ansible.builtin.include_tasks: "ci_guest_identity/bootstrap.yml"
+  when: not __forgejo_ci_guest_identity_probe_ok | bool
+
+- name: "Connect with the managed key"
+  ansible.builtin.include_tasks: "ci_guest_identity/connect.yml"
+  vars:
+    __forgejo_ci_guest_identity_refused_later: true
+
+- name: "Decide whether to rotate the key"
+  ansible.builtin.include_tasks: "ci_guest_identity/rotation_due.yml"
+
+- name: "Rotate the key"
+  ansible.builtin.include_tasks: "ci_guest_identity/rotate.yml"
+  when: __forgejo_ci_guest_identity_rotation_due | bool
+
+- name: "Keep only the managed key (and the listed extra keys) for the guest user"
+  ansible.builtin.include_tasks: "ci_guest_identity/authorize.yml"
+  vars:
+    __forgejo_ci_guest_identity_authorized_files:
+      - "{{ __forgejo_ci_guest_identity_key }}"
+
+- name: "Remove any unused next key"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "absent"
+  loop:
+    - "{{ __forgejo_ci_guest_identity_next_key }}"
+    - "{{ __forgejo_ci_guest_identity_next_key }}.pub"
+  delegate_to: "localhost"
+  become: false
+
+- name: "Require every previous administrator access to be refused"
+  ansible.builtin.include_tasks: "ci_guest_identity/refused.yml"

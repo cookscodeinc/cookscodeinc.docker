@@ -1,0 +1,9 @@
+---
+minor_changes:
+  - >-
+    vikunja - sign in with Forgejo, set up with no manual steps (owner, 2026-12-09). With
+    ``vikunja_forgejo_login_enabled`` the role registers Vikunja as an OAuth2 application in Forgejo through the
+    administrator session the caller opened, keeps the client secret root-only on the host and in a read-only
+    ``config.yml``, and adds a "Log in with Forgejo" button; accounts are made on first sign-in and registration stays
+    off. ``vikunja_host_network`` lets the container reach a Forgejo on the host's loopback address. Every run now
+    proves Vikunja answers with the asked sign-in settings. ``vikunja_local_login_enabled`` is a new option.

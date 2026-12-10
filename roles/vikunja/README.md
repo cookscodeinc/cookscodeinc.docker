@@ -1,0 +1,186 @@
+# vikunja
+
+Deploy [Vikunja](https://vikunja.io), the self-hosted task and project board app, through the collection's
+shared container engine. Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
+
+Cook's Code uses it for the company project boards that replace the work tracker spreadsheets: the owner works in
+the browser (list, table, Kanban and Gantt views) and agents work through its API with their own tokens. Design:
+"Project Boards: Design (Draft)" in the company Drive.
+
+The default address is `http://127.0.0.1:3456/`, local to the host like Forgejo. Nothing is published beyond the
+bind address. Data is SQLite plus uploaded files, both inside `vikunja_base_dir`, so backing up that directory
+backs up every board.
+
+## Accounts: sign in with Forgejo
+
+Nobody signs up in the browser; registration stays off. With `vikunja_forgejo_login_enabled: true` the login page
+gets a **Log in with Forgejo** button, and a person's Vikunja account is made from their Forgejo account the first
+time they use it. Setup needs no manual step:
+
+1. The caller opens a Forgejo administrator session (`cookscodeinc.docker.forgejo`, `tasks_from: admin_session`)
+   and passes `vikunja_forgejo_admin_username` and `vikunja_forgejo_admin_password`. This role never opens one.
+2. The role keeps one OAuth2 application in Forgejo, owned by that administrator and named
+   `vikunja_forgejo_oauth_app_name`, with the redirect address `<vikunja_url>auth/openid/forgejo`. Forgejo shows a
+   client secret only when an application is created, so when the host's record (`forgejo-client.json`, root, 0600)
+   is missing or no longer matches, the application is deleted and created again.
+3. The provider goes into Vikunja's own `config.yml` (owner uid 1000, 0400), mounted read-only at
+   `/etc/vikunja/config.yml`; everything else stays in the Compose environment.
+4. Every run then checks `/api/v1/info`: Vikunja lists a provider only after it has read Forgejo's OpenID
+   configuration, so a passing run proves the address, the network and the issuer.
+
+Vikunja requires the issuer to match Forgejo's `/.well-known/openid-configuration` exactly. Forgejo reports its
+`ROOT_URL` without the trailing slash (`http://127.0.0.1:3300`), so the role gives Vikunja `vikunja_forgejo_url`
+without it; set `vikunja_forgejo_issuer` only if a Forgejo reports something else. A Forgejo
+on the host's loopback address (the default, `http://127.0.0.1:3300/`) needs `vikunja_host_network: true`: the
+container then shares the host's network and listens only on `vikunja_bind_ip:vikunja_external_port`.
+
+Agents get local accounts and API tokens made by an administrator (Project Boards PB-05);
+`vikunja_local_login_enabled` keeps that sign-in available.
+
+```yaml
+- ansible.builtin.include_role:
+    name: "cookscodeinc.docker.vikunja"
+  vars:
+    vikunja_host_network: true
+    vikunja_forgejo_login_enabled: true
+    vikunja_forgejo_admin_username: "{{ forgejo_admin_session_user }}"
+    vikunja_forgejo_admin_password: "{{ forgejo_admin_session_password }}"
+```
+
+## Agent accounts (entry point `agent_accounts`)
+
+AI agents get local Vikunja accounts with one scoped API token each (Project Boards PB-05; owner decision D7: this
+collection makes the accounts, `cookscodeinc.ai` only uses the token). Nothing is done by hand:
+
+1. Each agent in `vikunja_agent_accounts` (`{username, email}`) is looked up and, if missing, created with Vikunja's
+   own command line in the running container (`vikunja user create`). Vikunja has no admin API for users.
+2. The account gets a random password for this run only, signs in once through the API, and gets that password
+   replaced by another unknown one at the end, like the forgejo role's `admin_session`.
+3. The token: a saved one (`<vikunja_base_dir>/agent-tokens/<username>.json`, root, 0600) that still works and is
+   more than `vikunja_agent_token_renew_days` from its end is kept, so a re-run changes nothing. Otherwise a new one
+   is made (`vikunja_agent_token_days` long), saved, and the agent's older tokens of the same title are removed.
+4. Permissions: every permission Vikunja offers (`/api/v1/routes`) in the groups starting with
+   `vikunja_agent_token_group_prefixes` (projects, tasks, labels), minus `vikunja_agent_token_denied`: agents never
+   delete boards, their views or their columns. Plus only the read permissions of the groups starting with
+   `vikunja_agent_token_read_group_prefixes` (teams): an agent finds the company team and its people, to share a new
+   board with the team and assign its tasks (the board import, cookscodeinc.ai), but never changes a team.
+5. The run proves each token reads the boards, then hands the tokens to the caller as the fact
+   `vikunja_agent_tokens` (`{username: token}`), never logged.
+
+```yaml
+- ansible.builtin.include_role:
+    name: "cookscodeinc.docker.vikunja"
+    tasks_from: "agent_accounts"
+  vars:
+    vikunja_agent_accounts:
+      - {username: "cookscodeinc-local-agent", email: "cookscodeinc-local-agent@noreply.localhost"}
+# then pass vikunja_agent_tokens['cookscodeinc-local-agent'] to the agent's role
+```
+
+The Vikunja command line receives the one-run password as an argument inside the container for a moment; it is
+replaced before the run ends.
+
+`access: read` on an account (the GitHub mirror, design D9) gives its token only the read permissions of those
+groups. Each token record keeps its access and `vikunja_agent_token_policy`; when either changes, the token is
+replaced on the next run (policy 2, 2026-12-10: tokens also never take a board's sharing away; policy 3, 2026-12-10:
+tokens also read the company team).
+
+## The company team (entry point `team`)
+
+One team in Vikunja (design D10): a board shared with it is visible to everyone on it, the owner, the agents and the
+read-only GitHub mirror. A dedicated service account, `vikunja_team_service_account` (`cookscodeinc-ansible`),
+made with Vikunja's command line like the agents' accounts, creates the team and adds the people; it signs in with a
+one-run password replaced at the end, so no agent ever administers the team. People are only ever added, never
+removed. A person must have signed in to Vikunja once (Log in with Forgejo) before joining; agent and mirror
+accounts come from `agent_accounts`, so run that first. The run proves every listed person and admin is on the
+team and sets the fact `vikunja_team_id`.
+
+```yaml
+- ansible.builtin.include_role:
+    name: "cookscodeinc.docker.vikunja"
+    tasks_from: "team"
+  vars:
+    vikunja_team:
+      name: "Cook's Code"
+      admins: ["jcook"]
+      members: ["cookscodeinc-local-agent", "cookscodeinc-board-mirror"]
+```
+
+## GitHub Projects (`files/github_boards.py`)
+
+The program that connects the company's GitHub Projects with the Vikunja boards (design "Project Boards", D8 to
+D13). It runs on the owner's machine with the owner's own `gh` login, only through ansible-config's
+`bin/github-boards`, never as an agent. The GitHub login needs the Projects permission once:
+`gh auth refresh -s project` (finish the sign-in in the browser; `gh auth status` lists `project` among the scopes).
+
+- `export` (PB-20): reads every open project of the organization (or the listed ones) with read-only GraphQL
+  queries and writes one file per project, `<board inbox>/<owner>-<number>.json` (mode 0640), with the project,
+  its Status options and its items (archived items left out). The board inbox is made by
+  `cookscodeinc.ai.vikunja_agent_access`: the owner writes, the agent's group reads. The agent's `board-import
+  --github` then makes or updates one Vikunja board per project, which from then on owns it (D13).
+- The one-way mirror back to the same GitHub projects (plan and apply, PB-10 to PB-12) comes next in this program.
+
+## Service secret
+
+The secret that signs sign-ins is generated once on the host into `secret.env` (mode 0600, root) and is never
+rewritten, so re-running the role does not sign anyone out. It is not in the Compose file or the Ansible log.
+
+## Lifecycle
+
+- `present` configures and starts the stack.
+- `absent` removes the Compose stack, preserving boards, files and the secret.
+- `teardown` also removes the Compose file. Image and data removal require explicit flags.
+
+The data removal flag removes the entire role deployment directory, including every board. Keep this directory
+dedicated to this role.
+
+## Role Variables
+
+| Variable | Type | Description / Choices | Default |
+| :--- | :--- | :--- | :--- |
+| `vikunja_container_engine` | str | Container engine. Choices: `docker`. | `docker` |
+| `vikunja_state` | str | Deployment lifecycle. Choices: `present`, `absent`, `teardown`. | `present` |
+| `vikunja_teardown_remove_data` | bool | Permanently remove the deployment directory: boards, uploaded files and the service secret. | `false` |
+| `vikunja_teardown_remove_images` | bool | Remove the Compose service image during teardown. | `false` |
+| `vikunja_image` | str | Container image reference, pinned to a release. | `vikunja/vikunja:2.8.0` |
+| `vikunja_container_name` | str | Container name. | `vikunja` |
+| `vikunja_pull_policy` | str | Compose pull policy. Choices: `missing`, `always`, `never`. | `missing` |
+| `vikunja_pull_images` | bool | Ask the shared container engine to force image pulls. | `false` |
+| `vikunja_restart_policy` | str | Container restart policy. Choices: `no`, `always`, `on-failure`, `unless-stopped`. | `unless-stopped` |
+| `vikunja_base_dir` | path | Deployment directory for the Compose file, the service secret and the data directories. | `/opt/vikunja` |
+| `vikunja_bind_ip` | str | Published host address. The default keeps Vikunja local to the host, like Forgejo. | `127.0.0.1` |
+| `vikunja_external_port` | int | Published host port. | `3456` |
+| `vikunja_internal_port` | int | Service port inside the container. | `3456` |
+| `vikunja_files_dir` | path | Uploaded attachments and avatars. | `/opt/vikunja/files` |
+| `vikunja_db_dir` | path | SQLite database directory (boards, tasks, users and API tokens). | `/opt/vikunja/db` |
+| `vikunja_public_url` | str | Address people and agents use. Empty uses http://<bind address>:<external port>/. | `""` |
+| `vikunja_timezone` | str | Timezone for due dates and reminders. | `UTC` |
+| `vikunja_enable_registration` | bool | Let anyone who can reach the page sign up with a local password. Off; accounts come from Forgejo sign-in. | `false` |
+| `vikunja_local_login_enabled` | bool | Allow local username and password sign-in (accounts made by an administrator, for example agents). | `true` |
+| `vikunja_host_network` | bool | Share the host's network instead of publishing a port, so Vikunja can reach a Forgejo on the host's loopback address. | `false` |
+| `vikunja_forgejo_login_enabled` | bool | Add a Log in with Forgejo button (OAuth2 application registered in Forgejo, OpenID Connect provider in Vikunja). | `false` |
+| `vikunja_forgejo_url` | str | Forgejo's address ending in a slash (its `ROOT_URL`). The role calls Forgejo's API there. | `http://127.0.0.1:3300/` |
+| `vikunja_forgejo_issuer` | str | The OpenID Connect issuer exactly as Forgejo reports it. Empty uses `vikunja_forgejo_url` without its trailing slash. | `""` |
+| `vikunja_forgejo_admin_username` | str | Administrator from the caller's Forgejo `admin_session`; owns the OAuth2 application. | `""` |
+| `vikunja_forgejo_admin_password` | str | That session's one-run password. Never logged. | `""` |
+| `vikunja_forgejo_login_name` | str | Provider name on the login button. | `Forgejo` |
+| `vikunja_forgejo_oauth_app_name` | str | OAuth2 application name in Forgejo. Keep it dedicated: same-named applications are replaced. | `Vikunja project boards` |
+| `vikunja_ready_retries` | int | How many times a run checks that Vikunja answers after it starts. | `30` |
+| `vikunja_ready_delay` | int | Seconds between those checks. | `2` |
+
+## Example
+
+```yaml
+---
+- name: Deploy Vikunja
+  hosts: "vikunja_hosts"
+  become: true
+  roles:
+    - role: "cookscodeinc.docker.vikunja"
+      vars:
+        vikunja_timezone: "America/Los_Angeles"
+```
+
+## Author Information
+
+Maintained by **Jared W. Cook**. Licensed under AGPL-3.0-or-later.

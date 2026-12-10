@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Fake ssh-keyscan: the fake guest's host key for $FAKE_GUEST_ADDR.
+printf '# %s:22 SSH-2.0-OpenSSH_9.9\n' "$FAKE_GUEST_ADDR" >&2
+printf '%s %s\n' "$FAKE_GUEST_ADDR" "$(cut -d' ' -f1,2 "$FAKE_HOST_KEY")"

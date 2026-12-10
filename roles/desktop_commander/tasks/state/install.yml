@@ -33,6 +33,111 @@
     - not ansible_check_mode
   become: true
 
+- name: "Verify the pinned Claude Code CLI inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "--env"
+      - "HOME=/tmp"
+      - "{{ desktop_commander_container_name }}"
+      - "claude"
+      - "--version"
+  register: desktop_commander_claude_code_version
+  changed_when: false
+  failed_when: desktop_commander_claude_code_version.stdout | trim != "2.1.337 (Claude Code)"
+  when:
+    - desktop_commander_install_claude_code | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Verify the Rust toolchain inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "--env"
+      - "HOME=/tmp"
+      - "{{ desktop_commander_container_name }}"
+      - "rustc"
+      - "--version"
+  register: desktop_commander_rust_version
+  changed_when: false
+  failed_when: not (desktop_commander_rust_version.stdout | trim).startswith("rustc 1.100.1 ")
+  when:
+    - desktop_commander_install_rust | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Verify rsvg-convert inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "rsvg-convert"
+      - "--version"
+  changed_when: false
+  when:
+    - desktop_commander_install_rsvg | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Verify the GTK 4 and libadwaita development files inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "pkg-config"
+      - "--atleast-version=4.8"
+      - "gtk4"
+  changed_when: false
+  when:
+    - desktop_commander_install_gtk_dev | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Verify the pinned DeepSeek Harness inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "dsh"
+      - "--version"
+  register: desktop_commander_deepseek_version
+  changed_when: false
+  failed_when: desktop_commander_deepseek_version.stdout | trim != "0.2.2-rc.5"
+  when:
+    - desktop_commander_install_deepseek | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Verify the locked Ansible toolchain inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "ansible-playbook"
+      - "--version"
+  register: desktop_commander_ansible_version
+  changed_when: false
+  failed_when: >-
+    desktop_commander_ansible_version.rc != 0
+    or "core 2.19.15" not in desktop_commander_ansible_version.stdout_lines[0]
+  when:
+    - desktop_commander_install_ansible | bool
+    - not ansible_check_mode
+  become: true
+
+- name: "Configure the DeepSeek Harness model route"
+  ansible.builtin.include_tasks: "configure/06_deepseek.yml"
+  when:
+    - desktop_commander_install_deepseek | bool
+    - not ansible_check_mode
+
 - name: "Configure Git inside the Desktop Commander container"
   ansible.builtin.include_tasks: "configure/02_git.yml"
   when:
@@ -49,4 +154,18 @@
   ansible.builtin.include_tasks: "configure/04_agent_tools.yml"
   when:
     - desktop_commander_install_agent_tools | bool
+    - not ansible_check_mode
+
+- name: "Verify required Codex subscription authentication"
+  ansible.builtin.include_tasks: "configure/05_codex_auth.yml"
+  when:
+    - desktop_commander_install_codex | bool
+    - desktop_commander_codex_auth_required | bool
+    - not ansible_check_mode
+
+- name: "Verify required Claude subscription authentication"
+  ansible.builtin.include_tasks: "configure/07_claude_code_auth.yml"
+  when:
+    - desktop_commander_install_claude_code | bool
+    - desktop_commander_claude_code_auth_required | bool
     - not ansible_check_mode

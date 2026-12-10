@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point "render": write the files this part would install into forgejo_ci_runner_render_dir on the controller,
+# without contacting or changing anything else, for review and takeover proofs (README.md, "Takeover"). Runner
+# configurations get the placeholder connection forgejo_ci_runner_render_connection instead of a registration.
+- name: "Require a known part and a render directory"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_runner_part in ["host", "guest"]
+      - forgejo_ci_runner_render_dir is match("^/[^ ]+$")
+    fail_msg: "Set forgejo_ci_runner_part (host or guest) and an absolute forgejo_ci_runner_render_dir."
+    quiet: true
+
+- name: "Check the settings this part needs"
+  ansible.builtin.include_tasks: "ci_runner/{{ forgejo_ci_runner_part }}/validate.yml"
+
+- name: "Render the relay units"
+  ansible.builtin.copy:
+    dest: "{{ forgejo_ci_runner_render_dir }}/{{ forgejo_ci_runner_relay_unit }}.{{ item }}"
+    content: "{{ lookup('ansible.builtin.template', 'ci_runner/relay.' ~ item ~ '.j2') }}"
+    mode: "0600"
+  loop: ["socket", "service"]
+  delegate_to: "localhost"
+  become: false
+  when: forgejo_ci_runner_part == "host"
+
+- name: "Render each runner's configuration and service"
+  ansible.builtin.include_tasks: "ci_runner/guest/render_runner.yml"
+  loop: "{{ __forgejo_ci_runner_plan | default([]) | selectattr('state', 'equalto', 'present') | list }}"
+  loop_control:
+    loop_var: "__runner"
+    label: "{{ __runner.name }}"
+  when: forgejo_ci_runner_part == "guest"

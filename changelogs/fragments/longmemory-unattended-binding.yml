@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - Automatically bind the protected co-located LongMemory credential to the MCP gateway.
+  - Verify authenticated memory discovery and independent canary recall in the standalone AI stack.

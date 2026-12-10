@@ -1,0 +1,178 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Optional GitHub publishing and contribution sync. Enabled with forgejo_github_sync_enabled.
+# See docs/github-sync.md for the design, safety rules and operator setup.
+- name: "Validate GitHub sync inputs"
+  ansible.builtin.assert:
+    that:
+      - forgejo_github_sync_enabled | bool
+      - forgejo_github_sync_host_user is match('^[a-z][a-z0-9_-]{0,31}$')
+      - forgejo_github_sync_interval is match('^[0-9]+(s|min|h)$')
+      - forgejo_github_sync_forgejo_token | length > 0
+      - forgejo_github_sync_github_token | length > 0
+      - forgejo_github_sync_repositories | length > 0
+      - >-
+        forgejo_github_sync_repositories | map(attribute='forgejo') | unique | length
+        == forgejo_github_sync_repositories | length
+      - not ansible_check_mode
+    fail_msg: "GitHub sync needs the service user, both tokens and at least one repository."
+  no_log: true
+
+- name: "Validate each synchronized repository"
+  ansible.builtin.assert:
+    that:
+      - forgejo_github_sync_repo.forgejo is match('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+      - forgejo_github_sync_repo.github is match('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+      - forgejo_github_sync_repo.deploy_key | default('') is search('PRIVATE KEY')
+      - >-
+        (forgejo_github_sync_repo.publish | default(forgejo_github_sync_default_publish))
+        | intersect(forgejo_github_sync_repo.copy_from_github | default(forgejo_github_sync_default_copy_from_github))
+        | length == 0
+    fail_msg: "Each repository needs Forgejo and GitHub names and a deploy key; a branch cannot flow both ways."
+  loop: "{{ forgejo_github_sync_repositories }}"
+  loop_control:
+    loop_var: forgejo_github_sync_repo
+    label: "{{ forgejo_github_sync_repo.forgejo | default('unnamed') }}"
+  no_log: true
+
+- name: "Create the dedicated non-login sync account"
+  ansible.builtin.user:
+    name: "{{ forgejo_github_sync_host_user }}"
+    system: true
+    shell: "/usr/sbin/nologin"
+    home: "{{ forgejo_github_sync_paths.state }}"
+    create_home: false
+  become: true
+
+- name: "Create sync directories"
+  ansible.builtin.file:
+    path: "{{ forgejo_github_sync_dir.path }}"
+    state: directory
+    owner: "{{ forgejo_github_sync_dir.owner }}"
+    group: "{{ forgejo_github_sync_host_user }}"
+    mode: "{{ forgejo_github_sync_dir.mode }}"
+  loop:
+    - {path: "{{ forgejo_github_sync_paths.install }}", owner: "root", mode: "0755"}
+    - {path: "{{ forgejo_github_sync_paths.config }}", owner: "root", mode: "0750"}
+    - {path: "{{ forgejo_github_sync_paths.config }}/keys", owner: "root", mode: "0750"}
+    - {path: "{{ forgejo_github_sync_paths.state }}", owner: "{{ forgejo_github_sync_host_user }}", mode: "0700"}
+    - {path: "{{ forgejo_github_sync_paths.state }}/repos", owner: "{{ forgejo_github_sync_host_user }}", mode: "0700"}
+  loop_control:
+    loop_var: forgejo_github_sync_dir
+    label: "{{ forgejo_github_sync_dir.path }}"
+  become: true
+
+- name: "Install the sync program"
+  ansible.builtin.copy:
+    src: "github_sync.py"
+    dest: "{{ forgejo_github_sync_paths.install }}/github_sync.py"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+  notify: "Restart Forgejo GitHub sync timer"
+
+- name: "Install the Forgejo and GitHub tokens"
+  ansible.builtin.copy:
+    content: "{{ forgejo_github_sync_secret.value }}\n"
+    dest: "{{ forgejo_github_sync_paths.config }}/{{ forgejo_github_sync_secret.name }}"
+    owner: "root"
+    group: "{{ forgejo_github_sync_host_user }}"
+    mode: "0640"
+  loop:
+    - {name: "forgejo-token", value: "{{ forgejo_github_sync_forgejo_token }}"}
+    - {name: "github-token", value: "{{ forgejo_github_sync_github_token }}"}
+  loop_control:
+    loop_var: forgejo_github_sync_secret
+    label: "{{ forgejo_github_sync_secret.name }}"
+  become: true
+  no_log: true
+
+- name: "Install one deploy key per repository"
+  ansible.builtin.copy:
+    content: "{{ forgejo_github_sync_repo.deploy_key | trim }}\n"
+    dest: "{{ forgejo_github_sync_paths.config }}/keys/{{ forgejo_github_sync_repo.forgejo | replace('/', '__') }}"
+    owner: "root"
+    group: "{{ forgejo_github_sync_host_user }}"
+    mode: "0640"
+  loop: "{{ forgejo_github_sync_repositories }}"
+  loop_control:
+    loop_var: forgejo_github_sync_repo
+    label: "{{ forgejo_github_sync_repo.forgejo }}"
+  become: true
+  no_log: true
+
+- name: "Read GitHub's published SSH host keys over authenticated HTTPS"
+  ansible.builtin.uri:
+    url: "https://api.github.com/meta"
+    return_content: true
+    headers:
+      Accept: "application/vnd.github+json"
+  register: forgejo_github_sync_meta
+  when: forgejo_github_sync_github_known_hosts | length == 0
+
+- name: "Pin GitHub SSH host keys"
+  ansible.builtin.copy:
+    content: >-
+      {{ ((forgejo_github_sync_github_known_hosts | length > 0)
+      | ternary(forgejo_github_sync_github_known_hosts,
+      forgejo_github_sync_meta.json.ssh_keys | default([]) | map('regex_replace', '^', 'github.com ') | list))
+      | join('\n') }}
+    dest: "{{ forgejo_github_sync_paths.config }}/known_hosts"
+    owner: "root"
+    group: "{{ forgejo_github_sync_host_user }}"
+    mode: "0640"
+  become: true
+
+- name: "Write the sync configuration"
+  ansible.builtin.template:
+    src: "github-sync-config.json.j2"
+    dest: "{{ forgejo_github_sync_paths.config }}/config.json"
+    owner: "root"
+    group: "{{ forgejo_github_sync_host_user }}"
+    mode: "0640"
+  become: true
+
+- name: "Validate the installed configuration and credentials as the sync account"
+  ansible.builtin.command:
+    argv:
+      - "/usr/sbin/runuser"
+      - "-u"
+      - "{{ forgejo_github_sync_host_user }}"
+      - "--"
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_github_sync_paths.install }}/github_sync.py"
+      - "--config"
+      - "{{ forgejo_github_sync_paths.config }}/config.json"
+      - "--validate"
+  become: true
+  changed_when: false
+
+- name: "Install the sync service and timer"
+  ansible.builtin.template:
+    src: "{{ forgejo_github_sync_unit }}.j2"
+    dest: "/etc/systemd/system/{{ forgejo_github_sync_unit }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop:
+    - "cookscodeinc-forgejo-github-sync.service"
+    - "cookscodeinc-forgejo-github-sync.timer"
+  loop_control:
+    loop_var: forgejo_github_sync_unit
+    label: "{{ forgejo_github_sync_unit }}"
+  register: forgejo_github_sync_units
+  become: true
+  notify: "Restart Forgejo GitHub sync timer"
+
+- name: "Enable the sync timer"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-github-sync.timer"
+    enabled: true
+    state: started
+    # Reload systemd only when a unit file changed: on some hosts a daemon-reload stalls PID 1 long enough for
+    # D-Bus to drop it, and logind (and every desktop session) goes with it (owner run 2026-12-08).
+    daemon_reload: "{{ forgejo_github_sync_units is changed }}"
+  become: true

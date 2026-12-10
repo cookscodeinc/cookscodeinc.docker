@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - Add an optional integrity-locked Claude Code CLI to the Desktop Commander development image, with an owner-run claude_enroll entry for the Claude subscription sign-in.

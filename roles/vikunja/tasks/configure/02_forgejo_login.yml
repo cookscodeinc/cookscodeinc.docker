@@ -1,0 +1,156 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Sign in with Forgejo. The caller opens a Forgejo administrator session (cookscodeinc.docker.forgejo admin_session)
+# and passes it in; this role never opens one. The role keeps one OAuth2 application in Forgejo, owned by that
+# administrator and named vikunja_forgejo_oauth_app_name, and a root-only record of its client on the host. Forgejo
+# shows a client secret only when the application is created, so when the record is missing or no longer matches,
+# the application is deleted and created again, and the new secret is written straight to the record.
+- name: Require the Forgejo administrator session
+  ansible.builtin.assert:
+    that:
+      - vikunja_forgejo_admin_username | length > 0
+      - vikunja_forgejo_admin_password | length > 0
+    fail_msg: >-
+      Forgejo sign-in needs the administrator session the caller opened (vikunja_forgejo_admin_username and
+      vikunja_forgejo_admin_password).
+    quiet: true
+  no_log: true
+
+- name: Require a Forgejo address Vikunja can reach
+  ansible.builtin.assert:
+    that:
+      - vikunja_forgejo_url is match('^https?://[^/]+/$') or vikunja_forgejo_url is match('^https?://[^/]+/.+/$')
+      - >-
+        (vikunja_host_network | bool)
+        or (vikunja_forgejo_url | urlsplit('hostname')) not in ['127.0.0.1', 'localhost', '::1']
+    fail_msg: >-
+      vikunja_forgejo_url must be Forgejo's ROOT_URL ending in a slash. A Forgejo on the host's loopback address
+      needs vikunja_host_network: true, or the container cannot reach it.
+    quiet: true
+
+- name: Read the saved Forgejo client record
+  ansible.builtin.slurp:
+    src: "{{ vikunja_file.forgejo_client }}"
+  register: __vikunja_client_file
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: List the administrator's OAuth2 applications in Forgejo
+  ansible.builtin.uri:
+    url: "{{ vikunja_forgejo_url }}api/v1/user/applications/oauth2?limit=50"
+    url_username: "{{ vikunja_forgejo_admin_username }}"
+    url_password: "{{ vikunja_forgejo_admin_password }}"
+    force_basic_auth: true
+    unredirected_headers: ["Authorization"]
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+    return_content: true
+  register: __vikunja_oauth_apps
+  changed_when: false
+  no_log: true
+
+- name: Decide whether the saved client still matches Forgejo
+  ansible.builtin.set_fact:
+    __vikunja_saved_client: "{{ __vikunja_saved }}"
+    __vikunja_named_apps: "{{ __vikunja_named }}"
+    __vikunja_client_matches: >-
+      {{ (__vikunja_saved.client_secret | default('') | length > 0)
+         and (__vikunja_named | selectattr('id', 'equalto', __vikunja_saved.id | default(-1))
+              | selectattr('client_id', 'equalto', __vikunja_saved.client_id | default(''))
+              | selectattr('redirect_uris', 'equalto', [__vikunja_redirect]) | list | length == 1)
+         and (__vikunja_named | length == 1) }}
+  vars:
+    __vikunja_saved: >-
+      {{ (__vikunja_client_file.content | b64decode | from_json)
+         if (__vikunja_client_file.content | default('') | length > 0) else {} }}
+    __vikunja_named: >-
+      {{ __vikunja_oauth_apps.json | selectattr('name', 'equalto', vikunja_forgejo_oauth_app_name) | list }}
+    __vikunja_redirect: "{{ vikunja_url | trim }}auth/openid/{{ vikunja_forgejo_provider_key }}"
+  no_log: true
+
+- name: Replace the Forgejo OAuth2 application
+  when: not (__vikunja_client_matches | bool)
+  no_log: true
+  block:
+    - name: Remove stale Vikunja applications from Forgejo
+      ansible.builtin.uri:
+        url: "{{ vikunja_forgejo_url }}api/v1/user/applications/oauth2/{{ __vikunja_stale_app.id }}"
+        method: "DELETE"
+        url_username: "{{ vikunja_forgejo_admin_username }}"
+        url_password: "{{ vikunja_forgejo_admin_password }}"
+        force_basic_auth: true
+        unredirected_headers: ["Authorization"]
+        use_proxy: false
+        follow_redirects: "none"
+        timeout: 10
+        status_code: 204
+      loop: "{{ __vikunja_named_apps }}"
+      loop_control:
+        loop_var: __vikunja_stale_app
+        label: "{{ __vikunja_stale_app.id }}"
+      changed_when: true
+      no_log: true
+
+    - name: Register Vikunja as an OAuth2 application in Forgejo
+      ansible.builtin.uri:
+        url: "{{ vikunja_forgejo_url }}api/v1/user/applications/oauth2"
+        method: "POST"
+        url_username: "{{ vikunja_forgejo_admin_username }}"
+        url_password: "{{ vikunja_forgejo_admin_password }}"
+        force_basic_auth: true
+        unredirected_headers: ["Authorization"]
+        use_proxy: false
+        follow_redirects: "none"
+        timeout: 10
+        body_format: "json"
+        body:
+          name: "{{ vikunja_forgejo_oauth_app_name }}"
+          redirect_uris: ["{{ vikunja_url | trim }}auth/openid/{{ vikunja_forgejo_provider_key }}"]
+          confidential_client: true
+        status_code: 201
+        return_content: true
+      register: __vikunja_created_app
+      changed_when: true
+
+    - name: Require a client secret from Forgejo
+      ansible.builtin.assert:
+        that:
+          - __vikunja_created_app.json.client_id | default('') | length > 0
+          - __vikunja_created_app.json.client_secret | default('') | length > 0
+        fail_msg: "Forgejo created the application but returned no client secret."
+        quiet: true
+
+    - name: Save the new client record root-only
+      ansible.builtin.copy:
+        content: >-
+          {{ {'id': __vikunja_created_app.json.id,
+              'client_id': __vikunja_created_app.json.client_id,
+              'client_secret': __vikunja_created_app.json.client_secret} | to_json }}
+        dest: "{{ vikunja_file.forgejo_client }}"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+      become: true
+
+    - name: Use the new client
+      ansible.builtin.set_fact:
+        __vikunja_saved_client:
+          id: "{{ __vikunja_created_app.json.id }}"
+          client_id: "{{ __vikunja_created_app.json.client_id }}"
+          client_secret: "{{ __vikunja_created_app.json.client_secret }}"
+
+- name: Write Vikunja's sign-in provider config
+  ansible.builtin.template:
+    src: "config.yml.j2"
+    dest: "{{ vikunja_file.config }}"
+    owner: "{{ vikunja_runtime_uid }}"
+    group: "{{ vikunja_runtime_uid }}"
+    mode: "0400"
+  vars:
+    __vikunja_forgejo_client: "{{ __vikunja_saved_client }}"
+  no_log: true
+  become: true

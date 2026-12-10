@@ -1,0 +1,319 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+forgejo_state: "present"
+forgejo_debug: false
+forgejo_container_engine: "docker"
+forgejo_base_dir: "/opt/forgejo"
+forgejo_bind_ip: "127.0.0.1"
+forgejo_pull_images: false
+forgejo_restart_policy: "unless-stopped"
+forgejo_image: "codeberg.org/forgejo/forgejo:15.0.12-rootless"
+forgejo_hostname: "127.0.0.1"
+forgejo_external_url: "http://127.0.0.1:3300/"
+forgejo_http_port: 3300
+forgejo_ssh_port: 2322
+# client entry point: directory to install the Forgejo client (agent_access.py) and the CLA check (integration_cla.py)
+# in, for cookscodeinc.ai's strict merge.
+forgejo_client_dir: ""
+forgejo_client_owner: "root"
+forgejo_client_group: "root"
+forgejo_client_mode: "0644"
+# How Forgejo serves HTTP: tcp publishes container port 3000 on forgejo_bind_ip:forgejo_http_port; unix makes
+# Forgejo listen on <forgejo_transport_backend_dir>/http.sock and the transport entry point keeps a socket-activated
+# loopback front on forgejo_bind_ip:forgejo_http_port that only reaches that socket.
+forgejo_http_transport: "tcp"
+# transport entry point: present keeps the backend directory (tmpfiles), the proxy group and the loopback front;
+# absent removes the front and the boot entry.
+forgejo_transport_state: "present"
+forgejo_transport_backend_dir: "/run/cookscodeinc-forgejo-backend"
+forgejo_transport_group: "cookscodeinc-forgejo-proxy"
+forgejo_transport_unit: "cookscodeinc-forgejo-http"
+# The container's user ID (compose.yml runs Forgejo as 1000:1000); it owns the backend socket.
+forgejo_transport_owner_uid: 1000
+# Native Forgejo Actions (CI). On in production since 2026-12-05; false disables CI.
+forgejo_actions_enabled: true
+forgejo_teardown_confirm: false
+forgejo_initialize: false
+forgejo_admin_reconcile_password: false
+forgejo_admin_username: ""
+forgejo_admin_email: ""
+forgejo_admin_password: ""
+forgejo_agent_access_approved: false
+forgejo_agent_username: ""
+forgejo_agent_repositories: []
+forgejo_integration_approved: false
+forgejo_integration_repositories: []
+forgejo_github_sync_enabled: false
+forgejo_github_sync_host_user: "forgejo-github-sync"
+forgejo_github_sync_interval: "5min"
+forgejo_github_sync_forgejo_token: ""
+forgejo_github_sync_github_token: ""
+forgejo_github_sync_github_known_hosts: []
+forgejo_github_sync_repositories: []
+forgejo_github_sync_default_publish:
+  - "main"
+forgejo_github_sync_default_copy_from_github:
+  - "cla-signatures"
+forgejo_github_sync_default_intake_bases:
+  - "develop"
+forgejo_github_sync_remove_cache: false
+forgejo_ci_package_proxy_enabled: false
+forgejo_ci_package_proxy_guest_uuid: ""
+forgejo_ci_package_proxy_port: 3128
+forgejo_ci_package_proxy_allowed_hosts:
+  - "pypi.org"
+  - "files.pythonhosted.org"
+  - "registry.npmjs.org"
+  - "rubygems.org"
+  - "index.rubygems.org"
+forgejo_ci_package_proxy_max_clients: 64
+forgejo_ci_package_proxy_idle_timeout: 300
+forgejo_pages_enabled: false
+forgejo_pages_port: 4000
+forgejo_pages_username: "forgejo-pages"
+forgejo_pages_email: "forgejo-pages@localhost.invalid"
+forgejo_pages_sites: []
+# Remove the published state (symlink and version directories) of sites that are no longer in forgejo_pages_sites.
+forgejo_pages_prune_stale: true
+# Host names (the alias before .localhost) that tasks_from: pages_accept requires to be refused, for example the
+# old alias of a renamed site.
+forgejo_pages_retired_aliases: []
+# The local Flatpak mirror (tasks_from: flatpak_repo, flatpak_repo_accept, flatpak_repo_remove). The newest release
+# bundles of each listed app are imported into two signed repositories, one for full versions and one for demo
+# editions, and served read only on forgejo_flatpak_repo_bind:forgejo_flatpak_repo_port.
+forgejo_flatpak_repo_enabled: false
+# Listen address and port; clients outside this host also need their network in forgejo_flatpak_repo_allowed_networks.
+forgejo_flatpak_repo_bind: "127.0.0.1"
+forgejo_flatpak_repo_port: 4300
+forgejo_flatpak_repo_allowed_networks: []
+# The address clients use, ending in "/", for example "http://mirror.example.com:4300/".
+forgejo_flatpak_repo_url: "http://127.0.0.1:4300/"
+forgejo_flatpak_repo_username: "forgejo-flatpak"
+forgejo_flatpak_repo_email: "forgejo-flatpak@localhost.invalid"
+# Remote names suggested to clients and used as the repositories' folder names.
+forgejo_flatpak_repo_name: "local"
+forgejo_flatpak_repo_demo_name: "local-demo"
+forgejo_flatpak_repo_title: "Local Flatpak mirror"
+forgejo_flatpak_repo_key_uid: "Local Flatpak mirror <flatpak@localhost.invalid>"
+# Where clients find runtimes the apps need (written into each .flatpakref).
+forgejo_flatpak_repo_runtime_repo: "https://dl.flathub.org/repo/flathub.flatpakrepo"
+# How often the timer looks for new releases (systemd time span).
+forgejo_flatpak_repo_interval: "5min"
+# Each app: repository (owner/name), app_id, title, bundle (release asset of the full version) and, optionally,
+# demo_bundle (release asset of the demo edition). Each asset needs <asset>.sha256 next to it in the release.
+forgejo_flatpak_repo_apps: []
+# With flatpak_repo_remove: also remove the published repositories, the signing key and the account password.
+forgejo_flatpak_repo_remove_data: false
+
+# ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
+# present | absent | teardown (README.md). Every option is described in meta/argument_specs.yml.
+forgejo_ci_runner_state: "present"
+# host: the libvirt host (guest, network, relay, listeners). guest: the CI guest (runner services).
+forgejo_ci_runner_part: "host"
+
+# --- The guest and its isolated network (host part) ---
+forgejo_ci_runner_guest_name: ""
+forgejo_ci_runner_guest_uuid: ""
+forgejo_ci_runner_host_uuid: ""
+forgejo_ci_runner_network_uuid: ""
+forgejo_ci_runner_bridge: ""
+forgejo_ci_runner_subnet: ""
+forgejo_ci_runner_mac: ""
+forgejo_ci_runner_host_address: ""
+forgejo_ci_runner_guest_address: ""
+forgejo_ci_runner_disk_gib: 0
+forgejo_ci_runner_vcpus: 0
+forgejo_ci_runner_memory_mib: 0
+forgejo_ci_runner_guest_autostart: true
+forgejo_ci_runner_boot_timeout: 240
+forgejo_ci_runner_libvirt_uri: "qemu:///system"
+forgejo_ci_runner_guard_extra_comments: []
+
+# --- Relay from the guest to Forgejo, and the package proxy listener (host part) ---
+forgejo_ci_runner_forgejo_health_url: ""
+forgejo_ci_runner_relay_unit: "forgejo-ci-relay"
+forgejo_ci_runner_unit_dir: "/etc/systemd/system"
+forgejo_ci_runner_relay_port: 0
+forgejo_ci_runner_relay_upstream: ""
+forgejo_ci_runner_proxy_unit: ""
+forgejo_ci_runner_proxy_port: 0
+forgejo_ci_runner_proxy_guard: ""
+
+# --- Runners on the guest (guest part) ---
+forgejo_ci_runner_capacity: 1
+forgejo_ci_runner_runners: []
+forgejo_ci_runner_labels: []
+forgejo_ci_runner_server_url: ""
+forgejo_ci_runner_connection: "forgejo"
+forgejo_ci_runner_timeout: "3h"
+forgejo_ci_runner_shutdown_timeout: "2m"
+forgejo_ci_runner_log_level: "info"
+forgejo_ci_runner_user: "forgejo-runner"
+forgejo_ci_runner_group: "forgejo-runner"
+forgejo_ci_runner_container_group: "docker"
+forgejo_ci_runner_container_service: "docker.service"
+forgejo_ci_runner_docker_host: "unix:///var/run/docker.sock"
+forgejo_ci_runner_binary_path: "/usr/local/bin/forgejo-runner"
+forgejo_ci_runner_binary_url: ""
+forgejo_ci_runner_binary_checksum: ""
+forgejo_ci_runner_change_guard: []
+forgejo_ci_runner_online_retries: 30
+
+# --- Forgejo administration for registration and the online proof (guest part, delegated) ---
+forgejo_ci_runner_forgejo_host: ""
+forgejo_ci_runner_forgejo_url: ""
+forgejo_ci_runner_admin_cli: []
+forgejo_ci_runner_admin_cli_options: []
+forgejo_ci_runner_admin_user: ""
+forgejo_ci_runner_admin_email: ""
+
+# --- Entry point "render" (tasks/render.yml): review files without changing anything ---
+forgejo_ci_runner_render_dir: ""
+forgejo_ci_runner_render_connection:
+  uuid: "00000000-0000-0000-0000-000000000000"
+  token: "render-placeholder"
+
+# ci_image entry point (moved from cookscodeinc.ai.ci_image).
+# ---------------------------------------------------------------------------
+# Lifecycle
+# ---------------------------------------------------------------------------
+# present: every image in forgejo_ci_image_images whose own state is present (the default) exists on the guest, built
+#          from its base plus its toolchains with no network, from checksum-verified downloads, and passes its
+#          smoke test. Bases are never changed. Images whose state is absent or teardown are removed.
+# absent: removes every listed image's tag (and any base this role imported); never a base it did not import.
+# teardown: absent, plus the controller's downloads (toolchains and imported base archives).
+forgejo_ci_image_state: "present"
+
+# ---------------------------------------------------------------------------
+# Images (set in the inventory; there is no sensible default). Each item:
+#   name          tag this role builds (required, different from from)
+#   from          base tag on the guest (required); never changed
+#   from_pull     optional registry reference pinned by digest (repo[:tag]@sha256:<64 hex>). When set and the
+#                 guest lacks `from`, the controller pulls it, tags it `from`, saves it, and the guest loads it;
+#                 the guest's image ID must equal the controller's. The guest itself never reaches a registry.
+#   toolchains    optional list: name (one of the role's installers, vars/main.yml), version, url, file, checksum
+#                 (get_url form: sha256:<hex>, sha384:<hex> or sha512:<hex>; a bare hex digest means sha256).
+#                 Downloads happen on the controller; the guest never needs network access for the build.
+#   smoke_checks  optional list: command (run with sh -c inside the image, no network) and expect (strings
+#                 that must appear in its output), for what the base already provides.
+#   state         optional present|absent|teardown (default present); lets an image be retired from the list.
+# ---------------------------------------------------------------------------
+forgejo_ci_image_images: []
+
+# Commands every CI image must provide for the standard native CI workflow (python3 for the egress check, git for
+# the checkout, make for `make CI=1 install/test`, useradd and runuser for the unprivileged test account). Each one
+# is checked on its own with `command -v` in every image's smoke test; set [] to check none.
+forgejo_ci_image_required_commands: ["python3", "git", "make", "useradd", "runuser"]
+
+# ---------------------------------------------------------------------------
+# Paths and names
+# ---------------------------------------------------------------------------
+# Controller download cache (operator-owned): toolchains and saved base images.
+forgejo_ci_image_cache_dir: "~/.cache/cookscodeinc-ci-toolchains"
+# Root-only staging directory on the guest, removed after every build or import.
+forgejo_ci_image_stage_dir: "/var/lib/cookscodeinc-ci-images/stage"
+forgejo_ci_image_build_container: "cookscodeinc-ci-image-build"
+forgejo_ci_image_docker_command: "/usr/bin/docker"
+# Docker CLI on the controller (only used for images with from_pull) and whether it needs become there.
+forgejo_ci_image_controller_docker_command: "/usr/bin/docker"
+forgejo_ci_image_controller_docker_become: true
+
+# ci_guest_identity entry point (moved from cookscodeinc.ai.ci_guest_identity).
+# ---------------------------------------------------------------------------
+# Lifecycle
+# ---------------------------------------------------------------------------
+# present: generate the key on the controller, authorize it on the guest, verify it, and make it the only
+#          administrator key (plus forgejo_ci_guest_identity_extra_authorized_keys). absent (= teardown): revoke it on the
+#          guest and remove the local files.
+forgejo_ci_guest_identity_state: "present"
+# Rotate the key on this run (new key authorized next to the old one, verified, then the old one revoked).
+forgejo_ci_guest_identity_rotate: false
+# Also rotate automatically when the key is older than this many days (0 = never).
+forgejo_ci_guest_identity_max_age_days: 0
+
+# ---------------------------------------------------------------------------
+# Guest
+# ---------------------------------------------------------------------------
+forgejo_ci_guest_identity_guest_name: "{{ inventory_hostname }}"
+forgejo_ci_guest_identity_guest_address: "{{ ansible_host | default(inventory_hostname) }}"
+forgejo_ci_guest_identity_guest_port: 22
+forgejo_ci_guest_identity_guest_user: "fixture-admin"
+# When set, the guest's hypervisor UUID (/sys/class/dmi/id/product_uuid) must match before any change.
+forgejo_ci_guest_identity_guest_uuid: ""
+# Known Ed25519 host key ("ssh-ed25519 AAAA..."). Empty: read it once over the network and pin it.
+forgejo_ci_guest_identity_host_key: ""
+
+# ---------------------------------------------------------------------------
+# Controller-side identity (operator-owned)
+# ---------------------------------------------------------------------------
+forgejo_ci_guest_identity_dir: "~/.ssh/cookscodeinc/{{ forgejo_ci_guest_identity_guest_name }}"
+forgejo_ci_guest_identity_key_name: "admin_ed25519"
+forgejo_ci_guest_identity_key_comment: "cookscodeinc-{{ forgejo_ci_guest_identity_guest_name }}-admin"
+# Other public keys that stay authorized for the guest user (one "type key comment" line each).
+forgejo_ci_guest_identity_extra_authorized_keys: []
+# Extra ssh argv items for every connection, for example ["-o", "ProxyJump=user@host"].
+forgejo_ci_guest_identity_ssh_extra_args: []
+forgejo_ci_guest_identity_connect_timeout: 10
+
+# ---------------------------------------------------------------------------
+# One-time bootstrap: the guest's previous administrator access, used only while the managed key is not yet
+# authorized. Either an existing inventory (with its host name, and optionally its ansible.cfg, extra vars
+# file and Vault password file), or a private key file. The previous access must log in as the guest user.
+# ---------------------------------------------------------------------------
+forgejo_ci_guest_identity_bootstrap_inventory: ""
+forgejo_ci_guest_identity_bootstrap_host: ""
+forgejo_ci_guest_identity_bootstrap_config: ""
+forgejo_ci_guest_identity_bootstrap_vars_file: ""
+forgejo_ci_guest_identity_bootstrap_vault_password_file: ""
+forgejo_ci_guest_identity_bootstrap_key_file: ""
+# Previous administrator accesses that must stay revoked. Every run (also the connect entry point) tries each one
+# after the managed key works and fails unless the guest answers "Permission denied". Each item is either
+# {key_file: <private key>} or {inventory: <file>, host: <name in it>} with optional config, vars_file and
+# vault_password_file, like the bootstrap settings. The bootstrap access, when set, is always checked too.
+forgejo_ci_guest_identity_refused_access: []
+# The ansible command used for the bootstrap: the one next to the running Python (a virtualenv), else PATH.
+forgejo_ci_guest_identity_ansible_command: >-
+  {{ (ansible_playbook_python | dirname) ~ '/ansible'
+     if ((ansible_playbook_python | dirname) ~ '/ansible') is file else 'ansible' }}
+
+# ci_read_credentials entry point (moved from cookscodeinc.ai.forgejo_ci_read_credentials).
+# present: each listed repository's CI gets a read-only credential for the repositories listed for it, stored as an
+# Actions secret, rotated when due and proven. absent: every listed credential is revoked and removed.
+# teardown: absent, and the Ansible administrator account (forgejo_admin_session) is deleted.
+forgejo_ci_read_credentials_state: "present"
+# Forgejo base URL as reached from the managed host.
+forgejo_ci_read_credentials_url: ""
+# argv that runs the Forgejo CLI on the managed host (used for the administrator session).
+forgejo_ci_read_credentials_cli: []
+# Options after each `admin user <command>` of that CLI (for example --work-path and --config).
+forgejo_ci_read_credentials_cli_options: []
+# Dedicated administrator account Ansible uses, and its e-mail address (admin_session entry point).
+forgejo_ci_read_credentials_admin_user: ""
+forgejo_ci_read_credentials_admin_email: ""
+# One item per consuming repository: {repository: "owner/name", reads: ["owner/name", ...]}, optional
+# state (present | absent, default present) and secret (Actions secret name, default below).
+forgejo_ci_read_credentials_list: []
+# Default Actions secret name that holds the token in the consuming repository.
+forgejo_ci_read_credentials_secret: "CI_READ_TOKEN"
+# Each consumer gets its own restricted Forgejo account: <prefix><owner>-<name> (lower case).
+forgejo_ci_read_credentials_user_prefix: "ci-read-"
+# E-mail domain for those accounts (they never receive mail).
+forgejo_ci_read_credentials_email_domain: "noreply.localhost"
+# Rotate a token older than this many days; set forgejo_ci_read_credentials_rotate to rotate now.
+forgejo_ci_read_credentials_rotate_days: 30
+forgejo_ci_read_credentials_rotate: false
+
+# admin_session entry point (moved from cookscodeinc.ai.forgejo_admin_session).
+# present opens a session (fresh password, kept only in memory for this run); absent closes it (the password is
+# replaced by an unknown one); teardown closes it and deletes the administrator account.
+forgejo_admin_session_state: "present"
+# Forgejo base URL as reached from the managed host, for example http://127.0.0.1:3000.
+forgejo_admin_session_url: ""
+# Command (argv list) that runs the Forgejo CLI on the managed host, for example ["docker", "exec", "forgejo",
+# "forgejo"], and the options that follow each `admin user <command>`, for example ["--config", "/etc/app.ini"].
+forgejo_admin_session_cli: []
+forgejo_admin_session_cli_options: []
+# The dedicated administrator account Ansible uses (never a person's account), and its e-mail address.
+forgejo_admin_session_user: ""
+forgejo_admin_session_email: ""

@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One image (loop_var __ci_image): import its base if needed, then keep or build it.
+- name: "Start the smoke test of {{ __ci_image.name }} with its base checks"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_toolchains: "{{ __ci_image.toolchains | default([]) }}"
+    __forgejo_ci_image_checks: "{{ __ci_image.smoke_checks | default([]) }}"
+
+# One `command -v` per name: POSIX defines it for a single name, and dash (Debian and Ubuntu /bin/sh) prints only
+# the first of several names while still exiting 0.
+- name: "Add the commands the standard CI workflow needs, each checked on its own"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_checks: >-
+      {{ __forgejo_ci_image_checks + [{"command": "command -v " ~ (item | quote), "expect": ["/" ~ item]}] }}
+  loop: "{{ __ci_image.required_commands | default(forgejo_ci_image_required_commands) }}"
+
+- name: "Add each toolchain's smoke test"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_checks: >-
+      {{ __forgejo_ci_image_checks + [{"command": __forgejo_ci_image_installers[item.name].command,
+                               "expect": __forgejo_ci_image_installers[item.name].expect
+                                         | map("replace", "{version}", item.version | string) | list}] }}
+  loop: "{{ __forgejo_ci_image_toolchains }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: "Combine the smoke test"
+  ansible.builtin.set_fact:
+    # Identical commands run once (every debian-package item shares one dpkg-query; each expects its own version).
+    __forgejo_ci_image_smoke: >-
+      {{ __forgejo_ci_image_checks | map(attribute='command') | unique | join(' && ') | default('true', true) }}
+    __forgejo_ci_image_expect: "{{ __forgejo_ci_image_checks | map(attribute='expect') | flatten }}"
+
+- name: "Download each toolchain once on the controller and verify its checksum"
+  when: __forgejo_ci_image_toolchains | length > 0
+  delegate_to: "localhost"
+  become: false
+  block:
+    - name: "Create the private download cache"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_cache_dir | expanduser }}"
+        state: "directory"
+        mode: "0700"
+
+    - name: "Download the toolchains"
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        dest: "{{ forgejo_ci_image_cache_dir | expanduser }}/{{ item.file }}"
+        checksum: "{{ item.checksum | regex_replace(*__forgejo_ci_image_checksum_default) }}"
+        mode: "0600"
+      loop: "{{ __forgejo_ci_image_toolchains }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.version }}"
+
+- name: "Look for the base image on the guest"
+  ansible.builtin.command:
+    argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format", "{{ '{{' }}.Id{{ '}}' }}",
+           "{{ __ci_image.from }}"]
+  register: __forgejo_ci_image_base
+  become: true
+  changed_when: false
+  failed_when: false
+
+- name: "Import the pinned base through the controller"
+  ansible.builtin.include_tasks: "ci_image/import_base.yml"
+  when: __forgejo_ci_image_base.rc != 0 and __ci_image.from_pull is defined
+
+- name: "Require the base image on the guest"
+  ansible.builtin.command:
+    argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format", "{{ '{{' }}.Id{{ '}}' }}",
+           "{{ __ci_image.from }}"]
+  become: true
+  changed_when: false
+
+- name: "Check whether the image already exists and passes"
+  ansible.builtin.command:
+    argv: ["{{ forgejo_ci_image_docker_command }}", "run", "--rm", "--network", "none", "{{ __ci_image.name }}",
+           "/bin/sh", "-c", "{{ __forgejo_ci_image_smoke }}"]
+  register: __forgejo_ci_image_existing
+  become: true
+  changed_when: false
+  failed_when: false
+
+- name: "Build the image"
+  ansible.builtin.include_tasks: "ci_image/build.yml"
+  when: >-
+    __forgejo_ci_image_existing.rc != 0
+    or __forgejo_ci_image_expect | reject("in", __forgejo_ci_image_existing.stdout) | list | length > 0
+
+- name: "Report the CI image"
+  ansible.builtin.debug:
+    msg: "{{ __ci_image.name }} is ready on {{ inventory_hostname }} (base {{ __ci_image.from }} unchanged)."

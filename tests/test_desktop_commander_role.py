@@ -4,6 +4,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -249,6 +253,9 @@ def test_development_image_contains_required_tools() -> None:
         "rsync",
         "shellcheck",
         "sqlite3",
+        "tesseract-ocr",
+        "tesseract-ocr-eng",
+        "tesseract-ocr-spa",
         "tree",
         "unzip",
         "vim-tiny",
@@ -491,6 +498,182 @@ def test_codex_cli_is_opt_in_and_integrity_locked() -> None:
     assert "codex login" not in enabled
 
 
+def test_claude_code_is_opt_in_and_integrity_locked() -> None:
+    context = desktop_commander_context()
+    assert context["desktop_commander_install_claude_code"] is False
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY claude_code/" not in disabled
+    assert "DISABLE_UPDATES" not in disabled
+    context["desktop_commander_install_claude_code"] = True
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY claude_code/" in enabled
+    assert "ENV DISABLE_UPDATES=1" in enabled
+    assert "npm ci --ignore-scripts --omit=dev --no-audit --no-fund" in enabled
+    assert '"2.1.337 (Claude Code)"' in enabled
+    assert "claude-code-${platform}/claude" in enabled
+    source = DESKTOP_COMMANDER_ROLE / "files/claude_code"
+    package = json.loads((source / "package.json").read_text())
+    lock = json.loads((source / "package-lock.json").read_text())
+    assert package["dependencies"] == {"@anthropic-ai/claude-code": "2.1.337"}
+    assert lock["packages"][""]["dependencies"] == package["dependencies"]
+    for name, record in lock["packages"].items():
+        if name:
+            assert record["version"] == "2.1.337"
+            assert record["integrity"].startswith("sha512-")
+            assert record["resolved"].startswith("https://registry.npmjs.org/")
+    assert "ANTHROPIC_API_KEY" not in enabled
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in enabled
+    assert "auth login" not in enabled
+
+
+BUILD_TOOL_FLAGS = {
+    "desktop_commander_install_rust": [
+        "rust-1.100.1-${target}.tar.xz",
+        "cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea",
+        "480fe52727ce7372f0b2597c24e462bb3f25d1dc534a05c3e003cf7254e69153",
+        "sha256sum --check",
+        "--prefix=/opt/rust",
+        '"rustc 1.100.1"',
+    ],
+    "desktop_commander_install_rsvg": ["librsvg2-bin", "rsvg-convert --version"],
+    "desktop_commander_install_gtk_dev": [
+        "libgtk-4-dev libadwaita-1-dev",
+        "--atleast-version=4.8 gtk4",
+        "--atleast-version=1.2 libadwaita-1",
+    ],
+}
+
+
+def test_build_tools_are_separate_opt_in_flags() -> None:
+    defaults = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "defaults/main.yml").read_text())
+    specs = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "meta/argument_specs.yml").read_text())
+    for flag, markers in BUILD_TOOL_FLAGS.items():
+        assert defaults[flag] is False
+        assert specs["argument_specs"]["main"]["options"][flag]["default"] is False
+        context = desktop_commander_context()
+        disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+        for marker in markers:
+            assert marker not in disabled, (flag, marker)
+        context[flag] = True
+        enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+        for marker in markers:
+            assert marker in enabled, (flag, marker)
+        for other in BUILD_TOOL_FLAGS.keys() - {flag}:
+            assert BUILD_TOOL_FLAGS[other][0] not in enabled, (flag, other)
+
+
+def test_rust_download_is_pinned_and_verified() -> None:
+    context = desktop_commander_context()
+    context["desktop_commander_install_rust"] = True
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-" in enabled
+    assert "--proto '=https'" in enabled
+    # The checksum is checked before the tarball is unpacked or run.
+    assert enabled.index("sha256sum --check") < enabled.index("tar -xJf")
+    assert "rustup" not in enabled
+
+
+HOME_ACL_CASES = [
+    # (stat mode, getfacl lines, accepted)
+    ("0700", None, True),
+    # The owner's traverse-only inbox ACL (ansible-config infrastructure_observation.yml).
+    (
+        "0710",
+        ["user::rwx", "user:jcook:--x", "group::---", "mask::--x", "other::---"],
+        True,
+    ),
+    ("0710", ["user::rwx", "group::--x", "other::---"], False),  # plain chmod 710
+    (
+        "0710",
+        ["user::rwx", "user:jcook:r-x", "group::---", "mask::--x", "other::---"],
+        False,
+    ),
+    (
+        "0710",
+        ["user::rwx", "group::---", "group:docker:--x", "mask::--x", "other::---"],
+        False,
+    ),
+    ("0710", ["user::rwx", "group::---", "mask::--x", "other::---"], False),
+    ("0750", None, False),
+    ("0755", None, False),
+]
+
+
+@pytest.mark.parametrize(("mode", "acl", "accepted"), HOME_ACL_CASES)
+def test_home_mode_accepts_only_traverse_only_acl(
+    tmp_path: Path, mode: str, acl: list[str] | None, accepted: bool
+) -> None:
+    playbook_bin = shutil.which("ansible-playbook")
+    if playbook_bin is None:
+        pytest.skip("ansible-playbook is not installed")
+    tasks = yaml.safe_load(
+        (DESKTOP_COMMANDER_ROLE / "tasks/configure/00_validate.yml").read_text()
+    )
+    check = next(
+        t for t in tasks if t["name"] == "Verify dedicated account ownership, permissions, and path"
+    )
+    home = {"stat": {"mode": mode}}
+    facts: dict[str, Any] = {"desktop_commander_home_status": home}
+    if acl is not None:
+        facts["desktop_commander_home_acl"] = {"stdout_lines": acl}
+    play = [
+        {
+            "hosts": "localhost",
+            "connection": "local",
+            "gather_facts": False,
+            "vars": {**facts, **check["vars"]},
+            "tasks": [
+                {
+                    "name": "mode rule",
+                    "ansible.builtin.assert": {"that": [check["ansible.builtin.assert"]["that"][-1]]},
+                }
+            ],
+        }
+    ]
+    path = tmp_path / "play.yml"
+    path.write_text(yaml.safe_dump(play))
+    result = subprocess.run(
+        [playbook_bin, "-i", "localhost,", str(path)],
+        check=False,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "ANSIBLE_NOCOWS": "1", "ANSIBLE_LOCALHOST_WARNING": "0"},
+    )
+    assert (result.returncode == 0) is accepted, result.stdout[-2000:]
+
+
+def test_ansible_toolchain_is_opt_in_and_hash_locked() -> None:
+    context = desktop_commander_context()
+    assert context["desktop_commander_install_ansible"] is False
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "ansible_toolchain" not in disabled
+    context["desktop_commander_install_ansible"] = True
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY ansible_toolchain/ /opt/cookscodeinc/ansible-toolchain/" in enabled
+    assert "--require-hashes -r /opt/cookscodeinc/ansible-toolchain/" in enabled
+    assert '= "2.19.15"' in enabled
+    for secret in (
+        "ansible_vault_password",
+        "vault_password_file",
+        "--vault-",
+        "id_rsa",
+        "id_ed25519",
+        "--inventory",
+    ):
+        assert secret not in enabled.lower()
+    lock = DESKTOP_COMMANDER_ROLE / "files/ansible_toolchain/requirements.lock"
+    lines = [line for line in lock.read_text().splitlines() if line.strip()]
+    assert lines
+    for line in lines:
+        name, _, rest = line.partition("==")
+        assert name and "--hash=sha256:" in rest, line
+    pins = {
+        line.split("==")[0].lower(): line.split("==")[1].split()[0] for line in lines
+    }
+    assert pins["ansible-core"] == "2.19.15"
+    assert pins["ansible-lint"] == "26.11.1"
+
+
 def test_website_verification_toolchain_is_opt_in() -> None:
     """Keep web testing optional and preserve the sandbox."""
     context = desktop_commander_context()
@@ -520,3 +703,114 @@ def test_website_verification_toolchain_is_opt_in() -> None:
     assert service["security_opt"] == ["no-new-privileges:true"]
     assert len(service["volumes"]) == 1
     assert "noexec" in service["tmpfs"][0]
+
+
+def test_deepseek_harness_is_opt_in_and_integrity_locked() -> None:
+    context = desktop_commander_context()
+    assert context["desktop_commander_install_deepseek"] is False
+    assert context["desktop_commander_deepseek_provider"] == "api"
+    disabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY deepseek_cli/" not in disabled
+    assert "NARB_DISABLE_NATIVE_CACHE" not in disabled
+    context.update(
+        desktop_commander_install_deepseek=True,
+        desktop_commander_deepseek_api_key="sk-synthetic-deepseek-key",
+    )
+    enabled = render_template(DESKTOP_COMMANDER_ROLE, "Dockerfile.j2", context)
+    assert "COPY deepseek_cli/" in enabled
+    assert "npm ci --ignore-scripts --omit=dev --no-audit --no-fund" in enabled
+    assert '= "0.2.2-rc.5"' in enabled
+    assert 'ENV NARB_DISABLE_NATIVE_CACHE="1"' in enabled
+    compose = render_template(DESKTOP_COMMANDER_ROLE, "compose.yml.j2", context)
+    assert "sk-synthetic-deepseek-key" not in enabled + compose
+    source = DESKTOP_COMMANDER_ROLE / "files/deepseek_cli"
+    package = json.loads((source / "package.json").read_text())
+    lock = json.loads((source / "package-lock.json").read_text())
+    assert package["dependencies"] == {"@deepseek-ai/dsh": "0.2.2-rc.5"}
+    assert lock["packages"][""]["dependencies"] == package["dependencies"]
+    for name, record in lock["packages"].items():
+        if name:
+            assert record["integrity"].startswith("sha512-")
+            assert record["resolved"].startswith("https://registry.npmjs.org/")
+
+
+@pytest.mark.parametrize("provider", ["api", "ollama"])
+def test_deepseek_patch_selects_the_model_route(provider: str) -> None:
+    context = desktop_commander_context()
+    context.update(
+        desktop_commander_deepseek_provider=provider,
+        desktop_commander_deepseek_ollama_url="http://ollama:11434/v1",
+        desktop_commander_deepseek_ollama_model="deepseek-r1:14b",
+    )
+    patch = yaml.safe_load(render_template(DESKTOP_COMMANDER_ROLE, "deepseek.cordis.patch.yml.j2", context))
+    assert isinstance(patch, list)
+    if provider == "api":
+        assert patch == []
+        return
+    entries = {entry["id"]: entry["config"] for entry in patch}
+    route = entries["llm-pi-ai"]["providers"]["ollama"]
+    assert route["baseURL"] == "http://ollama:11434/v1"
+    assert route["api"] == "openai-completions"
+    assert route["apiKeyEnv"] == "OLLAMA_API_KEY"
+    assert route["models"] == [{"id": "deepseek-r1:14b"}]
+    assert entries["agent-default-model"] == {"provider": "ollama", "model": "deepseek-r1:14b"}
+
+
+def test_deepseek_credentials_task_is_redacted() -> None:
+    tasks = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "tasks/configure/06_deepseek.yml").read_text())
+    invocation = tasks[0]["community.docker.docker_container_exec"]
+    assert tasks[0]["no_log"] is True
+    assert "stdin" in invocation
+    assert "env" not in invocation
+    assert invocation["argv"][-1] == "/opt/cookscodeinc/deepseek-cli/configure.py"
+    specs = yaml.safe_load((DESKTOP_COMMANDER_ROLE / "meta/argument_specs.yml").read_text())
+    options = specs["argument_specs"]["main"]["options"]
+    assert options["desktop_commander_deepseek_api_key"]["no_log"] is True
+
+
+def run_deepseek_configure(home: Path, request: dict[str, Any]) -> list[str]:
+    result = subprocess.run(
+        [sys.executable, "-I", str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py")],
+        input=json.dumps(request),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "HOME": str(home)},
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout.splitlines()
+
+
+def test_deepseek_configure_updates_only_managed_values(tmp_path: Path) -> None:
+    dsh = tmp_path / ".dsh"
+    dsh.mkdir(mode=0o700)
+    (dsh / ".env").write_text("KEEP_ME=1\nexport DEEPSEEK_API_KEY=old\n")
+    first = run_deepseek_configure(
+        tmp_path, {"patch": "[]\n", "set": {"DEEPSEEK_API_KEY": "sk-new"}, "unset": ["OLLAMA_API_KEY"]}
+    )
+    assert first == ["changed", "api-key-configured=true"]
+    assert (dsh / ".env").read_text() == "KEEP_ME=1\nDEEPSEEK_API_KEY=sk-new\n"
+    assert (dsh / "cordis.patch.yml").read_text() == "[]\n"
+    assert (dsh / ".env").stat().st_mode & 0o777 == 0o600
+    again = run_deepseek_configure(tmp_path, {"patch": "[]\n", "set": {}, "unset": ["OLLAMA_API_KEY"]})
+    assert again == ["ok", "api-key-configured=true"]
+    assert "sk-new" not in "".join(first + again)
+
+
+def test_deepseek_configure_refuses_symlinked_files(tmp_path: Path) -> None:
+    dsh = tmp_path / ".dsh"
+    dsh.mkdir(mode=0o700)
+    target = tmp_path / "elsewhere"
+    target.write_text("untouched\n")
+    (dsh / "cordis.patch.yml").symlink_to(target)
+    result = subprocess.run(
+        [sys.executable, "-I", str(DESKTOP_COMMANDER_ROLE / "files/deepseek_cli/configure.py")],
+        input=json.dumps({"patch": "[]\n"}),
+        capture_output=True,
+        text=True,
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "cannot be opened safely" in result.stderr
+    assert target.read_text() == "untouched\n"

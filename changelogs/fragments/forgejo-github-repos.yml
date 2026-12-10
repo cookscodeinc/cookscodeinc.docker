@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    forgejo - new ``files/github_repos.py``: makes the GitHub repositories match the Forgejo repository list
+    (renames from ``previous_names``, transfers from ``previous_owner``, creates missing ones private by default,
+    refuses when both names exist). Plan by default, ``--apply`` changes; never deletes, pushes or changes
+    visibility. Run through ansible-config's bin/github-repos with the owner's gh login.

@@ -73,6 +73,7 @@ The development image includes the following toolsets:
 | Validation | ShellCheck, yamllint |
 | Databases | SQLite CLI and development libraries |
 | File management | rsync, zip, unzip, xz-utils |
+| OCR | Tesseract with English and Spanish language data (`tesseract-ocr`, `-eng`, `-spa`) |
 
 The image creates a non-root `chat-gpt` account matching the host account's
 UID and GID. Conflicting account identifiers cause the build to fail.
@@ -236,6 +237,20 @@ other applications may still depend on it.
 | `desktop_commander_build_development_image` | bool | Build a local image with development utilities. | `false` |
 | `desktop_commander_development_image` | str | Local development image name and tag. | `desktop-commander-development:local` |
 | `desktop_commander_install_codex` | bool | Install the locked Codex CLI in the development image. | `false` |
+| `desktop_commander_install_claude_code` | bool | Install the locked Claude Code CLI in the development image. | `false` |
+| `desktop_commander_claude_code_auth_required` | bool | Verify an existing Claude subscription login after installation. | `false` |
+| `desktop_commander_claude_code_enrollment_approved` | bool | Explicit approval for the standalone owner `claude_enroll` entry. | `false` |
+| `desktop_commander_codex_auth_required` | bool | Verify an existing subscription login after installation. | `false` |
+| `desktop_commander_codex_enrollment_approved` | bool | Explicit approval for the standalone owner enrollment entry. | `false` |
+| `desktop_commander_install_deepseek` | bool | Install the locked DeepSeek Harness (`dsh`) CLI in the development image. | `false` |
+| `desktop_commander_install_ansible` | bool | Install the hash-locked Ansible toolchain of the native CI image in the development image. | `false` |
+| `desktop_commander_install_rust` | bool | Install the native CI image's Rust toolchain (1.100.1) in the development image. | `false` |
+| `desktop_commander_install_rsvg` | bool | Install `rsvg-convert` (Debian `librsvg2-bin`) in the development image. | `false` |
+| `desktop_commander_install_gtk_dev` | bool | Install the GTK 4 and libadwaita development files in the development image. | `false` |
+| `desktop_commander_deepseek_provider` | str | `api` (paid DeepSeek API) or `ollama` (local Ollama server). | `api` |
+| `desktop_commander_deepseek_api_key` | str | Vault-managed DeepSeek API key; empty keeps the existing key. | `""` |
+| `desktop_commander_deepseek_ollama_url` | str | Ollama OpenAI-compatible endpoint ending in `/v1`. | `""` |
+| `desktop_commander_deepseek_ollama_model` | str | Ollama model tag used by default. | `""` |
 | `desktop_commander_install_web_test_tools` | bool | Install Ruby, Bundler, and Chromium for website verification. | `false` |
 | `desktop_commander_manage_git` | bool | Manage persistent Git configuration. | `false` |
 | `desktop_commander_git_user_name` | str | Git commit author name. | `""` |
@@ -776,6 +791,107 @@ provider routing and scoped task inputs. The operator-only Git commit/push
 and review workflow remains unchanged.
 
 
+### Optional Claude Code
+
+Set `desktop_commander_build_development_image: true` and
+`desktop_commander_install_claude_code: true` to install Claude Code
+2.1.337 from `files/claude_code/`. The npm lock records the integrity of the
+package and of its per-platform native binaries. Installation disables
+lifecycle scripts, so the image links the native binary for the image's
+architecture (amd64 or arm64) itself instead of running the package's
+postinstall step. `DISABLE_UPDATES=1` keeps the CLI's own updater off: the
+version changes only through this lock. Ansible checks the installed version
+as part of deployment. No API key, OAuth token or account login is put in the
+image; sign in with the `claude_enroll` entry below.
+
+### Optional Ansible toolchain
+
+Set `desktop_commander_build_development_image: true` and
+`desktop_commander_install_ansible: true` to install the Ansible toolchain
+of the native Forgejo CI image (ansible-core 2.19.15, ansible-lint 26.11.1,
+pytest and molecule) from `files/ansible_toolchain/requirements.lock`, with
+every package hash-verified. Agents can then syntax-check, lint and test
+playbooks, roles and collections locally with the same versions CI uses.
+The image adds no inventory, SSH keys, Vault password or other credentials,
+so installing it gives the container no new access to other hosts; the
+container's existing network and privilege limits still apply. Ansible checks the
+installed version as part of deployment. Keep the lock identical to the CI
+image's lock when either is upgraded.
+
+### Optional Rust toolchain
+
+Set `desktop_commander_build_development_image: true` and
+`desktop_commander_install_rust: true` to install the Rust toolchain of the
+native CI image: Rust 1.100.1 (rustc, cargo, the standard library, clippy and
+rustfmt) from the official standalone tarball, checked against the sha256 the
+Rust project publishes in `channel-rust-1.100.1.toml`, into `/opt/rust` with
+the commands linked into `/usr/local/bin`. amd64 and arm64 are supported.
+There is no rustup: a project's `rust-toolchain.toml` is not acted on, so keep
+this version in step with the CI image. Cargo keeps its registry, downloads and
+caches in the agent home (`~/.cargo`), and build output goes to each project's
+`target/` folder there, so neither is lost when the container is replaced.
+Ansible checks the version on deploy.
+
+### Optional rsvg-convert
+
+`desktop_commander_install_rsvg: true` installs `rsvg-convert` from the Debian
+package `librsvg2-bin`, to render SVG files such as application icons to PNG.
+
+### Optional GTK 4 and libadwaita development files
+
+`desktop_commander_install_gtk_dev: true` installs the Debian Bookworm
+development packages `libgtk-4-dev` and `libadwaita-1-dev` (GTK 4.8,
+libadwaita 1.2), so Rust desktop apps built with gtk4-rs (`v4_8`) and
+libadwaita (`v1_2`) compile and link in the container. The container has no
+display, so it builds and tests these apps but does not show their windows.
+
+### Optional DeepSeek Harness
+
+Claude and ChatGPT reach this container from their own apps through the
+Remote Desktop Commander connector, so they need nothing installed here.
+DeepSeek's chat app has no connector support, so DeepSeek works like Codex
+instead: its own agent CLI, DeepSeek Harness (`dsh`), runs inside the
+container and works directly on `/home/chat-gpt`.
+
+Set `desktop_commander_build_development_image: true` and
+`desktop_commander_install_deepseek: true` to install `dsh` 0.2.2-rc.5
+(a developer-preview release; expect breaking changes on upgrade). The npm
+lock records package integrity and installation disables lifecycle
+scripts. The prebuilt native add-ons load in place because the image sets
+`NARB_DISABLE_NATIVE_CACHE=1`; dsh's default cache copies them to `/tmp`,
+which is mounted `noexec` here. The install adds roughly 1.3 GB to the image.
+
+Choose the model route with `desktop_commander_deepseek_provider`:
+
+- `api`: the paid DeepSeek API (`deepseek-flash` by default). Put the key in
+  Vault as `desktop_commander_deepseek_api_key`; the role writes it to
+  `~/.dsh/.env` (mode 0600) as the dedicated user. An empty value keeps
+  whatever key is already there, including one saved from the dsh settings.
+- `ollama`: a local model, free to run. Set
+  `desktop_commander_deepseek_ollama_url` (for example
+  `http://ollama:11434/v1` over `desktop_commander_shared_network`) and
+  `desktop_commander_deepseek_ollama_model` (for example `deepseek-r1:14b`,
+  pulled in Ollama first). The role adds a keyless `ollama` provider with a
+  placeholder `OLLAMA_API_KEY`, because the OpenAI-compatible client
+  requires one.
+
+Ansible owns `~/.dsh/cordis.patch.yml`; changes saved from dsh's own
+settings go to `~/.dsh/profiles/<profile>/cordis.patch.yml`. Any key in the
+container is readable by every agent that can run commands there, including
+remote Desktop Commander sessions, so use a key with a spending limit.
+
+Run it from a shell in the container, for example through Remote Desktop
+Commander or `docker exec -it -u chat-gpt desktop-commander bash`:
+
+```sh
+dsh headless "summarize the README in this folder"   # one task, then exit
+dsh tui                                             # interactive terminal UI
+```
+
+`dsh web` listens on 127.0.0.1:3080 inside the container only; no port is
+published.
+
+
 ### Optional website verification tools
 
 Set `desktop_commander_install_web_test_tools: true` with
@@ -795,3 +911,50 @@ available. Use an independently accepted isolated browser test worker for
 rendering. Full project-specific Jekyll builds also require verification. Do not
 disable Chromium's sandbox, mount the Docker socket, add privileges, or
 relax the existing container security settings to make tests pass.
+
+
+### Managed Codex subscription enrollment
+
+The existing development container can be enrolled using the standalone
+`codex_enroll` role entry. Invoke it on the actual managed host with
+`connection: local`, the dedicated inventory host, and
+`desktop_commander_codex_enrollment_approved: true`. The operator must
+complete the official browser device consent once. Before invoking the
+playbook from an interactive shell, export `CODEX_ENROLL_TTY="$(tty)"`.
+Ansible workers detach from their controlling terminal, so the action
+validates the operator-owned terminal and sends native CLI output there;
+no interactive container TTY is required. Device codes and token contents never
+enter task results or role variables. The existing private persistent
+home retains the CLI-managed login across container replacement.
+An existing ChatGPT login is unchanged; an API-key login is refused,
+not replaced. No API key is created or used.
+
+Enrollment is distinct from inference acceptance. The role does not
+relax the existing container or guest sandbox, copy authentication files
+between identities, or claim a successful delegated assignment.
+
+### Managed Claude Code subscription sign-in
+
+Sign the existing development container in to the owner's Claude
+subscription with the standalone `claude_enroll` role entry. Invoke it on the
+actual managed host with `connection: local`, the dedicated inventory host,
+`desktop_commander_install_claude_code: true` and
+`desktop_commander_claude_code_enrollment_approved: true`. Before invoking
+the playbook from an interactive shell, export `CLAUDE_ENROLL_TTY="$(tty)"`.
+The action runs `claude auth login --claudeai` as the dedicated container
+user with that terminal for input and output: open the printed link in a
+browser, approve, and paste the code back if the page shows one. Links,
+codes and credentials never enter task results or role variables.
+
+The login is stored by the CLI in the dedicated user's persistent home
+(`/home/chat-gpt/.claude`, mode `0600`), so it survives container
+replacement. An existing subscription login is left unchanged; an API-key,
+API-key-helper or third-party-provider login is refused, not replaced. When
+the login expires, run the same entry again to renew it. Set
+`desktop_commander_claude_code_auth_required: true` to make deployment fail
+until the runtime is signed in.
+
+Signing in lets agents in the container run Claude Code, including
+non-interactive runs (`claude -p`), with the owner's subscription; their
+use counts against that subscription. The role does not relax the container
+sandbox or copy authentication files between identities.

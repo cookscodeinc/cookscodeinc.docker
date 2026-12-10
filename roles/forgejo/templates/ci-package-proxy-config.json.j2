@@ -1,0 +1,9 @@
+{{ {
+  "listen_address": forgejo_ci_proxy_network.host_ip,
+  "listen_port": forgejo_ci_package_proxy_port | int,
+  "allowed_clients": [forgejo_ci_proxy_network.guest_ip],
+  "allowed_hosts": forgejo_ci_package_proxy_allowed_hosts | map('lower') | list,
+  "allowed_ports": [443],
+  "max_clients": forgejo_ci_package_proxy_max_clients | int,
+  "idle_timeout": forgejo_ci_package_proxy_idle_timeout | int
+} | to_nice_json }}

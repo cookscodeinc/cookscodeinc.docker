@@ -1,0 +1,141 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+forgejo_directory:
+  base: "{{ forgejo_base_dir | default('/opt/forgejo') }}"
+forgejo_file:
+  compose: "{{ forgejo_directory.base }}/compose.yml"
+  marker: "{{ forgejo_directory.base }}/.cookscodeinc-managed"
+forgejo_github_sync_paths:
+  install: "/opt/cookscodeinc-forgejo-github-sync"
+  config: "/etc/cookscodeinc-forgejo-github-sync"
+  state: "/var/lib/cookscodeinc-forgejo-github-sync"
+forgejo_ci_package_proxy_paths:
+  install: "/opt/cookscodeinc-forgejo-ci-package-proxy"
+  config: "/etc/cookscodeinc-forgejo-ci-package-proxy"
+
+# ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
+# Tags of the relay's two accept rules in the guest's guard (files/relay_guard.py).
+__forgejo_ci_runner_relay_tags: ["forgejo-ci-relay-request", "forgejo-ci-relay-reply"]
+# The guest's guard table, named as cookscodeinc.utils.libvirt_network names it for the bridge scope.
+__forgejo_ci_runner_guard_table: "{{ 'cookscodeinc_agent_guard_' ~ (forgejo_ci_runner_bridge | replace('-', '_')) }}"
+# Every accept rule other helpers may add to the guard: kept when the guard is saved for reboots.
+__forgejo_ci_runner_extra_comments: "{{ __forgejo_ci_runner_relay_tags + forgejo_ci_runner_guard_extra_comments }}"
+# Ports that must listen on the host's bridge address: the relay, and the package proxy when it is managed.
+__forgejo_ci_runner_ports: >-
+  {{ [forgejo_ci_runner_relay_port] + ([forgejo_ci_runner_proxy_port] if forgejo_ci_runner_proxy_guard else []) }}
+# Message for a change that needs the host's libvirt lifecycle transaction (lock held by the caller).
+__forgejo_ci_runner_lock_message: >-
+  This change to {{ forgejo_ci_runner_guest_name }} (start, network recovery, or saving its network and guard for
+  reboots) runs only inside the host's libvirt lifecycle transaction, which holds the lock
+  /run/cookscodeinc-libvirt-lifecycle/host.lock (the boot-time VM recovery does). Nothing was changed. Run the
+  host's VM recovery for this guest, then run this play again.
+
+# ci_image entry point (moved from cookscodeinc.ai.ci_image).
+# Toolchains this role can install (files/installers/<name>.sh) and how each one is proven in the new image.
+# "{version}" is replaced with the toolchain's version.
+__forgejo_ci_image_installers:
+  rust:
+    command: "rustc --version && cargo --version && cargo clippy --version && rustfmt --version"
+    expect: ["rustc {version}", "cargo {version}", "clippy", "rustfmt"]
+  actionlint:
+    command: "actionlint -version"
+    expect: ["{version}"]
+  hadolint:
+    command: "hadolint --version"
+    expect: ["{version}"]
+  git-cliff:
+    command: "git-cliff --version"
+    expect: ["git-cliff {version}"]
+  # A source archive for flatpak-builder --extra-sources=/opt/flatpak-sources (no program; listed by name).
+  flatpak-source:
+    command: "find /opt/flatpak-sources/downloads -type f"
+    expect: ["{version}"]
+  # A Debian package, installed with the others by install-toolchains.sh (its version is listed by dpkg).
+  debian-package:
+    command: "dpkg-query -W -f '${Package} ${Version}\\n'"
+    expect: ["{version}"]
+
+# A toolchain checksum in ansible.builtin.get_url form, "<algorithm>:<hex>" (a bare hex value means sha256),
+# after normalising with __forgejo_ci_image_checksum_default.
+__forgejo_ci_image_checksum_default: ["^([0-9a-f]+)$", "sha256:\\1"]
+__forgejo_ci_image_checksum: "^(sha256:[0-9a-f]{64}|sha384:[0-9a-f]{96}|sha512:[0-9a-f]{128})$"
+
+# A toolchain's plain file name: no path, no leading dot or tilde. "~" occurs in Debian version numbers
+# (libwine_10.0~repack-6_amd64.deb); file names are only used as module paths and quoted shell arguments.
+__forgejo_ci_image_file_name: "^[A-Za-z0-9][A-Za-z0-9._+~-]*$"
+
+# A registry reference pinned by digest (what from_pull accepts).
+__forgejo_ci_image_pinned: "^[a-z0-9]+([._/-][a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$"
+
+# What a pinned base import compares between controller and guest (docker image inspect --format): the layer diff
+# IDs, OS/architecture and image config. These survive docker save/load; image IDs do not (classic vs containerd).
+__forgejo_ci_image_content: "{% raw %}{{json .RootFS.Layers}} {{.Os}}/{{.Architecture}} {{json .Config}}{% endraw %}"
+
+# docker image inspect format for the base's default user, and whether to run installers as root and restore it.
+__forgejo_ci_image_user_format: "{% raw %}{{.Config.User}}{% endraw %}"
+__forgejo_ci_image_keep_user: >-
+  {{ (__forgejo_ci_image_base_user.stdout | default("") | trim) not in ["", "root", "0", "0:0", "root:root"] }}
+
+# ci_guest_identity entry point (moved from cookscodeinc.ai.ci_guest_identity).
+# Derived values; set the forgejo_ci_guest_identity_* defaults instead.
+__forgejo_ci_guest_identity_dir: "{{ forgejo_ci_guest_identity_dir | expanduser }}"
+__forgejo_ci_guest_identity_key: "{{ __forgejo_ci_guest_identity_dir }}/{{ forgejo_ci_guest_identity_key_name }}"
+__forgejo_ci_guest_identity_next_key: "{{ __forgejo_ci_guest_identity_key }}.next"
+__forgejo_ci_guest_identity_known_hosts: "{{ __forgejo_ci_guest_identity_dir }}/known_hosts"
+# Exactly one key, this guest's pinned host key, no agent, no user ssh config, never prompt.
+__forgejo_ci_guest_identity_ssh_options:
+  - "-F"
+  - "/dev/null"
+  - "-o"
+  - "IdentitiesOnly=yes"
+  - "-o"
+  - "IdentityAgent=none"
+  - "-o"
+  - "BatchMode=yes"
+  - "-o"
+  - "PasswordAuthentication=no"
+  - "-o"
+  - "StrictHostKeyChecking=yes"
+  - "-o"
+  - "UserKnownHostsFile={{ __forgejo_ci_guest_identity_known_hosts }}"
+  - "-o"
+  - "GlobalKnownHostsFile=/dev/null"
+  - "-o"
+  - "HostKeyAlgorithms=ssh-ed25519"
+  - "-o"
+  - "ForwardAgent=no"
+  - "-o"
+  - "ClearAllForwardings=yes"
+  - "-o"
+  - "ConnectTimeout={{ forgejo_ci_guest_identity_connect_timeout }}"
+# Every previous administrator access that must be refused: the listed ones plus the bootstrap access when set.
+__forgejo_ci_guest_identity_refused: >-
+  {{ (forgejo_ci_guest_identity_refused_access
+      + ([{"key_file": forgejo_ci_guest_identity_bootstrap_key_file}]
+         if forgejo_ci_guest_identity_bootstrap_key_file | length > 0 else [])
+      + ([{"inventory": forgejo_ci_guest_identity_bootstrap_inventory, "host": forgejo_ci_guest_identity_bootstrap_host,
+           "config": forgejo_ci_guest_identity_bootstrap_config, "vars_file": forgejo_ci_guest_identity_bootstrap_vars_file,
+           "vault_password_file": forgejo_ci_guest_identity_bootstrap_vault_password_file}]
+         if forgejo_ci_guest_identity_bootstrap_inventory | length > 0 else [])) | unique }}
+# The address as it appears in known_hosts ([address]:port for a non-standard port).
+__forgejo_ci_guest_identity_known_name: >-
+  {{ forgejo_ci_guest_identity_guest_address if forgejo_ci_guest_identity_guest_port | int == 22
+     else '[' ~ forgejo_ci_guest_identity_guest_address ~ ']:' ~ forgejo_ci_guest_identity_guest_port }}
+
+# ci_read_credentials entry point (moved from cookscodeinc.ai.forgejo_ci_read_credentials).
+__forgejo_ci_read_credentials_api: "{{ forgejo_ci_read_credentials_url }}/api/v1"
+__forgejo_ci_read_credentials_full_name: "^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$"
+# Forgejo refuses secret names with these prefixes.
+__forgejo_ci_read_credentials_secret_name: "^(?!(GITHUB_|GITEA_|FORGEJO_))[A-Za-z_][A-Za-z0-9_]*$"
+# Managed tokens are named read-<unix time of issue>; the proof token is read-probe.
+__forgejo_ci_read_credentials_token_name: "^read-[0-9]+$"
+__forgejo_ci_read_credentials_probe: "read-probe"
+# Seconds since the epoch (UTC), for token names and rotation age.
+__forgejo_ci_read_credentials_now: >-
+  {{ ((now(utc=true) - ('1970-01-01' | to_datetime('%Y-%m-%d'))).total_seconds()) | int }}
+
+# admin_session entry point (moved from cookscodeinc.ai.forgejo_admin_session).
+# Usernames from `forgejo admin user list` (a header line, then ID, Username, Email, ... per row).
+__forgejo_admin_session_names: >-
+  {{ __forgejo_admin_session_admins.stdout_lines[1:] | map('split') | select | map(attribute='1') | list }}

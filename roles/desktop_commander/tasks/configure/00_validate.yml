@@ -34,6 +34,39 @@
     fail_msg: "Codex CLI installation requires the development image."
   when: desktop_commander_install_codex | bool
 
+- name: "Require the development image for the pinned Claude Code CLI"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Claude Code installation requires the development image."
+  when: desktop_commander_install_claude_code | bool
+
+- name: "Require the development image for the optional build tools"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Rust, rsvg-convert and GTK development files require the development image."
+  when: >-
+    desktop_commander_install_rust | bool
+    or desktop_commander_install_rsvg | bool
+    or desktop_commander_install_gtk_dev | bool
+
+- name: "Validate the optional DeepSeek Harness configuration"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+      - desktop_commander_deepseek_provider in ["api", "ollama"]
+      - desktop_commander_deepseek_api_key is match("^[A-Za-z0-9._-]*$")
+      - >-
+        desktop_commander_deepseek_provider != "ollama"
+        or (desktop_commander_deepseek_ollama_url is match("^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?/v1$")
+            and desktop_commander_deepseek_ollama_model is match("^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"))
+    fail_msg: >-
+      DeepSeek Harness requires the development image, provider "api" or "ollama",
+      and for Ollama an endpoint ending in /v1 plus a model tag.
+  when: desktop_commander_install_deepseek | bool
+  no_log: true
+
 - name: "Require the development image for website testing tools"
   ansible.builtin.assert:
     that:
@@ -104,6 +137,21 @@
   register: desktop_commander_home_status
   become: true
 
+# A traverse-only ACL entry (for example the owner's inbox access) shows up as
+# mode 0710: stat reports the ACL mask in the group bits. Accept it only when
+# every ACL entry grants nothing beyond traversal to a named user.
+- name: "Read the dedicated home ACL when the mode shows an ACL mask"
+  ansible.builtin.command:
+    argv:
+      - "getfacl"
+      - "--omit-header"
+      - "--absolute-names"
+      - "{{ desktop_commander_host_home }}"
+  register: desktop_commander_home_acl
+  changed_when: false
+  when: desktop_commander_home_status.stat.mode | default("") == "0710"
+  become: true
+
 - name: "Verify dedicated account ownership, permissions, and path"
   ansible.builtin.assert:
     that:
@@ -114,8 +162,22 @@
       - desktop_commander_home_status.stat.isdir | default(false)
       - not (desktop_commander_home_status.stat.islnk | default(false))
       - desktop_commander_home_status.stat.pw_name | default("") == desktop_commander_system_user
-      - desktop_commander_home_status.stat.mode | default("") == "0700"
-    fail_msg: "The dedicated home must exist, belong to chat-gpt, and have mode 0700."
+      - >-
+        desktop_commander_home_status.stat.mode | default("") == "0700"
+        or (desktop_commander_home_status.stat.mode | default("") == "0710"
+            and desktop_commander_home_acl_entries | length > 0
+            and (desktop_commander_home_acl_entries
+                 | reject('in', ['user::rwx', 'group::---', 'mask::--x', 'other::---'])
+                 | reject('match', '^user:[^:]+:--x$') | list | length) == 0
+            and (desktop_commander_home_acl_entries
+                 | select('match', '^user:[^:]+:--x$') | list | length) > 0)
+    fail_msg: >-
+      The dedicated home must exist, belong to chat-gpt, and have mode 0700, or 0710 only through
+      traverse-only (--x) ACL entries for named users.
+  vars:
+    desktop_commander_home_acl_entries: >-
+      {{ (desktop_commander_home_acl.stdout_lines | default([]))
+         | map('trim') | reject('equalto', '') | list }}
 
 # Docker Compose bind mounts include nested host mounts by default. Reject
 # nested mount points instead of accidentally exposing extra host filesystems.
@@ -150,3 +212,15 @@
       - "Git management enabled: {{ desktop_commander_manage_git }}"
       - "GitHub CLI management enabled: {{ desktop_commander_manage_gh }}"
   when: desktop_commander_debug_mode | bool
+
+- name: "Require the Codex runtime when subscription authentication is required"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_codex | bool
+  when: desktop_commander_codex_auth_required | bool
+
+- name: "Require the Claude Code runtime when subscription authentication is required"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_claude_code | bool
+  when: desktop_commander_claude_code_auth_required | bool

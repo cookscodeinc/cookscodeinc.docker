@@ -24,6 +24,20 @@ desktop_commander_restart_policy: "unless-stopped"
 desktop_commander_build_development_image: false
 desktop_commander_development_image: "desktop-commander-development:local"
 desktop_commander_install_codex: false
+desktop_commander_codex_auth_required: false
+desktop_commander_codex_enrollment_approved: false
+desktop_commander_install_claude_code: false
+desktop_commander_claude_code_auth_required: false
+desktop_commander_claude_code_enrollment_approved: false
+desktop_commander_install_deepseek: false
+desktop_commander_install_ansible: false
+desktop_commander_install_rust: false
+desktop_commander_install_rsvg: false
+desktop_commander_install_gtk_dev: false
+desktop_commander_deepseek_provider: "api"
+desktop_commander_deepseek_api_key: ""
+desktop_commander_deepseek_ollama_url: ""
+desktop_commander_deepseek_ollama_model: ""
 desktop_commander_install_web_test_tools: false
 
 # ---------------------------------------------------------------------------

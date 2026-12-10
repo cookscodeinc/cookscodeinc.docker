@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs against the CI guest (Docker, become). Downloads and base imports happen on the controller
+# (delegate_to: localhost). Every image is validated before anything changes.
+- name: "Require a usable image list"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_image_images | length > 0
+      - forgejo_ci_image_images | map(attribute="name") | unique | list | length == forgejo_ci_image_images | length
+    fail_msg: "Set forgejo_ci_image_images (at least one image; every name unique)."
+    quiet: true
+
+- name: "Require usable settings for each image"
+  ansible.builtin.assert:
+    that:
+      - __ci_image.name | default("") | length > 0
+      - __ci_image.from | default("") | length > 0
+      - __ci_image.name != __ci_image.from
+      - __ci_image.state | default("present") in ["present", "absent", "teardown"]
+      - __ci_image.from_pull is not defined or __ci_image.from_pull is match(__forgejo_ci_image_pinned)
+      - __ci_toolchains | map(attribute="name") | reject("in", __forgejo_ci_image_installers) | list | length == 0
+      - __ci_toolchains | map(attribute="checksum") | map("regex_replace", *__forgejo_ci_image_checksum_default)
+        | select("match", __forgejo_ci_image_checksum) | list | length == __ci_toolchains | length
+      - __ci_toolchains | map(attribute="url") | select("match", "^https://") | list | length
+        == __ci_toolchains | length
+      - __ci_toolchains | map(attribute="file") | select("match", __forgejo_ci_image_file_name) | list | length
+        == __ci_toolchains | length
+      - __ci_toolchains | map(attribute="file") | unique | list | length == __ci_toolchains | length
+      - __ci_toolchains | map(attribute="version") | map("string") | select | list | length
+        == __ci_toolchains | length
+    fail_msg: >-
+      {{ __ci_image.name | default('(unnamed image)') }}: set name and a different from; from_pull, if set, must be
+      pinned by digest (repo[:tag]@sha256:...); each toolchain needs a supported name
+      ({{ __forgejo_ci_image_installers | list | join(', ') }}), a version, an https url, a plain unique file name
+      (a letter or digit, then also . _ + ~ -) and a checksum (sha256:, sha384: or sha512: and its hex digest;
+      a bare digest is sha256);
+      state is present, absent or teardown.
+    quiet: true
+  vars:
+    __ci_toolchains: "{{ __ci_image.toolchains | default([]) }}"
+  loop: "{{ forgejo_ci_image_images }}"
+  loop_control:
+    loop_var: "__ci_image"
+    label: "{{ __ci_image.name | default('?') }}"
+
+- name: "Start a fresh plan"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_plan: []
+
+- name: "Work out each image's lifecycle and the bases still needed"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_plan: >-
+      {{ __forgejo_ci_image_plan
+         + [__ci_image | combine({"state": __ci_image.state | default("present")
+                                  if forgejo_ci_image_state == "present" else forgejo_ci_image_state})] }}
+  loop: "{{ forgejo_ci_image_images }}"
+  loop_control:
+    loop_var: "__ci_image"
+    label: "{{ __ci_image.name }}"
+
+- name: "Record the bases that present images still use"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_bases_in_use: >-
+      {{ __forgejo_ci_image_plan | selectattr("state", "equalto", "present") | map(attribute="from") | list }}
+
+- name: "Build or keep each present image"
+  ansible.builtin.include_tasks: "ci_image/state/install.yml"
+  loop: "{{ __forgejo_ci_image_plan | selectattr('state', 'equalto', 'present') | list }}"
+  loop_control:
+    loop_var: "__ci_image"
+    label: "{{ __ci_image.name }}"
+
+- name: "Remove each absent image tag"
+  ansible.builtin.include_tasks: "ci_image/state/uninstall.yml"
+  loop: >-
+    {{ __forgejo_ci_image_plan | selectattr("state", "in", ["absent", "teardown"]) | list }}
+  loop_control:
+    loop_var: "__ci_image"
+    label: "{{ __ci_image.name }}"
+
+- name: "Also remove the controller's downloads of torn-down images"
+  ansible.builtin.include_tasks: "ci_image/state/teardown.yml"
+  loop: "{{ __forgejo_ci_image_plan | selectattr('state', 'equalto', 'teardown') | list }}"
+  loop_control:
+    loop_var: "__ci_image"
+    label: "{{ __ci_image.name }}"

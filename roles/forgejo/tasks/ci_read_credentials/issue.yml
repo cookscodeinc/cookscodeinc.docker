@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Issue token __forgejo_ci_read_credentials_name for __credential.user: scope read:repository, limited to the listed
+# repositories. Result in __forgejo_ci_read_credentials_issued (json.sha1 is the value; never logged).
+- name: "Issue token {{ __forgejo_ci_read_credentials_name }}"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/users/{{ __credential.user }}/tokens"
+    method: "POST"
+    url_username: "{{ __credential.user }}"
+    url_password: "{{ __forgejo_ci_read_credentials_password }}"
+    body_format: "json"
+    body:
+      name: "{{ __forgejo_ci_read_credentials_name }}"
+      scopes: ["read:repository"]
+      # Names are checked against [A-Za-z0-9._-], so they are safe inside JSON.
+      repositories: >-
+        {{ __credential.reads | map('regex_replace', '^', '{"owner": "') | map('replace', '/', '", "name": "')
+           | map('regex_replace', '$', '"}') | map('from_json') | list }}
+    status_code: 201
+  register: __forgejo_ci_read_credentials_issued
+  no_log: true
+  changed_when: __forgejo_ci_read_credentials_name != __forgejo_ci_read_credentials_probe

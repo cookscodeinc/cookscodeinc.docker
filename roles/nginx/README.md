@@ -30,7 +30,7 @@ inform forwarding are enabled by default.**
 | `nginx_http_internal_port` | `int` | Container HTTP listener port. | `8080` |
 | `nginx_https_external_port` | `int` | Host HTTPS listener port. | `8443` |
 | `nginx_https_internal_port` | `int` | Container HTTPS listener port. | `8443` |
-| `nginx_proxy_network_name` | `str` | Shared external Docker bridge network for proxied services. | `jcook3701_proxy` |
+| `nginx_proxy_network_name` | `str` | Shared external Docker bridge network for proxied services. | `proxy` |
 | **TLS Configuration** | | | |
 | `nginx_tls_bootstrap_self_signed` | `bool` | Generate a bootstrap self-signed certificate when absent. | `true` |
 | `nginx_tls_bootstrap_days` | `int` | Validity in days for newly generated bootstrap certificates. | `365` |
@@ -61,7 +61,7 @@ Use the same role lifecycle convention as other `cookscodeinc.docker` roles:
 ```
 
 The role creates `/opt/nginx`, renders `config/nginx.conf` and `compose.yml`,
-creates the `jcook3701_proxy` Docker bridge network, and uses
+creates the `nginx_proxy_network_name` Docker bridge network (default `proxy`), and uses
 `cookscodeinc.utils.container_engine` to deploy the Nginx Compose service.
 
 The default ports are **HTTP 8080** and **HTTPS 8443**, not 80 and 443.
@@ -147,7 +147,7 @@ services:
 networks:
   proxy:
     external: true
-    name: "jcook3701_proxy"
+    name: "proxy"  # nginx_proxy_network_name
 ```
 
 This is an example of the additional network connection needed in an

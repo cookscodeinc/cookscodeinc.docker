@@ -1,0 +1,179 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The local Flatpak mirror: a restricted read-only Forgejo account, a signing key made on this host, a timer that
+# imports the newest release bundles of the listed apps into two signed repositories (full and demo editions), and a
+# read-only server for the published files. Clients add it with
+#   flatpak remote-add --user <name> <forgejo_flatpak_repo_url><name>.flatpakrepo
+- name: Validate local Flatpak mirror settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_flatpak_repo_enabled | bool
+      - forgejo_flatpak_repo_port | int >= 1024 and forgejo_flatpak_repo_port | int <= 65535
+      - forgejo_flatpak_repo_port | int != forgejo_http_port | int
+      - forgejo_flatpak_repo_port | int != forgejo_ssh_port | int
+      - forgejo_flatpak_repo_port | int != forgejo_pages_port | int
+      - forgejo_flatpak_repo_url is match('^https?://[A-Za-z0-9.-]+(:[0-9]+)?/$')
+      - forgejo_flatpak_repo_username | length > 0
+      - forgejo_admin_username | length > 0
+      - forgejo_admin_password | length > 0
+      - forgejo_flatpak_repo_apps | length > 0
+      - forgejo_flatpak_repo_apps | map(attribute='app_id') | unique | length == forgejo_flatpak_repo_apps | length
+      - forgejo_flatpak_repo_name != forgejo_flatpak_repo_demo_name
+      - forgejo_flatpak_repo_name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - forgejo_flatpak_repo_demo_name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+  no_log: true
+
+- name: Validate the listed apps
+  ansible.builtin.assert:
+    that:
+      - forgejo_flatpak_repo_app.repository is match('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+      - "'.' not in forgejo_flatpak_repo_app.repository.split('/')"
+      - "'..' not in forgejo_flatpak_repo_app.repository.split('/')"
+      - forgejo_flatpak_repo_app.app_id is match('^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$')
+      - forgejo_flatpak_repo_app.bundle is match('^[A-Za-z0-9][A-Za-z0-9._-]*\.flatpak$')
+      - forgejo_flatpak_repo_app.demo_bundle | default('x.flatpak') is match('^[A-Za-z0-9][A-Za-z0-9._-]*\.flatpak$')
+  loop: "{{ forgejo_flatpak_repo_apps }}"
+  loop_control:
+    loop_var: forgejo_flatpak_repo_app
+    label: "{{ forgejo_flatpak_repo_app.app_id }}"
+
+- name: Install Flatpak, OSTree and GnuPG for the mirror
+  ansible.builtin.package:
+    name:
+      - "flatpak"
+      - "ostree"
+      - "gnupg"
+    state: "present"
+  become: true
+
+- name: Create isolated mirror account
+  ansible.builtin.user:
+    name: "forgejo-flatpak"
+    system: true
+    shell: "/usr/sbin/nologin"
+    create_home: false
+  become: true
+
+- name: Create mirror directories
+  ansible.builtin.file:
+    path: "{{ forgejo_flatpak_repo_dir.path }}"
+    owner: "{{ forgejo_flatpak_repo_dir.owner }}"
+    group: "forgejo-flatpak"
+    mode: "{{ forgejo_flatpak_repo_dir.mode }}"
+    state: "directory"
+  loop:
+    - {path: "/opt/cookscodeinc-forgejo-flatpak", owner: "root", mode: "0755"}
+    - {path: "/etc/cookscodeinc-forgejo-flatpak", owner: "root", mode: "0750"}
+    - {path: "/var/lib/cookscodeinc-forgejo-flatpak", owner: "forgejo-flatpak", mode: "0755"}
+    - {path: "/var/lib/cookscodeinc-forgejo-flatpak/public", owner: "forgejo-flatpak", mode: "0755"}
+    - {path: "/var/lib/cookscodeinc-forgejo-flatpak/gnupg", owner: "forgejo-flatpak", mode: "0700"}
+  loop_control:
+    loop_var: forgejo_flatpak_repo_dir
+    label: "{{ forgejo_flatpak_repo_dir.path }}"
+  become: true
+
+- name: Install mirror programs
+  ansible.builtin.copy:
+    src: "{{ forgejo_flatpak_repo_program }}"
+    dest: "/opt/cookscodeinc-forgejo-flatpak/{{ forgejo_flatpak_repo_program }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  loop:
+    - "flatpak_publish.py"
+    - "flatpak_serve.py"
+    - "flatpak_key.py"
+    - "pages_publish.py"
+    - "pages_identity.py"
+    - "agent_access.py"
+  loop_control:
+    loop_var: forgejo_flatpak_repo_program
+    label: "{{ forgejo_flatpak_repo_program }}"
+  become: true
+
+# The key is made once on this host and never leaves it; an existing key is reused. Replacing it means removing the
+# mirror with its data (state teardown) and installing again; clients then add the remote again.
+- name: Create or verify the mirror signing key
+  ansible.builtin.command:
+    argv:
+      - "/usr/sbin/runuser"
+      - "-u"
+      - "forgejo-flatpak"
+      - "--"
+      - "/usr/bin/python3"
+      - "-I"
+      - "/opt/cookscodeinc-forgejo-flatpak/flatpak_key.py"
+      - "/var/lib/cookscodeinc-forgejo-flatpak/gnupg"
+      - "/var/lib/cookscodeinc-forgejo-flatpak/public"
+      - "{{ forgejo_flatpak_repo_key_uid }}"
+  register: forgejo_flatpak_repo_key
+  changed_when: (forgejo_flatpak_repo_key.stdout | from_json).changed
+  become: true
+
+- name: Install protected mirror configuration
+  ansible.builtin.copy:
+    content: >-
+      {{ {'base': forgejo_external_url, 'username': forgejo_flatpak_repo_username,
+          'state': '/var/lib/cookscodeinc-forgejo-flatpak', 'gpg_home': '/var/lib/cookscodeinc-forgejo-flatpak/gnupg',
+          'key': (forgejo_flatpak_repo_key.stdout | from_json).fingerprint, 'flatpak': '/usr/bin/flatpak',
+          'ostree': '/usr/bin/ostree',
+          'url': forgejo_flatpak_repo_url, 'title': forgejo_flatpak_repo_title,
+          'runtime_repo': forgejo_flatpak_repo_runtime_repo,
+          'remotes': {'full': forgejo_flatpak_repo_name, 'demo': forgejo_flatpak_repo_demo_name},
+          'apps': forgejo_flatpak_repo_apps} | to_json }}
+    dest: "/etc/cookscodeinc-forgejo-flatpak/config.json"
+    owner: "root"
+    group: "forgejo-flatpak"
+    mode: "0640"
+  become: true
+
+- name: Provision and verify the restricted mirror account
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "/opt/cookscodeinc-forgejo-flatpak/pages_identity.py"
+    stdin: >-
+      {{ {'port': forgejo_http_port, 'admin_username': forgejo_admin_username,
+          'admin_password': forgejo_admin_password, 'username': forgejo_flatpak_repo_username,
+          'email': forgejo_flatpak_repo_email, 'credential': '/etc/cookscodeinc-forgejo-flatpak/password',
+          'group': 'forgejo-flatpak',
+          'sites': forgejo_flatpak_repo_apps} | to_json }}
+  register: forgejo_flatpak_repo_identity
+  changed_when: (forgejo_flatpak_repo_identity.stdout | from_json).changed
+  no_log: true
+  become: true
+
+- name: Install mirror service units
+  ansible.builtin.template:
+    src: "{{ forgejo_flatpak_repo_unit }}.j2"
+    dest: "/etc/systemd/system/{{ forgejo_flatpak_repo_unit }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop:
+    - "cookscodeinc-forgejo-flatpak-publish.service"
+    - "cookscodeinc-forgejo-flatpak-publish.timer"
+    - "cookscodeinc-forgejo-flatpak-serve.service"
+  loop_control:
+    loop_var: forgejo_flatpak_repo_unit
+    label: "{{ forgejo_flatpak_repo_unit }}"
+  register: forgejo_flatpak_repo_units
+  become: true
+
+- name: Enable mirror services
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_flatpak_repo_service }}"
+    # Reload systemd only when a unit file changed: on some hosts a daemon-reload stalls PID 1 long enough for
+    # D-Bus to drop it, and logind (and every desktop session) goes with it (owner run 2026-12-08).
+    daemon_reload: "{{ forgejo_flatpak_repo_units is changed }}"
+    enabled: true
+    state: "{{ 'restarted' if forgejo_flatpak_repo_units.changed else 'started' }}"
+  loop:
+    - "cookscodeinc-forgejo-flatpak-publish.timer"
+    - "cookscodeinc-forgejo-flatpak-serve.service"
+  loop_control:
+    loop_var: forgejo_flatpak_repo_service
+    label: "{{ forgejo_flatpak_repo_service }}"
+  become: true

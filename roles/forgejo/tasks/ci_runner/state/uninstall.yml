@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# absent removes what present manages beyond the guest itself: the relay (host part) and the runners, their
+# registrations, accounts and binary (guest part). The guest, its disk and network stay (README.md, "Removal").
+- name: "Remove the relay and its guard rules (host part)"
+  ansible.builtin.include_tasks: "ci_runner/host/absent.yml"
+  when: forgejo_ci_runner_part == "host"
+
+- name: "Remove the runners and their registrations (guest part)"
+  ansible.builtin.include_tasks: "ci_runner/guest/absent.yml"
+  when: forgejo_ci_runner_part == "guest"

@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# ---------------------------------------------------------------------------
+# Runtime Orchestration Engine and Service State
+# ---------------------------------------------------------------------------
+vikunja_container_engine: "docker"
+vikunja_state: "present"
+vikunja_teardown_remove_data: false
+vikunja_teardown_remove_images: false
+
+# ---------------------------------------------------------------------------
+# Container Image and Lifecycle
+# ---------------------------------------------------------------------------
+vikunja_image: "vikunja/vikunja:2.8.0"
+vikunja_container_name: "vikunja"
+vikunja_pull_policy: "missing"
+vikunja_pull_images: false
+vikunja_restart_policy: "unless-stopped"
+
+# ---------------------------------------------------------------------------
+# Deployment Paths and Network Publication
+# ---------------------------------------------------------------------------
+vikunja_base_dir: "/opt/vikunja"
+vikunja_bind_ip: "127.0.0.1"
+vikunja_external_port: 3456
+vikunja_internal_port: 3456
+
+# ---------------------------------------------------------------------------
+# Vikunja Configuration
+# ---------------------------------------------------------------------------
+vikunja_files_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
+vikunja_db_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
+vikunja_public_url: ""
+vikunja_timezone: "UTC"
+vikunja_enable_registration: false
+vikunja_local_login_enabled: true
+
+# Share the host's network instead of publishing a port. Needed when Vikunja must reach a service that listens on
+# the host's loopback address, such as a local Forgejo for sign-in. Vikunja then listens on
+# vikunja_bind_ip:vikunja_external_port itself.
+vikunja_host_network: false
+
+# ---------------------------------------------------------------------------
+# Sign in with Forgejo (OpenID Connect)
+# ---------------------------------------------------------------------------
+# Off by default. When on, the role registers Vikunja as an OAuth2 application in Forgejo with the administrator
+# session the caller opened (cookscodeinc.docker.forgejo admin_session), keeps the client secret root-only on the
+# host, and adds a "Log in with <name>" button. Accounts are made on first sign-in; registration stays off.
+vikunja_forgejo_login_enabled: false
+vikunja_forgejo_url: "http://127.0.0.1:3300/"
+# The OpenID Connect issuer, exactly as Forgejo's /.well-known/openid-configuration reports it. Empty uses
+# vikunja_forgejo_url without its trailing slash, which is what Forgejo reports (owner run 2026-12-09).
+vikunja_forgejo_issuer: ""
+vikunja_forgejo_admin_username: ""
+vikunja_forgejo_admin_password: ""
+vikunja_forgejo_login_name: "Forgejo"
+vikunja_forgejo_oauth_app_name: "Vikunja project boards"
+
+# How long a run waits for Vikunja to answer after it starts.
+vikunja_ready_retries: 30
+vikunja_ready_delay: 2
+
+# ---------------------------------------------------------------------------
+# Agent accounts (entry point agent_accounts)
+# ---------------------------------------------------------------------------
+# Local Vikunja accounts for AI agents, each with one scoped API token, made with Vikunja's own command line in the
+# running container. The tokens are handed to the caller as the fact vikunja_agent_tokens ({username: token}), the
+# way the forgejo role's admin_session hands over its password; the caller passes them on (cookscodeinc.ai).
+# Each item: {username: "...", email: "...", access: "write" (default) or "read"}. A read account's token gets only
+# the read permissions of those groups (the GitHub mirror, design D9).
+vikunja_agent_accounts: []
+# The token title in Vikunja (Settings > API Tokens); one token per agent carries it.
+vikunja_agent_token_title: "cookscodeinc-agent"
+# A token lasts this many days and is replaced on the first run within vikunja_agent_token_renew_days of its end.
+vikunja_agent_token_days: 365
+vikunja_agent_token_renew_days: 30
+# Raise when the permission rules below change: every token made under an older policy is replaced on the next run.
+# 2 (2026-12-10): tokens also never take a board's sharing away.
+# 3 (2026-12-10): tokens also read the company team (its id and members), to share boards and assign tasks.
+vikunja_agent_token_policy: 3
+# The token may use every permission in these route groups (Vikunja's /api/v1/routes)...
+vikunja_agent_token_group_prefixes: ["projects", "tasks", "labels"]
+# ...plus only the read permissions of these groups: agents see the company team (to share a board with it and
+# assign its people) but never change a team.
+vikunja_agent_token_read_group_prefixes: ["teams"]
+# ...except these: agents never delete boards, their views or their columns.
+vikunja_agent_token_denied:
+  projects: ["delete"]
+  projects_views: ["delete"]
+  projects_views_buckets: ["delete"]
+  # ...and never take a board's sharing away (a team or a person losing the board).
+  projects_teams: ["delete"]
+  projects_users: ["delete"]
+
+# ---------------------------------------------------------------------------
+# The company team (entry point team)
+# ---------------------------------------------------------------------------
+# One team in Vikunja; a board shared with it is visible to everyone on it (design D10).
+# {name: "...", description: "...", admins: [usernames], members: [usernames]}. People are only ever added.
+vikunja_team: {}
+# The account that creates and keeps the team (made with Vikunja's command line; never an agent or a person).
+vikunja_team_service_account:
+  username: "cookscodeinc-ansible"
+  email: "cookscodeinc-ansible@noreply.localhost"

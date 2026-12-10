@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Keep the runner group"
+  ansible.builtin.group:
+    name: "{{ forgejo_ci_runner_group }}"
+    system: true
+  become: true
+
+# Home is the first runner's state directory; the account never logs in.
+- name: "Keep the runner account (member of the container group)"
+  ansible.builtin.user:
+    name: "{{ forgejo_ci_runner_user }}"
+    group: "{{ forgejo_ci_runner_group }}"
+    groups: ["{{ forgejo_ci_runner_container_group }}"]
+    append: true
+    shell: "/usr/sbin/nologin"
+    home: "{{ __forgejo_ci_runner_plan[0].home }}"
+    create_home: false
+    system: true
+  become: true
