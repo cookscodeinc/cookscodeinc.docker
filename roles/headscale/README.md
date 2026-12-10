@@ -196,6 +196,28 @@ Docker integration is disabled by default. Enabling it mounts the Docker socket 
 | `headscale_client_preauth_key_expiration` | str | Lifetime of newly generated enrollment keys. | `720h` |
 | `headscale_client_preauth_key_replace` | bool | Replace the saved key and expire its previous recorded ID. | `false` |
 
+## Agent access (entry point `agent_access`)
+
+Headscale API keys have no scopes: any key can do everything. So agents never hold one. This entry point makes one
+key for the agents' filtering proxy (`cookscodeinc.ai.headscale_agent_access`, design: Drive "Headscale for AI Agents"),
+which keeps it root-only and passes only the calls allowed for the chosen level.
+
+1. Waits until Headscale answers `/health` on `headscale_agent_local_url` (loopback only).
+2. Reads the saved record `<headscale_base_dir>/agents/agent-api-key.json` (root, 0600; directory 0700).
+3. Keeps the saved key when it still reads `/api/v1/node` and is more than `headscale_agent_api_key_renew_days`
+   (14) days from its end. Otherwise makes a new one with `headscale apikeys create --expiration <days>d` in the
+   container (`headscale_agent_api_key_days`, 90), finds its prefix, saves the record, and only then expires the
+   old key by its prefix.
+4. Proves the key reads the tailnet and hands it to the caller as `headscale_agent_api_key`. No task that touches the
+   key logs it.
+
+```yaml
+- name: "Headscale key for the agents' proxy"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.headscale"
+    tasks_from: "agent_access"
+```
+
 ## Persistent Storage
 
 ```text

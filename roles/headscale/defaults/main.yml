@@ -120,3 +120,16 @@ headscale_client_preauth_user: "homelab"
 headscale_client_preauth_key_reusable: true
 headscale_client_preauth_key_expiration: "720h"
 headscale_client_preauth_key_replace: false
+
+# ---------------------------------------------------------------------------
+# Agent access (entry point agent_access; design: Drive "Headscale for AI Agents")
+# ---------------------------------------------------------------------------
+# One API key for the agents' filtering proxy (cookscodeinc.ai.headscale_agent_access). Headscale API keys have no
+# scopes, so agents never hold it; the proxy passes only the allowed calls.
+headscale_agent_api_key_days: 90
+# Replaced on the first run within this many days of its end.
+headscale_agent_api_key_renew_days: 14
+# Where Headscale answers on this host (the published port on the loopback address).
+headscale_agent_local_url: "http://127.0.0.1:{{ headscale_external_port }}"
+headscale_agent_ready_retries: 30
+headscale_agent_ready_delay: 2
