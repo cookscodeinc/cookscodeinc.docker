@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    vikunja - agent tokens also get the read permissions of Vikunja's ``teams`` group
+    (``vikunja_agent_token_read_group_prefixes``), so an agent can share a board with the company team and assign its
+    people, never changing a team. ``vikunja_agent_token_policy`` 3: older tokens are replaced on the next run.

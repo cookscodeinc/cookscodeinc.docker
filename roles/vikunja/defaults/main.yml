@@ -77,9 +77,13 @@ vikunja_agent_token_days: 365
 vikunja_agent_token_renew_days: 30
 # Raise when the permission rules below change: every token made under an older policy is replaced on the next run.
 # 2 (2026-12-10): tokens also never take a board's sharing away.
-vikunja_agent_token_policy: 2
+# 3 (2026-12-10): tokens also read the company team (its id and members), to share boards and assign tasks.
+vikunja_agent_token_policy: 3
 # The token may use every permission in these route groups (Vikunja's /api/v1/routes)...
 vikunja_agent_token_group_prefixes: ["projects", "tasks", "labels"]
+# ...plus only the read permissions of these groups: agents see the company team (to share a board with it and
+# assign its people) but never change a team.
+vikunja_agent_token_read_group_prefixes: ["teams"]
 # ...except these: agents never delete boards, their views or their columns.
 vikunja_agent_token_denied:
   projects: ["delete"]
