@@ -49,6 +49,9 @@ vikunja_host_network: false
 # host, and adds a "Log in with <name>" button. Accounts are made on first sign-in; registration stays off.
 vikunja_forgejo_login_enabled: false
 vikunja_forgejo_url: "http://127.0.0.1:3300/"
+# The OpenID Connect issuer, exactly as Forgejo's /.well-known/openid-configuration reports it. Empty uses
+# vikunja_forgejo_url without its trailing slash, which is what Forgejo reports (owner run 2026-12-09).
+vikunja_forgejo_issuer: ""
 vikunja_forgejo_admin_username: ""
 vikunja_forgejo_admin_password: ""
 vikunja_forgejo_login_name: "Forgejo"

@@ -28,7 +28,9 @@ time they use it. Setup needs no manual step:
 4. Every run then checks `/api/v1/info`: Vikunja lists a provider only after it has read Forgejo's OpenID
    configuration, so a passing run proves the address, the network and the issuer.
 
-`vikunja_forgejo_url` is the issuer and must equal Forgejo's `ROOT_URL` exactly, trailing slash included. A Forgejo
+Vikunja requires the issuer to match Forgejo's `/.well-known/openid-configuration` exactly. Forgejo reports its
+`ROOT_URL` without the trailing slash (`http://127.0.0.1:3300`), so the role gives Vikunja `vikunja_forgejo_url`
+without it; set `vikunja_forgejo_issuer` only if a Forgejo reports something else. A Forgejo
 on the host's loopback address (the default, `http://127.0.0.1:3300/`) needs `vikunja_host_network: true`: the
 container then shares the host's network and listens only on `vikunja_bind_ip:vikunja_external_port`.
 
@@ -84,7 +86,8 @@ dedicated to this role.
 | `vikunja_local_login_enabled` | bool | Allow local username and password sign-in (accounts made by an administrator, for example agents). | `true` |
 | `vikunja_host_network` | bool | Share the host's network instead of publishing a port, so Vikunja can reach a Forgejo on the host's loopback address. | `false` |
 | `vikunja_forgejo_login_enabled` | bool | Add a Log in with Forgejo button (OAuth2 application registered in Forgejo, OpenID Connect provider in Vikunja). | `false` |
-| `vikunja_forgejo_url` | str | Forgejo's `ROOT_URL`, exactly, ending in a slash. It is the OpenID Connect issuer. | `http://127.0.0.1:3300/` |
+| `vikunja_forgejo_url` | str | Forgejo's address ending in a slash (its `ROOT_URL`). The role calls Forgejo's API there. | `http://127.0.0.1:3300/` |
+| `vikunja_forgejo_issuer` | str | The OpenID Connect issuer exactly as Forgejo reports it. Empty uses `vikunja_forgejo_url` without its trailing slash. | `""` |
 | `vikunja_forgejo_admin_username` | str | Administrator from the caller's Forgejo `admin_session`; owns the OAuth2 application. | `""` |
 | `vikunja_forgejo_admin_password` | str | That session's one-run password. Never logged. | `""` |
 | `vikunja_forgejo_login_name` | str | Provider name on the login button. | `Forgejo` |
