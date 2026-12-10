@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point agent_accounts (Project Boards PB-05, owner decision D7: the server makes the agents' accounts, the AI
+# collection only uses them). For each listed agent: a local Vikunja account made with Vikunja's own command line in
+# the running container, and one scoped API token, kept root-only on the host and reused until it nears its end.
+# The tokens are handed to the caller as the fact vikunja_agent_tokens ({username: token}); never logged.
+- name: "Require usable agent accounts"
+  ansible.builtin.assert:
+    that:
+      - vikunja_agent_accounts | length > 0
+      - vikunja_agent_accounts | map(attribute='username') | select('match', '^[A-Za-z0-9][A-Za-z0-9._-]{0,249}$')
+        | list | length == vikunja_agent_accounts | length
+      - vikunja_agent_accounts | map(attribute='email') | select('match', '^[^@\s]+@[^@\s]+$')
+        | list | length == vikunja_agent_accounts | length
+      - vikunja_agent_accounts | map(attribute='username') | unique | length == vikunja_agent_accounts | length
+      - vikunja_agent_token_title is match('^[A-Za-z0-9._-]{1,100}$')
+      - vikunja_agent_token_days | int > vikunja_agent_token_renew_days | int
+      - vikunja_agent_token_renew_days | int > 0
+    fail_msg: >-
+      Set vikunja_agent_accounts to a list of unique {username, email}; the token title is letters, digits, dot,
+      dash or underscore; the token must last longer than its renewal window.
+    quiet: true
+
+- name: "Require Vikunja to answer before making accounts"
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/info"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+  register: __vikunja_agent_info
+  until: __vikunja_agent_info.status | default(0) == 200
+  retries: "{{ vikunja_ready_retries }}"
+  delay: "{{ vikunja_ready_delay }}"
+  changed_when: false
+
+- name: "Keep the token records in a root-only directory"
+  ansible.builtin.file:
+    path: "{{ vikunja_file.agent_tokens }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: "Start with no tokens handed over"
+  ansible.builtin.set_fact:
+    vikunja_agent_tokens: {}
+  no_log: true
+
+- name: "Make or reuse each agent's account and token"
+  ansible.builtin.include_tasks: "agent_accounts/account.yml"
+  loop: "{{ vikunja_agent_accounts }}"
+  loop_control:
+    loop_var: __vikunja_agent
+    label: "{{ __vikunja_agent.username }}"

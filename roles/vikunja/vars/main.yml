@@ -15,6 +15,11 @@ vikunja_file:
   config: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/config.yml' }}"
   # Root-only record of the Forgejo OAuth2 application this role registered (id, client id and secret).
   forgejo_client: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-client.json' }}"
+  # Root-only records of the agents' API tokens (id, token, expiry), one file per agent.
+  agent_tokens: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/agent-tokens' }}"
+
+# Vikunja's command line inside the running container (uses the container's own config and database).
+vikunja_cli: ["docker", "exec", "{{ vikunja_container_name }}", "/app/vikunja/vikunja"]
 
 # The application runs as this user inside the image (Vikunja documentation).
 vikunja_runtime_uid: 1000
