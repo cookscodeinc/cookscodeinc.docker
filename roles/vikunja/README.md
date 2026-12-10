@@ -11,10 +11,39 @@ The default address is `http://127.0.0.1:3456/`, local to the host like Forgejo.
 bind address. Data is SQLite plus uploaded files, both inside `vikunja_base_dir`, so backing up that directory
 backs up every board.
 
-## First account
+## Accounts: sign in with Forgejo
 
-Registration is off. To create the first account, run once with `vikunja_enable_registration: true`, sign up in
-the browser, then run again with it off. Agents get their own accounts and API tokens (Settings > API Tokens).
+Nobody signs up in the browser; registration stays off. With `vikunja_forgejo_login_enabled: true` the login page
+gets a **Log in with Forgejo** button, and a person's Vikunja account is made from their Forgejo account the first
+time they use it. Setup needs no manual step:
+
+1. The caller opens a Forgejo administrator session (`cookscodeinc.docker.forgejo`, `tasks_from: admin_session`)
+   and passes `vikunja_forgejo_admin_username` and `vikunja_forgejo_admin_password`. This role never opens one.
+2. The role keeps one OAuth2 application in Forgejo, owned by that administrator and named
+   `vikunja_forgejo_oauth_app_name`, with the redirect address `<vikunja_url>auth/openid/forgejo`. Forgejo shows a
+   client secret only when an application is created, so when the host's record (`forgejo-client.json`, root, 0600)
+   is missing or no longer matches, the application is deleted and created again.
+3. The provider goes into Vikunja's own `config.yml` (owner uid 1000, 0400), mounted read-only at
+   `/etc/vikunja/config.yml`; everything else stays in the Compose environment.
+4. Every run then checks `/api/v1/info`: Vikunja lists a provider only after it has read Forgejo's OpenID
+   configuration, so a passing run proves the address, the network and the issuer.
+
+`vikunja_forgejo_url` is the issuer and must equal Forgejo's `ROOT_URL` exactly, trailing slash included. A Forgejo
+on the host's loopback address (the default, `http://127.0.0.1:3300/`) needs `vikunja_host_network: true`: the
+container then shares the host's network and listens only on `vikunja_bind_ip:vikunja_external_port`.
+
+Agents get local accounts and API tokens made by an administrator (Project Boards PB-05);
+`vikunja_local_login_enabled` keeps that sign-in available.
+
+```yaml
+- ansible.builtin.include_role:
+    name: "cookscodeinc.docker.vikunja"
+  vars:
+    vikunja_host_network: true
+    vikunja_forgejo_login_enabled: true
+    vikunja_forgejo_admin_username: "{{ forgejo_admin_session_user }}"
+    vikunja_forgejo_admin_password: "{{ forgejo_admin_session_password }}"
+```
 
 ## Service secret
 
@@ -51,7 +80,17 @@ dedicated to this role.
 | `vikunja_db_dir` | path | SQLite database directory (boards, tasks, users and API tokens). | `/opt/vikunja/db` |
 | `vikunja_public_url` | str | Address people and agents use. Empty uses http://<bind address>:<external port>/. | `""` |
 | `vikunja_timezone` | str | Timezone for due dates and reminders. | `UTC` |
-| `vikunja_enable_registration` | bool | Let anyone who can reach the page sign up. Off; turn on once to create the first account. | `false` |
+| `vikunja_enable_registration` | bool | Let anyone who can reach the page sign up with a local password. Off; accounts come from Forgejo sign-in. | `false` |
+| `vikunja_local_login_enabled` | bool | Allow local username and password sign-in (accounts made by an administrator, for example agents). | `true` |
+| `vikunja_host_network` | bool | Share the host's network instead of publishing a port, so Vikunja can reach a Forgejo on the host's loopback address. | `false` |
+| `vikunja_forgejo_login_enabled` | bool | Add a Log in with Forgejo button (OAuth2 application registered in Forgejo, OpenID Connect provider in Vikunja). | `false` |
+| `vikunja_forgejo_url` | str | Forgejo's `ROOT_URL`, exactly, ending in a slash. It is the OpenID Connect issuer. | `http://127.0.0.1:3300/` |
+| `vikunja_forgejo_admin_username` | str | Administrator from the caller's Forgejo `admin_session`; owns the OAuth2 application. | `""` |
+| `vikunja_forgejo_admin_password` | str | That session's one-run password. Never logged. | `""` |
+| `vikunja_forgejo_login_name` | str | Provider name on the login button. | `Forgejo` |
+| `vikunja_forgejo_oauth_app_name` | str | OAuth2 application name in Forgejo. Keep it dedicated: same-named applications are replaced. | `Vikunja project boards` |
+| `vikunja_ready_retries` | int | How many times a run checks that Vikunja answers after it starts. | `30` |
+| `vikunja_ready_delay` | int | Seconds between those checks. | `2` |
 
 ## Example
 

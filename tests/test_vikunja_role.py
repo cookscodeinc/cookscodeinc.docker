@@ -149,3 +149,168 @@ def test_data_removal_requires_a_dedicated_directory() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
     assert defaults["vikunja_teardown_remove_data"] is False
     assert defaults["vikunja_state"] == "present"
+
+
+# --- Sign in with Forgejo, set up with no manual steps (owner, 2026-12-09; design D5, D6) ---
+
+
+def tasks_of(name: str) -> list[dict[str, Any]]:
+    data = yaml.safe_load((ROLE / "tasks" / name).read_text("utf-8"))
+    assert isinstance(data, list)
+    return data
+
+
+def flatten(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for task in tasks:
+        out.append(task)
+        out.extend(flatten(task.get("block", [])))
+    return out
+
+
+def render_config(**overrides: Any) -> dict[str, Any]:
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    env.filters["to_json"] = json.dumps
+    values = context(**overrides)
+    values["__vikunja_forgejo_client"] = {
+        "id": 7,
+        "client_id": "cid-123",
+        "client_secret": "s3cret",
+    }
+    text = env.from_string(
+        (ROLE / "templates/config.yml.j2").read_text("utf-8")
+    ).render(values)
+    data = yaml.safe_load(text)
+    assert isinstance(data, dict)
+    return data
+
+
+def test_forgejo_login_is_off_by_default() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
+    assert defaults["vikunja_forgejo_login_enabled"] is False
+    assert defaults["vikunja_host_network"] is False
+    assert defaults["vikunja_forgejo_admin_password"] == ""
+    svc = service()
+    assert all("config.yml" not in v for v in svc["volumes"])
+    assert svc["environment"]["VIKUNJA_SERVICE_INTERFACE"] == ":3456"
+
+
+def test_host_network_listens_only_on_the_bind_address() -> None:
+    svc = service(vikunja_host_network=True)
+    assert svc["network_mode"] == "host"
+    assert "ports" not in svc
+    assert svc["environment"]["VIKUNJA_SERVICE_INTERFACE"] == "127.0.0.1:3456"
+    assert (
+        service(vikunja_host_network=True, vikunja_bind_ip="::1")["environment"][
+            "VIKUNJA_SERVICE_INTERFACE"
+        ]
+        == "[::1]:3456"
+    )
+
+
+def test_forgejo_login_mounts_the_provider_config_read_only() -> None:
+    svc = service(vikunja_forgejo_login_enabled=True, vikunja_host_network=True)
+    assert "/opt/vikunja/config.yml:/etc/vikunja/config.yml:ro" in svc["volumes"]
+    assert svc["environment"]["VIKUNJA_SERVICE_ENABLEREGISTRATION"] == "false"
+    assert svc["environment"]["VIKUNJA_AUTH_LOCAL_ENABLED"] == "true"
+    assert (
+        service(vikunja_local_login_enabled=False)["environment"][
+            "VIKUNJA_AUTH_LOCAL_ENABLED"
+        ]
+        == "false"
+    )
+
+
+def test_provider_config_names_forgejo_as_the_exact_issuer() -> None:
+    provider = render_config()["auth"]["openid"]["providers"]["forgejo"]
+    assert render_config()["auth"]["openid"]["enabled"] is True
+    assert provider == {
+        "name": "Forgejo",
+        "authurl": "http://127.0.0.1:3300/",
+        "clientid": "cid-123",
+        "clientsecret": "s3cret",
+        "scope": "openid profile email",
+    }
+
+
+def test_secret_never_reaches_the_compose_file() -> None:
+    text = (ROLE / "templates/compose.yml.j2").read_text("utf-8")
+    assert "client_secret" not in text
+    assert "clientsecret" not in text.lower()
+
+
+def test_forgejo_login_tasks_never_log_credentials() -> None:
+    tasks = flatten(tasks_of("configure/02_forgejo_login.yml"))
+    for task in tasks:
+        text = json.dumps(task)
+        if "admin_password" in text or "client_secret" in text or "slurp" in text:
+            assert task.get("no_log") is True or any(
+                parent.get("no_log") is True
+                and task in flatten(parent.get("block", []))
+                for parent in tasks
+            ), task["name"]
+
+
+def test_forgejo_api_calls_stay_on_forgejo() -> None:
+    calls = [
+        t["ansible.builtin.uri"]
+        for t in flatten(tasks_of("configure/02_forgejo_login.yml"))
+        if "ansible.builtin.uri" in t
+    ]
+    assert len(calls) == 3
+    for call in calls:
+        assert call["url"].startswith(
+            "{{ vikunja_forgejo_url }}api/v1/user/applications/oauth2"
+        )
+        assert call["follow_redirects"] == "none"
+        assert call["use_proxy"] is False
+        assert call["force_basic_auth"] is True
+        assert call["unredirected_headers"] == ["Authorization"]
+
+
+def test_application_is_replaced_only_when_the_saved_client_does_not_match() -> None:
+    tasks = tasks_of("configure/02_forgejo_login.yml")
+    block = next(t for t in tasks if "block" in t)
+    assert block["when"] == "not (__vikunja_client_matches | bool)"
+    record = next(
+        t for t in block["block"] if t["name"] == "Save the new client record root-only"
+    )
+    copy = record["ansible.builtin.copy"]
+    assert copy["mode"] == "0600" and copy["owner"] == "root"
+    written = next(
+        t for t in tasks if t["name"] == "Write Vikunja's sign-in provider config"
+    )
+    tmpl = written["ansible.builtin.template"]
+    assert tmpl["mode"] == "0400"
+    assert tmpl["owner"] == "{{ vikunja_runtime_uid }}"
+
+
+def test_loopback_forgejo_requires_host_network() -> None:
+    check = next(
+        t
+        for t in tasks_of("configure/02_forgejo_login.yml")
+        if t["name"] == "Require a Forgejo address Vikunja can reach"
+    )
+    joined = " ".join(check["ansible.builtin.assert"]["that"])
+    assert "vikunja_host_network" in joined
+    assert "127.0.0.1" in joined
+
+
+def test_every_run_proves_vikunja_answers_with_the_asked_sign_in() -> None:
+    install = tasks_of("state/install.yml")
+    names = [t.get("ansible.builtin.include_tasks") for t in install]
+    assert names[0] == "configure/01_seed.yml"
+    assert names[-1] == "configure/03_verify.yml"
+    login = next(
+        t
+        for t in install
+        if t.get("ansible.builtin.include_tasks") == "configure/02_forgejo_login.yml"
+    )
+    assert login["when"] == "vikunja_forgejo_login_enabled | bool"
+    verify = tasks_of("configure/03_verify.yml")
+    assert (
+        verify[0]["ansible.builtin.uri"]["url"]
+        == "{{ vikunja_local_url | trim }}api/v1/info"
+    )
+    that = " ".join(verify[1]["ansible.builtin.assert"]["that"])
+    assert "openid_connect" in that and "auth_url" in that
