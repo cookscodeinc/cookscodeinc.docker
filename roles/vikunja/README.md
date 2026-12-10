@@ -78,6 +78,31 @@ collection makes the accounts, `cookscodeinc.ai` only uses the token). Nothing i
 The Vikunja command line receives the one-run password as an argument inside the container for a moment; it is
 replaced before the run ends.
 
+`access: read` on an account (the GitHub mirror, design D9) gives its token only the read permissions of those
+groups. Each token record keeps its access and `vikunja_agent_token_policy`; when either changes, the token is
+replaced on the next run (policy 2, 2026-12-10: tokens also never take a board's sharing away).
+
+## The company team (entry point `team`)
+
+One team in Vikunja (design D10): a board shared with it is visible to everyone on it, the owner, the agents and the
+read-only GitHub mirror. A dedicated service account, `vikunja_team_service_account` (`cookscodeinc-ansible`),
+made with Vikunja's command line like the agents' accounts, creates the team and adds the people; it signs in with a
+one-run password replaced at the end, so no agent ever administers the team. People are only ever added, never
+removed. A person must have signed in to Vikunja once (Log in with Forgejo) before joining; agent and mirror
+accounts come from `agent_accounts`, so run that first. The run proves every listed person and admin is on the
+team and sets the fact `vikunja_team_id`.
+
+```yaml
+- ansible.builtin.include_role:
+    name: "cookscodeinc.docker.vikunja"
+    tasks_from: "team"
+  vars:
+    vikunja_team:
+      name: "Cook's Code"
+      admins: ["jcook"]
+      members: ["cookscodeinc-local-agent", "cookscodeinc-board-mirror"]
+```
+
 ## Service secret
 
 The secret that signs sign-ins is generated once on the host into `secret.env` (mode 0600, root) and is never

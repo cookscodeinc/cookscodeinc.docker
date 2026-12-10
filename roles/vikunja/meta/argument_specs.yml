@@ -152,7 +152,9 @@ argument_specs:
         type: "list"
         elements: "dict"
         required: true
-        description: "Agents, each {username, email}."
+        description: >-
+          Agents, each {username, email, access}. access is write (default) or read; a read account's token gets
+          only the read permissions (the GitHub mirror).
       vikunja_agent_token_title:
         type: "str"
         default: "cookscodeinc-agent"
@@ -176,7 +178,15 @@ argument_specs:
           projects: ["delete"]
           projects_views: ["delete"]
           projects_views_buckets: ["delete"]
-        description: "Permissions withheld per group: agents never delete boards, their views or their columns."
+          projects_teams: ["delete"]
+          projects_users: ["delete"]
+        description: >-
+          Permissions withheld per group: agents never delete boards, their views or their columns, and never take
+          a board's sharing away.
+      vikunja_agent_token_policy:
+        type: "int"
+        default: 2
+        description: "Raise when the permission rules change; tokens made under an older policy are replaced."
       vikunja_container_name:
         type: "str"
         default: "vikunja"
@@ -193,3 +203,35 @@ argument_specs:
         type: "path"
         default: "/opt/vikunja"
         description: "Deployment directory; the token records live in its agent-tokens directory."
+  team:
+    short_description: "One company team in Vikunja: boards shared with it are visible to everyone on it."
+    description:
+      - >-
+        A dedicated service account (Vikunja's command line, one-run password replaced at the end) creates the team
+        and adds the listed admins and members. People are only ever added. A person must have signed in to Vikunja
+        once; agent and mirror accounts come from agent_accounts. Sets the fact vikunja_team_id.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_team:
+        type: "dict"
+        required: true
+        description: "{name, description, admins: [usernames], members: [usernames]}."
+      vikunja_team_service_account:
+        type: "dict"
+        default:
+          username: "cookscodeinc-ansible"
+          email: "cookscodeinc-ansible@noreply.localhost"
+        description: "The account that creates and keeps the team; never an agent or a person."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "The running Vikunja container."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
