@@ -226,7 +226,7 @@ def test_provider_config_names_forgejo_as_the_exact_issuer() -> None:
     assert render_config()["auth"]["openid"]["enabled"] is True
     assert provider == {
         "name": "Forgejo",
-        "authurl": "http://127.0.0.1:3300/",
+        "authurl": "http://127.0.0.1:3300",
         "clientid": "cid-123",
         "clientsecret": "s3cret",
         "scope": "openid profile email",
@@ -314,3 +314,17 @@ def test_every_run_proves_vikunja_answers_with_the_asked_sign_in() -> None:
     )
     that = " ".join(verify[1]["ansible.builtin.assert"]["that"])
     assert "openid_connect" in that and "auth_url" in that
+
+
+def test_issuer_matches_what_forgejo_reports() -> None:
+    """Owner run 2026-12-09: Forgejo's discovery says "issuer": "http://127.0.0.1:3300" (no slash), and Vikunja
+    requires an exact match, so the slash in vikunja_forgejo_url must not reach the issuer.
+    """
+    provider = render_config(vikunja_forgejo_url="http://127.0.0.1:3300/")["auth"][
+        "openid"
+    ]["providers"]
+    assert provider["forgejo"]["authurl"] == "http://127.0.0.1:3300"
+    custom = render_config(vikunja_forgejo_issuer="https://git.example.invalid/")[
+        "auth"
+    ]["openid"]["providers"]
+    assert custom["forgejo"]["authurl"] == "https://git.example.invalid/"
