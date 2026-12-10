@@ -1,8 +1,11 @@
 # forgejo role: distributing packages
 
 How software built on this Forgejo reaches the computers that install it, and how a new package format is added.
-Only the Flatpak mirror exists today. **How the next formats are served is not decided yet** (owner, 2026-12-09);
-this page lays out the two ways and what each needs, so the choice is made once, before any format is built.
+Only the Flatpak mirror exists today.
+
+**Path forward (owner, 2026-12-09; being designed):** use Forgejo's built-in package registry for every format it
+supports, and build an own publisher, shaped like the Flatpak mirror, only for formats it lacks (Flatpak today).
+This page lays out both ways, so each new format is placed correctly before it is built.
 
 ## The two ways
 
@@ -18,20 +21,18 @@ this page lays out the two ways and what each needs, so the choice is made once,
 Both keep the CI side the same: builds on the CI guest, pinned images, internet only through the
 [CI package proxy](ci-package-proxy.md), a version tag per release.
 
-A middle path is possible and changes nothing that exists: **A for every format Forgejo supports, B only for formats
-it lacks** (Flatpak now; possibly Snap or Ansible collections). With it, the work per new format shrinks to a CI
+The path forward is the middle path, and it changes nothing that exists: **A for every format Forgejo supports, B only
+for formats it lacks** (Flatpak now; possibly Snap or Ansible collections). With it, the work per new format shrinks to a CI
 publish step and a client-side role, and the server-side work is the one LAN front, built once.
 
-### What to decide
+### Still to design before the first new format
 
-1. A, B, or A-where-supported plus B for the rest.
-2. If A: how LAN computers reach the package paths (a read-only front on the Forgejo host, its port and networks)
-   and how each client gets its read token.
-3. If B for system packages: the ports per format (proposed: apt 4301, dnf 4302, pacman 4303, Python 4304,
-   containers 4305) and when the shared publish core is built.
+1. How LAN computers reach the registry's package paths: one read-only front on the Forgejo host, its port and
+   networks.
+2. How each client gets its read token, set by the client-side roles, and how tokens are rotated.
+3. Where the Debian, RPM and Arch signing keys live (inside Forgejo's data) and how they are backed up.
 
-Record the decision here and in the design ("Local Package Mirrors: Design (Draft)") before the first new format
-is built.
+Record each answer here and in the design ("Local Package Mirrors: Design (Draft)").
 
 ## If a format is served by Forgejo's registry (A)
 
@@ -74,4 +75,4 @@ does, so moving to the core is a refactor, not a rewrite.
 | Flatpak (OSTree) | Running (own publisher; Forgejo has no Flatpak type) | [flatpak-mirror.md](flatpak-mirror.md), port 4300 | `flatpak remote-add` / `update` |
 | Static sites | Running (previews, not a package format) | [pages.md](pages.md), port 4000 | browser |
 | Any other release file | Release assets on the Forgejo release | — | download |
-| apt, Python, containers, dnf, pacman and the rest | Planned in the design; **way not decided** (see "What to decide") | — | — |
+| apt, Python, containers, dnf, pacman and the rest | Planned in the design; path forward: Forgejo's registry (see "Still to design") | — | — |

@@ -2,5 +2,5 @@
 trivial:
   - >-
     forgejo - documentation: architecture (every part, entry point and the interface cookscodeinc.ai uses),
-    operations, distributing packages (Forgejo's registry or an own publisher, not decided yet, with
-    the checklist for each), Flatpak mirror and Pages guides with SVG diagrams, and a guide index in the README.
+    operations, distributing packages (the path forward: Forgejo's registry where it supports the format,
+    an own publisher only where it doesn't, with the checklist for each), Flatpak mirror and Pages guides with SVG diagrams, and a guide index in the README.
