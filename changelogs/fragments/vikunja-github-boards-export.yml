@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    vikunja - new ``files/github_boards.py`` with ``export``: reads the organization's GitHub Projects with the
+    owner's ``gh`` token (read-only GraphQL) and writes one plain JSON per project into the board inbox, for the
+    agent's ``board-import --github`` (Project Boards PB-20). Run through ansible-config's ``bin/github-boards``.
