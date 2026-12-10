@@ -10,7 +10,15 @@
     __vikunja_agent_record: "{{ vikunja_file.agent_tokens }}/{{ __vikunja_agent.username }}.json"
     __vikunja_agent_now: "{{ '%s' | ansible.builtin.strftime | int }}"
     __vikunja_agent_permissions: {}
+    # write (default): read and change boards; read: only the read permissions (the GitHub mirror).
+    __vikunja_agent_access: "{{ __vikunja_agent.access | default('write') }}"
   no_log: true
+
+- name: "Agent account: require a known access level"
+  ansible.builtin.assert:
+    that: __vikunja_agent_access in ['write', 'read']
+    fail_msg: "{{ __vikunja_agent.username }}: access is write or read."
+    quiet: true
 
 - name: "Agent account: look the account up by email"
   ansible.builtin.include_tasks: "agent_accounts/lookup.yml"
@@ -63,3 +71,4 @@
 
 - name: "Agent account: make or reuse the token, then retire this run's password"
   ansible.builtin.include_tasks: "agent_accounts/token.yml"
+  when: __vikunja_agent.token | default(true) | bool

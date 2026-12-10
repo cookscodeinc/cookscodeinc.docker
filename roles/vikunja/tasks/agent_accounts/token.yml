@@ -34,6 +34,8 @@
   ansible.builtin.set_fact:
     __vikunja_agent_keep: >-
       {{ __vikunja_agent_probe.status == 200
+         and __vikunja_agent_saved.access | default('write') == __vikunja_agent_access
+         and __vikunja_agent_saved.policy | default(1) | int == vikunja_agent_token_policy | int
          and (__vikunja_agent_saved.expires_epoch | default(0) | int) - (__vikunja_agent_now | int)
              > (vikunja_agent_token_renew_days | int) * 86400 }}
   no_log: true
@@ -61,7 +63,9 @@
         __vikunja_agent_permissions: >-
           {{ __vikunja_agent_permissions | combine({__vikunja_agent_group.key:
              __vikunja_agent_group.value | list
-             | difference(vikunja_agent_token_denied[__vikunja_agent_group.key] | default([]))}) }}
+             | difference(vikunja_agent_token_denied[__vikunja_agent_group.key] | default([]))
+             | select('match', '^read' if __vikunja_agent_access == 'read' else '.')
+             | list}) }}
       loop: >-
         {{ __vikunja_agent_routes.json | dict2items
            | selectattr('key', 'match', '^(' ~ (vikunja_agent_token_group_prefixes | map('regex_escape') | join('|'))
@@ -107,6 +111,7 @@
       ansible.builtin.copy:
         content: >-
           {{ {'id': __vikunja_agent_new.json.id, 'token': __vikunja_agent_new.json.token,
+              'access': __vikunja_agent_access, 'policy': vikunja_agent_token_policy | int,
               'expires_epoch': (__vikunja_agent_now | int) + (vikunja_agent_token_days | int) * 86400} | to_json }}
         dest: "{{ __vikunja_agent_record }}"
         owner: "root"

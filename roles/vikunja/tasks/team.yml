@@ -1,0 +1,191 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point team (Project Boards, owner decision D10): one company team in Vikunja. A board shared with the team is
+# visible to everyone on it (the owner, the agents, the read-only GitHub mirror). A dedicated service account, made
+# with Vikunja's own command line like the agents' accounts, creates the team and adds its people; it signs in with a
+# one-run password that is replaced at the end, so no agent ever administers the team. Members are only ever added:
+# the run never removes anyone from the team.
+- name: "Require a usable team"
+  ansible.builtin.assert:
+    that:
+      - vikunja_team.name | default('') | length > 0
+      - vikunja_team.name | length <= 250
+      - (vikunja_team.admins | default([])) is sequence
+      - (vikunja_team.members | default([])) is sequence
+      - __vikunja_team_people | length > 0
+      - __vikunja_team_people | select('match', '^[A-Za-z0-9][A-Za-z0-9._-]{0,249}$') | list | length
+        == __vikunja_team_people | length
+      - vikunja_team_service_account.username is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,249}$')
+      - vikunja_team_service_account.email is match('^[^@\s]+@[^@\s]+$')
+    fail_msg: >-
+      Set vikunja_team to {name, description, admins: [usernames], members: [usernames]} and
+      vikunja_team_service_account to {username, email}.
+    quiet: true
+  vars:
+    __vikunja_team_people: "{{ (vikunja_team.admins | default([])) + (vikunja_team.members | default([])) }}"
+
+- name: "Require Vikunja to answer before managing the team"
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/info"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+  register: __vikunja_team_info
+  until: __vikunja_team_info.status | default(0) == 200
+  retries: "{{ vikunja_ready_retries }}"
+  delay: "{{ vikunja_ready_delay }}"
+  changed_when: false
+
+- name: "Team: sign the service account in for this run"
+  ansible.builtin.include_tasks: "agent_accounts/account.yml"
+  vars:
+    __vikunja_agent:
+      username: "{{ vikunja_team_service_account.username }}"
+      email: "{{ vikunja_team_service_account.email }}"
+      token: false
+
+- name: "Team: keep the team and its people"
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ __vikunja_agent_login.json.token }}"
+      use_proxy: false
+      follow_redirects: "none"
+      timeout: 10
+  block:
+    - name: "Team: look for it"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/teams?per_page=250"
+        status_code: 200
+        return_content: true
+      register: __vikunja_team_list
+      no_log: true
+
+    - name: "Team: create it"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/teams"
+        method: "PUT"
+        body_format: "json"
+        body:
+          name: "{{ vikunja_team.name }}"
+          description: "{{ vikunja_team.description | default('') }}"
+        status_code: [200, 201]
+        return_content: true
+      register: __vikunja_team_created
+      when: >-
+        __vikunja_team_list.json | default([], true) | selectattr('name', 'equalto', vikunja_team.name)
+        | list | length == 0
+      changed_when: true
+      no_log: true
+
+    - name: "Team: settle its id"
+      ansible.builtin.set_fact:
+        vikunja_team_id: >-
+          {{ __vikunja_team_created.json.id if __vikunja_team_created is changed
+             else (__vikunja_team_list.json | selectattr('name', 'equalto', vikunja_team.name) | first).id }}
+
+    - name: "Team: read its people"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/teams/{{ vikunja_team_id }}"
+        status_code: 200
+        return_content: true
+      register: __vikunja_team_now
+      no_log: true
+
+    - name: "Team: settle who is on it"
+      ansible.builtin.set_fact:
+        __vikunja_team_on: >-
+          {{ __vikunja_team_now.json.members | default([], true) | map(attribute='username') | list }}
+        __vikunja_team_admins_now: >-
+          {{ __vikunja_team_now.json.members | default([], true) | selectattr('admin', 'equalto', true)
+             | map(attribute='username') | list }}
+
+    - name: "Team: add the missing admins"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/teams/{{ vikunja_team_id }}/members"
+        method: "PUT"
+        body_format: "json"
+        body:
+          username: "{{ __vikunja_team_person }}"
+          admin: true
+        status_code: [200, 201, 404]
+      register: __vikunja_team_added_admins
+      loop: "{{ vikunja_team.admins | default([]) | reject('in', __vikunja_team_on) | list }}"
+      loop_control:
+        loop_var: __vikunja_team_person
+      changed_when: __vikunja_team_added_admins.status in [200, 201]
+
+    - name: "Team: add the missing members"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/teams/{{ vikunja_team_id }}/members"
+        method: "PUT"
+        body_format: "json"
+        body:
+          username: "{{ __vikunja_team_person }}"
+          admin: false
+        status_code: [200, 201, 404]
+      register: __vikunja_team_added_members
+      loop: >-
+        {{ vikunja_team.members | default([]) | reject('in', vikunja_team.admins | default([]))
+           | reject('in', __vikunja_team_on) | list }}
+      loop_control:
+        loop_var: __vikunja_team_person
+      changed_when: __vikunja_team_added_members.status in [200, 201]
+
+    - name: "Team: require every person to exist in Vikunja"
+      ansible.builtin.assert:
+        that: __vikunja_team_missing | length == 0
+        fail_msg: >-
+          Vikunja has no account {{ __vikunja_team_missing | join(', ') }}. A person signs in to Vikunja once (Log in
+          with Forgejo) before joining the team; agent and mirror accounts are made by agent_accounts.
+        quiet: true
+      vars:
+        __vikunja_team_missing: >-
+          {{ ((__vikunja_team_added_admins.results | default([]))
+              + (__vikunja_team_added_members.results | default([])))
+             | selectattr('status', 'defined') | selectattr('status', 'equalto', 404)
+             | map(attribute='__vikunja_team_person') | list }}
+
+    - name: "Team: make the listed admins admins"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/teams/{{ vikunja_team_id }}/members/{{ __vikunja_team_admin }}/admin"
+        method: "POST"
+        status_code: [200, 201]
+      loop: >-
+        {{ vikunja_team.admins | default([]) | select('in', __vikunja_team_on)
+           | reject('in', __vikunja_team_admins_now) | list }}
+      loop_control:
+        loop_var: __vikunja_team_admin
+      changed_when: true
+
+    - name: "Team: accept, every listed person is on it"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/teams/{{ vikunja_team_id }}"
+        status_code: 200
+        return_content: true
+      register: __vikunja_team_after
+      no_log: true
+
+    - name: "Team: require the listed people and admins"
+      ansible.builtin.assert:
+        that:
+          - ((vikunja_team.admins | default([])) + (vikunja_team.members | default([])))
+            | difference(__vikunja_team_after.json.members | map(attribute='username') | list) | length == 0
+          - vikunja_team.admins | default([])
+            | difference(__vikunja_team_after.json.members | selectattr('admin', 'equalto', true)
+                         | map(attribute='username') | list) | length == 0
+        fail_msg: "The team {{ vikunja_team.name }} does not have every listed person (or admin) after this run."
+        quiet: true
+  always:
+    - name: "Team: replace the service account's run password with an unknown one"
+      ansible.builtin.command:
+        argv: >-
+          {{ vikunja_cli + ['user', 'reset-password', __vikunja_agent_id, '--direct', '--password',
+                            lookup('ansible.builtin.password', '/dev/null', length=40,
+                                   chars=['ascii_letters', 'digits'])] }}
+      when: __vikunja_agent_id | default('') | length > 0
+      changed_when: false
+      no_log: true
+      become: true
