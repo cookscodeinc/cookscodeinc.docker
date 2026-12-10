@@ -15,7 +15,7 @@ and `cookscodeinc.ai`.
 | --- | --- |
 | [Architecture](docs/architecture.md) | The parts, where they run, every entry point, the interface `cookscodeinc.ai` uses, conventions |
 | [Operations](docs/operations.md) | Running order, services and logs, rules that keep the host healthy, recovery, upgrades |
-| [Distributing packages](docs/packages.md) | Forgejo's registry or an own publisher (not decided yet), the checklist for each, the formats |
+| [Distributing packages](docs/packages.md) | Forgejo's registry where it supports the format, an own publisher only where it doesn't, the checklist for each |
 | [Flatpak mirror](docs/flatpak-mirror.md) | How a release reaches a computer, clients, adding apps, operating it |
 | [Pages](docs/pages.md) | Local static site previews |
 | [GitHub sync](docs/github-sync.md) | Publishing to GitHub, contribution sync, making GitHub's repositories match |
