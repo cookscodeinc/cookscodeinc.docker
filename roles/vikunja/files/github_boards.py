@@ -19,17 +19,17 @@ export reads each project (its title, its Status options, its items) and writes 
 
 Archived items are left out. It only reads GitHub (GraphQL queries, never a mutation) with the owner's token from
 GH_TOKEN (`gh auth token`, which needs the 'project' scope: gh auth refresh -s project), never printed. Exit
-status 0 only when every project was read and written.
+status 0 only when every project was read and written. Runs under the owner's /usr/bin/python3 (3.10 or newer).
 """
 
 import json
 import os
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -172,7 +172,8 @@ def read_project(call: Call, owner: str, number: int) -> dict[str, Any]:
     return {
         "format": FORMAT,
         "owner": owner,
-        "exported_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        # time.gmtime: the owner's /usr/bin/python3 can be 3.10, which has no UTC alias in datetime.
+        "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "project": {
             "id": project["id"],
             "number": project["number"],
