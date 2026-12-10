@@ -19,6 +19,8 @@ headscale_directory:
                 | default('/opt/headscale/headplane/data') }}"
   preauth: "{{ ((headscale_base_dir | default('/opt/headscale')) ~ '/preauth')
                 | default('/opt/headscale/preauth') }}"
+  agents: "{{ ((headscale_base_dir | default('/opt/headscale')) ~ '/agents')
+                | default('/opt/headscale/agents') }}"
 
 # ---------------------------------------------------------------------------
 # Infrastructure File Locations
@@ -40,3 +42,12 @@ headscale_file:
                 ~ '/key_id') | default('/opt/headscale/preauth/key_id') }}"
   client_preauth_command: "{{ ((headscale_directory.preauth | default('/opt/headscale/preauth'))
                 ~ '/client-registration.txt') | default('/opt/headscale/preauth/client-registration.txt') }}"
+  agent_api_key: "{{ ((headscale_directory.agents | default('/opt/headscale/agents'))
+                ~ '/agent-api-key.json') | default('/opt/headscale/agents/agent-api-key.json') }}"
+
+# Headscale's command line inside the running container.
+__headscale_cli:
+  - "{{ headscale_container_engine | default('docker') }}"
+  - "exec"
+  - "{{ headscale_container_name | default('headscale') }}"
+  - "headscale"

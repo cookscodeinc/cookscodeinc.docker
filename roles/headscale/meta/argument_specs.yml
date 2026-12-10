@@ -424,3 +424,51 @@ argument_specs:
         default: false
         description:
           - Generate a replacement client key and expire the previously recorded key.
+  agent_access:
+    short_description: "One Headscale API key for the agents' filtering proxy, handed to the caller."
+    description:
+      - >-
+        Makes (or keeps) one API key with Headscale's command line in the running container, saves a root-only record
+        (prefix and expiry), proves it reads the tailnet, renews it before it expires and expires the old one. Hands
+        the key to the caller as headscale_agent_api_key (never logged). Headscale keys have no scopes, so the caller
+        (cookscodeinc.ai.headscale_agent_access) keeps it root-only behind a filtering proxy; agents never hold it.
+    author:
+      - "Jared W. Cook"
+    options:
+      headscale_agent_api_key_days:
+        type: "int"
+        default: 90
+        description: "How many days a key lasts."
+      headscale_agent_api_key_renew_days:
+        type: "int"
+        default: 14
+        description: "A key this close to its end is replaced on the next run."
+      headscale_agent_local_url:
+        type: "str"
+        default: "http://127.0.0.1:{{ headscale_external_port }}"
+        description: "Where Headscale answers on this host (loopback only)."
+      headscale_agent_ready_retries:
+        type: "int"
+        default: 30
+        description: "Health checks before giving up."
+      headscale_agent_ready_delay:
+        type: "int"
+        default: 2
+        description: "Seconds between health checks."
+      headscale_base_dir:
+        type: "str"
+        default: "/opt/headscale"
+        description: "The deployment directory (the key record goes to <base>/agents)."
+      headscale_container_engine:
+        type: "str"
+        default: "docker"
+        choices: ["docker", "podman"]
+        description: "Container engine running Headscale."
+      headscale_container_name:
+        type: "str"
+        default: "headscale"
+        description: "The running Headscale container."
+      headscale_external_port:
+        type: "int"
+        default: 8080
+        description: "Headscale's published port."

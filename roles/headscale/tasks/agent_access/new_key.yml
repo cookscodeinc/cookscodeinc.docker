@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A new key: its prefix is the one that was not there before it was made (Headscale prints only the key itself).
+- name: "Agent key: list the key prefixes before"
+  ansible.builtin.command:
+    argv: "{{ __headscale_cli + ['apikeys', 'list', '--output', 'json'] }}"
+  register: __headscale_agent_before
+  changed_when: false
+  become: true
+
+- name: "Agent key: create it"
+  ansible.builtin.command:
+    argv: "{{ __headscale_cli + ['apikeys', 'create', '--expiration', (headscale_agent_api_key_days | string) ~ 'd'] }}"
+  register: __headscale_agent_created
+  changed_when: true
+  no_log: true
+  become: true
+
+- name: "Agent key: list the key prefixes after"
+  ansible.builtin.command:
+    argv: "{{ __headscale_cli + ['apikeys', 'list', '--output', 'json'] }}"
+  register: __headscale_agent_after
+  changed_when: false
+  become: true
+
+- name: "Agent key: settle the new key and its prefix"
+  ansible.builtin.set_fact:
+    __headscale_agent_new:
+      key: "{{ __headscale_agent_created.stdout | trim }}"
+      prefix: >-
+        {{ (__headscale_agent_after.stdout | from_json | default([], true) | map(attribute='prefix') | list)
+        | difference(__headscale_agent_before.stdout | from_json | default([], true) | map(attribute='prefix') | list)
+        | first | default('') }}
+      expires_epoch: "{{ (__headscale_agent_now | int) + (headscale_agent_api_key_days | int) * 86400 }}"
+  no_log: true
+
+- name: "Agent key: require the key text and exactly one new prefix"
+  ansible.builtin.assert:
+    that:
+      - __headscale_agent_new.key | length >= 20
+      - __headscale_agent_new.key is not search("\\s")
+      - __headscale_agent_new.prefix | length > 0
+    fail_msg: "headscale apikeys create gave no usable key; nothing was saved."
+    quiet: true
+  no_log: true
+
+- name: "Agent key: save the record root-only"
+  ansible.builtin.copy:
+    content: "{{ __headscale_agent_new | to_json }}"
+    dest: "{{ headscale_file.agent_api_key }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  no_log: true
+  become: true
+
+- name: "Agent key: expire the previous key"
+  ansible.builtin.command:
+    argv: "{{ __headscale_cli + ['apikeys', 'expire', '--prefix', __headscale_agent_saved.prefix] }}"
+  when:
+    - __headscale_agent_saved.prefix | default('') | length > 0
+    - __headscale_agent_saved.prefix != __headscale_agent_new.prefix
+  changed_when: true
+  failed_when: false
+  become: true
+
+- name: "Agent key: use the new one"
+  ansible.builtin.set_fact:
+    __headscale_agent_saved: "{{ __headscale_agent_new }}"
+  no_log: true
