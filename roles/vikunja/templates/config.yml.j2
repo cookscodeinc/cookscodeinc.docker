@@ -17,8 +17,8 @@ auth:
     providers:
       {{ vikunja_forgejo_provider_key }}:
         name: {{ vikunja_forgejo_login_name | to_json }}
-        # The issuer: must equal Forgejo's ROOT_URL exactly, trailing slash included.
-        authurl: {{ vikunja_forgejo_url | to_json }}
+        # The issuer: must equal what Forgejo's /.well-known/openid-configuration reports, exactly.
+        authurl: {{ vikunja_forgejo_issuer_url | trim | to_json }}
         clientid: {{ __vikunja_forgejo_client.client_id | to_json }}
         clientsecret: {{ __vikunja_forgejo_client.client_secret | to_json }}
         scope: "openid profile email"
