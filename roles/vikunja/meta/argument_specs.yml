@@ -82,4 +82,53 @@ argument_specs:
       vikunja_enable_registration:
         type: "bool"
         default: false
-        description: "Let anyone who can reach the page sign up. Off; turn on once to create the first account."
+        description: >-
+          Let anyone who can reach the page sign up with a local password. Off; accounts come from Forgejo sign-in.
+      vikunja_local_login_enabled:
+        type: "bool"
+        default: true
+        description: >-
+          Allow local username and password sign-in (accounts made by an administrator, for example agents).
+      vikunja_host_network:
+        type: "bool"
+        default: false
+        description: >-
+          Share the host's network instead of publishing a port, so Vikunja can reach a Forgejo on the host's loopback
+          address. Vikunja then listens on vikunja_bind_ip:vikunja_external_port.
+      vikunja_forgejo_login_enabled:
+        type: "bool"
+        default: false
+        description: >-
+          Add a Log in with Forgejo button: register Vikunja as an OAuth2 application in Forgejo and configure it as
+          the OpenID Connect provider.
+      vikunja_forgejo_url:
+        type: "str"
+        default: "http://127.0.0.1:3300/"
+        description: "Forgejo's ROOT_URL, exactly, ending in a slash. It is the OpenID Connect issuer."
+      vikunja_forgejo_admin_username:
+        type: "str"
+        default: ""
+        description: "Administrator from the caller's Forgejo admin_session; owns the OAuth2 application."
+      vikunja_forgejo_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "That session's one-run password (forgejo_admin_session_password). Never logged."
+      vikunja_forgejo_login_name:
+        type: "str"
+        default: "Forgejo"
+        description: "Provider name on the login button."
+      vikunja_forgejo_oauth_app_name:
+        type: "str"
+        default: "Vikunja project boards"
+        description: >-
+          Name of the OAuth2 application in Forgejo. Keep it dedicated to this role: same-named applications are
+          replaced.
+      vikunja_ready_retries:
+        type: "int"
+        default: 30
+        description: "How many times a run checks that Vikunja answers after it starts."
+      vikunja_ready_delay:
+        type: "int"
+        default: 2
+        description: "Seconds between those checks."

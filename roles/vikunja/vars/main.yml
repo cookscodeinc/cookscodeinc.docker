@@ -11,6 +11,26 @@ vikunja_directory:
 vikunja_file:
   compose: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/compose.yml' }}"
   secret_env: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/secret.env' }}"
+  # Vikunja's own config file, mounted read-only; holds the Forgejo sign-in provider (and its client secret).
+  config: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/config.yml' }}"
+  # Root-only record of the Forgejo OAuth2 application this role registered (id, client id and secret).
+  forgejo_client: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-client.json' }}"
 
 # The application runs as this user inside the image (Vikunja documentation).
 vikunja_runtime_uid: 1000
+
+# Provider key: part of the redirect address /auth/openid/<key>.
+vikunja_forgejo_provider_key: "forgejo"
+
+# Where the role itself checks that Vikunja answers (the bind address, never the public name).
+# (Folded lines keep the same indentation so YAML joins them with spaces.)
+vikunja_local_url: >-
+  {{ 'http://' ~ ('[' ~ vikunja_bind_ip ~ ']' if ':' in vikunja_bind_ip else vikunja_bind_ip)
+  ~ ':' ~ vikunja_external_port ~ '/' }}
+
+# The address people and agents use, always ending in a slash.
+vikunja_url: >-
+  {{ (vikunja_public_url if vikunja_public_url | length > 0
+  else 'http://' ~ ('[' ~ vikunja_bind_ip ~ ']' if ':' in vikunja_bind_ip else vikunja_bind_ip)
+  ~ ':' ~ vikunja_external_port ~ '/')
+  ~ ('' if (vikunja_public_url | length == 0 or vikunja_public_url.endswith('/')) else '/') }}

@@ -34,3 +34,26 @@ vikunja_db_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
 vikunja_public_url: ""
 vikunja_timezone: "UTC"
 vikunja_enable_registration: false
+vikunja_local_login_enabled: true
+
+# Share the host's network instead of publishing a port. Needed when Vikunja must reach a service that listens on
+# the host's loopback address, such as a local Forgejo for sign-in. Vikunja then listens on
+# vikunja_bind_ip:vikunja_external_port itself.
+vikunja_host_network: false
+
+# ---------------------------------------------------------------------------
+# Sign in with Forgejo (OpenID Connect)
+# ---------------------------------------------------------------------------
+# Off by default. When on, the role registers Vikunja as an OAuth2 application in Forgejo with the administrator
+# session the caller opened (cookscodeinc.docker.forgejo admin_session), keeps the client secret root-only on the
+# host, and adds a "Log in with <name>" button. Accounts are made on first sign-in; registration stays off.
+vikunja_forgejo_login_enabled: false
+vikunja_forgejo_url: "http://127.0.0.1:3300/"
+vikunja_forgejo_admin_username: ""
+vikunja_forgejo_admin_password: ""
+vikunja_forgejo_login_name: "Forgejo"
+vikunja_forgejo_oauth_app_name: "Vikunja project boards"
+
+# How long a run waits for Vikunja to answer after it starts.
+vikunja_ready_retries: 30
+vikunja_ready_delay: 2
