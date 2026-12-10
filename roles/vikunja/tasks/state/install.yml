@@ -4,6 +4,17 @@
 - name: Configure the Vikunja deployment
   ansible.builtin.include_tasks: "configure/01_seed.yml"
 
+- name: Configure sign in with Forgejo
+  ansible.builtin.include_tasks: "configure/02_forgejo_login.yml"
+  when: vikunja_forgejo_login_enabled | bool
+
+- name: Remove the sign-in provider config when Forgejo sign-in is off
+  ansible.builtin.file:
+    path: "{{ vikunja_file.config }}"
+    state: "absent"
+  become: true
+  when: not (vikunja_forgejo_login_enabled | bool)
+
 - name: Deploy Vikunja with the shared container engine
   ansible.builtin.import_role:
     name: "cookscodeinc.utils.container_engine"
@@ -14,3 +25,6 @@
     container_engine_trigger_condition: true
     container_engine_pull_images: "{{ vikunja_pull_images }}"
   become: true
+
+- name: Prove Vikunja answers with the asked sign-in settings
+  ansible.builtin.include_tasks: "configure/03_verify.yml"
