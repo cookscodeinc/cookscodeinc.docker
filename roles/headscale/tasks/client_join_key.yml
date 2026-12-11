@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point client_join_key: one single-use pre-auth key for one machine joining the tailnet (owner decision
+# 2026-12-11: a fresh one-time key per machine, never a shared one). Run it on the Headscale host; the tailscale client
+# play delegates it there (include_role with apply: delegate_to) only when a machine is not on the tailnet yet. The key
+# is single use, lasts headscale_client_join_expiration (10 minutes), and is handed to the caller as the fact
+# headscale_client_join_key without logging it. The user is made when missing, like the client pre-auth key.
+- name: "Join key: require usable settings"
+  ansible.builtin.assert:
+    that:
+      - headscale_client_join_user is match("^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
+      - headscale_client_join_expiration is match("^[1-9][0-9]{0,3}(m|h)$")
+      - >-
+        (headscale_client_join_expiration[:-1] | int) * (60 if headscale_client_join_expiration[-1] == 'h' else 1)
+        <= 1440
+    fail_msg: "headscale_client_join_user must be a user name; headscale_client_join_expiration like 10m, at most 24h."
+    quiet: true
+
+- name: "Join key: find the user"
+  ansible.builtin.command:
+    argv: "{{ __headscale_cli + ['users', 'list', '--name', headscale_client_join_user, '--output', 'json'] }}"
+  register: __headscale_join_user
+  changed_when: false
+  become: true
+
+- name: "Join key: make the user when missing"
+  ansible.builtin.command:
+    argv: "{{ __headscale_cli + ['users', 'create', headscale_client_join_user] }}"
+  when: __headscale_join_user.stdout | from_json | default([], true) | length == 0
+  changed_when: true
+  become: true
+
+- name: "Join key: read the user's id"
+  ansible.builtin.command:
+    argv: "{{ __headscale_cli + ['users', 'list', '--name', headscale_client_join_user, '--output', 'json'] }}"
+  register: __headscale_join_user_now
+  changed_when: false
+  become: true
+
+- name: "Join key: create it (single use)"
+  ansible.builtin.command:
+    argv: >-
+      {{ __headscale_cli + ['preauthkeys', 'create',
+         '--user', (__headscale_join_user_now.stdout | from_json | first).id | string,
+         '--reusable=false', '--ephemeral=false',
+         '--expiration', headscale_client_join_expiration, '--output', 'json'] }}
+  register: __headscale_join_created
+  changed_when: true
+  no_log: true
+  become: true
+
+- name: "Join key: settle it"
+  ansible.builtin.set_fact:
+    headscale_client_join_key: "{{ (__headscale_join_created.stdout | from_json).key | default('') }}"
+  no_log: true
+
+- name: "Join key: require the key text"
+  ansible.builtin.assert:
+    that:
+      - headscale_client_join_key | length >= 20
+      - headscale_client_join_key is not search("\\s")
+    fail_msg: "headscale preauthkeys create gave no usable key."
+    quiet: true
+  no_log: true

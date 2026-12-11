@@ -133,3 +133,11 @@ headscale_agent_api_key_renew_days: 14
 headscale_agent_local_url: "http://127.0.0.1:{{ headscale_external_port }}"
 headscale_agent_ready_retries: 30
 headscale_agent_ready_delay: 2
+
+# ---------------------------------------------------------------------------
+# Client join keys (entry point client_join_key)
+# ---------------------------------------------------------------------------
+# One single-use pre-auth key per joining machine, made when the tailscale client play finds a machine off the tailnet.
+headscale_client_join_user: "{{ headscale_client_preauth_user | default('homelab') }}"
+# How long the key works (m or h, at most 24h). It is used within the same run.
+headscale_client_join_expiration: "10m"
