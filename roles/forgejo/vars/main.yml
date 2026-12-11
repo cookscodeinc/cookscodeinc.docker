@@ -38,6 +38,11 @@ __forgejo_ci_image_installers:
   rust:
     command: "rustc --version && cargo --version && cargo clippy --version && rustfmt --version"
     expect: ["rustc {version}", "cargo {version}", "clippy", "rustfmt"]
+  # One more target for the image's rustc; the installer refuses a version mismatch and proves the target's
+  # library folder. Prove the target name itself in the image's own smoke_checks.
+  rust-std:
+    command: "rustc --version && ls \"$(rustc --print sysroot)/lib/rustlib\""
+    expect: ["rustc {version}"]
   actionlint:
     command: "actionlint -version"
     expect: ["{version}"]

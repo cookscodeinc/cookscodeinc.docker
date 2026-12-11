@@ -112,6 +112,65 @@ def test_install_toolchains_runs_offline_without_root(tmp_path: Path) -> None:
     assert not (work / "rust-src").exists()
 
 
+def fake_rust_std(tmp: Path, version: str, rustc_version: str) -> tuple[Path, Path, dict[str, str]]:
+    """A component tarball shaped like an official rust-std one, plus a fake rustc with its own sysroot."""
+    target = "x86_64-pc-windows-gnu"
+    ctx, bin_dir, work, sysroot = (tmp / d for d in ("ctx", "bin", "work", "sysroot"))
+    for folder in (ctx / "installers", bin_dir, work, sysroot):
+        folder.mkdir(parents=True)
+    (bin_dir / "rustc").write_text(
+        f"#!/bin/sh\ncase $1 in --version) echo 'rustc {rustc_version} (abc 2026-11-25)';;"
+        f" --print) echo '{sysroot}';; esac\n",
+        encoding="utf-8",
+    )
+    (bin_dir / "rustc").chmod(0o755)
+    name = f"rust-std-{version}-{target}"
+    top = tmp / name
+    top.mkdir()
+    (top / "install.sh").write_text(
+        "#!/bin/sh\nset -eu\nprefix=\nfor a; do case $a in --prefix=*) prefix=${a#--prefix=};;"
+        " --components=*) echo \"$a\" > \"$prefix/components\";; esac; done\n"
+        f"mkdir -p \"$prefix/lib/rustlib/{target}/lib\"\n",
+        encoding="utf-8",
+    )
+    (top / "install.sh").chmod(0o755)
+    with tarfile.open(ctx / f"{name}.tar.xz", "w:xz") as archive:
+        archive.add(top, arcname=name)
+    shutil.rmtree(top)
+    files = ROOT / "roles/forgejo/files/ci_image"
+    shutil.copy(files / "install-toolchains.sh", ctx)
+    shutil.copy(files / "installers/rust-std.sh", ctx / "installers")
+    (ctx / "toolchains.list").write_text(f"rust-std {name}.tar.xz\n", encoding="utf-8")
+    env = dict(os.environ, CTX=str(ctx), WORK=str(work), PATH=f"{bin_dir}:{os.environ['PATH']}")
+    return ctx, sysroot, env
+
+
+def test_rust_std_adds_a_target_to_the_existing_rust(tmp_path: Path) -> None:
+    """rust-std installs one target's component into the sysroot of the rustc already in the image."""
+    ctx, sysroot, env = fake_rust_std(tmp_path, "1.100.1", "1.100.1")
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "rust-std 1.100.1 x86_64-pc-windows-gnu" in result.stdout
+    assert (sysroot / "lib/rustlib/x86_64-pc-windows-gnu/lib").is_dir()
+    assert (sysroot / "components").read_text(encoding="utf-8").strip() == (
+        "--components=rust-std-x86_64-pc-windows-gnu"
+    )
+    assert list((tmp_path / "work").iterdir()) == []
+
+
+def test_rust_std_refuses_another_rust_version(tmp_path: Path) -> None:
+    """A component for another Rust version would not load; the installer stops before touching the sysroot."""
+    ctx, sysroot, env = fake_rust_std(tmp_path, "1.100.1", "1.99.0")
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode != 0
+    assert "rust-std 1.100.1 does not match rustc 1.99.0" in result.stderr
+    assert list(sysroot.iterdir()) == []
+
+
 def test_binary_installers_run_offline_without_root(tmp_path: Path) -> None:
     """actionlint, hadolint and git-cliff install from archives shaped like their official releases."""
     ctx, bin_dir, work = (tmp_path / d for d in ("ctx", "bin", "work"))
