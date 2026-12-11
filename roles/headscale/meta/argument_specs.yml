@@ -472,3 +472,30 @@ argument_specs:
         type: "int"
         default: 8080
         description: "Headscale's published port."
+  client_join_key:
+    short_description: "One single-use pre-auth key for one machine joining the tailnet, handed to the caller."
+    description:
+      - >-
+        Finds or makes the user, creates a single-use pre-auth key that lasts headscale_client_join_expiration and
+        hands it to the caller as headscale_client_join_key (never logged). Run on the Headscale host; the tailscale
+        client play delegates it there only for a machine that is not on the tailnet yet.
+    author:
+      - "Jared W. Cook"
+    options:
+      headscale_client_join_user:
+        type: "str"
+        default: "homelab"
+        description: "The Headscale user the machine joins under."
+      headscale_client_join_expiration:
+        type: "str"
+        default: "10m"
+        description: "How long the key works, like 10m or 1h (at most 24h)."
+      headscale_container_engine:
+        type: "str"
+        default: "docker"
+        choices: ["docker", "podman"]
+        description: "Container engine running Headscale."
+      headscale_container_name:
+        type: "str"
+        default: "headscale"
+        description: "The running Headscale container."

@@ -218,6 +218,27 @@ which keeps it root-only and passes only the calls allowed for the chosen level.
     tasks_from: "agent_access"
 ```
 
+## Client join keys (entry point `client_join_key`)
+
+Machines join the tailnet with a fresh **single-use** pre-auth key each (owner decision 2026-12-11), never a shared
+one. The `cookscodeinc.pkgs.tailscale` client play checks whether a machine is already on the tailnet and, only if it
+is not, runs this entry point on the Headscale host:
+
+1. Finds the user `headscale_client_join_user` (default: `headscale_client_preauth_user`, `homelab`) and makes it when
+   missing.
+2. Creates a single-use, non-ephemeral pre-auth key that lasts `headscale_client_join_expiration` (`10m`, at most
+   `24h`).
+3. Hands it to the caller as `headscale_client_join_key`. No task logs it.
+
+```yaml
+- name: "A one-time join key for this machine"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.headscale"
+    tasks_from: "client_join_key"
+    apply:
+      delegate_to: "{{ groups['docker_headscale_servers'] | first }}"
+```
+
 ## Persistent Storage
 
 ```text
