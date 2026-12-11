@@ -33,6 +33,7 @@ Each item of an image's `toolchains` names one of the role's installers (`files/
 | Name | Download | Installs | Smoke test |
 | :--- | :--- | :--- | :--- |
 | `rust` | official standalone `rust-<version>-<target>.tar.xz` | rustc, cargo, std, clippy, rustfmt in `/opt/rust`, linked into `/usr/local/bin` | versions of rustc, cargo, clippy, rustfmt |
+| `rust-std` | official standalone component `rust-std-<version>-<target>.tar.xz` (same dist date as the image's Rust) | one more compilation target in the sysroot of the image's `rustc` (from the base image or an earlier `rust` toolchain in the list); refuses a version that is not the image's Rust. A cross target usually also needs its linker, for example Debian's MinGW-w64 as `debian-package` toolchains | `rustc --version` and the sysroot's targets; list the target name in the image's `smoke_checks` |
 | `actionlint` | official `actionlint_<version>_linux_amd64.tar.gz` | `actionlint` in `/usr/local/bin` | `actionlint -version` |
 | `hadolint` | official `hadolint-linux-x86_64` binary | `hadolint` in `/usr/local/bin` | `hadolint --version` |
 | `git-cliff` | official `git-cliff-<version>-<target>.tar.gz` | `git-cliff` in `/usr/local/bin` | `git-cliff --version` |
