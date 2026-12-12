@@ -247,6 +247,7 @@ other applications may still depend on it.
 | `desktop_commander_install_rust` | bool | Install the native CI image's Rust toolchain (1.100.1) in the development image. | `false` |
 | `desktop_commander_install_rsvg` | bool | Install `rsvg-convert` (Debian `librsvg2-bin`) in the development image. | `false` |
 | `desktop_commander_install_gtk_dev` | bool | Install the GTK 4 and libadwaita development files in the development image. | `false` |
+| `desktop_commander_install_segno` | bool | Install the Segno QR code library (Debian `python3-segno`) in the development image. | `false` |
 | `desktop_commander_deepseek_provider` | str | `api` (paid DeepSeek API) or `ollama` (local Ollama server). | `api` |
 | `desktop_commander_deepseek_api_key` | str | Vault-managed DeepSeek API key; empty keeps the existing key. | `""` |
 | `desktop_commander_deepseek_ollama_url` | str | Ollama OpenAI-compatible endpoint ending in `/v1`. | `""` |
@@ -844,6 +845,14 @@ development packages `libgtk-4-dev` and `libadwaita-1-dev` (GTK 4.8,
 libadwaita 1.2), so Rust desktop apps built with gtk4-rs (`v4_8`) and
 libadwaita (`v1_2`) compile and link in the container. The container has no
 display, so it builds and tests these apps but does not show their windows.
+
+### Optional QR code library
+
+`desktop_commander_install_segno: true` installs Segno from the Debian Bookworm
+package `python3-segno` (pure Python, no other dependencies), so agents can
+make QR codes as SVG or PNG for print and web work:
+`python3 -c "import segno; segno.make('https://example.com', error='h').save('qr.svg', scale=10)"`
+or `segno --output=qr.svg --scale=10 "https://example.com"`.
 
 ### Optional DeepSeek Harness
 

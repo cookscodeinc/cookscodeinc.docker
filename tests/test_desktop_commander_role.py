@@ -541,6 +541,7 @@ BUILD_TOOL_FLAGS = {
         "--atleast-version=4.8 gtk4",
         "--atleast-version=1.2 libadwaita-1",
     ],
+    "desktop_commander_install_segno": ["python3-segno", "import segno"],
 }
 
 

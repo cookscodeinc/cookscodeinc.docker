@@ -251,6 +251,15 @@ RUN . /etc/os-release \
     && rm -rf /var/lib/apt/lists/*
 {% endif %}
 
+{% if desktop_commander_install_segno | default(false) | bool %}
+# Segno makes QR codes (SVG and PNG) from Python and from the segno command.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends python3-segno \
+    && python3 -c "import segno; segno.make('ok')" \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+{% endif %}
+
 {% if desktop_commander_install_agent_tools | default(false) | bool %}
 # ---------------------------------------------------------------------------
 # Optional portable local agent integrations

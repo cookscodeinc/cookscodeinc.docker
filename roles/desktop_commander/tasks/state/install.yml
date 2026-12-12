@@ -98,6 +98,21 @@
     - not ansible_check_mode
   become: true
 
+- name: "Verify the Segno QR code library inside the development container"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "exec"
+      - "{{ desktop_commander_container_name }}"
+      - "python3"
+      - "-c"
+      - "import segno; segno.make('ok')"
+  changed_when: false
+  when:
+    - desktop_commander_install_segno | bool
+    - not ansible_check_mode
+  become: true
+
 - name: "Verify the pinned DeepSeek Harness inside the development container"
   ansible.builtin.command:
     argv:
