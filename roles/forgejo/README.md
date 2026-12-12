@@ -234,6 +234,7 @@ repositories are served; confidential builds must not be included.
 | `forgejo_pages_username` | str | Dedicated read-only Forgejo account. | `"forgejo-pages"` |
 | `forgejo_pages_email` | str | Dedicated local preview identity email. | `"forgejo-pages@localhost.invalid"` |
 | `forgejo_pages_sites` | list | Approved repository and alias pairs, optional protected branch (main, master or develop). | `[]` |
+| `forgejo_pages_apps` | list | Application previews on a loopback port, forwarded under their own host name: `{alias, port}`. | `[]` |
 | `forgejo_pages_prune_stale` | bool | Remove the published state (symlink, version directories) of sites no longer listed, for example under an old alias after a repository rename. | `true` |
 | `forgejo_pages_retired_aliases` | list | Host names `pages_accept` requires to be refused (old aliases). | `[]` |
 

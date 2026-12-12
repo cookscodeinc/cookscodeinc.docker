@@ -25,7 +25,7 @@
 Description=Serve local Forgejo static artifacts
 [Service]
 DynamicUser=true
-ExecStart=/usr/bin/python3 -I /opt/cookscodeinc-forgejo-pages/pages_serve.py {{ forgejo_pages_port }} /var/lib/cookscodeinc-forgejo-pages {{ forgejo_pages_sites | map(attribute='alias') | join(' ') }}
+ExecStart=/usr/bin/python3 -I /opt/cookscodeinc-forgejo-pages/pages_serve.py {{ forgejo_pages_port }} /var/lib/cookscodeinc-forgejo-pages {{ forgejo_pages_sites | map(attribute='alias') | join(' ') }}{% for forgejo_pages_app in forgejo_pages_apps %} {{ forgejo_pages_app.alias }}={{ forgejo_pages_app.port | int }}{% endfor +%}
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

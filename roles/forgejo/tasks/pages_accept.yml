@@ -24,6 +24,19 @@
     loop_var: forgejo_pages_site
     label: "{{ forgejo_pages_site.alias }}"
 
+# An application preview answers 200, or 401 when it asks for its own sign-in; 502 means it is not running.
+- name: Require every application preview to answer on its own host name
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ forgejo_pages_port }}/"
+    headers:
+      Host: "{{ forgejo_pages_app.alias }}.localhost:{{ forgejo_pages_port }}"
+    status_code: [200, 401]
+    use_proxy: false
+  loop: "{{ forgejo_pages_apps }}"
+  loop_control:
+    loop_var: forgejo_pages_app
+    label: "{{ forgejo_pages_app.alias }}"
+
 - name: Require unconfigured and retired host names to be refused
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ forgejo_pages_port }}/"
