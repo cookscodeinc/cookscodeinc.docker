@@ -103,3 +103,14 @@ vikunja_team: {}
 vikunja_team_service_account:
   username: "cookscodeinc-ansible"
   email: "cookscodeinc-ansible@noreply.localhost"
+
+# Board layout (entry point boards). Each group: {title, mode: watch or sync, description, main_board (title, optional),
+# projects: [{title, description}]}. A group is a board; each listed project is a board under it; the main board is a
+# saved filter over all of them. Boards are only ever created and updated, never deleted.
+vikunja_board_groups: []
+vikunja_board_columns: ["Not started", "In progress", "Waiting on owner", "Done", "Later"]
+vikunja_board_done_column: "Done"
+# What the company team may do on a group's boards: 0 read, 1 read and write, 2 admin.
+vikunja_board_team_right: 1
+# true: change nothing and report what would change.
+vikunja_board_plan: false

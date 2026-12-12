@@ -17,6 +17,8 @@ vikunja_file:
   forgejo_client: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-client.json' }}"
   # Root-only records of the agents' API tokens (id, token, expiry), one file per agent.
   agent_tokens: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/agent-tokens' }}"
+  # The program that keeps groups, project boards and main boards (entry point boards).
+  board_layout: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/board_layout.py' }}"
 
 # Vikunja's command line inside the running container (uses the container's own config and database).
 vikunja_cli: ["docker", "exec", "{{ vikunja_container_name }}", "/app/vikunja/vikunja"]
