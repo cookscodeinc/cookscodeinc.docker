@@ -106,6 +106,51 @@ team and sets the fact `vikunja_team_id`.
       members: ["cookscodeinc-local-agent", "cookscodeinc-board-mirror"]
 ```
 
+## Board layout: groups, project boards and main boards (entry point `boards`)
+
+Every project gets its own board, and each group of projects gets one **main board** that shows all of the group's
+cards in one place. The layout comes from a list, so adding a project is one line and a normal run.
+
+- A **group** (for example `Ansible`) is a board. Each listed **project** is a board under it. A card lives on exactly
+  one project board.
+- Every board has the same columns (`vikunja_board_columns`). New cards start in the first one; `Done` marks a card
+  done.
+- The group is shared with the company team, so its project boards are too.
+- The **main board** is a saved filter over the group's boards, shown as a board with the same columns. It holds no
+  cards of its own. An existing board with a group's name is kept and becomes the group; its cards stay where they are.
+- Nothing is ever deleted: the program has no delete call. A board that is no longer listed stays as it is.
+
+```yaml
+- ansible.builtin.include_role:
+    name: "cookscodeinc.docker.vikunja"
+    tasks_from: "boards"
+  vars:
+    vikunja_team: {name: "Cook's Code"}
+    vikunja_board_groups:
+      - title: "Ansible"
+        mode: "watch"
+        projects:
+          - {title: "cookscodeinc.docker"}
+          - {title: "cookscodeinc.pkgs"}
+```
+
+`-e vikunja_board_plan=true` changes nothing and lists what a run would do.
+
+### Keeping a main board in step: `watch` or `sync`
+
+In Vikunja each board keeps its own columns: a card in `In progress` on its project board is not automatically in
+`In progress` on the main board. Each group therefore says how its main board is kept in step.
+
+| | `watch` | `sync` |
+| :--- | :--- | :--- |
+| Who it is for | Someone who watches while agents or a team move the cards | Someone who plans by moving cards on the main board |
+| What you do | Open the main board and read it | Drag a card on the main board or on its project board |
+| To change a card yourself | Change it on its project board | Drag it on either board |
+| If both boards change at once | The project board is right | The project board wins, and it is logged |
+
+The `mode` is recorded on the main board by this entry point. The service that copies column moves is not in this
+role yet (Project Boards PB-26); until it is, a main board shows every card but new cards appear in its first column.
+
 ## GitHub Projects (`files/github_boards.py`)
 
 The program that connects the company's GitHub Projects with the Vikunja boards (design "Project Boards", D8 to

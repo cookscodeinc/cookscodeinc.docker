@@ -242,3 +242,59 @@ argument_specs:
         type: "int"
         default: 3456
         description: "Vikunja's port on the host."
+  boards:
+    short_description: "Groups, one project board per project, and a main board per group."
+    description:
+      - >-
+        From vikunja_board_groups: keeps each group board, a board per listed project under it with the same columns,
+        the group shared with the company team, and a main board (a saved filter over the group, shown as a board).
+        The company's service account does it with a one-run password replaced at the end. Nothing is ever deleted.
+        Sets the fact vikunja_board_report.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_board_groups:
+        type: "list"
+        elements: "dict"
+        required: true
+        description: "Each {title, mode: watch or sync, description, main_board, projects: [{title, description}]}."
+      vikunja_board_columns:
+        type: "list"
+        elements: "str"
+        default: ["Not started", "In progress", "Waiting on owner", "Done", "Later"]
+        description: "The columns every board has, in order."
+      vikunja_board_done_column:
+        type: "str"
+        default: "Done"
+        description: "The column that marks a card done."
+      vikunja_board_team_right:
+        type: "int"
+        default: 1
+        choices: [0, 1, 2]
+        description: "What the company team may do on a group's boards: 0 read, 1 read and write, 2 admin."
+      vikunja_board_plan:
+        type: "bool"
+        default: false
+        description: "Change nothing and report what would change."
+      vikunja_team:
+        type: "dict"
+        required: true
+        description: "The company team (its name is used); made by the team entry point."
+      vikunja_team_service_account:
+        type: "dict"
+        default:
+          username: "cookscodeinc-ansible"
+          email: "cookscodeinc-ansible@noreply.localhost"
+        description: "The account that keeps the boards; never an agent or a person."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "The running Vikunja container."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
