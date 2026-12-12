@@ -105,6 +105,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Install the GTK 4 and libadwaita development files into the development image."
+      desktop_commander_install_segno:
+        type: "bool"
+        default: false
+        description: "Install the Segno QR code library (Debian python3-segno) into the development image."
       desktop_commander_deepseek_provider:
         type: "str"
         default: "api"
