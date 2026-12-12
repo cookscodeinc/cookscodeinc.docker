@@ -3,6 +3,7 @@
 """Offline checks for the forgejo role's ci_guest_identity and ci_image entry points."""
 
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -169,6 +170,64 @@ def test_rust_std_refuses_another_rust_version(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "rust-std 1.100.1 does not match rustc 1.99.0" in result.stderr
     assert list(sysroot.iterdir()) == []
+
+
+def msys2_package(tmp: Path, file: str, members: dict[str, str]) -> tuple[Path, dict[str, str]]:
+    """A package shaped like an MSYS2 one (a tar with pacman's metadata files), plus a stand-in zstd.
+
+    The stand-in decompresses by copying, so the "compressed" package is a plain tar: the tests check the
+    installer's own logic, not zstd."""
+    ctx, bin_dir, root = (tmp / d for d in ("ctx", "bin", "root"))
+    for folder in (ctx / "installers", bin_dir):
+        folder.mkdir(parents=True, exist_ok=True)
+    (bin_dir / "zstd").write_text("#!/bin/sh\nexec cat\n", encoding="utf-8")
+    (bin_dir / "zstd").chmod(0o755)
+    with tarfile.open(ctx / file, "w") as archive:
+        for name, text in {".PKGINFO": "pkgname = x\n", **members}.items():
+            data = text.encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    files = ROOT / "roles/forgejo/files/ci_image"
+    shutil.copy(files / "install-toolchains.sh", ctx)
+    shutil.copy(files / "installers/msys2-package.sh", ctx / "installers")
+    (ctx / "toolchains.list").write_text(f"msys2-package {file}\n", encoding="utf-8")
+    env = dict(os.environ, CTX=str(ctx), MSYS2_ROOT=str(root), PATH=f"{bin_dir}:{os.environ['PATH']}")
+    return ctx, env
+
+
+def test_msys2_package_unpacks_its_environment_folder(tmp_path: Path) -> None:
+    """An MSYS2 package lands under MSYS2_ROOT with its environment folder; pacman's metadata stays out."""
+    file = "mingw-w64-ucrt-x86_64-gtk4-4.24.2-1-any.pkg.tar.zst"
+    ctx, env = msys2_package(tmp_path, file, {
+        "ucrt64/bin/libgtk-4-1.dll": "dll",
+        "ucrt64/lib/pkgconfig/gtk4.pc": "prefix=/ucrt64\nVersion: 4.24.2\n",
+        # pacman's install hook, as real UCRT64 packages carry (gtk-update-icon-cache, gdk-pixbuf2, glib2): skipped.
+        "usr/share/libalpm/hooks/mingw-w64-ucrt-x86_64-gtk-update-icon-cache.hook": "[Trigger]\n",
+    })
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    root = tmp_path / "root"
+    assert (root / "ucrt64/lib/pkgconfig/gtk4.pc").read_text(encoding="utf-8").startswith("prefix=/ucrt64")
+    assert (root / "ucrt64/bin/libgtk-4-1.dll").is_file() and not (root / ".PKGINFO").exists()
+    assert not (root / "usr").exists()
+    listed = (root / "packages.list").read_text(encoding="utf-8")
+    check = load(ROOT / "roles/forgejo/vars/main.yml")["__forgejo_ci_image_installers"]["msys2-package"]
+    assert all(e.replace("{version}", "4.24.2-1") in listed for e in check["expect"])
+
+
+@pytest.mark.parametrize("bad", ["usr/bin/evil", "usr/share/evil", "/etc/evil", "ucrt64/../../evil"])
+def test_msys2_package_with_files_outside_its_environment_is_refused(tmp_path: Path, bad: str) -> None:
+    """A package that would write outside its environment folder is refused before anything is unpacked."""
+    file = "mingw-w64-ucrt-x86_64-evil-1.0-1-any.pkg.tar.zst"
+    ctx, env = msys2_package(tmp_path, file, {"ucrt64/bin/ok.dll": "dll", bad: "x"})
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode != 0
+    assert not (tmp_path / "root").exists()
 
 
 def test_binary_installers_run_offline_without_root(tmp_path: Path) -> None:
