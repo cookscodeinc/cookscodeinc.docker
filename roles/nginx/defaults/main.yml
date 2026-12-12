@@ -62,3 +62,23 @@ nginx_client_max_body_size: "100m"
 nginx_proxy_connect_timeout: "10s"
 nginx_proxy_read_timeout: "3600s"
 nginx_proxy_send_timeout: "3600s"
+
+# ---------------------------------------------------------------------------
+# Public listener (off by default). A separate host port meant to be the only
+# thing a router forwards from the internet. It answers only for the names in
+# nginx_public_sites, only on the listed paths; everything else is dropped.
+# ---------------------------------------------------------------------------
+nginx_public_enabled: false
+nginx_public_bind_ip: "{{ nginx_host_bind_ip | default('0.0.0.0') }}"
+nginx_public_external_port: 443
+nginx_public_internal_port: 9443
+# Requests allowed per client address, and how many may queue, before 429.
+nginx_public_rate: "10r/s"
+nginx_public_burst: 20
+nginx_public_connections_per_client: 20
+nginx_public_client_max_body_size: "1m"
+# name -> {enabled, server_name, upstream_host, upstream_port, upstream_scheme (http),
+#          exact_paths: ["/key"], prefix_paths: ["/machine/"], websocket: false}
+# Each site reads its certificate from <base>/public-certs/<name>/fullchain.pem and privkey.pem. A self-signed
+# placeholder is made when they are missing so nginx can start; a certificate role replaces them.
+nginx_public_sites: {}

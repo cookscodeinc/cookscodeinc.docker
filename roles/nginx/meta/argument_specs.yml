@@ -158,6 +158,60 @@ argument_specs:
         default: {}
         description:
           - "Mapping of explicitly enabled virtual hosts to upstream targets."
+      nginx_public_enabled:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Enable the separate public listener meant to be forwarded from the internet."
+      nginx_public_bind_ip:
+        type: "str"
+        required: false
+        description:
+          - "Host address the public listener binds to. Defaults to nginx_host_bind_ip."
+      nginx_public_external_port:
+        type: "int"
+        required: false
+        default: 443
+        description:
+          - "Host TCP port of the public listener."
+      nginx_public_internal_port:
+        type: "int"
+        required: false
+        default: 9443
+        description:
+          - "Container TCP port of the public listener."
+      nginx_public_rate:
+        type: "str"
+        required: false
+        default: "10r/s"
+        description:
+          - "Requests allowed per client address on the public listener."
+      nginx_public_burst:
+        type: "int"
+        required: false
+        default: 20
+        description:
+          - "Requests a client may queue above the rate before 429."
+      nginx_public_connections_per_client:
+        type: "int"
+        required: false
+        default: 20
+        description:
+          - "Open connections allowed per client address on the public listener."
+      nginx_public_client_max_body_size:
+        type: "str"
+        required: false
+        default: "1m"
+        description:
+          - "Largest request body accepted on the public listener."
+      nginx_public_sites:
+        type: "dict"
+        required: false
+        default: {}
+        description:
+          - "Public names, each with server_name, upstream_host, upstream_port, exact_paths, prefix_paths, websocket."
+          - "Only the listed paths are proxied; everything else is dropped."
       nginx_unifi_inform_enabled:
         type: "bool"
         required: false

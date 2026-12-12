@@ -36,11 +36,22 @@ services:
       - {{ ((nginx_host_bind_ip | default('0.0.0.0')) ~ ':' ~
           (nginx_https_external_port | default(8443) | string) ~ ':' ~
           (nginx_https_internal_port | default(8443) | string)) | to_json }}
+{% if nginx_public_enabled | default(false) | bool %}
+      - {{ ((nginx_public_bind_ip | default('0.0.0.0')) ~ ':' ~
+          (nginx_public_external_port | default(443) | string) ~ ':' ~
+          (nginx_public_internal_port | default(9443) | string)) | to_json }}
+{% endif %}
     volumes:
       - {{ ((nginx_file.config | default('/opt/nginx/config/nginx.conf')) ~
           ':/etc/nginx/nginx.conf:ro') | to_json }}
       - {{ ((nginx_directory.certs | default('/opt/nginx/certs')) ~
           ':/etc/nginx/tls:ro') | to_json }}
+{% if nginx_public_enabled | default(false) | bool %}
+      - {{ ((nginx_public_directory.certs | default('/opt/nginx/public-certs')) ~
+          ':/etc/nginx/public-tls:ro') | to_json }}
+      - {{ ((nginx_public_directory.logs | default('/opt/nginx/logs')) ~
+          ':/var/log/nginx-public:rw') | to_json }}
+{% endif %}
     tmpfs:
       - "/tmp:rw,nosuid,nodev,size=64m,mode=1777"
     healthcheck:
