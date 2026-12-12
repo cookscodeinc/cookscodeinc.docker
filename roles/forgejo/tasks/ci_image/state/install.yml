@@ -32,6 +32,29 @@
       {{ __forgejo_ci_image_checks | map(attribute='command') | unique | join(' && ') | default('true', true) }}
     __forgejo_ci_image_expect: "{{ __forgejo_ci_image_checks | map(attribute='expect') | flatten }}"
 
+- name: "Read the password of the read-only Forgejo account for private toolchains"
+  when: __forgejo_ci_image_toolchains | selectattr("private", "defined") | selectattr("private") | list | length > 0
+  block:
+    - name: "Require the private download settings"
+      ansible.builtin.assert:
+        that:
+          - forgejo_ci_image_private_host | length > 0
+          - forgejo_ci_image_private_username | length > 0
+          - forgejo_ci_image_private_password_file is match("^/")
+        fail_msg: >-
+          {{ __ci_image.name }} has private toolchains: set forgejo_ci_image_private_host, _username and
+          _password_file (an absolute path).
+        quiet: true
+
+    - name: "Read the account's password on its host (root-only file, never logged)"
+      ansible.builtin.slurp:
+        src: "{{ forgejo_ci_image_private_password_file }}"
+      # Ansible resolves delegate_to even for a skipped task; the assert above requires a real host when it runs.
+      delegate_to: "{{ forgejo_ci_image_private_host | default('localhost', true) }}"
+      become: true
+      register: __forgejo_ci_image_private_password
+      no_log: true
+
 - name: "Download each toolchain once on the controller and verify its checksum"
   when: __forgejo_ci_image_toolchains | length > 0
   delegate_to: "localhost"
@@ -52,6 +75,22 @@
       loop: "{{ __forgejo_ci_image_toolchains }}"
       loop_control:
         label: "{{ item.name }} {{ item.version }}"
+      when: not (item.private | default(false))
+
+    # get_url never shows url_password (the module marks it no_log), so a failure still shows the URL and status.
+    - name: "Download the private toolchains as the read-only Forgejo account"
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        dest: "{{ forgejo_ci_image_cache_dir | expanduser }}/{{ item.file }}"
+        checksum: "{{ item.checksum | regex_replace(*__forgejo_ci_image_checksum_default) }}"
+        mode: "0600"
+        url_username: "{{ forgejo_ci_image_private_username }}"
+        url_password: "{{ __forgejo_ci_image_private_password.content | b64decode | trim }}"
+        force_basic_auth: true
+      loop: "{{ __forgejo_ci_image_toolchains }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.version }}"
+      when: item.private | default(false)
 
 - name: "Look for the base image on the guest"
   ansible.builtin.command:
