@@ -74,6 +74,9 @@ forgejo_pages_port: 4000
 forgejo_pages_username: "forgejo-pages"
 forgejo_pages_email: "forgejo-pages@localhost.invalid"
 forgejo_pages_sites: []
+# Application previews that already listen on a loopback port of this host, shown under the same host name pattern:
+# http://<alias>.localhost:<forgejo_pages_port>/ is forwarded unchanged to 127.0.0.1:<port>. List of {alias, port}.
+forgejo_pages_apps: []
 # Remove the published state (symlink and version directories) of sites that are no longer in forgejo_pages_sites.
 forgejo_pages_prune_stale: true
 # Host names (the alias before .localhost) that tasks_from: pages_accept requires to be refused, for example the

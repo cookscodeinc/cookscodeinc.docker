@@ -7,6 +7,7 @@ route, extraction, atomic symlink switch, old-version cleanup) and the host-name
 when a listed repository is renamed in Forgejo before the site list is updated.
 """
 
+import http.server
 import importlib.util
 import threading
 import urllib.error
@@ -183,6 +184,63 @@ def test_server_answers_only_configured_host_names(
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_server_forwards_an_application_host_name(tmp_path: Path) -> None:
+    class Application(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body = f"{self.headers.get('Host')} {self.path}".encode()
+            self.send_response(401 if self.path == "/locked" else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("WWW-Authenticate", 'Basic realm="application"')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    application = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Application)
+    upstream = application.server_address[1]
+    server = SERVE.PreviewServer(("127.0.0.1", 0), SERVE.Handler)
+    server.root = tmp_path
+    server.aliases = set()
+    server.apps = {"portal": upstream}
+    threads = [
+        threading.Thread(target=item.serve_forever, daemon=True)
+        for item in (application, server)
+    ]
+    for thread in threads:
+        thread.start()
+    port = server.server_address[1]
+
+    def fetch(host: str, path: str) -> tuple[int, str, str | None]:
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}{path}", headers={"Host": host}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, response.read().decode(), None
+        except urllib.error.HTTPError as error:
+            challenge = error.headers.get("WWW-Authenticate")
+            return error.code, error.read().decode(), challenge
+
+    try:
+        assert fetch(f"portal.localhost:{port}", "/api?x=1") == (
+            200,
+            f"127.0.0.1:{upstream} /api?x=1",
+            None,
+        )
+        status, _, challenge = fetch(f"portal.localhost:{port}", "/locked")
+        assert (status, challenge) == (401, 'Basic realm="application"')
+        assert fetch(f"other.localhost:{port}", "/")[0] == 404
+        application.shutdown()
+        application.server_close()
+        assert fetch(f"portal.localhost:{port}", "/")[0] == 502
+    finally:
+        server.shutdown()
+        server.server_close()
+        for thread in threads:
+            thread.join(timeout=5)
 
 
 def test_fake_cli_behaves_like_the_administrator_session_needs(tmp_path: Path) -> None:

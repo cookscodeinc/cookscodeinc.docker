@@ -15,6 +15,11 @@ Static sites built in Forgejo CI (Jekyll, Sphinx and similar) served on this hos
 3. **The server** (`cookscodeinc-forgejo-pages-serve`) serves each site on its own host name on loopback; unknown
    and retired host names get 404.
 
+An application preview (a program with its own sign-in, not a built static site) can use the same host name
+pattern: each `{alias, port}` in `forgejo_pages_apps` makes the server forward requests for
+`http://<alias>.localhost:<forgejo_pages_port>/` unchanged to that loopback port, where the application already listens. Nothing is published for it; the
+application keeps its own access control, and the server answers 502 while it is not running.
+
 Pages never publishes to GitHub and never listens beyond loopback. Confidential builds must not be listed.
 
 ## Entry points
@@ -30,6 +35,7 @@ Pages never publishes to GitHub and never listens beyond loopback. Confidential 
 | Need | Do |
 | --- | --- |
 | Add a site | Add `{repository, alias, branch}` to `forgejo_pages_sites`, give the repository a `pages.yml` that uploads the `pages` artifact, run `pages` then `pages_accept`. |
+| Show an application preview | Add `{alias, port}` to `forgejo_pages_apps` (the loopback port it already listens on), run `pages` then `pages_accept`. |
 | Rename a repository | Change `repository` (and the alias) in the list in the same change, run `pages` then `pages_accept`; the old alias is pruned (`forgejo_pages_prune_stale`) and, if listed as retired, proven refused. Until the list is updated, the publisher fails on that site on every run and stops refreshing the sites listed after it; published content keeps being served. |
 | See why a site did not update | `journalctl -u cookscodeinc-forgejo-pages-publish.service`; check the branch's newest push run of `pages.yml` succeeded and uploaded `pages`. |
 

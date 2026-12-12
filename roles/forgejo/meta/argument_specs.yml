@@ -255,6 +255,11 @@ argument_specs:
         elements: "dict"
         default: []
         description: "Approved repository and DNS label pairs."
+      forgejo_pages_apps:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Application previews on a loopback port, forwarded under their own host name (alias, port)."
       forgejo_pages_prune_stale:
         type: "bool"
         default: true
