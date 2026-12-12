@@ -1,6 +1,0 @@
----
-minor_changes:
-  - >-
-    headscale - new entry point ``agent_access``: one Headscale API key for the agents' filtering proxy, made with
-    Headscale's command line, saved root-only with its prefix and expiry, proven against the tailnet, renewed before it
-    ends (the old key is expired) and handed to the caller as ``headscale_agent_api_key`` without logging it.
