@@ -140,3 +140,65 @@ def test_takes_the_forgejo_list_as_is_and_only_the_published_names() -> None:
     status, steps = run(github, apply=False, settings=settings)
     assert status == 0
     assert [(s["repository"], s["action"]) for s in steps] == [("company/kept", "none"), ("company/renamed", "create")]
+
+
+class VisibleGitHub(FakeGitHub):
+    """FakeGitHub that also keeps each repository's visibility and accepts visibility changes."""
+
+    def __init__(self, repos: dict[str, bool], login: str = "owner") -> None:
+        super().__init__(list(repos), login)
+        self.private = {name.lower(): flag for name, flag in repos.items()}
+
+    def __call__(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
+        if method == "GET" and path.startswith("/repos/"):
+            found = self.get(path.removeprefix("/repos/"))
+            return (200, {"full_name": found, "private": self.private[found.lower()]}) if found else (404, None)
+        if method == "PATCH" and path.startswith("/repos/") and body is not None and set(body) == {"private"}:
+            self.writes.append((method, path, body))
+            self.private[path.removeprefix("/repos/").lower()] = body["private"]
+            return 200, {}
+        status, data = super().__call__(method, path, body)
+        if method == "POST" and status == 201 and body is not None:
+            owner = self.login if path == "/user/repos" else path.split("/")[2]
+            self.private[f"{owner}/{body['name']}".lower()] = body["private"]
+        return status, data
+
+
+def test_public_names_are_created_public_and_made_public_and_nothing_is_ever_made_private() -> None:
+    github = VisibleGitHub({"company/tap": True, "company/site": False, "company/backup": True})
+    settings = {
+        "create_private": True,
+        "public": ["company/tap", "company/new-tap"],
+        "repositories": [{"name": n} for n in ("company/tap", "company/site", "company/backup", "company/new-tap")],
+    }
+    status, steps = run(github, apply=False, settings=settings)
+    assert status == 0 and github.writes == []
+    assert [(s["repository"], s["action"]) for s in steps] == [
+        ("company/tap", "make-public"),
+        ("company/site", "none"),  # public on GitHub but not listed: left as it is
+        ("company/backup", "none"),  # private and not listed: stays private
+        ("company/new-tap", "create"),
+    ]
+    assert steps[3]["private"] is False
+    status, steps = run(github, apply=True, settings=settings)
+    assert status == 0 and all(s.get("done") for s in steps if s["action"] != "none")
+    assert ("PATCH", "/repos/company/tap", {"private": False}) in github.writes
+    assert github.private == {"company/tap": False, "company/site": False, "company/backup": True,
+                              "company/new-tap": False}
+    github.writes.clear()
+    status, steps = run(github, apply=True, settings=settings)
+    assert status == 0 and github.writes == [] and {s["action"] for s in steps} == {"none"}
+
+
+def test_a_visibility_change_github_refuses_is_reported() -> None:
+    class Refusing(VisibleGitHub):
+        def __call__(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
+            if method == "PATCH":
+                return 422, None
+            return super().__call__(method, path, body)
+
+    github = Refusing({"company/tap": True})
+    settings = {"public": ["company/tap"], "repositories": [{"name": "company/tap"}]}
+    status, steps = run(github, apply=True, settings=settings)
+    assert status == 1 and steps[0]["action"] == "error" and "422" in steps[0]["error"]
+    assert github.private["company/tap"] is True

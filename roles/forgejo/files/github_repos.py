@@ -5,17 +5,21 @@
 
     github_repos.py SETTINGS.json [--apply]
 
-SETTINGS.json: {"repositories": [...], "only": ["owner/repo", ...], "create_private": true}. "repositories" is
+SETTINGS.json: {"repositories": [...], "only": ["owner/repo", ...], "create_private": true, "public":
+["owner/repo", ...]}. "repositories" is
 ansible-config's forgejo_repositories as is ({namespace, repository, previous_names, previous_owner}; {"name":
 "owner/repo", ...} works too); "only", when given, limits the run to those names (the ones published to GitHub).
 For each listed repository:
   * already on GitHub under its listed owner and name: nothing;
   * on GitHub under a previous name (previous_names, same owner): rename it;
   * on GitHub under its previous owner (previous_owner, same name): transfer it to the listed owner;
-  * nowhere on GitHub: create it empty, private (create_private) or public;
+  * nowhere on GitHub: create it empty, private (create_private) or public; a name in "public" is created
+    public;
+  * on GitHub, private, and named in "public": make it public (the only visibility change it ever makes);
   * under its listed name and also still under a previous name or owner: stop, change nothing for it.
 GitHub keeps a renamed or transferred repository's history, issues, pull requests and stars and redirects the old
-name. Never deletes a repository, never changes an existing repository's visibility or settings, never pushes.
+name. Never deletes a repository, never makes a repository private, never changes an existing repository's
+settings other than making a repository named in "public" public, never pushes.
 Repository contents are published separately (github-publish). The GitHub token comes from GH_TOKEN (the owner's
 `gh auth token`); it is never printed. Exit status 0 only when every repository was read (and, with --apply,
 changed and proved) without error.
@@ -61,32 +65,43 @@ def http_call(token: str) -> Call:
     return call
 
 
-def where(call: Call, full_name: str) -> str | None:
-    """The repository's real full name if `full_name` exists on GitHub under exactly that name (a redirect from an
-    old name to another repository does not count), else None. Raises on any other answer."""
+def lookup(call: Call, full_name: str) -> dict[str, Any] | None:
+    """GitHub's record of `full_name` if it exists under exactly that name (a redirect from an old name to another
+    repository does not count), else None. Raises on any other answer."""
     status, data = call("GET", f"/repos/{full_name}", None)
     if status == 404:
         return None
     if status != 200 or not isinstance(data, dict):
         raise RuntimeError(f"GitHub HTTP {status} reading {full_name}")
     actual = str(data.get("full_name", ""))
-    return actual if actual.lower() == full_name.lower() else None
+    return data if actual.lower() == full_name.lower() else None
 
 
-def plan_one(call: Call, entry: dict[str, Any], private: bool) -> dict[str, Any]:
+def where(call: Call, full_name: str) -> str | None:
+    """The repository's real full name if `full_name` exists on GitHub under exactly that name, else None."""
+    data = lookup(call, full_name)
+    return str(data["full_name"]) if data else None
+
+
+def plan_one(
+    call: Call, entry: dict[str, Any], private: bool, public: frozenset[str] | set[str] = frozenset()
+) -> dict[str, Any]:
     target = entry["name"]
     owner, name = target.split("/", 1)
-    if where(call, target):
+    found = lookup(call, target)
+    if found:
         olds = [o for o in candidates(entry) if where(call, o)]
         if olds:
             return {"repository": target, "action": "conflict", "also": olds}
+        if target in public and found.get("private") is True:
+            return {"repository": target, "action": "make-public"}
         return {"repository": target, "action": "none"}
     for old in candidates(entry):
         if where(call, old):
             old_owner, old_name = old.split("/", 1)
             action = "transfer" if old_owner.lower() != owner.lower() else "rename"
             return {"repository": target, "action": action, "from": old}
-    return {"repository": target, "action": "create", "private": private}
+    return {"repository": target, "action": "create", "private": private and target not in public}
 
 
 def candidates(entry: dict[str, Any]) -> list[str]:
@@ -113,6 +128,14 @@ def apply_one(call: Call, step: dict[str, Any], login: str) -> None:
         status, _ = call("POST", path, {"name": name, "private": step["private"], "auto_init": False})
         if status != 201:
             raise RuntimeError(f"GitHub HTTP {status} creating {target}")
+    elif step["action"] == "make-public":
+        status, _ = call("PATCH", f"/repos/{target}", {"private": False})
+        if status != 200:
+            raise RuntimeError(f"GitHub HTTP {status} making {target} public")
+        found = lookup(call, target)
+        if not found or found.get("private") is not False:
+            raise RuntimeError(f"{target} is still private after making it public")
+        return
     else:
         return
     if not where(call, target):
@@ -128,6 +151,7 @@ def normalize(entry: dict[str, Any]) -> dict[str, Any]:
 
 def run(call: Call, settings: dict[str, Any], apply: bool, out: Any = sys.stdout) -> int:
     private = bool(settings.get("create_private", True))
+    public = set(settings.get("public") or [])
     failures = 0
     login = ""
     if apply:
@@ -141,7 +165,7 @@ def run(call: Call, settings: dict[str, Any], apply: bool, out: Any = sys.stdout
         if only is not None and entry["name"] not in only:
             continue
         try:
-            step = plan_one(call, entry, private)
+            step = plan_one(call, entry, private, public)
             if step["action"] == "conflict":
                 failures += 1
             elif apply and step["action"] != "none":

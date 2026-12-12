@@ -62,11 +62,17 @@ changes. Run it through ansible-config's `bin/example-repos [plan|apply]`, which
 | Already under the listed owner and name | Nothing |
 | Under a `previous_names` entry (same owner) | Renames it (GitHub keeps history, issues, pull requests, stars; the old name redirects) |
 | Under its `previous_owner` (same name) | Transfers it to the listed owner (the old path redirects) |
-| Nowhere | Creates it empty, private by default (`create_private`) |
+| Nowhere | Creates it empty, private by default (`create_private`); public if it is named in `public` |
+| Under the listed name, private, and named in `public` | Makes it public |
 | Under the listed name and also under a previous name or owner | Stops for that repository and changes nothing |
 
-It never deletes a repository, never changes an existing repository's visibility or settings, and never pushes.
-Every applied step is read back from GitHub before the next.
+`public` (a list of `owner/repo` names in the settings) is how a repository is shared: the owner adds its name to
+ansible-config's list of public repositories and runs `bin/example-repos apply`. A repository is never made private by
+this program, so taking a name off the list changes nothing on GitHub.
+
+It never deletes a repository, never makes one private, never changes an existing repository's settings other than
+making a repository named in `public` public, and never pushes. Every applied step is read back from GitHub before
+the next.
 
 
 Local Forgejo is the private workshop: you and the AI agents create feature
