@@ -65,6 +65,10 @@ __forgejo_ci_image_installers:
   mingw-autotools:
     command: "cat /opt/msys2/packages.list"
     expect: ["{version}"]
+  # example-app's command line in /usr/local/bin; its licence files go to a folder named for the version.
+  example-app:
+    command: "ls /usr/local/share/doc && command -v example-app"
+    expect: ["example-app-{version}", "/usr/local/bin/example-app"]
   # A Debian package, installed with the others by install-toolchains.sh (its version is listed by dpkg).
   debian-package:
     command: "dpkg-query -W -f '${Package} ${Version}\\n'"

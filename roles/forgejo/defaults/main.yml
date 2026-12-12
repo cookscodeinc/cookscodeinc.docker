@@ -214,6 +214,11 @@ forgejo_ci_image_required_commands: ["python3", "git", "make", "useradd", "runus
 # ---------------------------------------------------------------------------
 # Controller download cache (operator-owned): toolchains and saved base images.
 forgejo_ci_image_cache_dir: "~/.cache/cookscodeinc-ci-toolchains"
+# Private toolchains (private: true): a read-only Forgejo account, its password read from a root-only file on a
+# host of the inventory (for example the Flatpak mirror's account on the Forgejo host). Empty: none allowed.
+forgejo_ci_image_private_host: ""
+forgejo_ci_image_private_username: ""
+forgejo_ci_image_private_password_file: ""
 # Root-only staging directory on the guest, removed after every build or import.
 forgejo_ci_image_stage_dir: "/var/lib/cookscodeinc-ci-images/stage"
 forgejo_ci_image_build_container: "cookscodeinc-ci-image-build"

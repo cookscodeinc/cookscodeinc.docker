@@ -22,8 +22,13 @@
       - __ci_toolchains | map(attribute="name") | reject("in", __forgejo_ci_image_installers) | list | length == 0
       - __ci_toolchains | map(attribute="checksum") | map("regex_replace", *__forgejo_ci_image_checksum_default)
         | select("match", __forgejo_ci_image_checksum) | list | length == __ci_toolchains | length
-      - __ci_toolchains | map(attribute="url") | select("match", "^https://") | list | length
-        == __ci_toolchains | length
+      # https, or for a private toolchain also the local Forgejo on the controller's loopback (never leaves it).
+      - __ci_toolchains | rejectattr("url", "match", "^https://")
+        | rejectattr("url", "match", "^http://(127[.]0[.]0[.]1|localhost)(:[0-9]+)?/") | list | length == 0
+      - __ci_toolchains | rejectattr("url", "match", "^https://") | rejectattr("private", "defined") | list
+        | length == 0
+      - __ci_toolchains | rejectattr("url", "match", "^https://") | selectattr("private", "defined")
+        | rejectattr("private") | list | length == 0
       - __ci_toolchains | map(attribute="file") | select("match", __forgejo_ci_image_file_name) | list | length
         == __ci_toolchains | length
       - __ci_toolchains | map(attribute="file") | unique | list | length == __ci_toolchains | length
@@ -32,7 +37,8 @@
     fail_msg: >-
       {{ __ci_image.name | default('(unnamed image)') }}: set name and a different from; from_pull, if set, must be
       pinned by digest (repo[:tag]@sha256:...); each toolchain needs a supported name
-      ({{ __forgejo_ci_image_installers | list | join(', ') }}), a version, an https url, a plain unique file name
+      ({{ __forgejo_ci_image_installers | list | join(', ') }}), a version, an https url (a private: true one may also be
+      http://127.0.0.1 or http://localhost), a plain unique file name
       (a letter or digit, then also . _ + ~ -) and a checksum (sha256:, sha384: or sha512: and its hex digest;
       a bare digest is sha256);
       state is present, absent or teardown.

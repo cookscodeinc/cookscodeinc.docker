@@ -650,8 +650,8 @@ argument_specs:
               name:
                 type: "str"
                 required: true
-                choices: ["actionlint", "debian-package", "flatpak-source", "git-cliff", "hadolint", "mingw-autotools",
-                          "msys2-package", "rust", "rust-std"]
+                choices: ["actionlint", "example-app", "debian-package", "flatpak-source", "git-cliff", "hadolint",
+                          "mingw-autotools", "msys2-package", "rust", "rust-std"]
                 description: "Installer to use (files/installers/<name>.sh)."
               version:
                 type: "str"
@@ -671,6 +671,13 @@ argument_specs:
                 description: >-
                   Checksum of the download in ansible.builtin.get_url form, <algorithm>:<hex digest> with sha256, sha384
                   or sha512 (a bare digest means sha256). Take it from what the publisher releases.
+              private:
+                type: "bool"
+                default: false
+                description: >-
+                  The download is a private release file on the local Forgejo (for example example-app's): the controller
+                  signs in with forgejo_ci_image_private_username, whose password it reads from
+                  forgejo_ci_image_private_password_file on forgejo_ci_image_private_host. The checksum still decides.
           smoke_checks:
             type: "list"
             elements: "dict"
@@ -703,6 +710,22 @@ argument_specs:
         type: "str"
         default: "~/.cache/cookscodeinc-ci-toolchains"
         description: "Operator-owned download cache on the controller (toolchains and saved bases)."
+      forgejo_ci_image_private_host:
+        type: "str"
+        default: ""
+        description: >-
+          Inventory host that holds the password file of the read-only Forgejo account for private toolchains (the
+          Forgejo host). Required when a toolchain has private: true.
+      forgejo_ci_image_private_username:
+        type: "str"
+        default: ""
+        description: "Read-only Forgejo account that downloads private toolchains (for example the Flatpak mirror's)."
+      forgejo_ci_image_private_password_file:
+        type: "str"
+        default: ""
+        description: >-
+          Root-only file on forgejo_ci_image_private_host with that account's password (read with become, never
+          logged).
       forgejo_ci_image_stage_dir:
         type: "str"
         default: "/var/lib/cookscodeinc-ci-images/stage"
