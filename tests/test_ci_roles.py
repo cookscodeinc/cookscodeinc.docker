@@ -230,6 +230,89 @@ def test_msys2_package_with_files_outside_its_environment_is_refused(tmp_path: P
     assert not (tmp_path / "root").exists()
 
 
+CONFIGURE = """#!/bin/sh
+# A stand-in configure: records its arguments and the pkg-config settings, writes a Makefile.
+printf '%s\\n' "$@" > args.txt
+env | grep '^PKG_CONFIG_' | sort > pkg-config.txt
+cat > Makefile <<'MAKE'
+all:
+\tprintf 'built\\n' > tool.exe
+install:
+\tmkdir -p $(DESTDIR)/ucrt64/bin $(DESTDIR)/ucrt64/lib/pkgconfig
+\tcp tool.exe args.txt pkg-config.txt $(DESTDIR)/ucrt64/bin/
+\tprintf 'Version: 1.4.0\\n' > $(DESTDIR)/ucrt64/lib/pkgconfig/x.pc
+\tprintf 'libtool\\n' > $(DESTDIR)/ucrt64/lib/libx.la
+MAKE
+"""
+
+
+def mingw_autotools(tmp: Path, file: str, members: dict[str, str]) -> tuple[Path, dict[str, str]]:
+    """A release archive shaped like an autotools project's (one top folder with a configure script)."""
+    ctx, root, work = (tmp / d for d in ("ctx", "root", "work"))
+    for folder in (ctx / "installers", work):
+        folder.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(ctx / file, "w:bz2") as archive:
+        for name, text in members.items():
+            data = text.encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mode = 0o755
+            archive.addfile(info, io.BytesIO(data))
+    files = ROOT / "roles/forgejo/files/ci_image"
+    shutil.copy(files / "install-toolchains.sh", ctx)
+    shutil.copy(files / "installers/mingw-autotools.sh", ctx / "installers")
+    (ctx / "toolchains.list").write_text(f"mingw-autotools {file}\n", encoding="utf-8")
+    env = dict(os.environ, CTX=str(ctx), MSYS2_ROOT=str(root), WORK=str(work))
+    return ctx, env
+
+
+def test_mingw_autotools_cross_builds_into_the_ucrt64_folder(tmp_path: Path) -> None:
+    """The archive is configured for the UCRT MinGW-w64 host with the prefix /ucrt64 and installed under
+    MSYS2_ROOT; pkg-config looks only in that sysroot; libtool's .la files and the build folder are removed."""
+    file = "libimobiledevice-1.4.0.tar.bz2"
+    ctx, env = mingw_autotools(tmp_path, file, {"libimobiledevice-1.4.0/configure": CONFIGURE})
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    root = tmp_path / "root"
+    bin_dir = root / "ucrt64/bin"
+    assert (bin_dir / "tool.exe").read_text(encoding="utf-8") == "built\n"
+    args = (bin_dir / "args.txt").read_text(encoding="utf-8").split("\n")
+    assert "--host=x86_64-w64-mingw32ucrt" in args and "--prefix=/ucrt64" in args and "--disable-static" in args
+    pkg = (bin_dir / "pkg-config.txt").read_text(encoding="utf-8")
+    assert f"PKG_CONFIG_SYSROOT_DIR={root}" in pkg and f"PKG_CONFIG_LIBDIR={root}/ucrt64/lib/pkgconfig" in pkg
+    assert not (root / "ucrt64/lib/libx.la").exists() and (root / "ucrt64/lib/pkgconfig/x.pc").is_file()
+    assert list((tmp_path / "work").iterdir()) == []
+    listed = (root / "packages.list").read_text(encoding="utf-8")
+    check = load(ROOT / "roles/forgejo/vars/main.yml")["__forgejo_ci_image_installers"]["mingw-autotools"]
+    assert all(e.replace("{version}", "1.4.0") in listed for e in check["expect"])
+
+
+@pytest.mark.parametrize("bad", ["other-1.0/configure", "/etc/evil", "libplist-2.8.1/../../evil"])
+def test_mingw_autotools_with_files_outside_its_folder_is_refused(tmp_path: Path, bad: str) -> None:
+    """An archive that would unpack outside its own folder is refused before anything is written."""
+    file = "libplist-2.8.1.tar.bz2"
+    ctx, env = mingw_autotools(tmp_path, file, {"libplist-2.8.1/configure": CONFIGURE, bad: "x"})
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode != 0
+    assert not (tmp_path / "root").exists()
+
+
+def test_mingw_autotools_shows_the_build_log_when_the_build_fails(tmp_path: Path) -> None:
+    """A failing configure stops the image build and shows the end of the build log."""
+    file = "libtatsu-1.1.1.tar.bz2"
+    failing = "#!/bin/sh\necho 'configure: error: libcurl not found' >&2\nexit 1\n"
+    ctx, env = mingw_autotools(tmp_path, file, {"libtatsu-1.1.1/configure": failing})
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode != 0
+    assert "libcurl not found" in result.stdout + result.stderr
+
+
 def test_binary_installers_run_offline_without_root(tmp_path: Path) -> None:
     """actionlint, hadolint and git-cliff install from archives shaped like their official releases."""
     ctx, bin_dir, work = (tmp_path / d for d in ("ctx", "bin", "work"))

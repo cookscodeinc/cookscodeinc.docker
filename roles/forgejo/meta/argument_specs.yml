@@ -650,8 +650,8 @@ argument_specs:
               name:
                 type: "str"
                 required: true
-                choices: ["actionlint", "debian-package", "flatpak-source", "git-cliff", "hadolint", "msys2-package", "rust",
-                          "rust-std"]
+                choices: ["actionlint", "debian-package", "flatpak-source", "git-cliff", "hadolint", "mingw-autotools",
+                          "msys2-package", "rust", "rust-std"]
                 description: "Installer to use (files/installers/<name>.sh)."
               version:
                 type: "str"
