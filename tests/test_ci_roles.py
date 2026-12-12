@@ -280,6 +280,8 @@ def test_mingw_autotools_cross_builds_into_the_ucrt64_folder(tmp_path: Path) -> 
     assert (bin_dir / "tool.exe").read_text(encoding="utf-8") == "built\n"
     args = (bin_dir / "args.txt").read_text(encoding="utf-8").split("\n")
     assert "--host=x86_64-w64-mingw32ucrt" in args and "--prefix=/ucrt64" in args and "--disable-static" in args
+    # The cross compilers by name: configure must never fall back to the Linux C++ compiler (libplist++).
+    assert "CC=x86_64-w64-mingw32ucrt-gcc" in args and "CXX=x86_64-w64-mingw32ucrt-g++" in args
     pkg = (bin_dir / "pkg-config.txt").read_text(encoding="utf-8")
     assert f"PKG_CONFIG_SYSROOT_DIR={root}" in pkg and f"PKG_CONFIG_LIBDIR={root}/ucrt64/lib/pkgconfig" in pkg
     assert not (root / "ucrt64/lib/libx.la").exists() and (root / "ucrt64/lib/pkgconfig/x.pc").is_file()

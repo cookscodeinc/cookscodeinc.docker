@@ -9,7 +9,10 @@
 # example libimobiledevice 1.4.0 and its own libraries). Like MSYS2's packages, the files use the prefix /ucrt64,
 # so Debian's pkg-config finds them with PKG_CONFIG_SYSROOT_DIR=$MSYS2_ROOT. libtool's .la files are left out (as
 # Debian and MSYS2 do), so later builds link through pkg-config. No Python bindings are built.
-# Needs make (the base image's) and x86_64-w64-mingw32ucrt-gcc (a debian-package toolchain).
+# The compilers are named explicitly (CC=<host>-gcc, CXX=<host>-g++): without them configure falls back to the Linux
+# compilers for C++ (libplist++), which then fails at link time with an unclear error.
+# Needs make (the base image's), x86_64-w64-mingw32ucrt-gcc and -g++ (debian-package toolchains:
+# gcc-mingw-w64-ucrt64 and g++-mingw-w64-ucrt64).
 set -eu
 archive=$1
 root=${MSYS2_ROOT:-/opt/msys2}
@@ -37,7 +40,7 @@ export PKG_CONFIG_PATH=
 (
   cd "$src/$name"
   ./configure --host="$host" --prefix=/ucrt64 --enable-shared --disable-static --without-cython \
-    CPPFLAGS="-I$root/ucrt64/include" LDFLAGS="-L$root/ucrt64/lib"
+    CC="$host-gcc" CXX="$host-g++" CPPFLAGS="-I$root/ucrt64/include" LDFLAGS="-L$root/ucrt64/lib"
   make -j"$(nproc)"
   make install DESTDIR="$root"
 ) > "$log" 2>&1 || { tail -60 "$log"; exit 1; }
