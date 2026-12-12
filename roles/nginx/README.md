@@ -37,6 +37,16 @@ inform forwarding are enabled by default.**
 | `nginx_tls_bootstrap_subject_alt_names` | `list[str]` | Optional DNS: and IP: entries for a new bootstrap certificate. | `[]` |
 | **Reverse Proxy Routing** | | | |
 | `nginx_proxy_sites` | `dict` | Mapping of explicitly enabled virtual hosts to upstream targets. | `{}` |
+| **Public Listener** | | | |
+| `nginx_public_enabled` | `bool` | Enable the separate listener meant to be forwarded from the internet. | `false` |
+| `nginx_public_bind_ip` | `str` | Host address the public listener binds to. | `nginx_host_bind_ip` |
+| `nginx_public_external_port` | `int` | Host TCP port of the public listener. | `443` |
+| `nginx_public_internal_port` | `int` | Container TCP port of the public listener. | `9443` |
+| `nginx_public_rate` | `str` | Requests allowed per client address. | `10r/s` |
+| `nginx_public_burst` | `int` | Requests a client may queue above the rate before 429. | `20` |
+| `nginx_public_connections_per_client` | `int` | Open connections allowed per client address. | `20` |
+| `nginx_public_client_max_body_size` | `str` | Largest request body accepted. | `1m` |
+| `nginx_public_sites` | `dict` | Public names and the only paths each one serves. | `{}` |
 | `nginx_unifi_inform_enabled` | `bool` | Enable forwarding of UniFi device /inform requests. | `false` |
 | `nginx_unifi_inform_upstream_host` | `str` | Docker DNS host of the UniFi inform endpoint. | `unifi-network` |
 | `nginx_unifi_inform_upstream_port` | `int` | Internal TCP port of the UniFi inform endpoint. | `8080` |
@@ -130,6 +140,37 @@ nginx_proxy_sites:
   verification for untrusted upstream networks.
 - Nginx resolves backend names dynamically; a temporarily absent backend does
   not prevent the Nginx container from starting, but requests may return 502.
+
+### Public Listener (internet-facing)
+
+`nginx_proxy_sites` are for the LAN. The public listener is a second, separate port (default host port 443) meant to
+be the **only** thing the router forwards from the internet. It is off by default.
+
+What it does:
+
+- Answers only for the exact names in `nginx_public_sites`. For any other name, or none, the TLS handshake is refused.
+- Proxies only the paths you list (`exact_paths`, `prefix_paths`). Every other path is dropped with no reply (444).
+  Publishing a whole site (`/`) is refused.
+- Limits requests and connections per client address (429 above the limit).
+- Writes its own access log, `/opt/nginx/logs/public-access.log` (rotated weekly), for a fail2ban jail.
+- Reads each site's certificate from `/opt/nginx/public-certs/<name>/fullchain.pem` and `privkey.pem`. A self-signed
+  placeholder is made when they are missing so nginx can start; put the real certificate there and reload nginx.
+
+```yaml
+nginx_public_enabled: true
+nginx_public_sites:
+  headscale:
+    enabled: true
+    server_name: "headscale.cookscodehq.com"
+    upstream_host: "headscale"
+    upstream_port: 8080
+    websocket: true
+    exact_paths:
+      - "/key"
+      - "/ts2021"
+```
+
+Admin pages (Headscale's API, Headplane, metrics) are not listed, so they stay reachable only on the LAN.
 
 ### Attaching Other Docker Applications
 

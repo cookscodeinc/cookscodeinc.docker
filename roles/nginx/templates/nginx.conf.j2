@@ -138,6 +138,74 @@ http {
     }
 {% endif %}
 {% endfor %}
+{% if nginx_public_enabled | default(false) | bool %}
+
+    # ---------------------------------------------------------------------
+    # Public listener: the only port forwarded from the internet.
+    # ---------------------------------------------------------------------
+    log_format public '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent '
+                      '"$http_user_agent" $host';
+    limit_req_zone $binary_remote_addr zone=public_req:10m rate={{ nginx_public_rate | default('10r/s') }};
+    limit_conn_zone $binary_remote_addr zone=public_conn:10m;
+    limit_req_status 429;
+    limit_conn_status 429;
+
+    # Unknown or missing names: the TLS handshake is refused, so nothing is revealed.
+    server {
+        listen {{ nginx_public_internal_port | default(9443) }} ssl default_server;
+        server_name _;
+        ssl_reject_handshake on;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        access_log /var/log/nginx-public/public-access.log public;
+        return 444;
+    }
+{% for site_name, site in (nginx_public_sites | default({})).items() %}
+{% if site.enabled | default(false) | bool %}
+
+    # Public route: {{ site_name }}
+    server {
+        listen {{ nginx_public_internal_port | default(9443) }} ssl;
+        server_name {{ site.server_name }};
+        ssl_certificate /etc/nginx/public-tls/{{ site_name }}/fullchain.pem;
+        ssl_certificate_key /etc/nginx/public-tls/{{ site_name }}/privkey.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_session_tickets off;
+        server_tokens off;
+        access_log /var/log/nginx-public/public-access.log public;
+        client_max_body_size {{ nginx_public_client_max_body_size | default('1m') }};
+        limit_req zone=public_req burst={{ nginx_public_burst | default(20) }} nodelay;
+        limit_conn public_conn {{ nginx_public_connections_per_client | default(20) }};
+        add_header Strict-Transport-Security "max-age=31536000" always;
+{% for path in (site.exact_paths | default([])) + (site.prefix_paths | default([])) %}
+
+        location {{ '=' if path in (site.exact_paths | default([])) else '^~' }} {{ path }} {
+            set $public_target "{{ site.upstream_scheme | default('http') }}://{{
+                site.upstream_host }}:{{ site.upstream_port }}";
+            proxy_pass $public_target;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_connect_timeout {{ nginx_proxy_connect_timeout | default('10s') }};
+            proxy_read_timeout {{ nginx_proxy_read_timeout | default('3600s') }};
+            proxy_send_timeout {{ nginx_proxy_send_timeout | default('3600s') }};
+            proxy_buffering off;
+{% if site.websocket | default(false) | bool %}
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+{% endif %}
+        }
+{% endfor %}
+
+        # Anything not listed above is dropped without a reply.
+        location / {
+            return 444;
+        }
+    }
+{% endif %}
+{% endfor %}
+{% endif %}
 }
 {%- endmacro %}
 {{- nginx_config() }}
