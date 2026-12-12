@@ -234,12 +234,14 @@ CONFIGURE = """#!/bin/sh
 # A stand-in configure: records its arguments and the pkg-config settings, writes a Makefile.
 printf '%s\\n' "$@" > args.txt
 env | grep '^PKG_CONFIG_' | sort > pkg-config.txt
+# The extra library folder (the last -L of LDFLAGS) and what it holds while the build runs.
+for a; do case "$a" in LDFLAGS=*) ls "${a##* -L}" > case-links.txt;; esac; done
 cat > Makefile <<'MAKE'
 all:
 \tprintf 'built\\n' > tool.exe
 install:
 \tmkdir -p $(DESTDIR)/ucrt64/bin $(DESTDIR)/ucrt64/lib/pkgconfig
-\tcp tool.exe args.txt pkg-config.txt $(DESTDIR)/ucrt64/bin/
+\tcp tool.exe args.txt pkg-config.txt case-links.txt $(DESTDIR)/ucrt64/bin/
 \tprintf 'Version: 1.4.0\\n' > $(DESTDIR)/ucrt64/lib/pkgconfig/x.pc
 \tprintf 'libtool\\n' > $(DESTDIR)/ucrt64/lib/libx.la
 MAKE
@@ -248,9 +250,16 @@ MAKE
 
 def mingw_autotools(tmp: Path, file: str, members: dict[str, str]) -> tuple[Path, dict[str, str]]:
     """A release archive shaped like an autotools project's (one top folder with a configure script)."""
-    ctx, root, work = (tmp / d for d in ("ctx", "root", "work"))
-    for folder in (ctx / "installers", work):
+    ctx, root, work, bin_dir, winlibs = (tmp / d for d in ("ctx", "root", "work", "bin", "winlibs"))
+    for folder in (ctx / "installers", work, bin_dir, winlibs):
         folder.mkdir(parents=True, exist_ok=True)
+    # MinGW-w64's import libraries, named in lower case as Debian ships them, and a stand-in compiler that
+    # answers -print-file-name like the real one.
+    for lib in ("libws2_32.a", "libiphlpapi.a", "libOle32.a", "libole32.a"):
+        (winlibs / lib).write_text("import library\n", encoding="utf-8")
+    gcc = bin_dir / "x86_64-w64-mingw32ucrt-gcc"
+    gcc.write_text(f'#!/bin/sh\necho "{winlibs}/${{1#-print-file-name=}}"\n', encoding="utf-8")
+    gcc.chmod(0o755)
     with tarfile.open(ctx / file, "w:bz2") as archive:
         for name, text in members.items():
             data = text.encode()
@@ -262,7 +271,8 @@ def mingw_autotools(tmp: Path, file: str, members: dict[str, str]) -> tuple[Path
     shutil.copy(files / "install-toolchains.sh", ctx)
     shutil.copy(files / "installers/mingw-autotools.sh", ctx / "installers")
     (ctx / "toolchains.list").write_text(f"mingw-autotools {file}\n", encoding="utf-8")
-    env = dict(os.environ, CTX=str(ctx), MSYS2_ROOT=str(root), WORK=str(work))
+    env = dict(os.environ, CTX=str(ctx), MSYS2_ROOT=str(root), WORK=str(work),
+               PATH=f"{bin_dir}:{os.environ['PATH']}")
     return ctx, env
 
 
@@ -280,6 +290,9 @@ def test_mingw_autotools_cross_builds_into_the_ucrt64_folder(tmp_path: Path) -> 
     assert (bin_dir / "tool.exe").read_text(encoding="utf-8") == "built\n"
     args = (bin_dir / "args.txt").read_text(encoding="utf-8").split("\n")
     assert "--host=x86_64-w64-mingw32ucrt" in args and "--prefix=/ucrt64" in args and "--disable-static" in args
+    # Windows names ignore case: -lIphlpapi (libusbmuxd) finds MinGW-w64's libiphlpapi.a through a link; a library
+    # that already has the capitalised name (libOle32.a) gets no link.
+    assert (bin_dir / "case-links.txt").read_text(encoding="utf-8").split() == ["libIphlpapi.a", "libWs2_32.a"]
     # The cross compilers by name: configure must never fall back to the Linux C++ compiler (libplist++).
     assert "CC=x86_64-w64-mingw32ucrt-gcc" in args and "CXX=x86_64-w64-mingw32ucrt-g++" in args
     pkg = (bin_dir / "pkg-config.txt").read_text(encoding="utf-8")
@@ -301,6 +314,22 @@ def test_mingw_autotools_with_files_outside_its_folder_is_refused(tmp_path: Path
     )
     assert result.returncode != 0
     assert not (tmp_path / "root").exists()
+
+
+def test_mingw_autotools_refuses_a_static_only_library(tmp_path: Path) -> None:
+    """With --disable-static, a static library in the result means libtool could not make the DLL: stop."""
+    file = "libusbmuxd-2.1.1.tar.bz2"
+    static = CONFIGURE.replace("\tprintf 'libtool\\n' > $(DESTDIR)/ucrt64/lib/libx.la",
+                               "\tprintf 'archive\\n' > $(DESTDIR)/ucrt64/lib/libusbmuxd-2.0.a")
+    assert static != CONFIGURE
+    ctx, env = mingw_autotools(tmp_path, file, {"libusbmuxd-2.1.1/configure": static})
+    result = subprocess.run(
+        ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode != 0
+    assert "only a static library" in result.stdout + result.stderr
+    listed = tmp_path / "root/packages.list"
+    assert not listed.exists() or "libusbmuxd-2.1.1" not in listed.read_text(encoding="utf-8")
 
 
 def test_mingw_autotools_shows_the_build_log_when_the_build_fails(tmp_path: Path) -> None:
