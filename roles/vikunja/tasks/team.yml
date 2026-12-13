@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # Entry point team (Project Boards, owner decision D10): one company team in Vikunja. A board shared with the team is
-# visible to everyone on it (the owner, the agents, the read-only GitHub mirror). A dedicated service account, made
-# with Vikunja's own command line like the agents' accounts, creates the team and adds its people; it signs in with a
-# one-run password that is replaced at the end, so no agent ever administers the team. Members are only ever added:
+# visible to everyone on it (the owner and the listed accounts, for example a read-only mirror). A dedicated service
+# account, made
+# with Vikunja's own command line like the service accounts, creates the team and adds its people; it signs in with a
+# one-run password that is replaced at the end, so no other account ever administers the team. Members are only ever
+# added:
 # the run never removes anyone from the team.
 - name: "Require a usable team"
   ansible.builtin.assert:
@@ -39,9 +41,9 @@
   changed_when: false
 
 - name: "Team: sign the service account in for this run"
-  ansible.builtin.include_tasks: "agent_accounts/account.yml"
+  ansible.builtin.include_tasks: "service_accounts/account.yml"
   vars:
-    __vikunja_agent:
+    __vikunja_service:
       username: "{{ vikunja_team_service_account.username }}"
       email: "{{ vikunja_team_service_account.email }}"
       token: false
@@ -50,7 +52,7 @@
   module_defaults:
     ansible.builtin.uri:
       headers:
-        Authorization: "Bearer {{ __vikunja_agent_login.json.token }}"
+        Authorization: "Bearer {{ __vikunja_service_login.json.token }}"
       use_proxy: false
       follow_redirects: "none"
       timeout: 10
@@ -128,8 +130,8 @@
         status_code: [200, 201, 404]
       register: __vikunja_team_added_members
       loop: >-
-        {{ vikunja_team.members | default([]) | reject('in', vikunja_team.admins | default([]))
-           | reject('in', __vikunja_team_on) | list }}
+        {{ (vikunja_team.members | default([]) + vikunja_team_optional_members) | unique
+           | reject('in', vikunja_team.admins | default([])) | reject('in', __vikunja_team_on) | list }}
       loop_control:
         loop_var: __vikunja_team_person
       changed_when: __vikunja_team_added_members.status in [200, 201]
@@ -139,14 +141,14 @@
         that: __vikunja_team_missing | length == 0
         fail_msg: >-
           Vikunja has no account {{ __vikunja_team_missing | join(', ') }}. A person signs in to Vikunja once (Log in
-          with Forgejo) before joining the team; agent and mirror accounts are made by agent_accounts.
+          with Forgejo) before joining the team; service accounts are made by service_accounts.
         quiet: true
       vars:
         __vikunja_team_missing: >-
           {{ ((__vikunja_team_added_admins.results | default([]))
               + (__vikunja_team_added_members.results | default([])))
              | selectattr('status', 'defined') | selectattr('status', 'equalto', 404)
-             | map(attribute='__vikunja_team_person') | list }}
+             | map(attribute='__vikunja_team_person') | reject('in', vikunja_team_optional_members) | list }}
 
     - name: "Team: make the listed admins admins"
       ansible.builtin.uri:
@@ -182,10 +184,10 @@
     - name: "Team: replace the service account's run password with an unknown one"
       ansible.builtin.command:
         argv: >-
-          {{ vikunja_cli + ['user', 'reset-password', __vikunja_agent_id, '--direct', '--password',
+          {{ vikunja_cli + ['user', 'reset-password', __vikunja_service_id, '--direct', '--password',
                             lookup('ansible.builtin.password', '/dev/null', length=40,
                                    chars=['ascii_letters', 'digits'])] }}
-      when: __vikunja_agent_id | default('') | length > 0
+      when: __vikunja_service_id | default('') | length > 0
       changed_when: false
       no_log: true
       become: true
