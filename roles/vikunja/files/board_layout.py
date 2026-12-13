@@ -151,7 +151,9 @@ class Layout:
             return
         self.note(f"share board {project['title']!r} with the team {team['name']!r}")
         if not self.plan:
-            body = {"team_id": team["id"], "right": int(self.settings.get("team_right", 1))}
+            # Vikunja 2.x calls the sharing level "permission", older versions "right"; both are sent.
+            level = int(self.settings.get("team_right", 1))
+            body = {"team_id": team["id"], "permission": level, "right": level}
             self.api.request("PUT", f"/projects/{project['id']}/teams", body)
 
     # -- columns ----------------------------------------------------------
