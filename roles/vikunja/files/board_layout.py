@@ -108,6 +108,8 @@ class Layout:
         self.plan = bool(settings.get("plan"))
         self.changes: list = []
         self.boards: list = []
+        self.kept: list = []
+        self.me = 0
         self.next_plan_id = -1000000
 
     def note(self, text: str) -> None:
@@ -126,17 +128,20 @@ class Layout:
         if len(live) > 1:
             refuse(f"more than one board is called {title!r} in the same place; rename one in Vikunja")
         if live:
-            return {**live[0], "fresh": False}
+            # A board somebody else made (a person, an import) is theirs to arrange: this account usually has only
+            # the team's write right on it, and Vikunja refuses changes to its view (HTTP 403).
+            owner = int((live[0].get("owner") or {}).get("id") or 0)
+            return {**live[0], "fresh": False, "mine": owner == self.me}
         if match:
             refuse(f"the board {title!r} is archived; restore or rename it in Vikunja")
         self.note(f"create board {title!r}" + (f" under board {parent}" if parent else ""))
         if self.plan:
             self.next_plan_id -= 1
-            return {"id": self.next_plan_id, "title": title, "parent_project_id": parent, "fresh": True}
+            return {"id": self.next_plan_id, "title": title, "parent_project_id": parent, "fresh": True, "mine": True}
         body = {"title": title, "description": description, "parent_project_id": parent}
         made = self.api.request("PUT", "/projects", body)
         projects.append(made)
-        return {**made, "fresh": True}
+        return {**made, "fresh": True, "mine": True}
 
     def share(self, project: dict, team: dict) -> None:
         if project["id"] < 0 and self.plan:
@@ -150,6 +155,13 @@ class Layout:
             self.api.request("PUT", f"/projects/{project['id']}/teams", body)
 
     # -- columns ----------------------------------------------------------
+    def arrange(self, board: dict) -> None:
+        """Standard columns on a board this account made; a board somebody else made keeps its own."""
+        if board["mine"]:
+            self.columns(int(board["id"]), board["title"], board["fresh"])
+        elif board["title"] not in self.kept:
+            self.kept.append(board["title"])
+
     def columns(self, project_id: int, title: str, fresh: bool) -> None:  # noqa: PLR0912
         """The board view of a project (or of a saved filter) has the standard columns."""
         wanted = self.settings["columns"]
@@ -250,6 +262,9 @@ class Layout:
 
     # -- everything -------------------------------------------------------
     def run(self) -> dict:
+        self.me = int((self.api.request("GET", "/user") or {}).get("id") or 0)
+        if self.me <= 0:
+            refuse("Vikunja did not say which account this session belongs to")
         teams = [t for t in every(self.api, "/teams") if t.get("name") == self.settings["team"]]
         if len(teams) != 1:
             refuse(f"the team {self.settings['team']!r} was not found; run the team entry point first")
@@ -257,11 +272,11 @@ class Layout:
         for group in self.settings.get("groups") or []:
             top = self.project(projects, group["title"], 0, group.get("description", ""))
             self.share(top, teams[0])
-            self.columns(int(top["id"]), top["title"], top["fresh"])
+            self.arrange(top)
             members = []
             for entry in group.get("projects") or []:
                 board = self.project(projects, entry["title"], int(top["id"]), entry.get("description", ""))
-                self.columns(int(board["id"]), board["title"], board["fresh"])
+                self.arrange(board)
                 members.append(board)
             main = self.main_board(projects, group, top, members)
             self.boards.append(
@@ -273,7 +288,13 @@ class Layout:
                     "projects": [{"title": m["title"], "id": m["id"] if m["id"] > 0 else None} for m in members],
                 }
             )
-        return {"changed": bool(self.changes), "plan": self.plan, "changes": self.changes, "boards": self.boards}
+        return {
+            "changed": bool(self.changes),
+            "plan": self.plan,
+            "changes": self.changes,
+            "boards": self.boards,
+            "kept": self.kept,
+        }
 
 
 def main() -> int:

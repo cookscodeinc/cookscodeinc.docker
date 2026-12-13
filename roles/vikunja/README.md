@@ -113,6 +113,10 @@ team and sets the fact `vikunja_team_id`.
 
 ## Board layout: groups, project boards and main boards (entry point `boards`)
 
+A board that already exists and was made by somebody else (a person, an import) keeps its own columns and view:
+the layout only shares it with the team and puts the project boards under it. The standard columns are for the
+boards the layout's own account makes. The run's report lists such boards under `kept`.
+
 Every project gets its own board, and each group of projects gets one **main board** that shows all of the group's
 cards in one place. The layout comes from a list, so adding a project is one line and a normal run.
 
