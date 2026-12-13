@@ -43,6 +43,7 @@ class FakeVikunja:
         self.shares: dict[int, list[dict[str, Any]]] = {}
         self.filters: dict[int, dict[str, Any]] = {}
         self.teams = [{"id": 3, "name": "Cook's Code"}]
+        self.me = 7  # the account the layout signs in as
         self.writes: list[tuple[str, str]] = []
         self.next = 100
 
@@ -58,8 +59,14 @@ class FakeVikunja:
             for index, title in enumerate(["To-Do", "Doing", "Done"])
         ]
 
-    def add_project(self, title: str, parent: int = 0, archived: bool = False) -> dict[str, Any]:
-        project = {"id": self.new_id(), "title": title, "parent_project_id": parent, "is_archived": archived}
+    def add_project(self, title: str, parent: int = 0, archived: bool = False, owner: int = 7) -> dict[str, Any]:
+        project = {
+            "id": self.new_id(),
+            "title": title,
+            "parent_project_id": parent,
+            "is_archived": archived,
+            "owner": {"id": owner},
+        }
         self.projects[project["id"]] = project
         self.shares[project["id"]] = []
         self.add_views(project["id"])
@@ -74,6 +81,12 @@ class FakeVikunja:
         route, _, query = path.partition("?")
         if method != "GET":
             self.writes.append((method, route))
+        if route == "/user":
+            return {"id": self.me}
+        # Like Vikunja: only a board's admin may change its view; the team's write right is not enough.
+        match = re.fullmatch(r"/projects/(\d+)/views/\d+", route)
+        if match and method == "POST" and self.projects[int(match.group(1))]["owner"]["id"] != self.me:
+            raise AssertionError(f"HTTP 403 to POST {route}")
         if (method == "GET" and route in {"/teams", "/projects"}) or re.fullmatch(r"/projects/-?\d+/teams", route):
             if route == "/teams":
                 rows = self.teams
@@ -169,7 +182,7 @@ def test_a_second_run_changes_nothing() -> None:
     assert fake.writes == []
 
 
-def test_an_existing_board_is_kept_and_only_gets_missing_columns() -> None:
+def test_an_existing_board_of_this_account_is_kept_and_only_gets_missing_columns() -> None:
     fake = FakeVikunja()
     old = fake.add_project("Ansible")
     view = next(v for v in fake.views[old["id"]] if v["view_kind"] == "kanban")
@@ -177,12 +190,34 @@ def test_an_existing_board_is_kept_and_only_gets_missing_columns() -> None:
         {"id": 900, "title": "In progress", "position": 5},
         {"id": 901, "title": "Backlog", "position": 6},
     ]
-    run(fake)
+    report = run(fake)
     assert [p["title"] for p in fake.projects.values()].count("Ansible") == 1
     titles = [b["title"] for b in fake.buckets[view["id"]]]
     assert "Backlog" in titles
     assert set(COLUMNS) <= set(titles)
     assert titles.count("In progress") == 1
+    assert report["kept"] == []
+
+
+def test_a_group_board_somebody_else_made_keeps_its_own_columns_and_view() -> None:
+    """manual run 2026-12-12: HTTP 403 to POST /projects/10/views/40 on the board imported from GitHub."""
+    fake = FakeVikunja()
+    theirs = fake.add_project("Ansible", owner=2)
+    view = next(v for v in fake.views[theirs["id"]] if v["view_kind"] == "kanban")
+    before = [dict(b) for b in fake.buckets[view["id"]]]
+    report = run(fake)
+    assert fake.buckets[view["id"]] == before
+    assert "default_bucket_id" not in view
+    assert not [w for w in fake.writes if w[1].startswith(f"/projects/{theirs['id']}/views")]
+    assert report["kept"] == ["Ansible"]
+    # The project boards under it are this account's own and get the standard columns.
+    children = [p for p in fake.projects.values() if p["parent_project_id"] == theirs["id"]]
+    assert sorted(p["title"] for p in children) == ["cookscodeinc.docker", "cookscodeinc.pkgs"]
+    for child in children:
+        assert fake.columns(child["id"]) == COLUMNS
+    assert fake.shares[theirs["id"]] == [{"id": 3, "right": 1}]
+    fake.writes.clear()
+    assert run(fake)["changed"] is False and fake.writes == []
 
 
 def test_a_new_project_joins_the_main_board_and_the_mode_can_change() -> None:
