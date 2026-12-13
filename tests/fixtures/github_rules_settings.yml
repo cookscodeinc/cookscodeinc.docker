@@ -1,0 +1,36 @@
+# Test input for tests/test_github_rules.py: the first site's ruleset settings as they were on 2026-12-13.
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One branch ruleset for every public GitHub repository (owner decision 2026-12-06), the GitHub side of the
+# Forgejo rule: develop and the release branch change only by pull request; no force-push, no deletion.
+# Repositories come from files/github_publish/settings.yml. Private ones are skipped (no rulesets on the free plan;
+# Forgejo enforces), and so are the exceptions below.
+github_rules_branches: ["develop", "main", "master"]
+github_rules_exceptions:
+  # Personal Emacs configuration with its own long-lived elpaca-package-installer branch (owner exception).
+  - "jcook3701/example_emacs_config"
+github_rules_ruleset:
+  name: "Protected integration branches"
+  target: "branch"
+  enforcement: "active"
+  # Repository administrators (the owner; GitHub cannot name one user) bypass, so github-publish can fast-forward
+  # work that already passed Forgejo's pull request, native CI and CLA gates.
+  bypass_actors:
+    - actor_id: 5
+      actor_type: "RepositoryRole"
+      bypass_mode: "always"
+  conditions:
+    ref_name:
+      include: ["refs/heads/develop", "refs/heads/main", "refs/heads/master"]
+      exclude: []
+  rules:
+    - type: "deletion"
+    - type: "non_fast_forward"
+    - type: "pull_request"
+      parameters:
+        required_approving_review_count: 0
+        dismiss_stale_reviews_on_push: false
+        require_code_owner_review: false
+        require_last_push_approval: false
+        required_review_thread_resolution: false

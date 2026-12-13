@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    application_preview - the preview VM's play (``cookscodeinc.docker.app_preview``), its task files, programs,
+    fixture, templates and launcher moved here unchanged from ansible-config.
+  - >-
+    forgejo - ``github_rules.py`` (the uniform GitHub branch ruleset program) moved here from ansible-config, beside
+    the other GitHub programs.
