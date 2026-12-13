@@ -1,0 +1,213 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The account's one API token. A saved token that still works and is not near its end is kept, so a re-run changes
+# nothing; otherwise a new one is made, saved root-only, and the account's older tokens of the same title are removed.
+- name: "Service token: read the saved record"
+  ansible.builtin.slurp:
+    src: "{{ __vikunja_service_record }}"
+  register: __vikunja_service_record_file
+  failed_when: false
+  no_log: true
+  become: true
+
+# Before 2026-12-12 the records were kept in another directory. A record found there is taken over, so the same token
+# stays in use, and the old file is removed once the record is saved in its new place.
+- name: "Service token: read the record an earlier setup left"
+  ansible.builtin.slurp:
+    src: "{{ __vikunja_service_record_before }}"
+  register: __vikunja_service_record_before_file
+  failed_when: false
+  no_log: true
+  become: true
+  when: __vikunja_service_record_file.content | default('') | length == 0
+
+- name: "Service token: settle the saved record"
+  ansible.builtin.set_fact:
+    __vikunja_service_saved: >-
+      {{ (__vikunja_service_record_file.content | b64decode | from_json)
+         if (__vikunja_service_record_file.content | default('') | length > 0)
+         else ((__vikunja_service_record_before_file.content | b64decode | from_json)
+               if (__vikunja_service_record_before_file.content | default('') | length > 0) else {}) }}
+    __vikunja_service_taken_over: >-
+      {{ __vikunja_service_record_file.content | default('') | length == 0
+         and __vikunja_service_record_before_file.content | default('') | length > 0 }}
+  no_log: true
+
+- name: "Service token: check whether the saved token still works"
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/projects"
+    headers:
+      Authorization: "Bearer {{ __vikunja_service_saved.token | default('none') }}"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: [200, 401, 403]
+  register: __vikunja_service_probe
+  no_log: true
+
+- name: "Service token: decide whether to keep it"
+  ansible.builtin.set_fact:
+    __vikunja_service_keep: >-
+      {{ __vikunja_service_probe.status == 200
+         and __vikunja_service_saved.access | default('write') == __vikunja_service_access
+         and __vikunja_service_saved.policy | default(1) | int == vikunja_service_token_policy | int
+         and (__vikunja_service_saved.expires_epoch | default(0) | int) - (__vikunja_service_now | int)
+             > (vikunja_service_token_renew_days | int) * 86400 }}
+  no_log: true
+
+- name: "Service token: make a new one"
+  when: not (__vikunja_service_keep | bool)
+  no_log: true
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        Authorization: "Bearer {{ __vikunja_service_login.json.token }}"
+      use_proxy: false
+      follow_redirects: "none"
+      timeout: 10
+  block:
+    - name: "Service token: read the permission groups Vikunja offers"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/routes"
+        status_code: 200
+        return_content: true
+      register: __vikunja_service_routes
+
+    - name: "Service token: choose the permissions (listed groups, never deleting boards, views or columns)"
+      ansible.builtin.set_fact:
+        __vikunja_service_permissions: >-
+          {{ __vikunja_service_permissions | combine({__vikunja_service_group.key:
+             __vikunja_service_group.value | list
+             | difference(vikunja_service_token_denied[__vikunja_service_group.key] | default([]))
+             | select('match', '^read' if (__vikunja_service_access == 'read'
+                                            or __vikunja_service_group.key is match(__vikunja_service_read_only_groups))
+                                         else '.')
+             | list}) }}
+      loop: >-
+        {{ __vikunja_service_routes.json | dict2items
+           | selectattr('key', 'match', '^(' ~ ((vikunja_service_token_group_prefixes
+                                                  + vikunja_service_token_read_group_prefixes)
+                                                 | map('regex_escape') | join('|'))
+                                        ~ ')(_|$)') | list }}
+      loop_control:
+        loop_var: __vikunja_service_group
+        label: "{{ __vikunja_service_group.key }}"
+
+    - name: "Service token: require permissions to grant, and no board deletion among them"
+      ansible.builtin.assert:
+        that:
+          - __vikunja_service_permissions | dict2items | rejectattr('value', 'equalto', []) | list | length > 0
+          - "'delete' not in (__vikunja_service_permissions.projects | default([]))"
+        fail_msg: "Vikunja offered no permission groups matching vikunja_service_token_group_prefixes."
+        quiet: true
+
+    - name: "Service token: create it"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/tokens"
+        method: "PUT"
+        body_format: "json"
+        body:
+          title: "{{ vikunja_service_token_title }}"
+          expires_at: >-
+            {{ '%Y-%m-%dT%H:%M:%SZ' | ansible.builtin.strftime(
+               (__vikunja_service_now | int) + (vikunja_service_token_days | int) * 86400, utc=true) }}
+          permissions: >-
+            {{ __vikunja_service_permissions | dict2items | rejectattr('value', 'equalto', []) | items2dict }}
+        status_code: [200, 201]
+        return_content: true
+      register: __vikunja_service_new
+      changed_when: true
+
+    - name: "Service token: require the token text"
+      ansible.builtin.assert:
+        that:
+          - __vikunja_service_new.json.token | default('') | length > 0
+          - __vikunja_service_new.json.id | default(0) | int > 0
+        fail_msg: "Vikunja created the token but returned no token text."
+        quiet: true
+
+    - name: "Service token: save the record root-only"
+      ansible.builtin.copy:
+        content: >-
+          {{ {'id': __vikunja_service_new.json.id, 'token': __vikunja_service_new.json.token,
+              'access': __vikunja_service_access, 'policy': vikunja_service_token_policy | int,
+              'expires_epoch': (__vikunja_service_now | int) + (vikunja_service_token_days | int) * 86400} | to_json }}
+        dest: "{{ __vikunja_service_record }}"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+      become: true
+
+    - name: "Service token: list the account's tokens"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/tokens"
+        status_code: 200
+        return_content: true
+      register: __vikunja_service_all_tokens
+
+    - name: "Service token: remove its older tokens of the same title"
+      ansible.builtin.uri:
+        url: "{{ vikunja_local_url | trim }}api/v1/tokens/{{ __vikunja_service_old.id }}"
+        method: "DELETE"
+        status_code: [200, 204]
+      loop: >-
+        {{ __vikunja_service_all_tokens.json | default([], true)
+           | selectattr('title', 'equalto', vikunja_service_token_title)
+           | rejectattr('id', 'equalto', __vikunja_service_new.json.id) | list }}
+      loop_control:
+        loop_var: __vikunja_service_old
+        label: "{{ __vikunja_service_old.id }}"
+      changed_when: true
+
+    - name: "Service token: use the new one"
+      ansible.builtin.set_fact:
+        __vikunja_service_saved:
+          id: "{{ __vikunja_service_new.json.id }}"
+          token: "{{ __vikunja_service_new.json.token }}"
+
+- name: "Service token: save the record that was taken over"
+  ansible.builtin.copy:
+    content: "{{ __vikunja_service_saved | to_json }}"
+    dest: "{{ __vikunja_service_record }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  no_log: true
+  become: true
+  when: __vikunja_service_taken_over | bool and __vikunja_service_keep | bool
+
+- name: "Service token: remove the record an earlier setup left"
+  ansible.builtin.file:
+    path: "{{ __vikunja_service_record_before }}"
+    state: "absent"
+  become: true
+  when: __vikunja_service_taken_over | bool
+
+- name: "Service token: replace this run's password with an unknown one"
+  ansible.builtin.command:
+    argv: >-
+      {{ vikunja_cli + ['user', 'reset-password', __vikunja_service_id, '--direct', '--password',
+                        lookup('ansible.builtin.password', '/dev/null', length=40,
+                               chars=['ascii_letters', 'digits'])] }}
+  changed_when: false
+  no_log: true
+  become: true
+
+- name: "Service token: accept, the token reads the boards"
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/projects"
+    headers:
+      Authorization: "Bearer {{ __vikunja_service_saved.token }}"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+  no_log: true
+
+- name: "Service token: hand it to the caller"
+  ansible.builtin.set_fact:
+    vikunja_service_tokens: >-
+      {{ vikunja_service_tokens | combine({__vikunja_service.username: __vikunja_service_saved.token}) }}
+    __vikunja_service_password: ""
+  no_log: true

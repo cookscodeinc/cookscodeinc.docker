@@ -39,9 +39,9 @@
   become: true
 
 - name: "Boards: sign the service account in for this run"
-  ansible.builtin.include_tasks: "agent_accounts/account.yml"
+  ansible.builtin.include_tasks: "service_accounts/account.yml"
   vars:
-    __vikunja_agent:
+    __vikunja_service:
       username: "{{ vikunja_team_service_account.username }}"
       email: "{{ vikunja_team_service_account.email }}"
       token: false
@@ -53,7 +53,7 @@
         argv: ["/usr/bin/python3", "-I", "{{ vikunja_file.board_layout }}"]
         stdin: >-
           {{ {'url': vikunja_local_url | trim,
-              'token': __vikunja_agent_login.json.token,
+              'token': __vikunja_service_login.json.token,
               'team': vikunja_team.name,
               'team_right': vikunja_board_team_right | int,
               'columns': vikunja_board_columns,
@@ -84,10 +84,10 @@
     - name: "Boards: replace the service account's run password with an unknown one"
       ansible.builtin.command:
         argv: >-
-          {{ vikunja_cli + ['user', 'reset-password', __vikunja_agent_id, '--direct', '--password',
+          {{ vikunja_cli + ['user', 'reset-password', __vikunja_service_id, '--direct', '--password',
                             lookup('ansible.builtin.password', '/dev/null', length=40,
                                    chars=['ascii_letters', 'digits'])] }}
-      when: __vikunja_agent_id | default('') | length > 0
+      when: __vikunja_service_id | default('') | length > 0
       changed_when: false
       no_log: true
       become: true

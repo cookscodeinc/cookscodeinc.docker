@@ -333,53 +333,53 @@ def test_issuer_matches_what_forgejo_reports() -> None:
 # --- Agent accounts (PB-05; owner decision D7: the server makes them, cookscodeinc.ai only uses the token) ---
 
 
-def agent_tasks() -> list[dict[str, Any]]:
+def service_account_tasks() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for name in (
-        "agent_accounts.yml",
-        "agent_accounts/account.yml",
-        "agent_accounts/lookup.yml",
-        "agent_accounts/token.yml",
+        "service_accounts.yml",
+        "service_accounts/account.yml",
+        "service_accounts/lookup.yml",
+        "service_accounts/token.yml",
     ):
         out.extend(flatten(tasks_of(name)))
     return out
 
 
-def test_agents_never_get_board_deletion() -> None:
+def test_service_accounts_never_get_board_deletion() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
-    assert defaults["vikunja_agent_accounts"] == []
-    assert defaults["vikunja_agent_token_group_prefixes"] == [
+    assert defaults["vikunja_service_accounts"] == []
+    assert defaults["vikunja_service_token_group_prefixes"] == [
         "projects",
         "tasks",
         "labels",
     ]
-    denied = defaults["vikunja_agent_token_denied"]
+    denied = defaults["vikunja_service_token_denied"]
     for group in ("projects", "projects_views", "projects_views_buckets"):
         assert denied[group] == ["delete"]
-    block = next(t for t in tasks_of("agent_accounts/token.yml") if "block" in t)
+    block = next(t for t in tasks_of("service_accounts/token.yml") if "block" in t)
     check = next(t for t in block["block"] if "ansible.builtin.assert" in t)
     assert (
-        "'delete' not in (__vikunja_agent_permissions.projects | default([]))"
+        "'delete' not in (__vikunja_service_permissions.projects | default([]))"
         in check["ansible.builtin.assert"]["that"]
     )
 
 
-def test_agent_secrets_are_never_logged() -> None:
+def test_service_account_secrets_are_never_logged() -> None:
     secret_words = (
         "password",
-        "__vikunja_agent_login",
-        "__vikunja_agent_new",
-        "__vikunja_agent_saved",
+        "__vikunja_service_login",
+        "__vikunja_service_new",
+        "__vikunja_service_saved",
         "record_file",
-        "vikunja_agent_tokens",
+        "vikunja_service_tokens",
     )
     in_quiet_block = [
         child
-        for task in agent_tasks()
+        for task in service_account_tasks()
         if "block" in task and task.get("no_log") is True
         for child in flatten(task["block"])
     ]
-    for task in agent_tasks():
+    for task in service_account_tasks():
         if any(
             k in task
             for k in (
@@ -395,9 +395,9 @@ def test_agent_secrets_are_never_logged() -> None:
 
 
 def test_token_record_is_root_only() -> None:
-    tasks = agent_tasks()
+    tasks = service_account_tasks()
     record = next(
-        t for t in tasks if t["name"] == "Agent token: save the record root-only"
+        t for t in tasks if t["name"] == "Service token: save the record root-only"
     )
     copy = record["ansible.builtin.copy"]
     assert (copy["owner"], copy["group"], copy["mode"]) == ("root", "root", "0600")
@@ -409,7 +409,7 @@ def test_token_record_is_root_only() -> None:
     assert folder["ansible.builtin.file"]["mode"] == "0700"
 
 
-def test_agent_accounts_use_vikunjas_own_command_line() -> None:
+def test_service_accounts_use_vikunjas_own_command_line() -> None:
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
     assert role_vars["vikunja_cli"] == [
         "docker",
@@ -419,7 +419,7 @@ def test_agent_accounts_use_vikunjas_own_command_line() -> None:
     ]
     argvs = [
         json.dumps(t["ansible.builtin.command"]["argv"])
-        for t in agent_tasks()
+        for t in service_account_tasks()
         if "ansible.builtin.command" in t
     ]
     assert any("'user', 'create'" in a for a in argvs)
@@ -427,68 +427,68 @@ def test_agent_accounts_use_vikunjas_own_command_line() -> None:
     assert sum("'reset-password'" in a for a in argvs) == 2
 
 
-def test_agent_accounts_entry_point_is_documented() -> None:
+def test_service_accounts_entry_point_is_documented() -> None:
     specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text("utf-8"))[
         "argument_specs"
     ]
     assert (
-        specs["agent_accounts"]["options"]["vikunja_agent_accounts"]["required"] is True
+        specs["service_accounts"]["options"]["vikunja_service_accounts"]["required"] is True
     )
-    assert "agent_accounts" in (ROLE / "README.md").read_text("utf-8")
+    assert "service_accounts" in (ROLE / "README.md").read_text("utf-8")
 
 
 # --- Read-only accounts and the company team (GitHub mirror design D9, D10) ---
 
 
 def test_read_accounts_get_only_read_permissions() -> None:
-    token = next(t for t in tasks_of("agent_accounts/token.yml") if "block" in t)
+    token = next(t for t in tasks_of("service_accounts/token.yml") if "block" in t)
     choose = next(t for t in token["block"] if "ansible.builtin.set_fact" in t)
-    text = choose["ansible.builtin.set_fact"]["__vikunja_agent_permissions"]
-    assert "select('match', '^read' if (__vikunja_agent_access == 'read'" in text
-    account = tasks_of("agent_accounts/account.yml")
+    text = choose["ansible.builtin.set_fact"]["__vikunja_service_permissions"]
+    assert "select('match', '^read' if (__vikunja_service_access == 'read'" in text
+    account = tasks_of("service_accounts/account.yml")
     known = next(
-        t for t in account if t["name"] == "Agent account: require a known access level"
+        t for t in account if t["name"] == "Service account: require a known access level"
     )
     assert (
         known["ansible.builtin.assert"]["that"]
-        == "__vikunja_agent_access in ['write', 'read']"
+        == "__vikunja_service_access in ['write', 'read']"
     )
 
 
 def test_agents_only_read_teams() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
-    assert defaults["vikunja_agent_token_read_group_prefixes"] == ["teams"]
-    assert "teams" not in defaults["vikunja_agent_token_group_prefixes"]
-    block = next(t for t in tasks_of("agent_accounts/token.yml") if "block" in t)
+    assert defaults["vikunja_service_token_read_group_prefixes"] == ["teams"]
+    assert "teams" not in defaults["vikunja_service_token_group_prefixes"]
+    block = next(t for t in tasks_of("service_accounts/token.yml") if "block" in t)
     choose = next(t for t in block["block"] if "choose the permissions" in t["name"])
-    rule = choose["ansible.builtin.set_fact"]["__vikunja_agent_permissions"]
-    assert "is match(__vikunja_agent_read_only_groups)" in rule
-    assert "vikunja_agent_token_read_group_prefixes" in choose["loop"]
+    rule = choose["ansible.builtin.set_fact"]["__vikunja_service_permissions"]
+    assert "is match(__vikunja_service_read_only_groups)" in rule
+    assert "vikunja_service_token_read_group_prefixes" in choose["loop"]
     variables = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
     assert (
-        "vikunja_agent_token_read_group_prefixes"
-        in variables["__vikunja_agent_read_only_groups"]
+        "vikunja_service_token_read_group_prefixes"
+        in variables["__vikunja_service_read_only_groups"]
     )
 
 
 def test_tokens_are_replaced_when_access_or_policy_changes() -> None:
-    tasks = tasks_of("agent_accounts/token.yml")
+    tasks = tasks_of("service_accounts/token.yml")
     keep = next(
-        t for t in tasks if t["name"] == "Agent token: decide whether to keep it"
+        t for t in tasks if t["name"] == "Service token: decide whether to keep it"
     )
-    rule = keep["ansible.builtin.set_fact"]["__vikunja_agent_keep"]
+    rule = keep["ansible.builtin.set_fact"]["__vikunja_service_keep"]
     assert (
-        "__vikunja_agent_saved.access | default('write') == __vikunja_agent_access"
+        "__vikunja_service_saved.access | default('write') == __vikunja_service_access"
         in rule
     )
     assert (
-        "__vikunja_agent_saved.policy | default(1) | int == vikunja_agent_token_policy | int"
+        "__vikunja_service_saved.policy | default(1) | int == vikunja_service_token_policy | int"
         in rule
     )
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
-    assert defaults["vikunja_agent_token_policy"] == 3
-    assert defaults["vikunja_agent_token_denied"]["projects_teams"] == ["delete"]
-    assert defaults["vikunja_agent_token_denied"]["projects_users"] == ["delete"]
+    assert defaults["vikunja_service_token_policy"] == 3
+    assert defaults["vikunja_service_token_denied"]["projects_teams"] == ["delete"]
+    assert defaults["vikunja_service_token_denied"]["projects_users"] == ["delete"]
 
 
 def test_team_is_kept_by_a_service_account_and_never_loses_people() -> None:
@@ -501,7 +501,7 @@ def test_team_is_kept_by_a_service_account_and_never_loses_people() -> None:
     signin = next(
         t for t in team if t["name"] == "Team: sign the service account in for this run"
     )
-    assert signin["vars"]["__vikunja_agent"]["token"] is False
+    assert signin["vars"]["__vikunja_service"]["token"] is False
     methods = [
         t["ansible.builtin.uri"].get("method", "GET")
         for t in team

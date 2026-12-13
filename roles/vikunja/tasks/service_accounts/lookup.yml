@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Sets __vikunja_service_id ('' when no account has that email). `vikunja user list --email` exits non-zero with
+# "No user found" when there is none; otherwise it prints a table whose rows start with the id and the username.
+- name: "Service account: list the account with its email"
+  ansible.builtin.command:
+    argv: "{{ vikunja_cli + ['user', 'list', '--email', __vikunja_service.email] }}"
+  register: __vikunja_service_lookup
+  changed_when: false
+  failed_when:
+    - __vikunja_service_lookup.rc != 0
+    - "'No user found' not in (__vikunja_service_lookup.stdout ~ __vikunja_service_lookup.stderr)"
+  become: true
+
+- name: "Service account: read the account id"
+  ansible.builtin.set_fact:
+    __vikunja_service_id: >-
+      {{ (__vikunja_service_lookup.stdout
+          | regex_search('(?m)^\W*(\d+)\W+' ~ (__vikunja_service.username | regex_escape) ~ '(\W|$)', '\1')
+          | default([''], true) | first) if __vikunja_service_lookup.rc == 0 else '' }}
+
+- name: "Service account: refuse an email that belongs to another account"
+  ansible.builtin.assert:
+    that: __vikunja_service_lookup.rc != 0 or __vikunja_service_id | length > 0
+    fail_msg: >-
+      {{ __vikunja_service.email }} belongs to a Vikunja account that is not {{ __vikunja_service.username }}. Nothing
+      was changed.
+    quiet: true

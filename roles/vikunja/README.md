@@ -4,7 +4,7 @@ Deploy [Vikunja](https://vikunja.io), the self-hosted task and project board app
 shared container engine. Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
 
 Cook's Code uses it for the company project boards that replace the work tracker spreadsheets: the owner works in
-the browser (list, table, Kanban and Gantt views) and agents work through its API with their own tokens. Design:
+the browser (list, table, Kanban and Gantt views) and tools work through its API with their own tokens. Design:
 "Project Boards: Design (Draft)" in the company Drive.
 
 The default address is `http://127.0.0.1:3456/`, local to the host like Forgejo. Nothing is published beyond the
@@ -34,7 +34,7 @@ without it; set `vikunja_forgejo_issuer` only if a Forgejo reports something els
 on the host's loopback address (the default, `http://127.0.0.1:3300/`) needs `vikunja_host_network: true`: the
 container then shares the host's network and listens only on `vikunja_bind_ip:vikunja_external_port`.
 
-Agents get local accounts and API tokens made by an administrator (Project Boards PB-05);
+Service accounts get local accounts and API tokens made by an administrator;
 `vikunja_local_login_enabled` keeps that sign-in available.
 
 ```yaml
@@ -47,52 +47,56 @@ Agents get local accounts and API tokens made by an administrator (Project Board
     vikunja_forgejo_admin_password: "{{ forgejo_admin_session_password }}"
 ```
 
-## Agent accounts (entry point `agent_accounts`)
+## Service accounts (entry point `service_accounts`)
 
-AI agents get local Vikunja accounts with one scoped API token each (Project Boards PB-05; owner decision D7: this
-collection makes the accounts, `cookscodeinc.ai` only uses the token). Nothing is done by hand:
+Services that work on the boards without a person (a read-only mirror, a sync job) get local Vikunja accounts with
+one scoped API token each. This role holds nothing about AI agents: an agent's own account and token are made by
+`cookscodeinc.ai.vikunja_agent_access`. Nothing is done by hand:
 
-1. Each agent in `vikunja_agent_accounts` (`{username, email}`) is looked up and, if missing, created with Vikunja's
+1. Each account in `vikunja_service_accounts` (`{username, email}`) is looked up and, if missing, created with Vikunja's
    own command line in the running container (`vikunja user create`). Vikunja has no admin API for users.
 2. The account gets a random password for this run only, signs in once through the API, and gets that password
    replaced by another unknown one at the end, like the forgejo role's `admin_session`.
-3. The token: a saved one (`<vikunja_base_dir>/agent-tokens/<username>.json`, root, 0600) that still works and is
-   more than `vikunja_agent_token_renew_days` from its end is kept, so a re-run changes nothing. Otherwise a new one
-   is made (`vikunja_agent_token_days` long), saved, and the agent's older tokens of the same title are removed.
+3. The token: a saved one (`<vikunja_base_dir>/service-tokens/<username>.json`, root, 0600) that still works and is
+   more than `vikunja_service_token_renew_days` from its end is kept, so a re-run changes nothing. Otherwise a new one
+   is made (`vikunja_service_token_days` long), saved, and the account's older tokens of the same title are removed. A record an earlier setup left in
+   `<vikunja_base_dir>/agent-tokens/` is taken over once (the same token stays in use) and the old file removed.
 4. Permissions: every permission Vikunja offers (`/api/v1/routes`) in the groups starting with
-   `vikunja_agent_token_group_prefixes` (projects, tasks, labels), minus `vikunja_agent_token_denied`: agents never
+   `vikunja_service_token_group_prefixes` (projects, tasks, labels), minus `vikunja_service_token_denied`: the accounts never
    delete boards, their views or their columns. Plus only the read permissions of the groups starting with
-   `vikunja_agent_token_read_group_prefixes` (teams): an agent finds the company team and its people, to share a new
-   board with the team and assign its tasks (the board import, cookscodeinc.ai), but never changes a team.
+   `vikunja_service_token_read_group_prefixes` (teams): an account finds the company team and its people, to share a new
+   board with the team and assign its tasks, but never changes a team.
 5. The run proves each token reads the boards, then hands the tokens to the caller as the fact
-   `vikunja_agent_tokens` (`{username: token}`), never logged.
+   `vikunja_service_tokens` (`{username: token}`), never logged.
 
 ```yaml
 - ansible.builtin.include_role:
     name: "cookscodeinc.docker.vikunja"
-    tasks_from: "agent_accounts"
+    tasks_from: "service_accounts"
   vars:
-    vikunja_agent_accounts:
-      - {username: "cookscodeinc-local-agent", email: "cookscodeinc-local-agent@noreply.localhost"}
-# then pass vikunja_agent_tokens['cookscodeinc-local-agent'] to the agent's role
+    vikunja_service_accounts:
+      - {username: "cookscodeinc-board-mirror", email: "cookscodeinc-board-mirror@noreply.localhost", access: "read"}
+# the token is then in vikunja_service_tokens['cookscodeinc-board-mirror']
 ```
 
 The Vikunja command line receives the one-run password as an argument inside the container for a moment; it is
 replaced before the run ends.
 
 `access: read` on an account (the GitHub mirror, design D9) gives its token only the read permissions of those
-groups. Each token record keeps its access and `vikunja_agent_token_policy`; when either changes, the token is
+groups. Each token record keeps its access and `vikunja_service_token_policy`; when either changes, the token is
 replaced on the next run (policy 2, 2026-12-10: tokens also never take a board's sharing away; policy 3, 2026-12-10:
 tokens also read the company team).
 
 ## The company team (entry point `team`)
 
-One team in Vikunja (design D10): a board shared with it is visible to everyone on it, the owner, the agents and the
-read-only GitHub mirror. A dedicated service account, `vikunja_team_service_account` (`cookscodeinc-ansible`),
-made with Vikunja's command line like the agents' accounts, creates the team and adds the people; it signs in with a
-one-run password replaced at the end, so no agent ever administers the team. People are only ever added, never
-removed. A person must have signed in to Vikunja once (Log in with Forgejo) before joining; agent and mirror
-accounts come from `agent_accounts`, so run that first. The run proves every listed person and admin is on the
+One team in Vikunja (design D10): a board shared with it is visible to everyone on it, the owner and the listed
+accounts (for example a read-only GitHub mirror). A dedicated service account, `vikunja_team_service_account` (`cookscodeinc-ansible`),
+made with Vikunja's command line like the service accounts, creates the team and adds the people; it signs in with a
+one-run password replaced at the end, so no other account ever administers the team. People are only ever added, never
+removed. A person must have signed in to Vikunja once (Log in with Forgejo) before joining; service
+accounts come from `service_accounts`, so run that first. `vikunja_team_optional_members` lists accounts that join
+once they exist and are skipped, without failing, while they do not: accounts another role makes after this one has
+run, such as an agent's own account. The run proves every listed person and admin is on the
 team and sets the fact `vikunja_team_id`.
 
 ```yaml
@@ -103,7 +107,8 @@ team and sets the fact `vikunja_team_id`.
     vikunja_team:
       name: "Cook's Code"
       admins: ["user"]
-      members: ["cookscodeinc-local-agent", "cookscodeinc-board-mirror"]
+      members: ["cookscodeinc-board-mirror"]
+    vikunja_team_optional_members: ["cookscodeinc-local-agent"]
 ```
 
 ## Board layout: groups, project boards and main boards (entry point `boards`)
@@ -198,7 +203,7 @@ dedicated to this role.
 | `vikunja_internal_port` | int | Service port inside the container. | `3456` |
 | `vikunja_files_dir` | path | Uploaded attachments and avatars. | `/opt/vikunja/files` |
 | `vikunja_db_dir` | path | SQLite database directory (boards, tasks, users and API tokens). | `/opt/vikunja/db` |
-| `vikunja_public_url` | str | Address people and agents use. Empty uses http://<bind address>:<external port>/. | `""` |
+| `vikunja_public_url` | str | Address people and tools use. Empty uses http://<bind address>:<external port>/. | `""` |
 | `vikunja_timezone` | str | Timezone for due dates and reminders. | `UTC` |
 | `vikunja_enable_registration` | bool | Let anyone who can reach the page sign up with a local password. Off; accounts come from Forgejo sign-in. | `false` |
 | `vikunja_local_login_enabled` | bool | Allow local username and password sign-in (accounts made by an administrator, for example agents). | `true` |

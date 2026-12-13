@@ -62,30 +62,31 @@ vikunja_ready_retries: 30
 vikunja_ready_delay: 2
 
 # ---------------------------------------------------------------------------
-# Agent accounts (entry point agent_accounts)
+# Service accounts (entry point service_accounts)
 # ---------------------------------------------------------------------------
-# Local Vikunja accounts for AI agents, each with one scoped API token, made with Vikunja's own command line in the
-# running container. The tokens are handed to the caller as the fact vikunja_agent_tokens ({username: token}), the
+# Local Vikunja accounts for services (a mirror, a sync job), each with one scoped API token, made with Vikunja's own
+# command line in the
+# running container. The tokens are handed to the caller as the fact vikunja_service_tokens ({username: token}), the
 # way the forgejo role's admin_session hands over its password; the caller passes them on (cookscodeinc.ai).
 # Each item: {username: "...", email: "...", access: "write" (default) or "read"}. A read account's token gets only
 # the read permissions of those groups (the GitHub mirror, design D9).
-vikunja_agent_accounts: []
-# The token title in Vikunja (Settings > API Tokens); one token per agent carries it.
-vikunja_agent_token_title: "cookscodeinc-agent"
-# A token lasts this many days and is replaced on the first run within vikunja_agent_token_renew_days of its end.
-vikunja_agent_token_days: 365
-vikunja_agent_token_renew_days: 30
+vikunja_service_accounts: []
+# The token title in Vikunja (Settings > API Tokens); one token per account carries it.
+vikunja_service_token_title: "cookscodeinc-service"
+# A token lasts this many days and is replaced on the first run within vikunja_service_token_renew_days of its end.
+vikunja_service_token_days: 365
+vikunja_service_token_renew_days: 30
 # Raise when the permission rules below change: every token made under an older policy is replaced on the next run.
 # 2 (2026-12-10): tokens also never take a board's sharing away.
 # 3 (2026-12-10): tokens also read the company team (its id and members), to share boards and assign tasks.
-vikunja_agent_token_policy: 3
+vikunja_service_token_policy: 3
 # The token may use every permission in these route groups (Vikunja's /api/v1/routes)...
-vikunja_agent_token_group_prefixes: ["projects", "tasks", "labels"]
-# ...plus only the read permissions of these groups: agents see the company team (to share a board with it and
+vikunja_service_token_group_prefixes: ["projects", "tasks", "labels"]
+# ...plus only the read permissions of these groups: the accounts see the company team (to share a board with it and
 # assign its people) but never change a team.
-vikunja_agent_token_read_group_prefixes: ["teams"]
-# ...except these: agents never delete boards, their views or their columns.
-vikunja_agent_token_denied:
+vikunja_service_token_read_group_prefixes: ["teams"]
+# ...except these: the accounts never delete boards, their views or their columns.
+vikunja_service_token_denied:
   projects: ["delete"]
   projects_views: ["delete"]
   projects_views_buckets: ["delete"]
@@ -99,7 +100,11 @@ vikunja_agent_token_denied:
 # One team in Vikunja; a board shared with it is visible to everyone on it (design D10).
 # {name: "...", description: "...", admins: [usernames], members: [usernames]}. People are only ever added.
 vikunja_team: {}
-# The account that creates and keeps the team (made with Vikunja's command line; never an agent or a person).
+# Accounts that join the team once they exist and are skipped, without failing, while they do not: accounts another
+# role makes after this one has run (for example an agent's own account, cookscodeinc.ai.vikunja_agent_access).
+vikunja_team_optional_members: []
+# The account that creates and keeps the team (made with Vikunja's command line; never a person and never another
+# service's account).
 vikunja_team_service_account:
   username: "cookscodeinc-ansible"
   email: "cookscodeinc-ansible@noreply.localhost"
