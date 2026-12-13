@@ -95,7 +95,8 @@ class FakeVikunja:
             else:
                 project = int(route.split("/")[2])
                 if method == "PUT":
-                    self.shares[project].append({"id": payload["team_id"], "right": payload["right"]})
+                    # Vikunja 2.x reads "permission"; a share sent with only "right" would be read-only (0).
+                    self.shares[project].append({"id": payload["team_id"], "right": payload.get("permission", 0)})
                     return payload
                 rows = self.shares[project]
             page = int(re.search(r"page=(\d+)", query).group(1))
