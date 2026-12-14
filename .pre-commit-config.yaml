@@ -31,7 +31,7 @@ repos:
         pass_filenames: false
         stages: [manual]
         additional_dependencies:
-          - "ansible-core>=2.16.19,<2.20,!=2.17.*"
+          - "ansible-core!=2.17.0.dev,>=2.22.1,<2.23"
           - "ansible"
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -60,7 +60,7 @@ repos:
         stages: [manual]
 
   - repo: https://github.com/psf/black
-    rev: 26.10.1
+    rev: 26.12.0
     hooks:
       - id: black
 
@@ -74,7 +74,7 @@ repos:
         pass_filenames: false
 
   - repo: https://github.com/streetsidesoftware/cspell-cli
-    rev: v10.5.0
+    rev: v10.7.0
     hooks:
       - id: cspell
         stages: [commit-msg]
