@@ -29,6 +29,11 @@ def is_guide(path: Path) -> bool:
     return path.suffix == ".md" or "docs" in path.relative_to(ROOT).parts
 
 
+def is_generated(path: Path) -> bool:
+    """Python's caches, written when tests import a file: not part of the collection."""
+    return "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo"}
+
+
 def found() -> set[str]:
     """Every agent name and every use of cookscodeinc.ai in roles, playbooks and plugins."""
     hits: set[str] = set()
@@ -48,6 +53,8 @@ def found() -> set[str]:
         }
     for top in ("roles", "playbooks", "plugins"):
         for path in sorted((ROOT / top).rglob("*")):
+            if is_generated(path):
+                continue
             rel = path.relative_to(ROOT).as_posix()
             if WORD in path.name.lower():
                 hits.add(f"path: {rel}")
