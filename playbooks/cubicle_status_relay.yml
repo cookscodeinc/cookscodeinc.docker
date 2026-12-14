@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 - name: "Manage the optional private office status relay"
-  hosts: "cubicle_servers"
+  hosts: "docker_cubicle_servers"
   gather_facts: false
   any_errors_fatal: true
   tasks:
