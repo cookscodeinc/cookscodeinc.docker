@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The guest's daily cleanup timer. __forgejo_ci_runner_cleanup_state: present installs and starts it; absent stops and
+# removes it. daemon-reload only when a unit file changed (see github_sync.yml for why).
+- name: "Install the CI cleanup service and timer"
+  ansible.builtin.template:
+    src: "{{ __unit }}.j2"
+    dest: "{{ forgejo_ci_runner_unit_dir }}/{{ __unit }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop: "{{ __forgejo_ci_runner_cleanup_units }}"
+  loop_control:
+    loop_var: "__unit"
+  register: __forgejo_ci_runner_cleanup_files
+  become: true
+  when: __forgejo_ci_runner_cleanup_state == "present"
+
+- name: "Enable and start the CI cleanup timer"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-ci-cleanup.timer"
+    enabled: true
+    state: "started"
+    daemon_reload: "{{ __forgejo_ci_runner_cleanup_files is changed }}"
+  become: true
+  when: __forgejo_ci_runner_cleanup_state == "present"
+
+- name: "Stop and remove the CI cleanup timer"
+  when: __forgejo_ci_runner_cleanup_state == "absent"
+  block:
+    - name: "Look for the CI cleanup timer"
+      ansible.builtin.stat:
+        path: "{{ forgejo_ci_runner_unit_dir }}/cookscodeinc-forgejo-ci-cleanup.timer"
+      register: __forgejo_ci_runner_cleanup_timer
+
+    - name: "Stop and disable the CI cleanup timer"
+      ansible.builtin.systemd_service:
+        name: "cookscodeinc-forgejo-ci-cleanup.timer"
+        enabled: false
+        state: "stopped"
+      become: true
+      when: __forgejo_ci_runner_cleanup_timer.stat.exists
+
+    - name: "Remove the CI cleanup service and timer"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_runner_unit_dir }}/{{ __unit }}"
+        state: "absent"
+      loop: "{{ __forgejo_ci_runner_cleanup_units }}"
+      loop_control:
+        loop_var: "__unit"
+      become: true
+
+    - name: "Reload systemd after removing the CI cleanup units"
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      become: true
+      when: __forgejo_ci_runner_cleanup_timer.stat.exists

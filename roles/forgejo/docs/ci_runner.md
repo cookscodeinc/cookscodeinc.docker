@@ -53,10 +53,27 @@ host's libvirt lifecycle lock (`/run/cookscodeinc-libvirt-lifecycle/host.lock`),
 A plain run against a running, saved guest needs none of these steps. When one is needed and the lock is not held,
 the run stops before any change and says so.
 
+## Daily cleanup on the guest
+
+The guest part installs the timer `cookscodeinc-forgejo-ci-cleanup` (every `forgejo_ci_runner_cleanup_interval`,
+default `1d`). It removes what finished jobs leave behind and nothing else:
+
+| Step | Command | Removes |
+| --- | --- | --- |
+| 1 | `docker container prune --force --filter until=<forgejo_ci_runner_cleanup_container_age>` | Stopped containers older than the age (default `24h`) |
+| 2 | `docker image prune --force` | Dangling (untagged) images only |
+| 3 | `docker builder prune --force --filter until=<forgejo_ci_runner_cleanup_build_cache_age>` | Build cache older than the age (default `72h`) |
+| 4 | `fstrim --all --verbose --quiet-unsupported` (when `forgejo_ci_runner_cleanup_trim`) | Nothing; tells the disk which blocks are free |
+
+Running containers, tagged images (the runner label images and `ci_image` builds, which the `ci_image` entry point
+keeps to the listed plus one previous version) and volumes are never touched. Step 4 gives the space back to the host
+only when the guest disk has discard enabled; without it, the space stays reusable inside the guest.
+`forgejo_ci_runner_cleanup: false` removes the timer; `absent` and `teardown` remove it with the runners.
+
 ## Removal
 
 `absent` removes the relay (units and its two guard rules), every listed runner (service, configuration, state and
-Forgejo registration), the runner binary and the account. `teardown` does the same. The guest, its disk and its
+Forgejo registration), the daily cleanup timer, the runner binary and the account. `teardown` does the same. The guest, its disk and its
 network are kept: other packages run on the same guest (its administrator key, its CI images), and
 `cookscodeinc.utils.libvirt_guest` retires only disposable network-less guests.
 
