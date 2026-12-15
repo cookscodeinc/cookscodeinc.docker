@@ -26,6 +26,16 @@ loads that archive, and its image ID must equal the controller's. The guest neve
 - `teardown`: `absent`, plus the image's toolchain downloads and saved base archive in the controller cache, the
   controller's copy of the pinned base, and the cache directory when it is then empty.
 
+## Cleanup: the list plus one previous version
+
+After every present run the guest keeps the images and bases of the current list plus those of the previous run, and
+removes the older tags of what this role owns: the repositories of the images it builds and of the bases it imported
+(`from_pull`). The controller does the same for the bases it pulled. A base the role did not import is never touched,
+nor any image in another repository, nor untagged layers. Docker refuses an image a container still uses: it is
+reported and kept until the next run. The applied list is recorded in `forgejo_ci_image_record_dir` (`applied.json`
+on the guest, `applied-controller.json` on the controller). To roll back, put the previous tag back in the list; to
+keep everything, set `forgejo_ci_image_retain: false`.
+
 ## Toolchains
 
 Each item of an image's `toolchains` names one of the role's installers (`files/installers/<name>.sh`):
@@ -100,4 +110,6 @@ forgejo_ci_image_images:
 | `forgejo_ci_image_docker_command` | str | Docker CLI on the guest. | `/usr/bin/docker` |
 | `forgejo_ci_image_controller_docker_command` | str | Docker CLI on the controller (`from_pull` only). | `/usr/bin/docker` |
 | `forgejo_ci_image_controller_docker_become` | bool | Run the controller's Docker CLI with become. | `true` |
+| `forgejo_ci_image_retain` | bool | After a present run, keep the current list plus the previous run's images and bases (one rollback version) and remove the older tags of the images it builds and the bases it imported (never a base it did not import), on the guest and the controller. | `true` |
+| `forgejo_ci_image_record_dir` | path | Root-only directory (guest and controller) with the list the previous run applied. | `/var/lib/cookscodeinc-ci-images/record` |
 

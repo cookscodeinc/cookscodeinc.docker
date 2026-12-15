@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - "forgejo ci_image: after a present run, keep the current list plus the previous run's images and bases (one rollback version) on the guest and the controller and remove the older tags of the images it builds and the bases it imported (never a base it did not import, never another repository) (forgejo_ci_image_retain, forgejo_ci_image_record_dir)."
