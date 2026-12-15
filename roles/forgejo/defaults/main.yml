@@ -108,6 +108,24 @@ forgejo_flatpak_repo_interval: "5min"
 forgejo_flatpak_repo_apps: []
 # With flatpak_repo_remove: also remove the published repositories, the signing key and the account password.
 forgejo_flatpak_repo_remove_data: false
+# Organization settings kept in Ansible (tasks_from: organizations, docs/organizations.md): each entry names an
+# existing organization and the settings to keep (visibility: public, limited or private; full_name; description;
+# website). Organizations are never created, renamed or deleted here.
+forgejo_organizations: []
+# Pinned files in the generic package registry (tasks_from: file_mirror, docs/file-mirror.md). Each entry: owner (an
+# organization), package, version, file, sha256, and either url (fetched with a plain client) or source (an absolute
+# path on this host, for files a person has to download by hand). A version is never overwritten.
+forgejo_file_mirrors: []
+# The restricted read-only account hosts use to download mirrored files; its password is kept in
+# forgejo_file_mirror_credential (root only) on this host. The team gives it read access to the packages of each owner.
+forgejo_file_mirror_username: "forgejo-mirror"
+forgejo_file_mirror_email: "forgejo-mirror@localhost.invalid"
+forgejo_file_mirror_team: "mirror-readers"
+forgejo_file_mirror_credential: "/etc/cookscodeinc-forgejo-mirror/password"
+# Where url downloads are kept until they are uploaded (removed afterwards), and the seconds allowed for one
+# download or upload.
+forgejo_file_mirror_work_dir: "/var/tmp/cookscodeinc-forgejo-mirror"
+forgejo_file_mirror_timeout: 7200
 
 # ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
 # present | absent | teardown (README.md). Every option is described in meta/argument_specs.yml.

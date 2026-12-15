@@ -1,7 +1,7 @@
 # forgejo role: distributing packages
 
 How software built on this Forgejo reaches the computers that install it, and how a new package format is added.
-Only the Flatpak mirror exists today.
+The Flatpak mirror (way B) and the file mirror for pinned files (way A, Forgejo's generic registry) exist today.
 
 **Path forward (decided; being designed):** use Forgejo's built-in package registry for every format it
 supports, and build an own publisher, shaped like the Flatpak mirror, only for formats it lacks (Flatpak today).
@@ -26,6 +26,9 @@ for formats it lacks** (Flatpak now; possibly Snap or Ansible collections). With
 publish step and a client-side role, and the server-side work is the one LAN front, built once.
 
 ### Still to design before the first new format
+
+The file mirror (2026-12-15) answers item 2 for the Forgejo host itself: a restricted read-only account whose
+password is kept root-only on that host. Items 1 and 3, and read access from other machines, are still open.
 
 1. How LAN computers reach the registry's package paths: one read-only front on the Forgejo host, its port and
    networks.
@@ -74,5 +77,6 @@ does, so moving to the core is a refactor, not a rewrite.
 | --- | --- | --- | --- |
 | Flatpak (OSTree) | Running (own publisher; Forgejo has no Flatpak type) | [flatpak-mirror.md](flatpak-mirror.md), port 4300 | `flatpak remote-add` / `update` |
 | Static sites | Running (previews, not a package format) | [pages.md](pages.md), port 4000 | browser |
+| Pinned files (ISOs, drivers, installers) | Running (Forgejo's generic registry, way A) | [file-mirror.md](file-mirror.md) | signed-in download as the read-only mirror account, SHA-256 checked |
 | Any other release file | Release assets on the Forgejo release | — | download |
 | apt, Python, containers, dnf, pacman and the rest | Planned in the design; path forward: Forgejo's registry (see "Still to design") | — | — |
