@@ -331,6 +331,44 @@ argument_specs:
         type: "bool"
         default: false
         description: "With flatpak_repo_remove, also remove published repositories, the signing key and the password."
+      forgejo_organizations:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Existing organizations and the settings to keep: name, and any of visibility (public, limited, private),
+          full_name, description, website. Never creates, renames or deletes an organization.
+      forgejo_file_mirrors:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Files kept in the generic package registry: owner (organization), package, version, file, sha256, and one of
+          url (plain download) or source (absolute local path). A version is never overwritten.
+      forgejo_file_mirror_username:
+        type: "str"
+        default: "forgejo-mirror"
+        description: "Restricted read-only account hosts use to download mirrored files."
+      forgejo_file_mirror_email:
+        type: "str"
+        default: "forgejo-mirror@localhost.invalid"
+        description: "Its email."
+      forgejo_file_mirror_team:
+        type: "str"
+        default: "mirror-readers"
+        description: "Team in each owner organization that gives the reader read access to packages."
+      forgejo_file_mirror_credential:
+        type: "str"
+        default: "/etc/cookscodeinc-forgejo-mirror/password"
+        description: "Root-only file (0600) holding the reader's password on the Forgejo host."
+      forgejo_file_mirror_work_dir:
+        type: "str"
+        default: "/var/tmp/cookscodeinc-forgejo-mirror"
+        description: "Where url downloads wait until they are uploaded; each is removed afterwards."
+      forgejo_file_mirror_timeout:
+        type: "int"
+        default: 7200
+        description: "Seconds allowed for one download or upload."
       forgejo_ci_runner_state:
         type: "str"
         choices: ["present", "absent", "teardown"]
@@ -988,6 +1026,12 @@ argument_specs:
     options: *forgejo_options
   flatpak_repo_remove:
     short_description: "Stop and remove the local Flatpak mirror (with forgejo_flatpak_repo_remove_data, its data too)."
+    options: *forgejo_options
+  organizations:
+    short_description: "Keep the listed settings (visibility and others) of existing organizations."
+    options: *forgejo_options
+  file_mirror:
+    short_description: "Keep pinned files in the generic package registry, with a restricted read-only account."
     options: *forgejo_options
   ci_runner:
     short_description: "Forgejo Actions CI runner guest: guest, relay, listeners and runners (capacity, count)."

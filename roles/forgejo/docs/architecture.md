@@ -49,6 +49,8 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | `ci_package_proxy` (`_remove`) | The allowlisted package proxy for CI jobs | `cookscodeinc-forgejo-ci-package-proxy` | [ci-package-proxy.md](ci-package-proxy.md) |
 | `pages`, `pages_accept`, `pages_remove` | Local static site previews | `cookscodeinc-forgejo-pages-*` | [pages.md](pages.md) |
 | `flatpak_repo`, `flatpak_repo_accept`, `flatpak_repo_remove` | The signed Flatpak repository for apps built here | `cookscodeinc-forgejo-flatpak-*` | [flatpak-mirror.md](flatpak-mirror.md) |
+| `file_mirror` | Pinned files in the generic package registry and their restricted read-only account | registry packages, `/etc/cookscodeinc-forgejo-mirror/password`, `/opt/cookscodeinc-forgejo-api` | [file-mirror.md](file-mirror.md) |
+| `organizations` | Settings of existing organizations (visibility and others) | Forgejo settings only | [organizations.md](organizations.md) |
 | `github_sync` (`_remove`) | Optional timed GitHub publish and contribution sync (off by default) | `cookscodeinc-forgejo-github-sync` | [github-sync.md](github-sync.md) |
 | — (`files/github_repos.py`) | Owner-run: make GitHub's repositories match the Forgejo list | run by the caller | [github-sync.md](github-sync.md) |
 

@@ -17,6 +17,7 @@ and `cookscodeinc.ai`.
 | [Operations](docs/operations.md) | Running order, services and logs, rules that keep the host healthy, recovery, upgrades |
 | [Distributing packages](docs/packages.md) | Forgejo's registry where it supports the format, an own publisher only where it doesn't, the checklist for each |
 | [Flatpak mirror](docs/flatpak-mirror.md) | How a release reaches a computer, clients, adding apps, operating it |
+| [File mirror](docs/file-mirror.md), [organizations](docs/organizations.md) | Pinned files (ISOs, installers) in the generic package registry; organization settings kept in Ansible |
 | [Pages](docs/pages.md) | Local static site previews |
 | [GitHub sync](docs/github-sync.md) | Publishing to GitHub, contribution sync, making GitHub's repositories match |
 | [Branch protection](docs/integration_policy.md), [admin session](docs/admin_session.md), [transport](docs/transport.md) | Server-side building blocks |
@@ -285,3 +286,37 @@ signing key are reused); `flatpak_repo_accept` imports new releases once and pro
 installation can add the mirror (checking the signed summary) and lists every configured app; `flatpak_repo_remove`
 stops and removes the services, and with `forgejo_flatpak_repo_remove_data` the published repositories, the signing
 key and the password. To replace the key, remove with data and install again; clients then add the remote again.
+
+## Organization settings (optional)
+
+Settings of existing organizations kept in Ansible, so a rebuilt Forgejo or another engineer's copy gets the same
+ones. Each entry of `forgejo_organizations` names an organization and the settings to keep (`visibility`:
+`public`, `limited` or `private`; `full_name`; `description`; `website`); keys left out are not touched.
+Organizations are never created, renamed or deleted here. Entry point (`tasks_from`): `organizations` (needs
+`forgejo_admin_username` and `forgejo_admin_password`). The whole server still requires a sign-in to view
+(`REQUIRE_SIGNIN_VIEW`), so `public` means visible to every signed-in account, not anonymous.
+Guide: [docs/organizations.md](docs/organizations.md).
+
+| Variable | Type | Description | Default |
+| --- | --- | --- | --- |
+| `forgejo_organizations` | list | `name` and any of `visibility`, `full_name`, `description`, `website`. | `[]` |
+
+## File mirror (optional)
+
+Pinned files, such as installer ISOs, kept in Forgejo's generic package registry so every later download is fast,
+local and repeatable. Each entry is taken from its `url` (a plain download) or its `source` (a file on this host,
+for downloads a person has to make by hand), checked against its pinned SHA-256, uploaded when the registry lacks
+it, and read back. A stored version is never overwritten: a new file means a new version. Hosts download with a
+restricted read-only account whose password is kept in a root-only file on this host. Entry point (`tasks_from`):
+`file_mirror` (needs `forgejo_admin_username` and `forgejo_admin_password`). Guide and runbook:
+[docs/file-mirror.md](docs/file-mirror.md).
+
+| Variable | Type | Description | Default |
+| --- | --- | --- | --- |
+| `forgejo_file_mirrors` | list | `owner`, `package`, `version`, `file`, `sha256` and one of `url` or `source`. | `[]` |
+| `forgejo_file_mirror_username` | str | Restricted read-only account for downloads. | `"forgejo-mirror"` |
+| `forgejo_file_mirror_email` | str | Its email. | `"forgejo-mirror@localhost.invalid"` |
+| `forgejo_file_mirror_team` | str | Team in each owner organization giving the reader read access to packages. | `"mirror-readers"` |
+| `forgejo_file_mirror_credential` | str | Root-only file (0600) with the reader's password. | `"/etc/cookscodeinc-forgejo-mirror/password"` |
+| `forgejo_file_mirror_work_dir` | str | Where URL downloads wait until uploaded (removed afterwards). | `"/var/tmp/cookscodeinc-forgejo-mirror"` |
+| `forgejo_file_mirror_timeout` | int | Seconds allowed for one download or upload. | `7200` |
