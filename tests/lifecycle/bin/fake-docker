@@ -58,6 +58,12 @@ def run_in(root, argv, env_extra=None):
 
 
 a = sys.argv[1:]
+if a[:2] == ["image", "ls"]:
+    # repo:tag per image; directory names encode "/" as "_" (first one) and ":" as "@" (see path()).
+    for d in sorted(os.listdir(images)):
+        repo, _, tag = d.partition("@")
+        print(repo.replace("_", "/", 1) + ":" + (tag or "latest"))
+    sys.exit(0)
 if a[:2] == ["image", "inspect"]:
     name = a[-1]
     if os.path.isdir(path(images, name)):

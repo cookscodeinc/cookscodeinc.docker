@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One host (guest or controller): remove every image in the repositories this role owns (__retain_repos: the images it
+# builds and the bases it imports) that neither the current list (__retain_keep) nor the previous run
+# (__retain_previous) names. Any other repository is never touched. Docker refuses an image a container still uses;
+# that one is reported, not forced.
+- name: "List the {{ __retain_where }}'s images"
+  ansible.builtin.command:
+    argv: ["{{ __retain_docker }}", "image", "ls", "--format",
+           "{{ '{{' }}.Repository{{ '}}' }}:{{ '{{' }}.Tag{{ '}}' }}"]
+  register: __forgejo_ci_image_listed
+  changed_when: false
+  become: "{{ __retain_become }}"
+
+- name: "Work out what the {{ __retain_where }} no longer needs"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_unneeded: >-
+      {{ __forgejo_ci_image_listed.stdout_lines
+         | reject('search', '<none>')
+         | select('regex', '^(' ~ (__retain_repos | map('regex_escape') | join('|')) ~ '):[^:/]+$')
+         | reject('in', __retain_keep + (__retain_previous.names | default([]))
+                         + (__retain_previous.bases | default([])))
+         | list }}
+  when: __retain_repos | length > 0
+
+- name: "Remove the images the {{ __retain_where }} no longer needs"
+  ansible.builtin.command:
+    argv: ["{{ __retain_docker }}", "image", "rm", "{{ __retain_image }}"]
+  register: __forgejo_ci_image_removed
+  changed_when: __forgejo_ci_image_removed.rc == 0
+  failed_when: false
+  loop: "{{ __forgejo_ci_image_unneeded | default([]) }}"
+  loop_control:
+    loop_var: "__retain_image"
+  become: "{{ __retain_become }}"
+
+- name: "Report images Docker kept because a container still uses them"
+  ansible.builtin.debug:
+    msg: "Kept (in use): {{ __forgejo_ci_image_removed.results | default([]) | rejectattr('rc', 'equalto', 0)
+          | map(attribute='__retain_image') | list }}"
+  when: __forgejo_ci_image_removed.results | default([]) | rejectattr('rc', 'equalto', 0) | list | length > 0

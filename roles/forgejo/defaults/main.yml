@@ -244,6 +244,14 @@ forgejo_ci_image_docker_command: "/usr/bin/docker"
 # Docker CLI on the controller (only used for images with from_pull) and whether it needs become there.
 forgejo_ci_image_controller_docker_command: "/usr/bin/docker"
 forgejo_ci_image_controller_docker_become: true
+# Keep only what the list needs (decided, option B): after every present run, the guest and the controller
+# keep the images and bases of the current list plus those of the previous run (one rollback version each), and
+# remove the older tags of the images it builds and of the bases it imported (from_pull). A base it did not import, and
+# every other repository, is never touched.
+# Docker refuses an image a container still uses; that one is reported and kept. false keeps everything.
+forgejo_ci_image_retain: true
+# Root-only directory, on the guest and on the controller, that holds the list applied by the previous run.
+forgejo_ci_image_record_dir: "/var/lib/cookscodeinc-ci-images/record"
 
 # ci_guest_identity entry point (moved from cookscodeinc.ai.ci_guest_identity).
 # ---------------------------------------------------------------------------

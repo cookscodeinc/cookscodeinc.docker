@@ -91,3 +91,8 @@
   loop_control:
     loop_var: "__ci_image"
     label: "{{ __ci_image.name }}"
+
+# One rollback version, nothing older (decided, option B).
+- name: "Keep the listed images plus the previous run's, remove the rest"
+  ansible.builtin.include_tasks: "ci_image/retain.yml"
+  when: forgejo_ci_image_retain | bool and forgejo_ci_image_state == "present"
