@@ -9,6 +9,14 @@
 - name: "Keep the runner account"
   ansible.builtin.include_tasks: "ci_runner/guest/account.yml"
 
+- name: "Keep or remove the daily CI cleanup timer"
+  ansible.builtin.include_tasks: "ci_runner/guest/cleanup.yml"
+  vars:
+    __forgejo_ci_runner_cleanup_state: "{{ 'present' if forgejo_ci_runner_cleanup | bool else 'absent' }}"
+    __forgejo_ci_runner_cleanup_units:
+      - "cookscodeinc-forgejo-ci-cleanup.service"
+      - "cookscodeinc-forgejo-ci-cleanup.timer"
+
 - name: "Open the Forgejo administrator session"
   ansible.builtin.include_tasks: "ci_runner/guest/session.yml"
   vars:
