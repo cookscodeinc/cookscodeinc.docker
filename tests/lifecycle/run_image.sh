@@ -124,9 +124,13 @@ run() { local r=0; ansible-playbook -i "$T/inv.yml" -e @"$T/vars.yml" "$T/site.y
 img() { [[ -d "$T/docker/images/$1" ]]; }
 fail() { echo "FAIL: $*"; exit 1; }
 
-# Leftovers for the cleanup (option B, 2026-12-15): an older tag of a built image's repository goes; another
-# repository (even with the same owner) and a base the role did not import (example/ci-thin:1, used later) stay.
-mkdir -p "$T/docker/images/example_ci-base@0-old" "$T/docker/images/other_thing@1" "$T/docker/images/example_unrelated@1"
+# Leftovers for the cleanup (option B, 2026-12-15): an older tag an earlier run recorded as created goes; a tag in the
+# same repository the role never recorded (made by hand, as cookscodeinc/ci-python311:...-jq171 was in the manual run
+# of 2026-12-15), another repository (even with the same owner) and a base the role did not import
+# (example/ci-thin:1, used later) stay.
+mkdir -p "$T/docker/images/example_ci-base@0-old" "$T/docker/images/example_ci-base@0-handmade" \
+  "$T/docker/images/other_thing@1" "$T/docker/images/example_unrelated@1" "$T/record"
+printf '{"names": [], "bases": [], "repos": [], "created": ["example/ci-base:0-old"]}\n' > "$T/record/applied.json"
 echo "== 1. present: key bootstrapped, image built offline and proven, staging cleaned"
 # The guest's image store gives the loaded base another ID than the controller (classic vs containerd store,
 # as in the manual run of 2026-12-07); the import must still pass on equal content.
@@ -151,7 +155,11 @@ grep -q 'example/ci-ros:lyrical-ab is ready' "$T/out.log" || fail "ros report"
 [[ $(wc -l < "$T/guest/.ssh/authorized_keys") == 1 ]] && ! grep -q bootstrap "$T/guest/.ssh/authorized_keys" \
   || fail "bootstrap not revoked"
 
-! img 'example_ci-base@0-old' || fail "an older tag of a built image's repository was kept"
+! img 'example_ci-base@0-old' || fail "an older tag this role recorded was kept"
+img 'example_ci-base@0-handmade' || fail "a tag this role never recorded was removed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["created"]; assert "example/ci-base:1-rust" in c, c
+assert "example/ci-base:0-old" not in c and "example/ci-base:0-handmade" not in c, c' "$T/record/applied.json" \
+  || fail "the created list is wrong"
 img 'other_thing@1' || fail "an image of another owner was removed"
 img 'example_unrelated@1' || fail "an image in a repository the role does not own was removed"
 img 'example_ci-thin@1' || fail "a base the role did not import was removed"

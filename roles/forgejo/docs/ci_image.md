@@ -29,12 +29,17 @@ loads that archive, and its image ID must equal the controller's. The guest neve
 ## Cleanup: the list plus one previous version
 
 After every present run the guest keeps the images and bases of the current list plus those of the previous run, and
-removes the older tags of what this role owns: the repositories of the images it builds and of the bases it imported
-(`from_pull`). The controller does the same for the bases it pulled. A base the role did not import is never touched,
-nor any image in another repository, nor untagged layers. Docker refuses an image a container still uses: it is
-reported and kept until the next run. The applied list is recorded in `forgejo_ci_image_record_dir` (`applied.json`
-on the guest, `applied-controller.json` on the controller). To roll back, put the previous tag back in the list; to
-keep everything, set `forgejo_ci_image_retain: false`.
+removes only images an earlier run of this role recorded as created by it: the images it built and the bases it
+imported (`from_pull`). The controller does the same for the bases it pulled. A tag this role never recorded is never
+touched, even in a repository it builds into (a tag made by hand that workflows still use, for example), nor a base
+the role did not import, nor any image in another repository, nor untagged layers. Docker refuses an image a
+container still uses: it is reported and kept until the next run. The record is kept in `forgejo_ci_image_record_dir`
+(`applied.json` on the guest, `applied-controller.json` on the controller): the applied list and `created`, the images
+this role made that are still there. A record from before `created` existed counts only its own list as created. To
+roll back, put the previous tag back in the list; to keep everything, set `forgejo_ci_image_retain: false`.
+
+Workflows name their images directly (`container: image:`), so an image a workflow still uses must stay in the list
+or be one the role never recorded.
 
 ## Toolchains
 

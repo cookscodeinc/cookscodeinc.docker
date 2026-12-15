@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Keep the current list's present images and bases plus the previous run's (one rollback version), remove every other
-# older tag in the repositories this role owns (built images, imported bases), on the guest and on the controller,
-# then record the current list.
+# Keep the current list's present images and bases plus the previous run's (one rollback version), remove the other
+# images this role recorded as created by it, on the guest and on the controller, then record the current list.
 # Docker refuses an image that a container still uses: that one is reported and kept.
-# Only what this role creates is ever removed: tags in the repositories of the images it builds, and bases it imported
-# (from_pull). A base it did not import is never touched, nor any image in another repository.
+# Only what this role created and recorded is ever removed: the images it built and the bases it imported (from_pull).
+# A base it did not import, a tag made by hand or by anything else, and every other repository are never touched,
+# even in a repository this role builds into (manual run 2026-12-15).
 - name: "Work out the current images, bases and the repositories this role owns"
   ansible.builtin.set_fact:
     __forgejo_ci_image_current:
@@ -22,6 +22,13 @@
     # Bases this role did not import: never removed, whatever repository they are in.
     __forgejo_ci_image_foreign_bases: >-
       {{ forgejo_ci_image_images | rejectattr('from_pull', 'defined') | map(attribute='from') | unique | list }}
+
+- name: "Work out what this run created (built images and imported bases, never a base it did not import)"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_created_now: >-
+      {{ (__forgejo_ci_image_current.names
+          + (__forgejo_ci_image_current.bases | reject('in', __forgejo_ci_image_foreign_bases) | list))
+         | unique | list }}
 
 - name: "Read the list the previous run recorded on the guest"
   ansible.builtin.slurp:
@@ -42,10 +49,14 @@
     __retain_docker: "{{ forgejo_ci_image_docker_command }}"
     __retain_become: true
     __retain_previous: "{{ __forgejo_ci_image_guest_previous }}"
+    # A record from before "created" existed lists only what that run applied, which this role created.
+    __retain_created: >-
+      {{ __forgejo_ci_image_guest_previous.created
+         | default(((__forgejo_ci_image_guest_previous.names | default([]))
+                    + (__forgejo_ci_image_guest_previous.bases | default([])))
+                   | reject('in', __forgejo_ci_image_foreign_bases) | list) }}
     __retain_keep: >-
       {{ __forgejo_ci_image_current.names + __forgejo_ci_image_current.bases + __forgejo_ci_image_foreign_bases }}
-    __retain_repos: >-
-      {{ (__forgejo_ci_image_current.repos + (__forgejo_ci_image_guest_previous.repos | default([]))) | unique | list }}
     __retain_where: "guest"
 
 - name: "Record the current list on the guest"
@@ -59,7 +70,11 @@
 
     - name: "Write the applied list on the guest"
       ansible.builtin.copy:
-        content: "{{ __forgejo_ci_image_current | to_nice_json }}\n"
+        content: >-
+          {{ __forgejo_ci_image_current
+             | combine({'created': (__forgejo_ci_image_still_created + __forgejo_ci_image_created_now)
+                                     | unique | list})
+             | to_nice_json }}
         dest: "{{ forgejo_ci_image_record_dir }}/applied.json"
         mode: "0600"
 
@@ -88,10 +103,11 @@
         __retain_docker: "{{ forgejo_ci_image_controller_docker_command }}"
         __retain_become: "{{ forgejo_ci_image_controller_docker_become }}"
         __retain_previous: "{{ __forgejo_ci_image_controller_previous }}"
+        __retain_created: >-
+          {{ __forgejo_ci_image_controller_previous.created
+             | default(__forgejo_ci_image_controller_previous.bases | default([])
+                       | reject('in', __forgejo_ci_image_foreign_bases) | list) }}
         __retain_keep: "{{ __forgejo_ci_image_current.bases + __forgejo_ci_image_foreign_bases }}"
-        __retain_repos: >-
-          {{ (__forgejo_ci_image_current.imported_repos + (__forgejo_ci_image_controller_previous.repos | default([])))
-             | unique | list }}
         __retain_where: "controller"
 
     - name: "Create the record directory on the controller (root only)"
@@ -105,7 +121,10 @@
       ansible.builtin.copy:
         content: >-
           {{ {'names': [], 'bases': __forgejo_ci_image_current.bases,
-              'repos': __forgejo_ci_image_current.imported_repos} | to_nice_json }}
+              'repos': __forgejo_ci_image_current.imported_repos,
+              'created': (__forgejo_ci_image_still_created
+                          + (__forgejo_ci_image_current.bases | reject('in', __forgejo_ci_image_foreign_bases) | list))
+                         | unique | list} | to_nice_json }}
         dest: "{{ forgejo_ci_image_record_dir }}/applied-controller.json"
         mode: "0600"
       become: "{{ forgejo_ci_image_controller_docker_become }}"

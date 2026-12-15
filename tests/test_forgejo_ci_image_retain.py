@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """ci_image keeps the current list plus the previous run's images and removes the rest (decided, option B).
 
-Runs retain_host.yml against a stand-in docker: only older tags in the repositories the role owns are removed; an
-image Docker refuses (in use) is reported and kept; other repositories and untagged images are untouched. The full
+Runs retain_host.yml against a stand-in docker: only images an earlier run recorded as created by this role are
+removed; a tag in the same repository that the role never recorded (made by hand) stays, as do other repositories and
+untagged images; an image Docker refuses (in use) is reported and kept. The full
 lifecycle (tests/lifecycle/run_image.sh) also proves a base the role did not import is never touched.
 """
 
@@ -21,7 +22,8 @@ PLAYBOOK = Path(sys.executable).parent / "ansible-playbook"
 DOCKER = """#!/bin/sh
 if [ "$2" = "ls" ]; then
   printf '%s\\n' cookscodeinc/ci-wine:new cookscodeinc/ci-wine:old cookscodeinc/ci-wine:older \\
-    cookscodeinc/rust:base1 cookscodeinc/rust:base0 rust:1.100 '<none>:<none>' other/thing:1
+    cookscodeinc/rust:base1 cookscodeinc/rust:base0 rust:1.100 '<none>:<none>' other/thing:1 \\
+    cookscodeinc/ci-python311:handmade
   exit 0
 fi
 if [ "$2" = "rm" ]; then
@@ -49,10 +51,14 @@ def test_only_older_tags_in_the_owned_repositories_are_removed(tmp_path: Path) -
                         "__retain_become": False,
                         "__retain_keep": ["cookscodeinc/ci-wine:new", "cookscodeinc/rust:base1"],
                         "__retain_previous": {"names": ["cookscodeinc/ci-wine:old"], "bases": []},
-                        "__retain_repos": ["cookscodeinc/ci-wine", "cookscodeinc/rust"],
+                        "__retain_created": ["cookscodeinc/ci-wine:new", "cookscodeinc/ci-wine:old",
+                                             "cookscodeinc/ci-wine:older", "cookscodeinc/rust:base1",
+                                             "cookscodeinc/rust:base0", "cookscodeinc/ci-wine:gone"],
                         "__retain_where": "test",
                     },
-                }
+                },
+                {"ansible.builtin.copy": {"content": "{{ __forgejo_ci_image_still_created | to_json }}",
+                                          "dest": str(tmp_path / "still.json")}},
             ],
         }
     ]
@@ -65,7 +71,12 @@ def test_only_older_tags_in_the_owned_repositories_are_removed(tmp_path: Path) -
     assert result.returncode == 0, result.stdout + result.stderr
     removed = (tmp_path / "removed").read_text().split()
     assert removed == ["cookscodeinc/ci-wine:older", "cookscodeinc/rust:base0"]
+    assert "cookscodeinc/ci-python311:handmade" not in removed
     assert "Kept (in use): ['cookscodeinc/ci-wine:older']" in result.stdout
+    # Still recorded: present and not removed (the in-use one stays recorded; a recorded tag already gone drops out).
+    import json
+    assert json.loads((tmp_path / "still.json").read_text()) == [
+        "cookscodeinc/ci-wine:new", "cookscodeinc/ci-wine:old", "cookscodeinc/ci-wine:older", "cookscodeinc/rust:base1"]
 
 
 def test_retain_runs_after_present_runs_and_is_a_setting() -> None:
