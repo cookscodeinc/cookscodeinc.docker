@@ -784,6 +784,17 @@ argument_specs:
         type: "bool"
         default: true
         description: "Run the controller's Docker CLI with become."
+      forgejo_ci_image_retain:
+        type: "bool"
+        default: true
+        description: >-
+          After a present run, keep the current list's images and bases plus the previous run's (one rollback version)
+          on the guest and the controller, and remove the older tags of the images it builds and of the bases it
+          imported. A base it did not import, and every other repository, is never touched.
+      forgejo_ci_image_record_dir:
+        type: "path"
+        default: "/var/lib/cookscodeinc-ci-images/record"
+        description: "Root-only directory (guest and controller) holding the list applied by the previous run."
       forgejo_ci_guest_identity_state:
         type: "str"
         default: "present"

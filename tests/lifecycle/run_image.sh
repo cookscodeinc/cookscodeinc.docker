@@ -69,6 +69,7 @@ forgejo_ci_guest_identity_bootstrap_key_file: "$T/bootstrap"
 forgejo_ci_image_docker_command: "$H/bin/fake-docker"
 forgejo_ci_image_cache_dir: "$T/cache"
 forgejo_ci_image_stage_dir: "$T/guest-stage"
+forgejo_ci_image_record_dir: "$T/record"
 forgejo_ci_image_controller_docker_command: "$H/bin/fake-docker-controller"
 forgejo_ci_image_required_commands: ["ci-tool-a", "ci-tool-b"]
 forgejo_ci_image_images:
@@ -123,6 +124,9 @@ run() { local r=0; ansible-playbook -i "$T/inv.yml" -e @"$T/vars.yml" "$T/site.y
 img() { [[ -d "$T/docker/images/$1" ]]; }
 fail() { echo "FAIL: $*"; exit 1; }
 
+# Leftovers for the cleanup (option B, 2026-12-15): an older tag of a built image's repository goes; another
+# repository (even with the same owner) and a base the role did not import (example/ci-thin:1, used later) stay.
+mkdir -p "$T/docker/images/example_ci-base@0-old" "$T/docker/images/other_thing@1" "$T/docker/images/example_unrelated@1"
 echo "== 1. present: key bootstrapped, image built offline and proven, staging cleaned"
 # The guest's image store gives the loaded base another ID than the controller (classic vs containerd store,
 # as in the manual run of 2026-12-07); the import must still pass on equal content.
@@ -147,6 +151,17 @@ grep -q 'example/ci-ros:lyrical-ab is ready' "$T/out.log" || fail "ros report"
 [[ $(wc -l < "$T/guest/.ssh/authorized_keys") == 1 ]] && ! grep -q bootstrap "$T/guest/.ssh/authorized_keys" \
   || fail "bootstrap not revoked"
 
+! img 'example_ci-base@0-old' || fail "an older tag of a built image's repository was kept"
+img 'other_thing@1' || fail "an image of another owner was removed"
+img 'example_unrelated@1' || fail "an image in a repository the role does not own was removed"
+img 'example_ci-thin@1' || fail "a base the role did not import was removed"
+grep -q 'example/ci-base:1-rust' "$T/record/applied.json" || fail "applied list not recorded"
+python3 -c 'import json,sys; [json.load(open(f)) for f in sys.argv[1:]]' "$T/record/applied.json" \
+  || fail "the guest record is not one JSON document"
+if [[ -e "$T/record/applied-controller.json" ]]; then
+  python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$T/record/applied-controller.json" \
+    || fail "the controller record is not one JSON document"
+fi
 echo "== 2. repeat: nothing to build"
 run -e ai_forgejo_ci_state=present | tee "$T/r2"; grep -q 'changed=0' "$T/r2" || fail "not idempotent"
 

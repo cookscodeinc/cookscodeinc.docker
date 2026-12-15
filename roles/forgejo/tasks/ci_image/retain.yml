@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Keep the current list's present images and bases plus the previous run's (one rollback version), remove every other
+# older tag in the repositories this role owns (built images, imported bases), on the guest and on the controller,
+# then record the current list.
+# Docker refuses an image that a container still uses: that one is reported and kept.
+# Only what this role creates is ever removed: tags in the repositories of the images it builds, and bases it imported
+# (from_pull). A base it did not import is never touched, nor any image in another repository.
+- name: "Work out the current images, bases and the repositories this role owns"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_current:
+      names: "{{ __forgejo_ci_image_plan | selectattr('state', 'equalto', 'present') | map(attribute='name') | list }}"
+      bases: "{{ __forgejo_ci_image_bases_in_use | unique | list }}"
+      repos: >-
+        {{ (forgejo_ci_image_images | map(attribute='name') | list
+            + (forgejo_ci_image_images | selectattr('from_pull', 'defined') | map(attribute='from') | list))
+           | map('regex_replace', ':[^:/]*$', '') | unique | list }}
+      imported_repos: >-
+        {{ forgejo_ci_image_images | selectattr('from_pull', 'defined') | map(attribute='from')
+           | map('regex_replace', ':[^:/]*$', '') | unique | list }}
+    # Bases this role did not import: never removed, whatever repository they are in.
+    __forgejo_ci_image_foreign_bases: >-
+      {{ forgejo_ci_image_images | rejectattr('from_pull', 'defined') | map(attribute='from') | unique | list }}
+
+- name: "Read the list the previous run recorded on the guest"
+  ansible.builtin.slurp:
+    src: "{{ forgejo_ci_image_record_dir }}/applied.json"
+  register: __forgejo_ci_image_guest_record
+  failed_when: false
+  become: true
+
+- name: "Parse the guest's previous list (empty on the first run)"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_guest_previous: >-
+      {{ __forgejo_ci_image_guest_record.content | b64decode | from_json
+         if __forgejo_ci_image_guest_record.content is defined else {} }}
+
+- name: "Prune the guest's images to the current and previous lists"
+  ansible.builtin.include_tasks: "ci_image/retain_host.yml"
+  vars:
+    __retain_docker: "{{ forgejo_ci_image_docker_command }}"
+    __retain_become: true
+    __retain_previous: "{{ __forgejo_ci_image_guest_previous }}"
+    __retain_keep: >-
+      {{ __forgejo_ci_image_current.names + __forgejo_ci_image_current.bases + __forgejo_ci_image_foreign_bases }}
+    __retain_repos: >-
+      {{ (__forgejo_ci_image_current.repos + (__forgejo_ci_image_guest_previous.repos | default([]))) | unique | list }}
+    __retain_where: "guest"
+
+- name: "Record the current list on the guest"
+  become: true
+  block:
+    - name: "Create the record directory on the guest (root only)"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_record_dir }}"
+        state: "directory"
+        mode: "0700"
+
+    - name: "Write the applied list on the guest"
+      ansible.builtin.copy:
+        content: "{{ __forgejo_ci_image_current | to_nice_json }}\n"
+        dest: "{{ forgejo_ci_image_record_dir }}/applied.json"
+        mode: "0600"
+
+# The controller keeps only bases (it pulls and saves them for the guest; it never builds the images).
+- name: "Prune the controller's imported bases"
+  when: forgejo_ci_image_images | selectattr('from_pull', 'defined') | list | length > 0
+  delegate_to: "localhost"
+  run_once: true
+  block:
+    - name: "Read the list the previous run recorded on the controller"
+      ansible.builtin.slurp:
+        src: "{{ forgejo_ci_image_record_dir }}/applied-controller.json"
+      register: __forgejo_ci_image_controller_record
+      failed_when: false
+      become: "{{ forgejo_ci_image_controller_docker_become }}"
+
+    - name: "Parse the controller's previous list (empty on the first run)"
+      ansible.builtin.set_fact:
+        __forgejo_ci_image_controller_previous: >-
+          {{ __forgejo_ci_image_controller_record.content | b64decode | from_json
+             if __forgejo_ci_image_controller_record.content is defined else {} }}
+
+    - name: "Prune the controller's images to the current and previous bases"
+      ansible.builtin.include_tasks: "ci_image/retain_host.yml"
+      vars:
+        __retain_docker: "{{ forgejo_ci_image_controller_docker_command }}"
+        __retain_become: "{{ forgejo_ci_image_controller_docker_become }}"
+        __retain_previous: "{{ __forgejo_ci_image_controller_previous }}"
+        __retain_keep: "{{ __forgejo_ci_image_current.bases + __forgejo_ci_image_foreign_bases }}"
+        __retain_repos: >-
+          {{ (__forgejo_ci_image_current.imported_repos + (__forgejo_ci_image_controller_previous.repos | default([])))
+             | unique | list }}
+        __retain_where: "controller"
+
+    - name: "Create the record directory on the controller (root only)"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_record_dir }}"
+        state: "directory"
+        mode: "0700"
+      become: "{{ forgejo_ci_image_controller_docker_become }}"
+
+    - name: "Write the applied list on the controller"
+      ansible.builtin.copy:
+        content: >-
+          {{ {'names': [], 'bases': __forgejo_ci_image_current.bases,
+              'repos': __forgejo_ci_image_current.imported_repos} | to_nice_json }}
+        dest: "{{ forgejo_ci_image_record_dir }}/applied-controller.json"
+        mode: "0600"
+      become: "{{ forgejo_ci_image_controller_docker_become }}"
