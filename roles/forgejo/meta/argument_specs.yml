@@ -604,6 +604,42 @@ argument_specs:
           Settings an existing runner's configuration may change in this run (names such as
           runner.capacity, runner.labels, unit, relay). Empty: any change. Anything else that differs
           stops the run before a change (takeover safety).
+      forgejo_ci_runner_cleanup:
+        type: "bool"
+        default: true
+        description: >-
+          Install the guest's daily cleanup timer (cookscodeinc-forgejo-ci-cleanup). false removes it. Running
+          containers, tagged images and volumes are never touched.
+      forgejo_ci_runner_cleanup_interval:
+        type: "str"
+        default: "1d"
+        description: >-
+          How often the cleanup runs (systemd time span).
+      forgejo_ci_runner_cleanup_container_age:
+        type: "str"
+        default: "24h"
+        description: >-
+          Stopped containers older than this are removed (docker container prune until filter).
+      forgejo_ci_runner_cleanup_build_cache_age:
+        type: "str"
+        default: "72h"
+        description: >-
+          Build cache older than this is removed (docker builder prune until filter).
+      forgejo_ci_runner_cleanup_trim:
+        type: "bool"
+        default: true
+        description: >-
+          Run fstrim after the cleanup so freed blocks return to the host when the guest disk has discard.
+      forgejo_ci_runner_cleanup_docker_cli:
+        type: "str"
+        default: "/usr/bin/docker"
+        description: >-
+          Docker CLI the cleanup service runs.
+      forgejo_ci_runner_cleanup_fstrim_cli:
+        type: "str"
+        default: "/usr/sbin/fstrim"
+        description: >-
+          fstrim the cleanup service runs.
       forgejo_ci_runner_online_retries:
         type: "int"
         default: 30

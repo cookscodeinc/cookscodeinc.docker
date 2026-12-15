@@ -180,6 +180,17 @@ forgejo_ci_runner_binary_url: ""
 forgejo_ci_runner_binary_checksum: ""
 forgejo_ci_runner_change_guard: []
 forgejo_ci_runner_online_retries: 30
+# Daily cleanup on the guest (timer cookscodeinc-forgejo-ci-cleanup): stopped job containers older than
+# forgejo_ci_runner_cleanup_container_age, dangling images, build cache older than
+# forgejo_ci_runner_cleanup_build_cache_age, then fstrim so freed blocks can return to the host (needs discard on the
+# guest disk). Running containers, tagged images and volumes are never touched. Removed with the runners (absent).
+forgejo_ci_runner_cleanup: true
+forgejo_ci_runner_cleanup_interval: "1d"
+forgejo_ci_runner_cleanup_container_age: "24h"
+forgejo_ci_runner_cleanup_build_cache_age: "72h"
+forgejo_ci_runner_cleanup_trim: true
+forgejo_ci_runner_cleanup_docker_cli: "/usr/bin/docker"
+forgejo_ci_runner_cleanup_fstrim_cli: "/usr/sbin/fstrim"
 
 # --- Forgejo administration for registration and the online proof (guest part, delegated) ---
 forgejo_ci_runner_forgejo_host: ""

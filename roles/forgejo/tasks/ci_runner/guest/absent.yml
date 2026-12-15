@@ -40,6 +40,14 @@
       vars:
         __forgejo_ci_runner_session_state: "absent"
 
+- name: "Remove the daily CI cleanup timer"
+  ansible.builtin.include_tasks: "ci_runner/guest/cleanup.yml"
+  vars:
+    __forgejo_ci_runner_cleanup_state: "absent"
+    __forgejo_ci_runner_cleanup_units:
+      - "cookscodeinc-forgejo-ci-cleanup.service"
+      - "cookscodeinc-forgejo-ci-cleanup.timer"
+
 - name: "Remove the runner binary"
   ansible.builtin.file:
     path: "{{ forgejo_ci_runner_binary_path }}"
