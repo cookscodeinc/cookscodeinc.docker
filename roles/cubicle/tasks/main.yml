@@ -31,11 +31,8 @@
     msg: "Cubicle {{ cubicle_state }} at http://localhost:{{ cubicle_external_port }}"
   when: cubicle_debug_mode | bool
 
-- name: "Verify the dedicated deployment paths before any lifecycle operation"
-  ansible.builtin.include_tasks: "configure/00_validate.yml"
-  when:
-    - cubicle_deploy_approved | bool
-    - not ansible_check_mode
+- name: "Run the preflight checks"
+  ansible.builtin.include_tasks: "preflight/main.yml"
 
 - name: "Deploy the private read-only office"
   ansible.builtin.include_tasks: "state/install.yml"

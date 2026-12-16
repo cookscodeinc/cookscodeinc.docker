@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preflight: tasks/main.yml includes this before any state, so nothing is changed when the inputs are wrong.
+# The status relay entry point (status_relay.yml) includes 02_paths.yml directly.
+
+# ── PHASE 1: lifecycle state ──────────────────────────────────────────────────
+- name: "Check the lifecycle state"
+  ansible.builtin.include_tasks: "01_state.yml"
+
+# ── PHASE 2: deployment paths (only for an approved, real run) ────────────────
+- name: "Verify the dedicated deployment paths before any lifecycle operation"
+  ansible.builtin.include_tasks: "02_paths.yml"
+  when:
+    - cubicle_deploy_approved | bool
+    - not ansible_check_mode

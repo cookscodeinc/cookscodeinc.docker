@@ -16,7 +16,7 @@
         and cubicle_status_relay_uid | int > 0)
 
 - name: "Verify existing office paths without changing permissions"
-  ansible.builtin.include_tasks: "configure/00_validate.yml"
+  ansible.builtin.include_tasks: "preflight/02_paths.yml"
 
 - name: "Require an existing deployed status registry"
   ansible.builtin.stat:
