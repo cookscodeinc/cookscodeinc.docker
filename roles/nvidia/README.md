@@ -19,3 +19,8 @@ docker run --rm --runtime=nvidia --gpus all   nvidia/cuda:12.8.1-base-ubuntu24.0
 ## Author Information
 
 Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.
+
+## Cleanup
+
+The GPU check container (`ansible_nvidia_test`) is removed when it ends (`cleanup: true`); no stopped container is
+left behind.
