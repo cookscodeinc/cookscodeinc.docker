@@ -3,3 +3,7 @@
 ---
 - name: Execute Nginx configuration tasks
   ansible.builtin.include_tasks: "01_seed.yml"
+
+- name: Prepare the public listener
+  ansible.builtin.include_tasks: "02_public.yml"
+  when: nginx_public_enabled | default(false) | bool

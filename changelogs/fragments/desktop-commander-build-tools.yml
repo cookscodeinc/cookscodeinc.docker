@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    Add three optional Desktop Commander development image flags:
+    desktop_commander_install_rust (the native CI image Rust 1.100.1, checksum-verified),
+    desktop_commander_install_rsvg (rsvg-convert) and
+    desktop_commander_install_gtk_dev (GTK 4 and libadwaita development files).

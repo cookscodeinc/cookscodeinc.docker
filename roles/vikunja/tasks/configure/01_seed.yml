@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Create the private Vikunja deployment directory
+  ansible.builtin.file:
+    path: "{{ vikunja_directory.base }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0750"
+  become: true
+
+- name: Create the Vikunja data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "directory"
+    owner: "{{ vikunja_runtime_uid }}"
+    group: "{{ vikunja_runtime_uid }}"
+    mode: "0700"
+  loop:
+    - "{{ vikunja_directory.files }}"
+    - "{{ vikunja_directory.db }}"
+  become: true
+
+# The service secret signs sign-in tokens. It is made once on the host and never rewritten,
+# so a re-run does not sign everyone out; it never appears in the Compose file or the log.
+- name: Create the Vikunja service secret once
+  ansible.builtin.copy:
+    content: "VIKUNJA_SERVICE_SECRET={{ __vikunja_new_secret }}\n"
+    dest: "{{ vikunja_file.secret_env }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    force: false
+  vars:
+    __vikunja_new_secret: >-
+      {{ lookup('ansible.builtin.password', '/dev/null', length=64, chars=['ascii_letters', 'digits']) }}
+  become: true
+  no_log: true
+
+- name: Render the Vikunja Compose file
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ vikunja_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs on the host that runs Forgejo (the CLI needs become). See README.md.
+- name: "Require usable settings"
+  ansible.builtin.assert:
+    that:
+      - forgejo_admin_session_state in ["present", "absent", "teardown"]
+      - forgejo_admin_session_url is match("^https?://[^/]+$")
+      - forgejo_admin_session_cli | length > 0
+      - forgejo_admin_session_user is match("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
+      - forgejo_admin_session_email is match('^[^@ ]+@[^@ ]+$')
+    fail_msg: >-
+      Set forgejo_admin_session_url (scheme://host[:port], no path), forgejo_admin_session_cli (argv of the Forgejo
+      CLI), a dedicated forgejo_admin_session_user and its forgejo_admin_session_email.
+    quiet: true
+
+- name: "Open the administrator session"
+  ansible.builtin.include_tasks: "admin_session/state/install.yml"
+  when: forgejo_admin_session_state == "present"
+
+- name: "Close the administrator session"
+  ansible.builtin.include_tasks: "admin_session/state/uninstall.yml"
+  when: forgejo_admin_session_state in ["absent", "teardown"]

@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    forgejo - the ci_runner guest part installs a daily cleanup timer (cookscodeinc-forgejo-ci-cleanup) that removes
+    stopped job containers older than a day, dangling images and build cache older than three days, then runs fstrim;
+    forgejo_ci_runner_cleanup false, absent and teardown remove it.

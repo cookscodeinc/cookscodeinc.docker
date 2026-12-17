@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    forgejo - github_repos.py takes an optional "public" list of owner/repo names: a listed repository that GitHub
+    doesn't have yet is created public, and a listed one that is private on GitHub is made public, read back before
+    the next step. It still never makes a repository private, so taking a name off the list changes nothing; every
+    repository not on the list keeps today's behaviour (created private, visibility never touched).

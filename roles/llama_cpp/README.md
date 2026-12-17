@@ -121,3 +121,9 @@ sampling settings. Compare memory use, context allocation and output
 quality, not only generation speed.
 
 Upstream: https://github.com/ggml-org/llama.cpp
+
+## Old builds
+
+Each source build replaces the previous one. Once the service runs the current build, every other tag of
+`local/llama-cpp` (an older revision, CUDA version or GPU architecture) is removed (`tasks/configure/superseded.yml`),
+so old builds never pile up on the disk.

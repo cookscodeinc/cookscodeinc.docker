@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+bugfixes:
+  - >-
+    vikunja - boards: a group or project board that already exists and was made by another account keeps its own
+    columns and view. The layout added the standard columns to it and then stopped with HTTP 403 when it tried to
+    set the view's first and done columns, which only the board's admin may do.

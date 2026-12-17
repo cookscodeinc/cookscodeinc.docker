@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The run fails unless token __forgejo_ci_read_credentials_token reads every listed repository and its content, and
+# is refused on the consumer repository (not listed) and on a write. Only the token header authenticates.
+- name: "Accept: the token reads every listed repository"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __read }}/branches?limit=1"
+    url_username: ""
+    url_password: ""
+    force_basic_auth: false
+    headers:
+      Authorization: "token {{ __forgejo_ci_read_credentials_token }}"
+    status_code: 200
+  loop: "{{ __credential.reads }}"
+  loop_control:
+    loop_var: "__read"
+  no_log: true
+
+- name: "Accept: git over HTTP reads every listed repository with the token (as CI does)"
+  ansible.builtin.command:
+    argv: ["git", "ls-remote", "--heads", "{{ forgejo_ci_read_credentials_url }}/{{ __read }}.git"]
+  environment:
+    GIT_CONFIG_NOSYSTEM: "1"
+    GIT_CONFIG_GLOBAL: "/dev/null"
+    GIT_TERMINAL_PROMPT: "0"
+    NO_PROXY: "*"
+    no_proxy: "*"
+    GIT_CONFIG_COUNT: "1"
+    GIT_CONFIG_KEY_0: "http.extraHeader"
+    GIT_CONFIG_VALUE_0: >-
+      Authorization: Basic {{ ('x-access-token:' ~ __forgejo_ci_read_credentials_token) | b64encode }}
+  loop: "{{ __credential.reads }}"
+  loop_control:
+    loop_var: "__read"
+  changed_when: false
+  no_log: true
+
+- name: "Accept: the token is refused on a repository that is not listed"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __credential.repository }}"
+    url_username: ""
+    url_password: ""
+    force_basic_auth: false
+    headers:
+      Authorization: "token {{ __forgejo_ci_read_credentials_token }}"
+    status_code: [403, 404]
+  no_log: true
+
+- name: "Accept: the token is refused on a write"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_ci_read_credentials_api }}/repos/{{ __credential.reads | first }}"
+    method: "PATCH"
+    url_username: ""
+    url_password: ""
+    force_basic_auth: false
+    headers:
+      Authorization: "token {{ __forgejo_ci_read_credentials_token }}"
+    body_format: "json"
+    body: {}
+    status_code: [401, 403]
+  no_log: true
+
+- name: "Proof passed"
+  ansible.builtin.debug:
+    msg: >-
+      {{ __credential.repository }}: the token reads {{ __credential.reads | join(', ') }} and is refused on anything
+      else and on writes.

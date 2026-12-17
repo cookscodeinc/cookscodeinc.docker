@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require the guest, network and relay settings"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_runner_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - forgejo_ci_runner_guest_uuid is match(__uuid)
+      - forgejo_ci_runner_host_uuid is match(__uuid)
+      - forgejo_ci_runner_network_uuid is match(__uuid)
+      - forgejo_ci_runner_bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
+      - forgejo_ci_runner_subnet is match("^[0-9.]+/28$")
+      - forgejo_ci_runner_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
+      - forgejo_ci_runner_host_address is match("^[0-9]+([.][0-9]+){3}$")
+      - forgejo_ci_runner_guest_address is match("^[0-9]+([.][0-9]+){3}$")
+      - forgejo_ci_runner_disk_gib | int > 0
+      - forgejo_ci_runner_vcpus | int >= 0
+      - forgejo_ci_runner_memory_mib | int >= 0
+      - forgejo_ci_runner_forgejo_health_url is match("^https?://")
+      - forgejo_ci_runner_relay_unit is match("^[a-z][a-z0-9-]{0,62}$")
+      - forgejo_ci_runner_relay_port | int > 0
+      - forgejo_ci_runner_relay_upstream is match("^[0-9.]+:[0-9]+$")
+      - forgejo_ci_runner_proxy_guard == "" or forgejo_ci_runner_proxy_guard is match("^/[^ ]+$")
+      - forgejo_ci_runner_proxy_guard == "" or forgejo_ci_runner_proxy_unit is match("^[a-z][a-z0-9-]{0,62}$")
+      - forgejo_ci_runner_proxy_guard == "" or forgejo_ci_runner_proxy_port | int > 0
+    fail_msg: >-
+      Set the guest's name (agent-...), its libvirt, host and network UUIDs, the bridge (virbr-..., at most 15
+      characters), its private /28, MAC, addresses, disk size, Forgejo's health URL and the relay port and upstream.
+      The package proxy settings are needed only with forgejo_ci_runner_proxy_guard.
+    quiet: true
+  vars:
+    __uuid: "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"

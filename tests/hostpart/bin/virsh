@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake virsh: the read commands of the host part, in libvirt's own output formats (LC_ALL=C)."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakelib  # noqa: E402
+
+args = sys.argv[1:]
+while args and args[0] in ("-r", "-c", "--readonly", "--connect"):
+    args = args[2:] if args[0] in ("-c", "--connect") else args[1:]
+if not args:
+    fakelib.fail("error: no command")
+command, rest = args[0], args[1:]
+state = fakelib.load()
+guest = state["guest"]
+target = rest[0] if rest else ""
+
+
+def domain():
+    if target not in (guest["name"], guest["uuid"]):
+        fakelib.fail(f"error: failed to get domain '{target}'")
+
+
+if command == "domuuid":
+    domain()
+    print(guest["uuid"])
+    print()
+elif command == "domstate":
+    domain()
+    print(state["domstate"])
+    print()
+elif command == "dominfo":
+    domain()
+    running = state["domstate"] == "running"
+    # The exact layout of libvirt's `virsh dominfo` (key, colon, padding to column 16, value).
+    rows = [
+        ("Id", "7" if running else "-"),
+        ("Name", guest["name"]),
+        ("UUID", guest["uuid"]),
+        ("OS Type", "hvm"),
+        ("State", state["domstate"]),
+        ("CPU(s)", str(state["vcpus"])),
+        ("CPU time", "1234.5s" if running else "0.0s"),
+        ("Max memory", f"{state['mem_kib']} KiB"),
+        ("Used memory", f"{state['mem_kib']} KiB"),
+        ("Persistent", "yes"),
+        ("Autostart", "enable" if state["guest_autostart"] else "disable"),
+        ("Managed save", "no"),
+        ("Security model", "apparmor"),
+        ("Security DOI", "0"),
+        ("Security label", "libvirt-" + guest["uuid"] + " (enforcing)" if running else "-"),
+    ]
+    for key, value in rows:
+        print(f"{key + ':':<16}{value}")
+    print()
+elif command == "net-uuid":
+    if not state["net"] or target != guest["name"]:
+        fakelib.fail(f"error: failed to get network '{target}'")
+    print(guest["network_uuid"])
+    print()
+elif command == "net-dumpxml":
+    if not state["net"] or target != guest["name"]:
+        fakelib.fail(f"error: failed to get network '{target}'")
+    mask = "netmask='255.255.255.240'" if state["netmask_xml"] else "prefix='28'"
+    print(f"""<network connections='1'>
+  <name>{guest["name"]}</name>
+  <uuid>{guest["network_uuid"]}</uuid>
+  <bridge name='{guest["bridge"]}' stp='off' delay='0'/>
+  <mac address='{guest["mac"]}'/>
+  <dns enable='no'/>
+  <ip address='{guest["host_address"]}' {mask}>
+  </ip>
+</network>
+""")
+else:
+    fakelib.fail(f"error: fake virsh does not implement '{command}'")

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The small Forgejo API programs used by the organizations and file_mirror entry points.
+- name: Create the Forgejo API helper folder
+  ansible.builtin.file:
+    path: "/opt/cookscodeinc-forgejo-api"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: Install the Forgejo API helpers
+  ansible.builtin.copy:
+    src: "{{ forgejo_api_helper }}"
+    dest: "/opt/cookscodeinc-forgejo-api/{{ forgejo_api_helper }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  loop:
+    - "forgejo_api.py"
+    - "organizations.py"
+    - "file_mirror.py"
+  loop_control:
+    loop_var: forgejo_api_helper
+  become: true

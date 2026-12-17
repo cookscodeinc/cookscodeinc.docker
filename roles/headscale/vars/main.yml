@@ -40,3 +40,10 @@ headscale_file:
                 ~ '/key_id') | default('/opt/headscale/preauth/key_id') }}"
   client_preauth_command: "{{ ((headscale_directory.preauth | default('/opt/headscale/preauth'))
                 ~ '/client-registration.txt') | default('/opt/headscale/preauth/client-registration.txt') }}"
+
+# Headscale's command line inside the running container.
+__headscale_cli:
+  - "{{ headscale_container_engine | default('docker') }}"
+  - "exec"
+  - "{{ headscale_container_name | default('headscale') }}"
+  - "headscale"

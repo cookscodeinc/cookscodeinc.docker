@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    forgejo - ci_image's mingw-autotools installer passes the cross compilers by name (CC and CXX for the MinGW-w64
+    host), so a library with C++ parts (libplist's libplist++) no longer falls back to the Linux C++ compiler and
+    fails at link time with "unrecognized option --enable-auto-image-base". The image also needs
+    g++-mingw-w64-ucrt64.

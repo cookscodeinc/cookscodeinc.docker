@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake systemctl for the units of the host part: show, is-enabled, start, restart, stop, enable, disable, reset-failed."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakelib  # noqa: E402
+
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+state = fakelib.load()
+command, unit = (args + [""])[0], (args + ["", ""])[1]
+path = os.path.join(state["unit_dir"], unit)
+exists = os.path.isfile(path)
+runtime = state["units"].setdefault(unit, {"active": False, "enabled": False})
+
+
+def need_unit():
+    if not exists:
+        fakelib.fail(f"Failed to {command} {unit}: Unit {unit} not found.", 5)
+
+
+if command in ("daemon-reload", "daemon-reexec", "reset-failed"):
+    pass
+elif command == "show":
+    if exists:
+        print(f"Id={unit}\nLoadState=loaded\nActiveState={'active' if runtime['active'] else 'inactive'}")
+        print(f"SubState={'running' if runtime['active'] else 'dead'}")
+        print(f"FragmentPath={path}\nUnitFileState={'enabled' if runtime['enabled'] else 'disabled'}")
+    else:
+        print(f"Id={unit}\nLoadState=not-found\nActiveState=inactive\nSubState=dead\nUnitFileState=")
+elif command == "is-enabled":
+    if not exists:
+        fakelib.fail(f"Failed to get unit file state for {unit}: No such file or directory")
+    print("enabled" if runtime["enabled"] else "disabled")
+    sys.exit(0 if runtime["enabled"] else 1)
+elif command in ("start", "restart"):
+    need_unit()
+    runtime["active"] = True
+    listener = state["unit_ports"].get(unit)
+    if listener and listener not in state["listening"]:
+        state["listening"].append(listener)
+elif command == "stop":
+    need_unit()
+    runtime["active"] = False
+    listener = state["unit_ports"].get(unit)
+    if listener in state["listening"]:
+        state["listening"].remove(listener)
+elif command in ("enable", "disable"):
+    need_unit()
+    runtime["enabled"] = command == "enable"
+else:
+    fakelib.fail(f"fake systemctl does not implement {command}")
+fakelib.save(state)

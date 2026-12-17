@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point `boards`: groups, one project board per listed project, and a main board per group (Project Boards PB-24).
+- name: "Boards: require usable settings"
+  ansible.builtin.assert:
+    that:
+      - vikunja_team.name | default('') | length > 0
+      - vikunja_board_columns | length >= 2
+      - vikunja_board_done_column in vikunja_board_columns
+      - vikunja_board_groups | map(attribute='title') | list | length == vikunja_board_groups | length
+      - vikunja_board_groups | map(attribute='mode', default='watch') | difference(['watch', 'sync']) | length == 0
+      - vikunja_team_service_account.username is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,249}$')
+    fail_msg: >-
+      Set vikunja_team (the company team), vikunja_board_columns, vikunja_board_done_column and vikunja_board_groups
+      (each {title, mode: watch or sync, projects: [{title}]}).
+    quiet: true
+
+- name: "Boards: require Vikunja to answer"
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/info"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+  register: __vikunja_boards_info
+  until: __vikunja_boards_info.status | default(0) == 200
+  retries: "{{ vikunja_ready_retries }}"
+  delay: "{{ vikunja_ready_delay }}"
+  changed_when: false
+
+- name: "Boards: install the layout program"
+  ansible.builtin.copy:
+    src: "board_layout.py"
+    dest: "{{ vikunja_file.board_layout }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: "Boards: sign the service account in for this run"
+  ansible.builtin.include_tasks: "service_accounts/account.yml"
+  vars:
+    __vikunja_service:
+      username: "{{ vikunja_team_service_account.username }}"
+      email: "{{ vikunja_team_service_account.email }}"
+      token: false
+
+- name: "Boards: keep the layout, then end the session"
+  block:
+    - name: "Boards: keep the layout"
+      ansible.builtin.command:
+        argv: ["/usr/bin/python3", "-I", "{{ vikunja_file.board_layout }}"]
+        stdin: >-
+          {{ {'url': vikunja_local_url | trim,
+              'token': __vikunja_service_login.json.token,
+              'team': vikunja_team.name,
+              'team_right': vikunja_board_team_right | int,
+              'columns': vikunja_board_columns,
+              'done_column': vikunja_board_done_column,
+              'groups': vikunja_board_groups,
+              'plan': vikunja_board_plan | bool} | to_json }}
+      register: __vikunja_boards_run
+      changed_when: (__vikunja_boards_run.stdout | from_json).changed and not (vikunja_board_plan | bool)
+      no_log: true
+
+    - name: "Boards: settle the report"
+      ansible.builtin.set_fact:
+        vikunja_board_report: "{{ __vikunja_boards_run.stdout | from_json }}"
+
+    - name: "Boards: say what changed"
+      ansible.builtin.debug:
+        msg: >-
+          {{ (['Plan only, nothing was changed.'] if vikunja_board_report.plan else [])
+             + (vikunja_board_report.changes if vikunja_board_report.changes | length > 0
+                else ['Every listed board is already in place.']) }}
+  rescue:
+    - name: "Boards: say why the layout stopped"
+      ansible.builtin.fail:
+        msg: >-
+          {{ (__vikunja_boards_run.stderr | default('', true) | trim | split('\n') | last)
+             | default('The board layout program did not run.', true) }}
+  always:
+    - name: "Boards: replace the service account's run password with an unknown one"
+      ansible.builtin.command:
+        argv: >-
+          {{ vikunja_cli + ['user', 'reset-password', __vikunja_service_id, '--direct', '--password',
+                            lookup('ansible.builtin.password', '/dev/null', length=40,
+                                   chars=['ascii_letters', 'digits'])] }}
+      when: __vikunja_service_id | default('') | length > 0
+      changed_when: false
+      no_log: true
+      become: true

@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The guest's host key is pinned in the identity directory. Given forgejo_ci_guest_identity_host_key it is written as is;
+# otherwise it is read once over the network (keep the guest on an isolated network for that first read).
+- name: "Read any pinned guest host key"
+  ansible.builtin.slurp:
+    src: "{{ __forgejo_ci_guest_identity_known_hosts }}"
+  register: __forgejo_ci_guest_identity_pinned
+  delegate_to: "localhost"
+  become: false
+  failed_when: false
+
+- name: "Decide whether the pin is one exact entry for this guest"
+  ansible.builtin.set_fact:
+    __forgejo_ci_guest_identity_pin_usable: >-
+      {{ (__forgejo_ci_guest_identity_pinned.content | default("") | b64decode)
+         is match("^" ~ (__forgejo_ci_guest_identity_known_name | trim | regex_escape)
+                  ~ " ssh-ed25519 [A-Za-z0-9+/]{68}\n$")
+         and (forgejo_ci_guest_identity_host_key | length == 0
+              or (__forgejo_ci_guest_identity_pinned.content | b64decode).split()[1:3] | join(" ")
+                 == forgejo_ci_guest_identity_host_key) }}
+
+- name: "Pin the guest host key"
+  when: not __forgejo_ci_guest_identity_pin_usable | bool
+  block:
+    - name: "Read the guest's Ed25519 host key"
+      ansible.builtin.command:
+        argv:
+          - "ssh-keyscan"
+          - "-T"
+          - "{{ forgejo_ci_guest_identity_connect_timeout }}"
+          - "-t"
+          - "ed25519"
+          - "-p"
+          - "{{ forgejo_ci_guest_identity_guest_port }}"
+          - "{{ forgejo_ci_guest_identity_guest_address }}"
+      register: __forgejo_ci_guest_identity_keyscan
+      delegate_to: "localhost"
+      become: false
+      changed_when: false
+      when: forgejo_ci_guest_identity_host_key | length == 0
+      until: >-
+        __forgejo_ci_guest_identity_keyscan.stdout_lines | select("search", " ssh-ed25519 [A-Za-z0-9+/]{68}$")
+        | list | length == 1
+      retries: 10
+      delay: 3
+
+    - name: "Keep only the key type and key"
+      ansible.builtin.set_fact:
+        __forgejo_ci_guest_identity_host_key_line: >-
+          {{ forgejo_ci_guest_identity_host_key if forgejo_ci_guest_identity_host_key | length > 0 else
+             (__forgejo_ci_guest_identity_keyscan.stdout_lines | select("search", " ssh-ed25519 ") | first).split()[1:3]
+             | join(" ") }}
+
+    - name: "Require one well-formed Ed25519 host key"
+      ansible.builtin.assert:
+        that:
+          - __forgejo_ci_guest_identity_host_key_line is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
+        quiet: true
+
+    - name: "Write the pinned host key"
+      ansible.builtin.copy:
+        dest: "{{ __forgejo_ci_guest_identity_known_hosts }}"
+        content: "{{ __forgejo_ci_guest_identity_known_name | trim }} {{ __forgejo_ci_guest_identity_host_key_line }}\n"
+        mode: "0600"
+      delegate_to: "localhost"
+      become: false

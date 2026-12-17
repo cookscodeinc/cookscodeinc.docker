@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Remove the optional CI package proxy: stop the service, delete its two
+# firewall exceptions (only its own tagged rules), then its files.
+- name: "Inspect the CI package proxy service unit"
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/cookscodeinc-forgejo-ci-package-proxy.service"
+  register: forgejo_ci_proxy_unit
+  become: true
+
+- name: "Stop and disable the CI package proxy"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-ci-package-proxy.service"
+    enabled: false
+    state: stopped
+  become: true
+  when: forgejo_ci_proxy_unit.stat.exists
+
+- name: "Inspect the installed firewall guard"
+  ansible.builtin.stat:
+    path: "{{ forgejo_ci_package_proxy_paths.install }}/ci_package_proxy_guard.py"
+  register: forgejo_ci_proxy_guard_file
+  become: true
+
+- name: "Remove only the proxy's firewall exceptions"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_ci_package_proxy_paths.install }}/ci_package_proxy_guard.py"
+      - "{{ forgejo_ci_package_proxy_guest_uuid }}"
+      - "{{ forgejo_ci_package_proxy_port }}"
+      - "remove"
+  register: forgejo_ci_proxy_guard_remove
+  changed_when: (forgejo_ci_proxy_guard_remove.stdout | from_json).changed
+  become: true
+  when:
+    - forgejo_ci_proxy_guard_file.stat.exists
+    - forgejo_ci_package_proxy_guest_uuid | length > 0
+
+- name: "Remove the CI package proxy unit, program and configuration"
+  ansible.builtin.file:
+    path: "{{ forgejo_ci_proxy_path }}"
+    state: absent
+  loop:
+    - "/etc/systemd/system/cookscodeinc-forgejo-ci-package-proxy.service"
+    - "{{ forgejo_ci_package_proxy_paths.install }}"
+    - "{{ forgejo_ci_package_proxy_paths.config }}"
+  loop_control:
+    loop_var: forgejo_ci_proxy_path
+    label: "{{ forgejo_ci_proxy_path }}"
+  become: true
+  notify: "Reload systemd after Forgejo CI package proxy removal"

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "List the runners registered in Forgejo"
+  ansible.builtin.uri:
+    url: "{{ forgejo_ci_runner_forgejo_url }}/api/v1/admin/actions/runners"
+  register: __forgejo_ci_runner_registered
+  delegate_to: "{{ forgejo_ci_runner_forgejo_host }}"
+
+- name: "Require a list of runners"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_ci_runner_registered.json is sequence
+    fail_msg: "Forgejo did not return a list of runners; this role needs the Forgejo 15 administrator runner API."
+    quiet: true

@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Keep the guest, its network, relay and listeners (host part)"
+  ansible.builtin.include_tasks: "ci_runner/host/present.yml"
+  when: forgejo_ci_runner_part == "host"
+
+- name: "Keep the runner services and their registrations (guest part)"
+  ansible.builtin.include_tasks: "ci_runner/guest/present.yml"
+  when: forgejo_ci_runner_part == "guest"

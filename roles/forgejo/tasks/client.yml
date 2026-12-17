@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Install this role's Forgejo libraries where another program loads them with runpy, for example cookscodeinc.ai's
+# strict merge: agent_access.py (the local Forgejo client and the branch-protection policy) and integration_cla.py
+# (the CLA check). One copy of each, kept here; the caller names the directory and the files' owner, group and mode.
+- name: "Client: require usable settings"
+  ansible.builtin.assert:
+    that:
+      - forgejo_client_dir is match("^/.*[^/]$")
+      - forgejo_client_owner | length > 0
+      - forgejo_client_group | length > 0
+      - forgejo_client_mode is match("^0[0-7]{3}$")
+    fail_msg: "Set forgejo_client_dir (an existing absolute directory) and the files' owner, group and mode."
+    quiet: true
+
+- name: "Client: install the local Forgejo client and the CLA check"
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ forgejo_client_dir }}/{{ item }}"
+    owner: "{{ forgejo_client_owner }}"
+    group: "{{ forgejo_client_group }}"
+    mode: "{{ forgejo_client_mode }}"
+  loop: ["agent_access.py", "integration_cla.py"]
+  become: true
