@@ -1,0 +1,74 @@
+{#
+# compose.yml.j2 for cookscodeinc.docker.forgejo
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#}
+{% macro docker_compose() -%}
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Managed by Ansible. Manual edits will be overwritten.
+---
+name: "cookscodeinc-forgejo"
+services:
+  web:
+    image: {{ forgejo_image | to_json }}
+    user: "1000:1000"
+    restart: {{ forgejo_restart_policy | to_json }}
+    hostname: "forgejo"
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
+    environment:
+      FORGEJO__database__DB_TYPE: "sqlite3"
+      FORGEJO__server__ROOT_URL: {{ forgejo_external_url | to_json }}
+      FORGEJO__server__DOMAIN: {{ forgejo_hostname | to_json }}
+      FORGEJO__server__SSH_DOMAIN: {{ forgejo_hostname | to_json }}
+      FORGEJO__server__SSH_PORT: "{{ forgejo_ssh_port }}"
+      FORGEJO__server__SSH_LISTEN_PORT: "2222"
+      FORGEJO__server__START_SSH_SERVER: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION: "false"
+      FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION_API: "false"
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: "127.0.0.1/32"
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__repository__FORCE_PRIVATE: "true"
+      FORGEJO__repository__DEFAULT_PRIVATE: "private"
+      FORGEJO__repository__DEFAULT_PUSH_CREATE_PRIVATE: "true"
+      FORGEJO__repository__ENABLE_PUSH_CREATE_USER: "false"
+      FORGEJO__repository__ENABLE_PUSH_CREATE_ORG: "false"
+      FORGEJO__actions__ENABLED: "{{ 'true' if forgejo_actions_enabled | bool else 'false' }}"
+{% if forgejo_http_transport == 'unix' %}
+      FORGEJO__server__PROTOCOL: "http+unix"
+      FORGEJO__server__HTTP_ADDR: "/run/forgejo-backend/http.sock"
+      FORGEJO__server__UNIX_SOCKET_PERMISSION: "660"
+{% endif %}
+    ports:
+{% if forgejo_http_transport != 'unix' %}
+      - "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}:3000"
+{% endif %}
+      - "{{ forgejo_bind_ip }}:{{ forgejo_ssh_port }}:2222"
+    volumes:
+      - data:/var/lib/gitea
+{% if forgejo_http_transport == 'unix' %}
+      - "{{ forgejo_transport_backend_dir }}:/run/forgejo-backend"
+{% endif %}
+volumes:
+  data:
+{% endmacro %}
+{{- docker_compose() -}}

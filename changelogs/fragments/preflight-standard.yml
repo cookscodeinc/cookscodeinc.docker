@@ -1,0 +1,17 @@
+---
+minor_changes:
+  - >-
+    role standard - the checks that guard every state now live in tasks/preflight/ (main.yml with numbered steps,
+    01_state.yml first when the role has a state option), included from tasks/main.yml before every state;
+    tests/test_role_preflight.py enforces it (the same rule as cookscodeinc.pkgs and cookscodeinc.utils). Roles
+    without it are listed in tests/data/role_preflight_exceptions.txt and get it when they are next changed.
+  - >-
+    cubicle, desktop_commander - the former tasks/configure/00_validate.yml moved unchanged to tasks/preflight/ and
+    the state value is now checked on every run. cubicle still verifies its paths only for an approved, real run;
+    desktop_commander still checks its account and mounts only to install, and its deployment directory check moved
+    from tasks/main.yml into preflight/01_state.yml.
+  - >-
+    cubicle - the status relay follows the role layout (owner review, 2026-12-17): ``tasks/status_relay.yml`` only
+    dispatches to ``tasks/preflight/04_status_relay.yml``, ``tasks/configure/02_status_relay.yml`` and
+    ``tasks/state/stop_status_relay.yml``; the office settings checks moved from ``tasks/main.yml`` to
+    ``tasks/preflight/02_settings.yml`` (paths are now ``03_paths.yml``).

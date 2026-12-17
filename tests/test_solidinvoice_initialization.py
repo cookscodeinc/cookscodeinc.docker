@@ -172,7 +172,10 @@ def test_role_opt_in_secret_handling() -> None:
     command = tasks[0]["ansible.builtin.command"]
     assert "solidinvoice_admin_password" in command["stdin"]
     assert "solidinvoice_admin_password" not in str(command["argv"])
-    assert tasks[1]["ansible.builtin.uri"]["status_code"] == 200
+    restart = tasks[1]["community.docker.docker_compose_v2"]
+    assert restart["state"] == "restarted" and restart["services"] == ["solidinvoice"]
+    assert tasks[1]["when"] == "solidinvoice_initialization is changed"
+    assert tasks[2]["ansible.builtin.uri"]["status_code"] == 200
 
 
 def test_attempt_with_complete_looking_files_is_not_automatically_accepted(

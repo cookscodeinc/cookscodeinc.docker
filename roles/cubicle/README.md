@@ -80,7 +80,7 @@ ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_acceptance 
   -e '{"cubicle_acceptance_approved":true}'
 ```
 
-The inventory must identify the intended host in the `cubicle_servers`
+The inventory must identify the intended host in the `docker_cubicle_servers`
 group. The check inspects both running Compose containers and their
 networks, verifying loopback publication, pinned image references,
 read-only bind mounts, unprivileged users, capabilities, resource limits

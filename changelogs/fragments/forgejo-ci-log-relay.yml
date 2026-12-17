@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    forgejo - add an optional read-only CI log relay so the local agent can read
+    finished Actions job logs of its approved repositories.

@@ -1,0 +1,125 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Offline build: the base image plus the staged, checksum-verified toolchains, run with --network none.
+# A failed build or smoke test removes only the new tag; the base image is never touched.
+- name: "Build, prove and tag the image"
+  become: true
+  block:
+    - name: "Create the root-only staging directory (become: files are root-owned)"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "directory"
+        mode: "0700"
+      loop:
+        - "{{ forgejo_ci_image_stage_dir }}"
+        - "{{ forgejo_ci_image_stage_dir }}/installers"
+
+    - name: "Stage the verified downloads"
+      ansible.builtin.copy:
+        src: "{{ forgejo_ci_image_cache_dir | expanduser }}/{{ item.file }}"
+        dest: "{{ forgejo_ci_image_stage_dir }}/{{ item.file }}"
+        mode: "0600"
+      loop: "{{ __forgejo_ci_image_toolchains }}"
+      loop_control:
+        label: "{{ item.file }}"
+
+    - name: "Stage the installers"
+      ansible.builtin.copy:
+        src: "ci_image/{{ item }}"
+        dest: "{{ forgejo_ci_image_stage_dir }}/{{ item }}"
+        mode: "0600"
+      loop: >-
+        {{ ["install-toolchains.sh"]
+           + (__forgejo_ci_image_toolchains | map(attribute="name") | unique | map("regex_replace", "^", "installers/")
+              | map("regex_replace", "$", ".sh") | list) }}
+
+    - name: "Stage the toolchain list (name and file per line)"
+      ansible.builtin.copy:
+        dest: "{{ forgejo_ci_image_stage_dir }}/toolchains.list"
+        content: |
+          # name file (an empty list builds the base with no additions)
+          {% for item in __forgejo_ci_image_toolchains %}
+          {{ item.name }} {{ item.file }}
+          {% endfor %}
+        mode: "0600"
+
+    - name: "Verify the staged downloads on the guest"
+      ansible.builtin.stat:
+        path: "{{ forgejo_ci_image_stage_dir }}/{{ item.file }}"
+        checksum_algorithm: "{{ (item.checksum | regex_replace(*__forgejo_ci_image_checksum_default)).split(':')[0] }}"
+      loop: "{{ __forgejo_ci_image_toolchains }}"
+      loop_control:
+        label: "{{ item.file }}"
+      register: __forgejo_ci_image_staged
+      failed_when: >-
+        __forgejo_ci_image_staged.stat.checksum | default("")
+        != (item.checksum | regex_replace(*__forgejo_ci_image_checksum_default)).split(":")[1]
+
+    - name: "Remove any stale build container"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "rm", "--force", "{{ forgejo_ci_image_build_container }}"]
+      changed_when: false
+      failed_when: false
+
+    # Installers run as root, like a Dockerfile RUN. A base that declares another default user (for example the
+    # GNOME runtime image's "build") is run as root and gets its own user back in the commit; a root base builds
+    # exactly as before.
+    - name: "Read the base image's default user"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format", "{{ __forgejo_ci_image_user_format }}",
+               "{{ __ci_image.from }}"]
+      register: __forgejo_ci_image_base_user
+      changed_when: false
+
+    - name: "Install the toolchains inside the base image without network"
+      ansible.builtin.command:
+        argv: >-
+          {{ [forgejo_ci_image_docker_command, "run", "--name", forgejo_ci_image_build_container, "--network", "none",
+              "--volume", forgejo_ci_image_stage_dir ~ ":/ctx:ro"]
+             + (["--user", "0:0"] if __forgejo_ci_image_keep_user else [])
+             + [__ci_image.from, "/bin/sh", "/ctx/install-toolchains.sh"] }}
+      changed_when: true
+
+    - name: "Commit the image tag"
+      ansible.builtin.command:
+        argv: >-
+          {{ [forgejo_ci_image_docker_command, "commit", "--change", "CMD [\"bash\"]"]
+             + (["--change", "USER " ~ __forgejo_ci_image_base_user.stdout | trim] if __forgejo_ci_image_keep_user else [])
+             + [forgejo_ci_image_build_container, __ci_image.name] }}
+      changed_when: true
+
+    - name: "Prove every toolchain works offline in the new image"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "run", "--rm", "--network", "none", "{{ __ci_image.name }}",
+               "/bin/sh", "-c", "{{ __forgejo_ci_image_smoke }}"]
+      register: __forgejo_ci_image_smoke_run
+      changed_when: false
+      failed_when: >-
+        __forgejo_ci_image_smoke_run.rc != 0
+        or __forgejo_ci_image_expect | reject("in", __forgejo_ci_image_smoke_run.stdout) | list | length > 0
+
+  rescue:
+    - name: "Remove the partial new image (the base image is never touched)"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "rm", "--force", "{{ __ci_image.name }}"]
+      changed_when: true
+      failed_when: false
+
+    - name: "Stop on build failure"
+      ansible.builtin.fail:
+        msg: >-
+          Building {{ __ci_image.name }} failed at "{{ ansible_failed_task.name | default('?') }}";
+          {{ __ci_image.from }} is unchanged.
+
+  always:
+    - name: "Remove the build container"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "rm", "--force", "{{ forgejo_ci_image_build_container }}"]
+      changed_when: false
+      failed_when: false
+
+    - name: "Remove the staged files"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_image_stage_dir }}"
+        state: "absent"

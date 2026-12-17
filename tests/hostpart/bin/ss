@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake ss: `ss -H -t -l -n src ADDR:PORT` prints a LISTEN line when the address is in the fake host's listeners."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakelib  # noqa: E402
+
+args = sys.argv[1:]
+if args[:5] != ["-H", "-t", "-l", "-n", "src"] or len(args) != 6:
+    fakelib.fail(f"fake ss does not implement {args}")
+if args[5] in fakelib.load()["listening"]:
+    print(f"LISTEN 0      4096       {args[5]}      0.0.0.0:*")

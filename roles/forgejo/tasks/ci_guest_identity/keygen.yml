@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Create the Ed25519 key __forgejo_ci_guest_identity_keygen_path on the controller if it does not exist yet.
+- name: "Generate {{ __forgejo_ci_guest_identity_keygen_path | basename }} on the controller"
+  ansible.builtin.command:
+    argv:
+      - "ssh-keygen"
+      - "-q"
+      - "-t"
+      - "ed25519"
+      - "-a"
+      - "64"
+      - "-N"
+      - ""
+      - "-C"
+      - "{{ forgejo_ci_guest_identity_key_comment }}"
+      - "-f"
+      - "{{ __forgejo_ci_guest_identity_keygen_path }}"
+    creates: "{{ __forgejo_ci_guest_identity_keygen_path }}"
+  delegate_to: "localhost"
+  become: false
+
+- name: "Keep the key files private"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    mode: "0600"
+  loop:
+    - "{{ __forgejo_ci_guest_identity_keygen_path }}"
+    - "{{ __forgejo_ci_guest_identity_keygen_path }}.pub"
+  delegate_to: "localhost"
+  become: false

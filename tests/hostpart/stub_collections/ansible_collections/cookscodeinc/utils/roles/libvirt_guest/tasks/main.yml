@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Stand-in for cookscodeinc.utils.libvirt_guest (started) over the fake host, with the same lock rule.
+- name: "Require the host lifecycle lock"
+  ansible.builtin.fail:
+    msg: "the libvirt lifecycle lock is not held"
+  when: lookup('ansible.builtin.env', 'FAKE_LOCK_HELD') != "1"
+
+- name: "Start the fake guest"
+  ansible.builtin.command:
+    argv: ["fakectl", "start"]
+  changed_when: true

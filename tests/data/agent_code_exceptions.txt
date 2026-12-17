@@ -1,0 +1,42 @@
+# Agent code that was already in this collection when the guard was added (2026-12-14), one per line,
+# with its reason after "  # ". This list only shrinks: when an entry moves to cookscodeinc.ai, delete its line.
+# New agent code goes in cookscodeinc.ai, never here (decided; ~/PRODUCT_LINE.md "Where new code goes").
+path: playbooks/agent_environment.yml  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
+path: playbooks/agent_vm.md  # agent VM plays; moving them to cookscodeinc.ai is card 192
+path: playbooks/agent_vm.yml  # agent VM plays; moving them to cookscodeinc.ai is card 192
+path: playbooks/agent_vm_inner.yml  # agent VM plays; moving them to cookscodeinc.ai is card 192
+path: playbooks/agent_vm_lab.yml  # agent VM plays; moving them to cookscodeinc.ai is card 192
+path: playbooks/agent_vm_lifecycle.yml  # agent VM plays; moving them to cookscodeinc.ai is card 192
+path: playbooks/agent_vm_prepare_offline.yml  # agent VM plays; moving them to cookscodeinc.ai is card 192
+path: playbooks/freellmapi_agent_acceptance.yml  # FreeLLMAPI agent key, discovery and review; card 192
+path: playbooks/freellmapi_agent_client_key.yml  # FreeLLMAPI agent key, discovery and review; card 192
+path: playbooks/freellmapi_agent_discovery.yml  # FreeLLMAPI agent key, discovery and review; card 192
+path: playbooks/freellmapi_agent_review.yml  # FreeLLMAPI agent key, discovery and review; card 192
+path: playbooks/tasks/freellmapi_agent_client_key.yml  # FreeLLMAPI agent key, discovery and review; card 192
+path: roles/application_preview/tasks/vm/agent_transport.yml  # preview VM's agent transport (moved in 2026-12-13); card 820
+path: roles/desktop_commander/files/agent_tools  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
+path: roles/desktop_commander/files/agent_tools/agent_connect.py  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
+path: roles/desktop_commander/files/agent_tools/agent_mcp.mjs  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
+path: roles/desktop_commander/files/agent_tools/agent_social.py  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
+path: roles/desktop_commander/tasks/configure/04_agent_tools.yml  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
+path: roles/forgejo/files/agent_access.py  # Forgejo role's agent settings and helper; card 191
+path: roles/freellmapi/files/agent_acceptance.py  # FreeLLMAPI agent key, discovery and review; card 192
+path: roles/freellmapi/files/agent_discovery.py  # FreeLLMAPI agent key, discovery and review; card 192
+uses cookscodeinc.ai: roles/forgejo/defaults/main.yml  # Forgejo role's agent settings and helper; card 191
+uses cookscodeinc.ai: roles/forgejo/files/agent_access.py  # Forgejo role's agent settings and helper; card 191
+uses cookscodeinc.ai: roles/forgejo/files/ci_image/install-toolchains.sh  # Forgejo role's agent settings and helper; card 191
+uses cookscodeinc.ai: roles/forgejo/meta/argument_specs.yml  # Forgejo role's agent settings and helper; card 191
+uses cookscodeinc.ai: roles/forgejo/tasks/client.yml  # Forgejo role's agent settings and helper; card 191
+uses cookscodeinc.ai: roles/forgejo/tasks/transport.yml  # Forgejo role's agent settings and helper; card 191
+uses cookscodeinc.ai: roles/forgejo/vars/main.yml  # Forgejo role's agent settings and helper; card 191
+uses cookscodeinc.ai: roles/vikunja/defaults/main.yml  # names cookscodeinc.ai (where agents' accounts are made); review under card 190
+uses cookscodeinc.ai: roles/vikunja/files/github_boards.py  # names cookscodeinc.ai (where agents' accounts are made); review under card 190
+uses cookscodeinc.ai: roles/vikunja/meta/argument_specs.yml  # names cookscodeinc.ai (where agents' accounts are made); review under card 190
+uses cookscodeinc.ai: roles/vikunja/tasks/service_accounts.yml  # names cookscodeinc.ai (where agents' accounts are made); review under card 190
+variable: cubicle.cubicle_agents  # the virtual office's list of its agents, the cubicle app's own data
+variable: desktop_commander.desktop_commander_install_agent_tools  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
+variable: forgejo.forgejo_agent_access_approved  # Forgejo role's agent settings and helper; card 191
+variable: forgejo.forgejo_agent_repositories  # Forgejo role's agent settings and helper; card 191
+variable: forgejo.forgejo_agent_username  # Forgejo role's agent settings and helper; card 191
+variable: freellmapi.freellmapi_agent_network  # FreeLLMAPI agent key, discovery and review; card 192
+variable: headscale.headscale_headplane_agent_enabled  # Headplane's own optional agent feature, not an AI agent

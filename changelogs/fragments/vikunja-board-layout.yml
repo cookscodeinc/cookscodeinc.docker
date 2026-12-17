@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    vikunja - new entry point ``boards``: from ``vikunja_board_groups`` it keeps a board per group, a board per listed
+    project under it with the same columns, the share with the company team, and a main board per group (a saved
+    filter over the group's boards). ``vikunja_board_plan`` reports without changing anything; nothing is deleted.
