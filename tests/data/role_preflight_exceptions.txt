@@ -1,0 +1,31 @@
+# Roles written before tests/test_role_preflight.py (2026-12-16) that do not have tasks/preflight yet.
+# This list only shrinks: give a role its tasks/preflight (see the test's docstring) and delete its lines.
+# Never add a line.
+application_preview: no tasks/preflight
+docker_mcp_gateway: no tasks/preflight
+forgejo: no tasks/preflight
+freellmapi: no tasks/preflight
+gitlab: no tasks/preflight
+guacamole: no tasks/preflight
+headroom: no tasks/preflight
+headscale: no tasks/preflight
+hello_world: no tasks/preflight
+libre_chat: no tasks/preflight
+llama_cpp: no tasks/preflight
+longmemory: no tasks/preflight
+mcp_inspector: no tasks/preflight
+n8n: no tasks/preflight
+nginx: no tasks/preflight
+nvidia: no tasks/preflight
+ollama: no tasks/preflight
+open_webui: no tasks/preflight
+openhab: no tasks/preflight
+paperclip: no tasks/preflight
+px4: no tasks/preflight
+ros2: no tasks/preflight
+searxng: no tasks/preflight
+skillspector: no tasks/preflight
+solidinvoice: no tasks/preflight
+timesketch: no tasks/preflight
+unifi_os_server: no tasks/preflight
+vikunja: no tasks/preflight

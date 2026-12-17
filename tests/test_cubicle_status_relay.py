@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROLE = Path(__file__).resolve().parents[1] / "roles/cubicle"
 M = runpy.run_path(str(ROLE / "files/status_relay.py"))
@@ -219,3 +220,22 @@ def test_relay_rejects_source_replaced_during_open(
         assert relay(paths) == 0
     assert replaced
     assert json.loads((destination / "observations.json").read_text()) == {}
+
+
+def test_status_relay_follows_the_role_layout() -> None:
+    """Owner review of #88 (2026-12-17): the status relay uses the configure directory like the normal pattern. The
+    entry point only dispatches: checks in tasks/preflight/, install in tasks/configure/, stop in tasks/state/.
+    """
+    entry = yaml.safe_load(
+        (ROLE / "tasks/status_relay.yml").read_text(encoding="utf-8")
+    )
+    assert [step["ansible.builtin.include_tasks"] for step in entry] == [
+        "preflight/04_status_relay.yml",
+        "configure/02_status_relay.yml",
+        "state/stop_status_relay.yml",
+    ]
+    assert "when" not in entry[0]
+    assert not (ROLE / "tasks/configure/status_relay.yml").exists()
+    main = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
+    assert main[0]["ansible.builtin.include_tasks"] == "preflight/main.yml"
+    assert not any("ansible.builtin.assert" in step for step in main)

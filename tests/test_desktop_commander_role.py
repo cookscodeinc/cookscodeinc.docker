@@ -608,7 +608,7 @@ def test_home_mode_accepts_only_traverse_only_acl(
     if playbook_bin is None:
         pytest.skip("ansible-playbook is not installed")
     tasks = yaml.safe_load(
-        (DESKTOP_COMMANDER_ROLE / "tasks/configure/00_validate.yml").read_text()
+        (DESKTOP_COMMANDER_ROLE / "tasks/preflight/02_inputs.yml").read_text()
     )
     check = next(
         t for t in tasks if t["name"] == "Verify dedicated account ownership, permissions, and path"
