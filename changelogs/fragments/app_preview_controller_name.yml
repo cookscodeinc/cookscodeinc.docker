@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    application_preview - the preview VM's tasks no longer assume the controller host is named localhost. Controller
+    plays read their own app_preview_identity fact; the guest play reads the controller through the group
+    app_preview_controllers. Boot recovery of example-preview-vm failed with "HostVarsVars has no attribute
+    app_preview_identity" once the site named the controller (2026-12-14).

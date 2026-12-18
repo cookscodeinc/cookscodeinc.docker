@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preflight: tasks/main.yml includes this before any state, so nothing is changed when the inputs are wrong.
+
+# ── PHASE 1: lifecycle state and deployment boundary ──────────────────────────
+- name: "Check the lifecycle state and the deployment directory"
+  ansible.builtin.include_tasks: "01_state.yml"
+
+# ── PHASE 2: dedicated account and mounts (only needed to install) ────────────
+- name: "Validate dedicated Desktop Commander account and filesystem mounts"
+  ansible.builtin.include_tasks: "02_inputs.yml"
+  when: desktop_commander_state == "present"

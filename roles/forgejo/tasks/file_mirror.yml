@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Pinned files in Forgejo's generic package registry (docs/file-mirror.md). Each entry of forgejo_file_mirrors is
+# taken from its url or its local source, checked against its pinned sha256, uploaded when the registry lacks it, and
+# read back. A version is never overwritten. A restricted read-only account, with its password in a root-only file,
+# gets read access to the packages of each owner listed. Runs on the host that runs Forgejo.
+- name: Validate file mirror settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_admin_username | length > 0
+      - forgejo_admin_password | length > 0
+      - forgejo_file_mirrors | length > 0
+      - forgejo_file_mirror_username is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$')
+      - forgejo_file_mirror_team is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$')
+      - forgejo_file_mirror_credential is match('^/etc/[A-Za-z0-9._/-]+$')
+      - forgejo_file_mirror_work_dir is match('^/var/[A-Za-z0-9._/-]+$')
+      - forgejo_file_mirror_timeout | int >= 60
+    fail_msg: >-
+      Set forgejo_admin_username and forgejo_admin_password and list the files in forgejo_file_mirrors; the reader
+      account, its team, its credential (under /etc) and the work folder (under /var) need valid names.
+  no_log: true
+
+- name: Install the Forgejo API helpers
+  ansible.builtin.include_tasks: "configure/api_helpers.yml"
+
+- name: Create the folder of the reader credential (root only)
+  ansible.builtin.file:
+    path: "{{ forgejo_file_mirror_credential | dirname }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: Mirror the files and keep the reader account
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "/opt/cookscodeinc-forgejo-api/file_mirror.py"]
+    stdin: >-
+      {{ {'port': forgejo_http_port | int, 'admin_username': forgejo_admin_username,
+          'admin_password': forgejo_admin_password,
+          'reader': {'username': forgejo_file_mirror_username, 'email': forgejo_file_mirror_email,
+                     'credential': forgejo_file_mirror_credential, 'team': forgejo_file_mirror_team},
+          'work_dir': forgejo_file_mirror_work_dir, 'timeout': forgejo_file_mirror_timeout | int,
+          'mirrors': forgejo_file_mirrors} | to_json }}
+  register: forgejo_file_mirror_result
+  changed_when: (forgejo_file_mirror_result.stdout | from_json).changed | default(false)
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: Stop when a file could not be mirrored
+  ansible.builtin.fail:
+    msg: "{{ (forgejo_file_mirror_result.stdout | from_json).msg | default('the file mirror helper failed') }}"
+  when: forgejo_file_mirror_result.rc != 0
+
+- name: Report the mirrored files
+  ansible.builtin.debug:
+    msg: "{{ (forgejo_file_mirror_result.stdout | from_json).files }}"

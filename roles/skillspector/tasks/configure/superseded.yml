@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Each build replaces the previous one: a rebuild of the same version leaves the old image untagged, and a new version
+# leaves the old version's tag. Both are removed, so old builds never pile up on the disk.
+- name: Read the SkillSpector image after the build
+  ansible.builtin.command:
+    argv: ["docker", "image", "inspect", "--format", "{{ '{{' }}.Id{{ '}}' }}",
+           "{{ skillspector_image | default('skillspector-local') }}:{{ skillspector_version | default('2.13.6') }}"]
+  register: skillspector_image_after
+  changed_when: false
+  become: true
+
+- name: Remove the image a rebuild replaced
+  ansible.builtin.command:
+    argv: ["docker", "image", "rm", "{{ skillspector_image_before.stdout | trim }}"]
+  register: skillspector_old_image_rm
+  changed_when: skillspector_old_image_rm.rc == 0
+  failed_when: >-
+    skillspector_old_image_rm.rc != 0 and 'No such image' not in skillspector_old_image_rm.stderr
+    and 'image has dependent child images' not in skillspector_old_image_rm.stderr
+  when:
+    - skillspector_image_before.rc == 0
+    - skillspector_image_before.stdout | trim | length > 0
+    - skillspector_image_before.stdout | trim != skillspector_image_after.stdout | trim
+  become: true
+
+- name: List the SkillSpector images
+  ansible.builtin.command:
+    argv: ["docker", "image", "ls", "--format", "json", "{{ skillspector_image | default('skillspector-local') }}"]
+  register: skillspector_images
+  changed_when: false
+  become: true
+
+- name: Remove the tags of older SkillSpector versions
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "image"
+      - "rm"
+      - "{{ skillspector_image | default('skillspector-local') }}:{{ skillspector_old_tag }}"
+  changed_when: true
+  loop: >-
+    {{ skillspector_images.stdout_lines | map('from_json') | map(attribute='Tag')
+       | reject('equalto', skillspector_version | default('2.13.6') | string) | reject('equalto', '<none>') | list }}
+  loop_control:
+    loop_var: skillspector_old_tag
+  become: true

@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake ssh for tests: public-key auth against $FAKE_GUEST_HOME/.ssh/authorized_keys, command runs locally."""
+import os
+import subprocess
+import sys
+
+home = os.environ["FAKE_GUEST_HOME"]
+want_user = os.environ.get("FAKE_GUEST_USER", "fixture-admin")
+want_host = os.environ.get("FAKE_GUEST_ADDR", "192.0.2.10")
+log = os.environ.get("FAKE_SSH_LOG")
+with_val = set("bcDEeFIiJLlmOopQRSWw")
+args = sys.argv[1:]
+ids, user, host, cmd, i = [], None, None, [], 0
+while i < len(args):
+    a = args[i]
+    if a.startswith("-") and len(a) > 1:
+        f = a[1]
+        if f in with_val:
+            val = a[2:] if len(a) > 2 else args[i + 1]
+            i += 1 if len(a) > 2 else 2
+            if f == "i":
+                ids.append(val)
+            elif f == "l":
+                user = val
+            elif f == "o":
+                k, _, v = val.partition("=")
+                k, v = k.strip().lower(), v.strip().strip('"')
+                if k == "identityfile":
+                    ids.append(v)
+                elif k == "user":
+                    user = v
+            continue
+        i += 1
+        continue
+    host, cmd = a, args[i + 1:]
+    break
+if host and "@" in host:
+    user, host = host.split("@", 1)
+if host != want_host or user != want_user:
+    sys.stderr.write(f"fake ssh: unexpected {user}@{host}\n")
+    sys.exit(255)
+try:
+    authorized = {" ".join(l.split()[:2]) for l in open(os.path.join(home, ".ssh/authorized_keys")) if l.strip()}
+except FileNotFoundError:
+    authorized = set()
+ok = None
+for key in ids:
+    r = subprocess.run(["ssh-keygen", "-y", "-f", os.path.expanduser(key)], capture_output=True, text=True)
+    if r.returncode == 0 and " ".join(r.stdout.split()[:2]) in authorized:
+        ok = key
+        break
+if log:
+    with open(log, "a") as fh:
+        fh.write(f"{'OK' if ok else 'DENY'} {os.path.basename(ok or (ids[-1] if ids else '-'))}\n")
+if not ok:
+    sys.stderr.write(f"{user}@{host}: Permission denied (publickey).\n")
+    sys.exit(255)
+line = " ".join(cmd).replace("~" + want_user, home)
+if not line:
+    sys.exit(0)
+env = dict(os.environ, HOME=home, USER=want_user)
+sys.exit(subprocess.run(["/bin/sh", "-c", line], cwd=home, env=env).returncode)

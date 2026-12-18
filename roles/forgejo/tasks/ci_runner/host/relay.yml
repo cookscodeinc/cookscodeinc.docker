@@ -1,0 +1,149 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require IPv6 disabled on the CI bridge"
+  ansible.builtin.command:
+    argv: ["sysctl", "-n", "net.ipv6.conf.{{ forgejo_ci_runner_bridge }}.disable_ipv6"]
+  register: __forgejo_ci_runner_ipv6
+  changed_when: false
+  failed_when: __forgejo_ci_runner_ipv6.stdout | trim != "1"
+
+- name: "Read the installed relay units"
+  ansible.builtin.slurp:
+    src: "{{ forgejo_ci_runner_unit_dir }}/{{ forgejo_ci_runner_relay_unit }}.{{ item }}"
+  loop: ["socket", "service"]
+  register: __forgejo_ci_runner_relay_live
+  failed_when: false
+  become: true
+
+- name: "Refuse a relay unit change the change guard does not allow"
+  ansible.builtin.assert:
+    that: >-
+      forgejo_ci_runner_change_guard | length == 0 or "relay" in forgejo_ci_runner_change_guard
+      or "content" not in item or (item.content | b64decode)
+      == lookup("ansible.builtin.template", "ci_runner/relay." ~ item.item ~ ".j2")
+    fail_msg: >-
+      {{ forgejo_ci_runner_unit_dir }}/{{ forgejo_ci_runner_relay_unit }}.{{ item.item }} differs from these settings,
+      and forgejo_ci_runner_change_guard does not list "relay". Nothing was changed.
+    quiet: true
+  loop: "{{ __forgejo_ci_runner_relay_live.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: "Install the relay: a listener bound to the bridge, a sandboxed loopback-only backend"
+  ansible.builtin.copy:
+    dest: "{{ forgejo_ci_runner_unit_dir }}/{{ forgejo_ci_runner_relay_unit }}.{{ item }}"
+    content: "{{ lookup('ansible.builtin.template', 'ci_runner/relay.' ~ item ~ '.j2') }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop: ["socket", "service"]
+  register: __forgejo_ci_runner_relay_units
+  become: true
+
+- name: "Check the relay units"  # noqa: no-handler
+  ansible.builtin.command:
+    argv:
+      - "systemd-analyze"
+      - "verify"
+      - "{{ forgejo_ci_runner_unit_dir }}/{{ forgejo_ci_runner_relay_unit }}.socket"
+      - "{{ forgejo_ci_runner_unit_dir }}/{{ forgejo_ci_runner_relay_unit }}.service"
+  changed_when: false
+  when: __forgejo_ci_runner_relay_units.changed
+  become: true
+
+# The helper checks the exact guest UUID, the bridge, the network without forwarding and the guard's drop rules,
+# and adds only its two tagged accept rules (none on a repeat).
+- name: "Allow the guest, and only the guest, to reach the relay"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', 'ci_runner/relay_guard.py') }}"
+      - "{{ forgejo_ci_runner_guest_name }}"
+      - "{{ forgejo_ci_runner_bridge }}"
+      - "{{ __forgejo_ci_runner_guard_table }}"
+      - "{{ forgejo_ci_runner_relay_port }}"
+      - "{{ forgejo_ci_runner_guest_uuid }}"
+      - "apply"
+  register: __forgejo_ci_runner_relay_guard
+  changed_when: (__forgejo_ci_runner_relay_guard.stdout | from_json).changed
+  become: true
+
+- name: "Allow the guest to reach the package proxy (its helper, installed by the package proxy's role)"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_ci_runner_proxy_guard }}"
+      - "{{ forgejo_ci_runner_guest_uuid }}"
+      - "{{ forgejo_ci_runner_proxy_port }}"
+      - "apply"
+  register: __forgejo_ci_runner_proxy_guard
+  changed_when: (__forgejo_ci_runner_proxy_guard.stdout | from_json).changed
+  when: forgejo_ci_runner_proxy_guard | length > 0
+  become: true
+
+- name: "Require both helpers to see the configured guest and addresses"
+  ansible.builtin.assert:
+    that:
+      - item.guest_uuid == forgejo_ci_runner_guest_uuid
+      - item.host_ip == forgejo_ci_runner_host_address
+      - item.guest_ip == forgejo_ci_runner_guest_address
+    quiet: true
+  loop: >-
+    {{ [__forgejo_ci_runner_relay_guard.stdout | from_json]
+       + ([__forgejo_ci_runner_proxy_guard.stdout | from_json]
+          if forgejo_ci_runner_proxy_guard | length > 0 else []) }}
+  loop_control:
+    label: "{{ item.port }}"
+
+- name: "Remember whether the guard changed (it is then saved again for reboots)"
+  ansible.builtin.set_fact:
+    __forgejo_ci_runner_guard_changed: >-
+      {{ __forgejo_ci_runner_relay_guard.changed or __forgejo_ci_runner_proxy_guard.changed | default(false) }}
+
+- name: "Read the relay and package proxy listeners"
+  ansible.builtin.command:
+    argv: ["ss", "-H", "-t", "-l", "-n", "src", "{{ forgejo_ci_runner_host_address }}:{{ item }}"]
+  loop: "{{ __forgejo_ci_runner_ports }}"
+  register: __forgejo_ci_runner_listen_before
+  changed_when: false
+
+# A listener bound to the bridge fails while the bridge is down (host reboot): restart it once the guest runs.
+- name: "Clear a failed state of the relay and package proxy"
+  ansible.builtin.command:
+    argv: >-
+      {{ ["systemctl", "reset-failed", forgejo_ci_runner_relay_unit ~ ".socket",
+          forgejo_ci_runner_relay_unit ~ ".service"]
+         + ([forgejo_ci_runner_proxy_unit ~ ".service"] if forgejo_ci_runner_proxy_guard else []) }}
+  changed_when: false
+  failed_when: false
+  become: true
+  when: >-
+    __forgejo_ci_runner_started | default(false)
+    or __forgejo_ci_runner_listen_before.results | map(attribute='stdout') | map('trim')
+    | select('equalto', '') | list | length > 0
+
+- name: "Start the relay listener"
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_ci_runner_relay_unit }}.socket"
+    state: "restarted"
+    daemon_reload: "{{ __forgejo_ci_runner_relay_units.changed }}"
+  become: true
+  when: >-
+    __forgejo_ci_runner_started | default(false) or __forgejo_ci_runner_relay_units.changed
+    or __forgejo_ci_runner_listen_before.results[0].stdout | trim | length == 0
+
+- name: "Start the package proxy"
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_ci_runner_proxy_unit }}.service"
+    state: "restarted"
+  become: true
+  when:
+    - forgejo_ci_runner_proxy_guard | length > 0
+    - >-
+      __forgejo_ci_runner_started | default(false)
+      or __forgejo_ci_runner_listen_before.results[1].stdout | trim | length == 0

@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    forgejo - ci_image has a new toolchain installer, mingw-autotools, that cross-builds one checksum-verified
+    autotools release archive for Windows with Debian's MinGW-w64 UCRT compiler and installs it under
+    /opt/msys2/ucrt64, beside the MSYS2 packages it builds against. It refuses an archive with files outside its own
+    folder and records each build in /opt/msys2/packages.list. First use: libimobiledevice 1.4.0 and its libraries
+    for example-app-2's Windows build (MSYS2 has only 1.3.0, without afcclient).

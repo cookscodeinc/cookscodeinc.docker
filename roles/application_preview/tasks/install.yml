@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate immutable application input
+  ansible.builtin.assert:
+    that:
+      - application_preview_image_id is match('^sha256:[0-9a-f]{64}$')
+      - application_preview_revision is match('^[0-9a-f]{40}$')
+      - application_preview_port | int >= 1024 and application_preview_port | int <= 65535
+      - application_preview_relay_port | int >= 1024 and application_preview_relay_port | int <= 65535
+      - application_preview_health_path is match('^/[^\r\n]*$')
+      - application_preview_health_status | int >= 200 and application_preview_health_status | int <= 499
+- name: Create protected guest runtime configuration directory
+  ansible.builtin.file:
+    path: "/etc/cookscodeinc-application-preview"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+- name: Create guest runtime program directory
+  ansible.builtin.file:
+    path: "/opt/cookscodeinc-application-preview"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+- name: Install isolated runtime manager
+  ansible.builtin.copy:
+    src: "application_preview.py"
+    dest: "/opt/cookscodeinc-application-preview/application_preview.py"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+- name: Deploy reviewed application and durable guest endpoint
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "/opt/cookscodeinc-application-preview/application_preview.py"
+      - "deploy"
+    stdin: >-
+      {{ {"alias": application_preview_alias, "image": application_preview_image_id,
+          "revision": application_preview_revision, "port": application_preview_port,
+          "relay_port": application_preview_relay_port, "path": application_preview_health_path,
+          "status": application_preview_health_status, "args": application_preview_args} | to_json }}
+  register: application_preview_result
+  changed_when: (application_preview_result.stdout | from_json).changed
+  become: true

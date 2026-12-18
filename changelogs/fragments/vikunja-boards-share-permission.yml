@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+bugfixes:
+  - >-
+    vikunja - boards: a group board is shared with the company team at the wanted level on Vikunja 2.x, which calls
+    the level ``permission``. Only ``right`` was sent, so the team would have got read access.

@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Libvirt lifecycle steps go through cookscodeinc.utils, which runs them only when the caller holds the host's
+# libvirt lifecycle lock (the boot-time VM recovery does). Without it nothing changes and the run stops.
+- name: "Change the guest or its network under the host lifecycle transaction"
+  vars:
+    libvirt_network_uri: "{{ forgejo_ci_runner_libvirt_uri }}"
+    libvirt_network_name: "{{ forgejo_ci_runner_guest_name }}"
+    libvirt_network_bridge: "{{ forgejo_ci_runner_bridge }}"
+    libvirt_network_subnet: "{{ forgejo_ci_runner_subnet }}"
+    libvirt_network_mac: "{{ forgejo_ci_runner_mac }}"
+    libvirt_network_guard_scope: "bridge"
+    libvirt_network_persistent: true
+    libvirt_network_guest_autostart: "{{ forgejo_ci_runner_guest_autostart }}"
+    libvirt_network_guard_extra_comments: "{{ __forgejo_ci_runner_extra_comments }}"
+    libvirt_network_expected_uuid: "{{ forgejo_ci_runner_network_uuid }}"
+    libvirt_network_expected_host_uuid: "{{ forgejo_ci_runner_host_uuid }}"
+    libvirt_network_expected_guest_uuid: "{{ forgejo_ci_runner_guest_uuid }}"
+  block:
+    - name: "Restore the network and its guard, guard first"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_network"
+      vars:
+        libvirt_network_state: "recover"
+        libvirt_network_recover_approved: true
+      when:
+        - __forgejo_ci_runner_lifecycle_state == "start"
+        - >-
+          not (__forgejo_ci_runner_lifecycle.present and __forgejo_ci_runner_lifecycle.guard
+          and __forgejo_ci_runner_lifecycle.ipv6_disabled)
+
+    - name: "Start the exact stopped guest"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+      vars:
+        libvirt_guest_state: "started"
+        libvirt_guest_connected_lifecycle_approved: true
+        libvirt_guest_connected_transport_unit: "{{ forgejo_ci_runner_relay_unit }}"
+        libvirt_guest_name: "{{ forgejo_ci_runner_guest_name }}"
+        libvirt_guest_network: "{{ forgejo_ci_runner_guest_name }}"
+        libvirt_guest_disk_gib: "{{ forgejo_ci_runner_disk_gib }}"
+        libvirt_guest_expected_uuid: "{{ forgejo_ci_runner_guest_uuid }}"
+        libvirt_guest_expected_host_uuid: "{{ forgejo_ci_runner_host_uuid }}"
+      when:
+        - __forgejo_ci_runner_lifecycle_state == "start"
+        - not __forgejo_ci_runner_lifecycle.running
+
+    - name: "Save the network, its guard and the guest autostart for host reboots"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_network"
+      vars:
+        libvirt_network_state: "persist"
+        libvirt_network_persist_approved: true
+      when: __forgejo_ci_runner_lifecycle_state == "persist"
+
+    - name: "Remember that this run started the guest"
+      ansible.builtin.set_fact:
+        __forgejo_ci_runner_started: true
+      when: __forgejo_ci_runner_lifecycle_state == "start"
+  rescue:
+    - name: "Stop: the change needs the host lifecycle transaction, or it failed"
+      ansible.builtin.fail:
+        msg: >-
+          {{ __forgejo_ci_runner_lock_message }} Cause:
+          {{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('unknown')) }}
+
+- name: "Read back the guest, network and guard"
+  ansible.builtin.include_tasks: "ci_runner/host/probe.yml"
+
+- name: "Require a running guest behind its guard"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_ci_runner_lifecycle.running
+      - __forgejo_ci_runner_lifecycle.present
+      - __forgejo_ci_runner_lifecycle.guard
+      - __forgejo_ci_runner_lifecycle.ipv6_disabled
+      - __forgejo_ci_runner_lifecycle.addresses.host == forgejo_ci_runner_host_address
+      - __forgejo_ci_runner_lifecycle.addresses.guest == forgejo_ci_runner_guest_address
+      - >-
+        __forgejo_ci_runner_lifecycle_state != "persist" or (__forgejo_ci_runner_lifecycle.persistent
+        and __forgejo_ci_runner_lifecycle.autostart)
+    quiet: true

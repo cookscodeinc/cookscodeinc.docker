@@ -23,14 +23,20 @@
   when: docker_mcp_gateway_enable_freellmapi_relay | bool
   no_log: true
 
+- name: Bind the local LongMemory credential on the trusted deployment host
+  ansible.builtin.include_tasks: "bind_longmemory.yml"
+  when:
+    - docker_mcp_gateway_enable_longmemory_relay | bool
+    - docker_mcp_gateway_longmemory_bind_local_key | bool
+
 - name: Validate the LongMemory relay configuration
   ansible.builtin.assert:
     that:
       - docker_mcp_gateway_shared_network | length > 0
       - docker_mcp_gateway_directory.base is match("^/[A-Za-z0-9_./-]+$")
       - docker_mcp_gateway_longmemory_mcp_url is match("^https?://[^/?#@]+/mcp$")
-      - docker_mcp_gateway_longmemory_api_key is match("^[0-9a-fA-F]{64}$")
-    fail_msg: "Set a shared Docker network, the LongMemory /mcp endpoint, and its existing Vault-managed API key."
+      - docker_mcp_gateway_effective_longmemory_api_key is match("^[0-9a-fA-F]{64}$")
+    fail_msg: "Set a shared network, the LongMemory /mcp endpoint, and an approved credential binding."
   when: docker_mcp_gateway_enable_longmemory_relay | bool
   no_log: true
 

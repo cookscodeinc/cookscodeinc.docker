@@ -14,6 +14,8 @@
         capabilities:
           - [gpu]
     command: nvidia-smi
+    # A one-off check: the container is removed when it ends, so no stopped container is left behind.
+    cleanup: true
   register: nvidia_container_result
 
 - name: Display Nvidia console output

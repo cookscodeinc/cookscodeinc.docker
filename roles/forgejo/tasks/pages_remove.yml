@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect local preview units
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ forgejo_pages_unit }}"
+  loop:
+    - "cookscodeinc-forgejo-pages-publish.timer"
+    - "cookscodeinc-forgejo-pages-publish.service"
+    - "cookscodeinc-forgejo-pages-serve.service"
+  loop_control:
+    loop_var: forgejo_pages_unit
+    label: "{{ forgejo_pages_unit }}"
+  register: forgejo_pages_installed
+  become: true
+
+- name: Stop local preview units
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_pages_entry.forgejo_pages_unit }}"
+    state: "stopped"
+    enabled: false
+  loop: "{{ forgejo_pages_installed.results }}"
+  loop_control:
+    loop_var: forgejo_pages_entry
+    label: "{{ forgejo_pages_entry.forgejo_pages_unit }}"
+  when: forgejo_pages_entry.stat.exists
+  become: true
+
+- name: Remove local preview configuration and units
+  ansible.builtin.file:
+    path: "{{ forgejo_pages_remove_path }}"
+    state: "absent"
+  loop:
+    - "/etc/systemd/system/cookscodeinc-forgejo-pages-publish.timer"
+    - "/etc/systemd/system/cookscodeinc-forgejo-pages-publish.service"
+    - "/etc/systemd/system/cookscodeinc-forgejo-pages-serve.service"
+    - "/etc/cookscodeinc-forgejo-pages/config.json"
+    - "/opt/cookscodeinc-forgejo-pages"
+  loop_control:
+    loop_var: forgejo_pages_remove_path
+    label: "{{ forgejo_pages_remove_path }}"
+  register: forgejo_pages_removed
+  become: true
+
+- name: Reload systemd after local preview removal
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: forgejo_pages_removed.changed
+  become: true

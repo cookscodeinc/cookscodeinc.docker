@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Fake sudo for tests: drop sudo's options and run the command as the current user.
+while [ $# -gt 0 ]; do
+  case $1 in
+    -u|-p|-g) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+echo "BECOME $*" | cut -c1-60 >> "${FAKE_SUDO_LOG:-/dev/null}"
+exec "$@"

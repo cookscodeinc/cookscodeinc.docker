@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require the relay and package proxy listening on the bridge address"
+  ansible.builtin.command:
+    argv: ["ss", "-H", "-t", "-l", "-n", "src", "{{ forgejo_ci_runner_host_address }}:{{ item }}"]
+  loop: "{{ __forgejo_ci_runner_ports }}"
+  register: __forgejo_ci_runner_listen
+  changed_when: false
+  retries: 15
+  delay: 2
+  until: __forgejo_ci_runner_listen.stdout | trim | length > 0
+
+- name: "Require the guest's SSH port (the only host-to-guest path its guard allows)"
+  ansible.builtin.wait_for:
+    host: "{{ forgejo_ci_runner_guest_address }}"
+    port: 22
+    timeout: "{{ forgejo_ci_runner_boot_timeout }}"
+
+- name: "Require Forgejo still healthy"
+  ansible.builtin.uri:
+    url: "{{ forgejo_ci_runner_forgejo_health_url }}"
+    use_proxy: false
+    status_code: 200
+
+- name: "Report the CI guest"
+  ansible.builtin.debug:
+    msg:
+      guest: "{{ forgejo_ci_runner_guest_name }} {{ forgejo_ci_runner_guest_uuid }} running"
+      relay: "http://{{ forgejo_ci_runner_host_address }}:{{ forgejo_ci_runner_relay_port }}/"
+      kept_for_reboots: "{{ __forgejo_ci_runner_lifecycle.persistent and __forgejo_ci_runner_lifecycle.autostart }}"

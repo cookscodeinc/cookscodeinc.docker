@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Prove the result instead of assuming it: Vikunja answers on its address, registration is off as asked, and,
+# with Forgejo sign-in on, Vikunja reached Forgejo and lists it as a working sign-in provider. Vikunja lists a
+# provider only after it has read Forgejo's OpenID configuration, so this also proves the issuer and the network.
+- name: Wait for Vikunja to answer
+  ansible.builtin.uri:
+    url: "{{ vikunja_local_url | trim }}api/v1/info"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+    return_content: true
+  register: __vikunja_info
+  until: __vikunja_info.status | default(0) == 200
+  retries: "{{ vikunja_ready_retries }}"
+  delay: "{{ vikunja_ready_delay }}"
+  changed_when: false
+
+- name: Require the sign-in settings Vikunja reports
+  ansible.builtin.assert:
+    that:
+      - >-
+        __vikunja_auth.local.registration_enabled | default(false)
+        == (vikunja_enable_registration | bool and vikunja_local_login_enabled | bool)
+      - >-
+        not (vikunja_forgejo_login_enabled | bool)
+        or (__vikunja_auth.openid_connect.enabled | default(false)
+            and (__vikunja_auth.openid_connect.providers | default([], true)
+                 | selectattr('key', 'equalto', vikunja_forgejo_provider_key)
+                 | selectattr('auth_url', 'match', '^' ~ (vikunja_forgejo_url | regex_escape))
+                 | list | length == 1))
+    fail_msg: >-
+      Vikunja is up, but its sign-in settings are not what was asked. With Forgejo sign-in on, this means Vikunja
+      could not read Forgejo's OpenID configuration at {{ vikunja_forgejo_url }} (address, network or issuer);
+      see `docker logs {{ vikunja_container_name }}`.
+    success_msg: >-
+      Vikunja answers at {{ vikunja_url | trim }}{{ ' with "Log in with ' ~ vikunja_forgejo_login_name ~ '"'
+      if vikunja_forgejo_login_enabled | bool else '' }}.
+  vars:
+    __vikunja_auth: "{{ __vikunja_info.json.auth | default({}) }}"

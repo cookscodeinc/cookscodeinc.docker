@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    nginx - optional public listener (``nginx_public_enabled``, ``nginx_public_sites``): a separate host port that
+    answers only for named sites on an allowlist of paths, refuses the TLS handshake for unknown names, drops every
+    other path, rate-limits per client and writes a dedicated access log.

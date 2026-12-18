@@ -1,0 +1,6 @@
+---
+breaking_changes:
+  - >-
+    cubicle - the plays ``cubicle_acceptance`` and ``cubicle_status_relay`` target the inventory group
+    ``docker_cubicle_servers`` instead of ``cubicle_servers``, like the collection's other Docker apps
+    (``docker_desktop_commander_servers``). Rename the group in your inventory.

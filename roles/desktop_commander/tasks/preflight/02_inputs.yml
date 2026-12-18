@@ -1,0 +1,233 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Assert Docker-only account and directory security policy"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_container_engine == "docker"
+      - desktop_commander_system_user == "agent"
+      - desktop_commander_host_home == "/home/agent"
+      - desktop_commander_base_dir == "/opt/desktop_commander"
+      - desktop_commander_pids_limit | int > 0
+    fail_msg: "Only the dedicated agent account and home directory are permitted."
+
+- name: "Assert Desktop Commander development configuration"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_image | trim | length > 0
+      - desktop_commander_container_name | trim | length > 0
+      - desktop_commander_package_version is match("^[0-9]+\\.[0-9]+\\.[0-9]+$")
+      - desktop_commander_memory_limit | trim | length > 0
+      - desktop_commander_tmpfs_size | trim | length > 0
+      - >-
+        not (desktop_commander_build_development_image | bool)
+        or (desktop_commander_development_image | trim | length > 0)
+      - >-
+        not (desktop_commander_build_development_image | bool)
+        or desktop_commander_development_image != desktop_commander_image
+    fail_msg: "Invalid Desktop Commander image, package version, or resource configuration."
+
+- name: "Require the development image for the pinned Codex CLI"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Codex CLI installation requires the development image."
+  when: desktop_commander_install_codex | bool
+
+- name: "Require the development image for the pinned Claude Code CLI"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Claude Code installation requires the development image."
+  when: desktop_commander_install_claude_code | bool
+
+- name: "Require the development image for the optional build tools"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Rust, rsvg-convert and GTK development files require the development image."
+  when: >-
+    desktop_commander_install_rust | bool
+    or desktop_commander_install_rsvg | bool
+    or desktop_commander_install_gtk_dev | bool
+
+- name: "Require the development image for the optional QR code library"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "The Segno QR code library requires the development image."
+  when: desktop_commander_install_segno | bool
+
+- name: "Validate the optional DeepSeek Harness configuration"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+      - desktop_commander_deepseek_provider in ["api", "ollama"]
+      - desktop_commander_deepseek_api_key is match("^[A-Za-z0-9._-]*$")
+      - >-
+        desktop_commander_deepseek_provider != "ollama"
+        or (desktop_commander_deepseek_ollama_url is match("^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?/v1$")
+            and desktop_commander_deepseek_ollama_model is match("^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"))
+    fail_msg: >-
+      DeepSeek Harness requires the development image, provider "api" or "ollama",
+      and for Ollama an endpoint ending in /v1 plus a model tag.
+  when: desktop_commander_install_deepseek | bool
+  no_log: true
+
+- name: "Require the development image for website testing tools"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Website testing tools require the development image."
+  when: desktop_commander_install_web_test_tools | bool
+
+- name: "Assert Desktop Commander Git configuration"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+      - desktop_commander_git_user_name | trim | length > 0
+      - desktop_commander_git_user_email | trim | length > 0
+      - desktop_commander_git_default_branch | trim | length > 0
+    fail_msg: >-
+      Git management requires the development image, Git author name,
+      email address, and default branch configuration.
+  when: desktop_commander_manage_git | bool
+
+- name: "Assert Desktop Commander GitHub CLI configuration"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+      - desktop_commander_gh_username | trim | length > 0
+    fail_msg: >-
+      GitHub CLI management requires the development image and
+      the expected GitHub account username.
+  when: desktop_commander_manage_gh | bool
+
+- name: "Validate optional local agent tools"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_build_development_image | bool
+    fail_msg: "Agent integration tools require the development image."
+  when: desktop_commander_install_agent_tools | bool
+
+- name: "Validate explicitly assigned Cloudflare credentials"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_agent_tools | bool
+      - desktop_commander_cloudflare_account_id is match("^[a-f0-9]{32}$")
+      - desktop_commander_cloudflare_api_token | length > 0
+    fail_msg: "Cloudflare credential management requires the optional tools and a scoped account token."
+  when: desktop_commander_manage_cloudflare | bool
+  no_log: true
+
+- name: "Validate explicitly assigned Spaceship credentials"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_agent_tools | bool
+      - desktop_commander_spaceship_api_key | length > 0
+      - desktop_commander_spaceship_api_secret | length > 0
+    fail_msg: "Spaceship credential management requires the optional tools and a scoped registrar credential."
+  when: desktop_commander_manage_spaceship | bool
+  no_log: true
+
+- name: "Resolve the dedicated Desktop Commander host account"
+  ansible.builtin.getent:
+    database: "passwd"
+    key: "{{ desktop_commander_system_user }}"
+    fail_key: true
+  become: true
+
+- name: "Inspect the dedicated account home directory"
+  ansible.builtin.stat:
+    path: "{{ desktop_commander_host_home }}"
+    follow: false
+  register: desktop_commander_home_status
+  become: true
+
+# A traverse-only ACL entry (for example the owner's inbox access) shows up as
+# mode 0710: stat reports the ACL mask in the group bits. Accept it only when
+# every ACL entry grants nothing beyond traversal to a named user.
+- name: "Read the dedicated home ACL when the mode shows an ACL mask"
+  ansible.builtin.command:
+    argv:
+      - "getfacl"
+      - "--omit-header"
+      - "--absolute-names"
+      - "{{ desktop_commander_host_home }}"
+  register: desktop_commander_home_acl
+  changed_when: false
+  when: desktop_commander_home_status.stat.mode | default("") == "0710"
+  become: true
+
+- name: "Verify dedicated account ownership, permissions, and path"
+  ansible.builtin.assert:
+    that:
+      - getent_passwd[desktop_commander_system_user][4] == desktop_commander_host_home
+      - (getent_passwd[desktop_commander_system_user][1] | int) > 0
+      - (getent_passwd[desktop_commander_system_user][2] | int) > 0
+      - desktop_commander_home_status.stat.exists | default(false)
+      - desktop_commander_home_status.stat.isdir | default(false)
+      - not (desktop_commander_home_status.stat.islnk | default(false))
+      - desktop_commander_home_status.stat.pw_name | default("") == desktop_commander_system_user
+      - >-
+        desktop_commander_home_status.stat.mode | default("") == "0700"
+        or (desktop_commander_home_status.stat.mode | default("") == "0710"
+            and desktop_commander_home_acl_entries | length > 0
+            and (desktop_commander_home_acl_entries
+                 | reject('in', ['user::rwx', 'group::---', 'mask::--x', 'other::---'])
+                 | reject('match', '^user:[^:]+:--x$') | list | length) == 0
+            and (desktop_commander_home_acl_entries
+                 | select('match', '^user:[^:]+:--x$') | list | length) > 0)
+    fail_msg: >-
+      The dedicated home must exist, belong to agent, and have mode 0700, or 0710 only through
+      traverse-only (--x) ACL entries for named users.
+  vars:
+    desktop_commander_home_acl_entries: >-
+      {{ (desktop_commander_home_acl.stdout_lines | default([]))
+         | map('trim') | reject('equalto', '') | list }}
+
+# Docker Compose bind mounts include nested host mounts by default. Reject
+# nested mount points instead of accidentally exposing extra host filesystems.
+- name: "Enumerate host filesystem mount targets"
+  ansible.builtin.command:
+    argv:
+      - "findmnt"
+      - "--list"
+      - "--noheadings"
+      - "--output"
+      - "TARGET"
+  register: desktop_commander_mount_targets
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Reject nested host mounts under the dedicated account home"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (desktop_commander_mount_targets.stdout_lines
+        | select("match", "^" ~ (desktop_commander_host_home | regex_escape) ~ "/")
+        | list | length) == 0
+    fail_msg: "A submount under /home/agent would be exposed to the container."
+
+- name: "Show non-sensitive identity and mount validation results"
+  ansible.builtin.debug:
+    msg:
+      - "Validated account: {{ desktop_commander_system_user }}"
+      - "Validated sole host bind path: {{ desktop_commander_host_home }}"
+      - "Development image enabled: {{ desktop_commander_build_development_image }}"
+      - "Git management enabled: {{ desktop_commander_manage_git }}"
+      - "GitHub CLI management enabled: {{ desktop_commander_manage_gh }}"
+  when: desktop_commander_debug_mode | bool
+
+- name: "Require the Codex runtime when subscription authentication is required"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_codex | bool
+  when: desktop_commander_codex_auth_required | bool
+
+- name: "Require the Claude Code runtime when subscription authentication is required"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_install_claude_code | bool
+  when: desktop_commander_claude_code_auth_required | bool
