@@ -23,14 +23,14 @@ SPEC.loader.exec_module(GUARD)
 RELAY = {
     "name": "agent_mcp_test",
     "bridge": "virbr-mcptest",
-    "guard_table": "cookscodeinc_agent_guard_mcptest",
+    "guard_table": "cookscodeinc_agent_guard_virbr_mcptest",
     "listen_address": "192.0.2.33",
     "client": "192.0.2.34/32",
     "port": 13300,
 }
 ARGS = [
     "agent_mcp_test",
-    "cookscodeinc_agent_guard_mcptest",
+    "cookscodeinc_agent_guard_virbr_mcptest",
     "virbr-mcptest",
     "192.0.2.33",
     "192.0.2.34",
@@ -146,7 +146,7 @@ def test_the_boot_services_re_add_the_rules_and_wait_for_the_bridge() -> None:
     assert "After=cookscodeinc-agent-guards.service" in guards
     assert guards.count("ExecStart=") == 1
     assert (
-        "guest_relay_guard.py agent_mcp_test cookscodeinc_agent_guard_mcptest virbr-mcptest 192.0.2.33 "
+        "guest_relay_guard.py agent_mcp_test cookscodeinc_agent_guard_virbr_mcptest virbr-mcptest 192.0.2.33 "
         "192.0.2.34 13300 apply" in guards
     )
     listeners = render("listeners.service.j2")
