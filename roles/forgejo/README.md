@@ -18,6 +18,7 @@ and `cookscodeinc.ai`.
 | [Distributing packages](docs/packages.md) | Forgejo's registry where it supports the format, an own publisher only where it doesn't, the checklist for each |
 | [Flatpak mirror](docs/flatpak-mirror.md) | How a release reaches a computer, clients, adding apps, operating it |
 | [File mirror](docs/file-mirror.md), [image mirror](docs/image-mirror.md), [organizations](docs/organizations.md) | Pinned files (ISOs, installers) in the generic package registry; pinned container images in the container registry; organization settings kept in Ansible |
+| [Guest relay](docs/guest-relay.md) | Forgejo for guarded guest networks (agent VMs) |
 | [Pages](docs/pages.md) | Local static site previews |
 | [GitHub sync](docs/github-sync.md) | Publishing to GitHub, contribution sync, making GitHub's repositories match |
 | [Branch protection](docs/integration_policy.md), [admin session](docs/admin_session.md), [transport](docs/transport.md) | Server-side building blocks |
@@ -336,3 +337,15 @@ are the file mirror's settings above. Entry point (`tasks_from`): `image_mirror`
 | `forgejo_image_mirror_skopeo` | str | The skopeo program. | `"/usr/bin/skopeo"` |
 | `forgejo_image_mirror_free_path` | str | Folder on the disk that holds Forgejo's data, checked for free space before a copy. | `"/var/lib/docker"` |
 | `forgejo_image_mirror_min_free_gib` | int | Free space in GiB required there before an image is copied (0: no check). | `20` |
+
+## Guest relay (optional)
+
+Forgejo for guarded guest networks: a relay on each network's bridge that reaches only Forgejo's loopback front,
+and two tagged rules in the network's guard. Entry point (`tasks_from`): `guest_relay`. Guide:
+[docs/guest-relay.md](docs/guest-relay.md).
+
+| Variable | Type | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `forgejo_guest_relay_state` | str | `present` or `absent`. | `"present"` |
+| `forgejo_guest_relays` | list | `name`, `bridge`, `guard_table`, `listen_address`, `client` (/32) and `port`. | `[]` |
+| `forgejo_guest_relay_upstream` | str | Forgejo's loopback front. | `forgejo_bind_ip:forgejo_http_port` |

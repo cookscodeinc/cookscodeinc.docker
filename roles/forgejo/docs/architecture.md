@@ -51,6 +51,7 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | `flatpak_repo`, `flatpak_repo_accept`, `flatpak_repo_remove` | The signed Flatpak repository for apps built here | `cookscodeinc-forgejo-flatpak-*` | [flatpak-mirror.md](flatpak-mirror.md) |
 | `file_mirror` | Pinned files in the generic package registry and their restricted read-only account | registry packages, `/etc/cookscodeinc-forgejo-mirror/password`, `/opt/cookscodeinc-forgejo-api` | [file-mirror.md](file-mirror.md) |
 | `image_mirror` | Pinned container images in the container registry, copied by digest with skopeo; the file mirror's reader account | registry packages, `skopeo`, `/opt/cookscodeinc-forgejo-api` | [image-mirror.md](image-mirror.md) |
+| `guest_relay` | Forgejo for guarded guest networks: a relay on each bridge to the loopback front, two tagged guard rules per network | `cookscodeinc-forgejo-guest-relay-*` units, `/opt/cookscodeinc-forgejo-guest-relay`, the networks' guard tables | [guest-relay.md](guest-relay.md) |
 | `organizations` | Settings of existing organizations (visibility and others) | Forgejo settings only | [organizations.md](organizations.md) |
 | `github_sync` (`_remove`) | Optional timed GitHub publish and contribution sync (off by default) | `cookscodeinc-forgejo-github-sync` | [github-sync.md](github-sync.md) |
 | — (`files/github_repos.py`) | Owner-run: make GitHub's repositories match the Forgejo list | run by the caller | [github-sync.md](github-sync.md) |

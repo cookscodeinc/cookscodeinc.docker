@@ -137,6 +137,17 @@ forgejo_image_mirror_skopeo: "/usr/bin/skopeo"
 forgejo_image_mirror_free_path: "/var/lib/docker"
 forgejo_image_mirror_min_free_gib: 20
 
+# guest_relay entry point (docs/guest-relay.md): Forgejo for guarded guest networks. One entry per network: name,
+# bridge, guard_table, listen_address (the host's address on the bridge), client (the guest, /32) and port.
+# present | absent.
+forgejo_guest_relay_state: "present"
+forgejo_guest_relays: []
+# Where the relays send every connection: Forgejo's loopback front.
+forgejo_guest_relay_upstream: "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}"
+forgejo_guest_relay_unit_prefix: "cookscodeinc-forgejo-guest-relay"
+forgejo_guest_relay_unit_dir: "/etc/systemd/system"
+forgejo_guest_relay_guard_helper: "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py"
+
 # ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
 # present | absent | teardown (README.md). Every option is described in meta/argument_specs.yml.
 forgejo_ci_runner_state: "present"

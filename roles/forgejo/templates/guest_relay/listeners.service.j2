@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# Start the Forgejo guest relays at boot, each once its guest network's bridge has its address (the bridges come up
+# with libvirt). Role cookscodeinc.docker.forgejo, entry point guest_relay.
+[Unit]
+Description=Start the Forgejo guest relays when their bridges are up
+After=libvirtd.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=300
+{% for relay in forgejo_guest_relays %}
+ExecStart=-/bin/sh -c 'i=0; until ip -4 -o addr show dev {{ relay.bridge }} 2>/dev/null | grep -q " {{ relay.listen_address }}/"; do i=$((i+1)); [ "$i" -ge 60 ] && exit 1; sleep 2; done; exec systemctl restart {{ forgejo_guest_relay_unit_prefix }}-{{ relay.name }}.socket'
+{% endfor %}
+
+[Install]
+WantedBy=multi-user.target
