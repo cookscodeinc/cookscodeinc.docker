@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Pinned container images in Forgejo's container registry (docs/image-mirror.md). Each entry of
+# forgejo_image_mirrors is copied from its source by its pinned digest with skopeo when the registry lacks the tag,
+# and read back. A tag is never overwritten. The file mirror's restricted read-only account gets read access to the
+# packages of each owner listed and must be able to read every image. Runs on the host that runs Forgejo.
+- name: Validate image mirror settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_admin_username | length > 0
+      - forgejo_admin_password | length > 0
+      - forgejo_image_mirrors | length > 0
+      - forgejo_file_mirror_username is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$')
+      - forgejo_file_mirror_team is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$')
+      - forgejo_file_mirror_credential is match('^/etc/[A-Za-z0-9._/-]+$')
+      - forgejo_file_mirror_work_dir is match('^/var/[A-Za-z0-9._/-]+$')
+      - forgejo_file_mirror_timeout | int >= 60
+      - forgejo_image_mirror_skopeo is match('^/[A-Za-z0-9._/-]+$')
+      - forgejo_image_mirror_free_path is match('^/[A-Za-z0-9._/-]*$')
+      - forgejo_image_mirror_min_free_gib | int >= 0
+    fail_msg: >-
+      Set forgejo_admin_username and forgejo_admin_password and list the images in forgejo_image_mirrors; the reader
+      account, its team, its credential (under /etc), the work folder (under /var), the skopeo program and the folder
+      checked for free space need valid values.
+  no_log: true
+
+- name: Install skopeo for the image mirror
+  ansible.builtin.package:
+    name:
+      - "skopeo"
+    state: "present"
+  become: true
+
+- name: Install the Forgejo API helpers
+  ansible.builtin.include_tasks: "configure/api_helpers.yml"
+
+- name: Create the folder of the reader credential (root only)
+  ansible.builtin.file:
+    path: "{{ forgejo_file_mirror_credential | dirname }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: Mirror the images and keep the reader account
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "/opt/cookscodeinc-forgejo-api/image_mirror.py"]
+    stdin: >-
+      {{ {'port': forgejo_http_port | int, 'admin_username': forgejo_admin_username,
+          'admin_password': forgejo_admin_password,
+          'reader': {'username': forgejo_file_mirror_username, 'email': forgejo_file_mirror_email,
+                     'credential': forgejo_file_mirror_credential, 'team': forgejo_file_mirror_team},
+          'skopeo': forgejo_image_mirror_skopeo, 'work_dir': forgejo_file_mirror_work_dir,
+          'timeout': forgejo_file_mirror_timeout | int, 'free_path': forgejo_image_mirror_free_path,
+          'min_free_gib': forgejo_image_mirror_min_free_gib | int,
+          'mirrors': forgejo_image_mirrors} | to_json }}
+  register: forgejo_image_mirror_result
+  changed_when: (forgejo_image_mirror_result.stdout | from_json).changed | default(false)
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: Stop when an image could not be mirrored
+  ansible.builtin.fail:
+    msg: "{{ (forgejo_image_mirror_result.stdout | from_json).msg | default('the image mirror helper failed') }}"
+  when: forgejo_image_mirror_result.rc != 0
+
+- name: Report the mirrored images
+  ansible.builtin.debug:
+    msg: "{{ (forgejo_image_mirror_result.stdout | from_json).images }}"

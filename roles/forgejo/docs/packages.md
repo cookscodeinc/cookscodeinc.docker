@@ -78,5 +78,6 @@ does, so moving to the core is a refactor, not a rewrite.
 | Flatpak (OSTree) | Running (own publisher; Forgejo has no Flatpak type) | [flatpak-mirror.md](flatpak-mirror.md), port 4300 | `flatpak remote-add` / `update` |
 | Static sites | Running (previews, not a package format) | [pages.md](pages.md), port 4000 | browser |
 | Pinned files (ISOs, drivers, installers) | Running (Forgejo's generic registry, way A) | [file-mirror.md](file-mirror.md) | signed-in download as the read-only mirror account, SHA-256 checked |
+| Pinned container images (base images) | Entry point ready (Forgejo's container registry, way A) | [image-mirror.md](image-mirror.md) | pull on the Forgejo host as the read-only mirror account, by tag, digest pinned |
 | Any other release file | Release assets on the Forgejo release | — | download |
-| apt, Python, containers, dnf, pacman and the rest | Planned in the design; path forward: Forgejo's registry (see "Still to design") | — | — |
+| apt, Python, containers built here, dnf, pacman and the rest | Planned in the design; path forward: Forgejo's registry (see "Still to design") | — | — |
