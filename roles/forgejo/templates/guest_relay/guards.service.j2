@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# Re-add the guest relays' tagged exceptions to the agent VM guards after they are loaded at boot
+# (role cookscodeinc.docker.forgejo, entry point guest_relay).
+[Unit]
+Description=Let guarded guests reach the Forgejo guest relay
+After=cookscodeinc-agent-guards.service
+Requires=cookscodeinc-agent-guards.service
+Before=libvirtd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+{% for relay in forgejo_guest_relays %}
+ExecStart=/usr/bin/python3 -I {{ forgejo_guest_relay_guard_helper }} {{ relay.name }} {{ relay.guard_table }} {{ relay.bridge }} {{ relay.listen_address }} {{ relay.client | regex_replace('/32$', '') }} {{ relay.port }} apply
+{% endfor %}
+
+[Install]
+WantedBy=multi-user.target

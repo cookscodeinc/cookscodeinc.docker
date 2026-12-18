@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Read whether the guard helper is installed
+  ansible.builtin.stat:
+    path: "{{ forgejo_guest_relay_guard_helper }}"
+  register: __forgejo_guest_relay_helper
+  become: true
+
+- name: Take each relay's two tagged rules out of its guard
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_guest_relay_guard_helper }}"
+      - "{{ item.name }}"
+      - "{{ item.guard_table }}"
+      - "{{ item.bridge }}"
+      - "{{ item.listen_address }}"
+      - "{{ item.client | regex_replace('/32$', '') }}"
+      - "{{ item.port | string }}"
+      - "remove"
+  loop: "{{ forgejo_guest_relays }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: __forgejo_guest_relay_guard
+  changed_when: (__forgejo_guest_relay_guard.stdout | from_json).changed
+  when: __forgejo_guest_relay_helper.stat.exists
+  become: true
+
+- name: Stop and disable the boot services and the relays
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: "stopped"
+    enabled: false
+  loop: >-
+    {{ [forgejo_guest_relay_unit_prefix ~ '-guards.service', forgejo_guest_relay_unit_prefix ~ '-listeners.service']
+       + (forgejo_guest_relays | map(attribute='name')
+          | map('regex_replace', '^(.*)$', forgejo_guest_relay_unit_prefix ~ '-\1.socket') | list)
+       + (forgejo_guest_relays | map(attribute='name')
+          | map('regex_replace', '^(.*)$', forgejo_guest_relay_unit_prefix ~ '-\1.service') | list) }}
+  failed_when: false
+  become: true
+
+- name: Remove the units and the guard helper
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ [forgejo_guest_relay_unit_dir ~ '/' ~ forgejo_guest_relay_unit_prefix ~ '-guards.service',
+        forgejo_guest_relay_unit_dir ~ '/' ~ forgejo_guest_relay_unit_prefix ~ '-listeners.service',
+        forgejo_guest_relay_guard_helper]
+       + (forgejo_guest_relays | map(attribute='name')
+          | map('regex_replace', '^(.*)$',
+                forgejo_guest_relay_unit_dir ~ '/' ~ forgejo_guest_relay_unit_prefix ~ '-\1.socket') | list)
+       + (forgejo_guest_relays | map(attribute='name')
+          | map('regex_replace', '^(.*)$',
+                forgejo_guest_relay_unit_dir ~ '/' ~ forgejo_guest_relay_unit_prefix ~ '-\1.service') | list) }}
+  register: __forgejo_guest_relay_removed
+  become: true
+
+- name: Reload systemd after the removal
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __forgejo_guest_relay_removed is changed
+  become: true

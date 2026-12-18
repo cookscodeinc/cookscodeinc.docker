@@ -388,6 +388,34 @@ argument_specs:
         type: "int"
         default: 20
         description: "Free space in GiB required on that disk before an image is copied (0: no check)."
+      forgejo_guest_relay_state:
+        type: "str"
+        choices: ["present", "absent"]
+        default: "present"
+        description: "present: keep the listed guest relays. absent: remove their units, guard rules and helper."
+      forgejo_guest_relays:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Guarded guest networks that reach Forgejo through a relay on their bridge: name, bridge, guard_table,
+          listen_address (the host's address on the bridge), client (the guest, /32) and port (above 1024).
+      forgejo_guest_relay_upstream:
+        type: "str"
+        default: "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}"
+        description: "Where every relay sends its connections: Forgejo's loopback front."
+      forgejo_guest_relay_unit_prefix:
+        type: "str"
+        default: "cookscodeinc-forgejo-guest-relay"
+        description: "Name prefix of the relay units and the two boot services."
+      forgejo_guest_relay_unit_dir:
+        type: "str"
+        default: "/etc/systemd/system"
+        description: "Folder of the systemd units."
+      forgejo_guest_relay_guard_helper:
+        type: "str"
+        default: "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py"
+        description: "Where the guard helper is installed."
       forgejo_ci_runner_state:
         type: "str"
         choices: ["present", "absent", "teardown"]
@@ -1101,6 +1129,9 @@ argument_specs:
     options: *forgejo_options
   image_mirror:
     short_description: "Keep pinned container images in the container registry, copied by digest."
+    options: *forgejo_options
+  guest_relay:
+    short_description: "Forgejo for guarded guest networks: a relay on each bridge and two tagged guard rules."
     options: *forgejo_options
   ci_runner:
     short_description: "Forgejo Actions CI runner guest: guest, relay, listeners and runners (capacity, count)."
