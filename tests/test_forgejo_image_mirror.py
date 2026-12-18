@@ -79,8 +79,11 @@ if args[0] == "inspect":
     if ref not in state["registry"]:
         sys.exit("reading manifest: manifest unknown")
     sys.stdout.write(state["registry"][ref])
+elif args[:2] == ["copy", "--help"]:
+    print("      --preserve-digests   fail if the digests cannot be kept" if state.get("strict", True) else "")
 elif args[0] == "copy":
-    assert "--all" in args and "--preserve-digests" in args and "--dest-tls-verify=false" in args
+    assert "--all" in args and "--dest-tls-verify=false" in args
+    assert ("--preserve-digests" in args) == state.get("strict", True)
     registry, (user, password) = account("--dest-authfile")
     source, dest = args[-2].removeprefix("docker://"), args[-1].removeprefix("docker://")
     if source not in state["sources"]:
@@ -179,6 +182,14 @@ def test_an_image_is_copied_by_digest_read_back_and_left_alone(setup: Any, tmp_p
     assert stored(registry)["copies"] == 1
     # The auth files are gone, and the work folder holds nothing else.
     assert list((tmp_path / "work").iterdir()) == []
+
+
+def test_an_older_skopeo_without_preserve_digests_still_copies_and_is_read_back(setup: Any) -> None:
+    port, state, registry, config = setup
+    registry.write_text(json.dumps(stored(registry) | {"strict": False}), encoding="utf-8")
+    result = IMAGES.mirror(config([entry()]))
+    assert result["images"] == [entry() | {"copied": True}]
+    assert stored(registry)["registry"] == {f"127.0.0.1:{port}/example/tool:1.0": MANIFEST.decode()}
 
 
 def test_the_reader_is_the_file_mirrors_restricted_account(setup: Any, tmp_path: Path) -> None:

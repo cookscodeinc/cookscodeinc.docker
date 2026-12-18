@@ -112,11 +112,19 @@ class Skopeo:
             return None
         raise ApiError(f"{entry['name']}:{entry['tag']}: skopeo inspect failed: {message[-500:]}")
 
+    def preserves_digests(self) -> bool:
+        """Whether this skopeo has --preserve-digests (older releases, such as Debian 12's, do not)."""
+        result = self.run("copy", "--help")
+        return result.returncode == 0 and b"--preserve-digests" in result.stdout
+
     def copy(self, authfile: Path, entry: dict[str, str]) -> None:
+        # Without the option an old skopeo still copies each manifest as it is when nothing has to be converted;
+        # either way the caller reads the tag back and stops unless its digest is the pinned one.
+        strict = ["--preserve-digests"] if self.preserves_digests() else []
         result = self.run(
             "copy",
             "--all",
-            "--preserve-digests",
+            *strict,
             "--dest-authfile",
             str(authfile),
             "--dest-tls-verify=false",

@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    forgejo image_mirror - works with a skopeo that has no ``--preserve-digests`` option (Debian 12): the option is
+    used only when the installed skopeo lists it. The tag is read back and its digest checked either way.
