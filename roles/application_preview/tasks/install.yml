@@ -45,7 +45,9 @@
       {{ {"alias": application_preview_alias, "image": application_preview_image_id,
           "revision": application_preview_revision, "port": application_preview_port,
           "relay_port": application_preview_relay_port, "path": application_preview_health_path,
-          "status": application_preview_health_status, "args": application_preview_args} | to_json }}
+          "status": application_preview_health_status, "args": application_preview_args}
+         | combine({"tmpfs": application_preview_tmpfs} if application_preview_tmpfs | length > 0 else {})
+         | to_json }}
   register: application_preview_result
   changed_when: (application_preview_result.stdout | from_json).changed
   become: true

@@ -11,4 +11,5 @@ application_preview_relay_port: 18080
 application_preview_health_path: "/"
 application_preview_health_status: 200
 application_preview_args: []
+application_preview_tmpfs: []
 application_preview_state: "present"

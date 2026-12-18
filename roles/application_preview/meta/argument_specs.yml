@@ -46,6 +46,11 @@ argument_specs:
         default: []
         description: "Non-secret application command arguments."
         elements: "str"
+      application_preview_tmpfs:
+        type: "list"
+        default: []
+        description: "Private writable tmpfs directories (65534, 0700, 16 MiB, emptied on start) in the read-only container."
+        elements: "str"
       application_preview_state:
         type: "str"
         default: "present"

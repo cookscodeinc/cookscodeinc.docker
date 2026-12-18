@@ -27,18 +27,6 @@ not the loss of the host's transient network; host provisioning is separate.
 | `application_preview_health_path` | str | `"/"` | HTTP acceptance path. |
 | `application_preview_health_status` | int | `200` | Expected health response status. |
 | `application_preview_args` | list | `[]` | Non-secret application command arguments. |
+| `application_preview_tmpfs` | list | `[]` | Private writable tmpfs directories (65534, 0700, 16 MiB, emptied on start) inside the read-only container. |
 | `application_preview_state` | str | `"present"` | Present or absent managed runtime. |
 
-## The preview VM (moved from ansible-config, 2026-12-13)
-
-The play `cookscodeinc.docker.app_preview` builds and keeps the VM that runs the preview. It moved here unchanged
-from ansible-config with everything it uses, and is **not folded into this role's own tasks yet**:
-
-- `tasks/vm/`: the ten task files the play includes;
-- `files/app_preview/`: the staging programs, the synthetic fixture, and `launch.py`, which the site's
-  `bin/app-preview` runs through sudo under the host's libvirt lifecycle lock;
-- `templates/app_preview/`: the three systemd units.
-
-The play's variables keep their `app_preview_` names and the first site's values are still in the play.
-`tests/test_app_preview.py` tests the programs; `tests/test_app_preview_play.py` checks that every file the play and
-its task files name exists.

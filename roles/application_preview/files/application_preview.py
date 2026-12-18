@@ -19,6 +19,9 @@ ROOT = Path("/etc/cookscodeinc-application-preview")
 UNITS = Path("/etc/systemd/system")
 PROGRAM = "/opt/cookscodeinc-application-preview/application_preview.py"
 LABEL = "inc.cookscode.preview"
+# A writable private scratch directory inside the read-only container (emptied on every start).
+TMPFS = re.compile(r"/[a-z0-9][a-z0-9_/-]{0,62}")
+TMPFS_OPTIONS = "rw,noexec,nosuid,nodev,size=16m,uid=65534,gid=65534,mode=0700"
 
 
 def run(*argv: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -159,6 +162,13 @@ def validate_config(config: dict[str, Any]) -> None:
         or not all(isinstance(arg, str) for arg in config["args"])
     ):
         raise ValueError("Invalid probe or command")
+    tmpfs = config.get("tmpfs", [])
+    if (
+        not isinstance(tmpfs, list)
+        or len(tmpfs) > 4
+        or not all(isinstance(path, str) and TMPFS.fullmatch(path) for path in tmpfs)
+    ):
+        raise ValueError("Invalid tmpfs paths")
     docker("info")
     image = inspect("image", config["image"])
     if image is None or image["Id"] != config["image"]:
@@ -180,6 +190,11 @@ def launch(config: dict[str, Any], candidate: str, name: str) -> bool:
             "--network",
             name,
             "--read-only",
+            *[
+                argument
+                for path in config.get("tmpfs", [])
+                for argument in ("--tmpfs", f"{path}:{TMPFS_OPTIONS}")
+            ],
             "--cap-drop",
             "ALL",
             "--security-opt",
