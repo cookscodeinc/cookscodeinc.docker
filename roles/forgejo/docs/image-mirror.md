@@ -24,7 +24,8 @@ On every run, for each image:
 1. If the registry already holds `<owner>/<name>:<tag>` with the pinned digest, nothing changes. If it holds
    another image there, the run stops: a stored tag is never overwritten. A new image always gets a new tag.
 2. Otherwise the free space on `forgejo_image_mirror_free_path` is checked, and the image is copied from
-   `source@digest` with `skopeo copy --all --preserve-digests`: every platform of the image, with the digests
+   `source@digest` with `skopeo copy --all` (plus `--preserve-digests` when the installed skopeo has it; Debian 12's
+   does not): every platform of the image, with the digests
    unchanged, so the digest the registry reports for the tag is the one the publisher lists.
 3. The tag is read back and its digest must equal the pinned one, or the run stops.
 4. The file mirror's restricted read-only account (`forgejo_file_mirror_username`, password in the root-only file
