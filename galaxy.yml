@@ -41,6 +41,7 @@ dependencies:
   ansible.posix: ">=1.5.0"
 
 build_ignore:
+  - "ansible-navigator.yml"
   - "molecule"
   - "roles/*/molecule"
   - ".ansible"
