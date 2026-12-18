@@ -17,7 +17,7 @@ and `cookscodeinc.ai`.
 | [Operations](docs/operations.md) | Running order, services and logs, rules that keep the host healthy, recovery, upgrades |
 | [Distributing packages](docs/packages.md) | Forgejo's registry where it supports the format, an own publisher only where it doesn't, the checklist for each |
 | [Flatpak mirror](docs/flatpak-mirror.md) | How a release reaches a computer, clients, adding apps, operating it |
-| [File mirror](docs/file-mirror.md), [organizations](docs/organizations.md) | Pinned files (ISOs, installers) in the generic package registry; organization settings kept in Ansible |
+| [File mirror](docs/file-mirror.md), [image mirror](docs/image-mirror.md), [organizations](docs/organizations.md) | Pinned files (ISOs, installers) in the generic package registry; pinned container images in the container registry; organization settings kept in Ansible |
 | [Pages](docs/pages.md) | Local static site previews |
 | [GitHub sync](docs/github-sync.md) | Publishing to GitHub, contribution sync, making GitHub's repositories match |
 | [Branch protection](docs/integration_policy.md), [admin session](docs/admin_session.md), [transport](docs/transport.md) | Server-side building blocks |
@@ -320,3 +320,19 @@ restricted read-only account whose password is kept in a root-only file on this 
 | `forgejo_file_mirror_credential` | str | Root-only file (0600) with the reader's password. | `"/etc/cookscodeinc-forgejo-mirror/password"` |
 | `forgejo_file_mirror_work_dir` | str | Where URL downloads wait until uploaded (removed afterwards). | `"/var/tmp/cookscodeinc-forgejo-mirror"` |
 | `forgejo_file_mirror_timeout` | int | Seconds allowed for one download or upload. | `7200` |
+
+## Image mirror (optional)
+
+Pinned container images, such as the base images a build starts from, kept in Forgejo's container registry so
+builds and hosts take them from this host and get exactly the image that was pinned. Each entry is copied from its
+`source` by its pinned `digest` with skopeo when the registry lacks the tag, and read back. A stored tag is never
+overwritten: a new image means a new tag. The reader account, its credential, the work folder and the time allowed
+are the file mirror's settings above. Entry point (`tasks_from`): `image_mirror` (needs `forgejo_admin_username` and
+`forgejo_admin_password`; installs `skopeo`). Guide: [docs/image-mirror.md](docs/image-mirror.md).
+
+| Variable | Type | Description | Default |
+| --- | --- | --- | --- |
+| `forgejo_image_mirrors` | list | `owner`, `name`, `tag`, `source` (registry/path, no tag) and `digest` (`sha256:...`). | `[]` |
+| `forgejo_image_mirror_skopeo` | str | The skopeo program. | `"/usr/bin/skopeo"` |
+| `forgejo_image_mirror_free_path` | str | Folder on the disk that holds Forgejo's data, checked for free space before a copy. | `"/var/lib/docker"` |
+| `forgejo_image_mirror_min_free_gib` | int | Free space in GiB required there before an image is copied (0: no check). | `20` |

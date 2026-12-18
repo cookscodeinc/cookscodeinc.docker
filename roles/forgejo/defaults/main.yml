@@ -126,6 +126,16 @@ forgejo_file_mirror_credential: "/etc/cookscodeinc-forgejo-mirror/password"
 # download or upload.
 forgejo_file_mirror_work_dir: "/var/tmp/cookscodeinc-forgejo-mirror"
 forgejo_file_mirror_timeout: 7200
+# Pinned container images in the container registry (tasks_from: image_mirror, docs/image-mirror.md). Each entry:
+# owner (an organization), name, tag, source (registry/path, no tag) and digest (sha256:<64 hex>, as the publisher
+# lists it). A tag is never overwritten. The reader account, its credential, the work folder and the time allowed are
+# the file mirror's settings above.
+forgejo_image_mirrors: []
+# The skopeo program (installed by the entry point), and the free space required on the disk that holds Forgejo's
+# data before an image is copied (0 turns the check off).
+forgejo_image_mirror_skopeo: "/usr/bin/skopeo"
+forgejo_image_mirror_free_path: "/var/lib/docker"
+forgejo_image_mirror_min_free_gib: 20
 
 # ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
 # present | absent | teardown (README.md). Every option is described in meta/argument_specs.yml.

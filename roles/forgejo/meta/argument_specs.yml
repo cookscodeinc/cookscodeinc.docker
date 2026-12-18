@@ -369,6 +369,25 @@ argument_specs:
         type: "int"
         default: 7200
         description: "Seconds allowed for one download or upload."
+      forgejo_image_mirrors:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Container images kept in the container registry: owner (organization), name, tag, source (registry/path
+          without a tag) and digest (sha256:<64 hex>). A tag is never overwritten.
+      forgejo_image_mirror_skopeo:
+        type: "str"
+        default: "/usr/bin/skopeo"
+        description: "The skopeo program that copies and reads the images."
+      forgejo_image_mirror_free_path:
+        type: "str"
+        default: "/var/lib/docker"
+        description: "Folder on the disk that holds Forgejo's data, checked for free space before a copy."
+      forgejo_image_mirror_min_free_gib:
+        type: "int"
+        default: 20
+        description: "Free space in GiB required on that disk before an image is copied (0: no check)."
       forgejo_ci_runner_state:
         type: "str"
         choices: ["present", "absent", "teardown"]
@@ -1079,6 +1098,9 @@ argument_specs:
     options: *forgejo_options
   file_mirror:
     short_description: "Keep pinned files in the generic package registry, with a restricted read-only account."
+    options: *forgejo_options
+  image_mirror:
+    short_description: "Keep pinned container images in the container registry, copied by digest."
     options: *forgejo_options
   ci_runner:
     short_description: "Forgejo Actions CI runner guest: guest, relay, listeners and runners (capacity, count)."
