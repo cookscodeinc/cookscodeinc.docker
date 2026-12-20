@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    application_preview - the host relay reconnects when the guest's relay authorization changed in the run, or when
+    a forward of a promoted application is refused. Its SSH session keeps the ``permitopen`` list it signed in with,
+    so a newly added application's port was denied until the relay reconnected.
