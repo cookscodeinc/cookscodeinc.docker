@@ -106,7 +106,7 @@ team and sets the fact `vikunja_team_id`.
   vars:
     vikunja_team:
       name: "Cook's Code"
-      admins: ["user"]
+      admins: ["admin"]
       members: ["cookscodeinc-board-mirror"]
     vikunja_team_optional_members: ["cookscodeinc-local-agent"]
 ```

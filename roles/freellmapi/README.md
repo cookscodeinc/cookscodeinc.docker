@@ -147,7 +147,7 @@ Use `freellmapi_agent_network` for a separate network dedicated to trusted
 AI agents.
 
 ```yaml
-freellmapi_shared_network: "jcook3701_proxy"
+freellmapi_shared_network: "shared_proxy"
 freellmapi_agent_network: "desktop_commander_ai"
 ```
 

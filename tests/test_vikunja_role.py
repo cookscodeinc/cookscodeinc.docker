@@ -37,7 +37,7 @@ def context(**overrides: Any) -> dict[str, Any]:
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
     rendered = env.from_string(json.dumps(role_vars)).render(values)
     values.update(json.loads(rendered))
-    values["inventory_hostname"] = "server1.example.invalid"
+    values["inventory_hostname"] = "host.example.invalid"
     return values
 
 
@@ -123,7 +123,7 @@ def test_registration_is_off_unless_asked(value: Any, expected: str) -> None:
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        ("http://server1:3456", "http://server1:3456/"),
+        ("http://host.example.invalid:3456", "http://host.example.invalid:3456/"),
         ("https://tasks.example.invalid/", "https://tasks.example.invalid/"),
     ],
 )

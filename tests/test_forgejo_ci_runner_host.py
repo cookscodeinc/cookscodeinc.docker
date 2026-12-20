@@ -185,7 +185,7 @@ class World:
                 {
                     "all": {
                         "hosts": {
-                            "server1.example.com": {
+                            "host.example.invalid": {
                                 "ansible_connection": "local",
                                 "ansible_python_interpreter": str(HOSTPART / "bin/python-as-root"),
                                 "ansible_become_exe": str(ROOT / "tests/lifecycle/bin/fake-sudo"),
