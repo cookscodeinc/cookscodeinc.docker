@@ -53,8 +53,23 @@ itself, so a test connection from the host would fail by design.
 
 ## In the guest
 
-Forgejo is `http://<listen_address>:<port>/`. It is plain HTTP on a private bridge, so a container client has to
-allow that for this address (for example `--tls-verify=false` with Podman and skopeo), and sign in as the reader.
+Forgejo is `http://<listen_address>:<port>/`: git over HTTP, the API and package downloads work at that address
+with a sign-in.
+
+**The container registry needs one more step.** Forgejo's registry answers every client with "get a token at
+`<Forgejo's ROOT_URL>/v2/token`". With Forgejo on loopback that is `http://127.0.0.1:<forgejo port>/v2/token`, an
+address inside the guest, so a pull through the relay's address fails before the sign-in, whatever the credentials
+(found 2026-12-20 by trying it). The guest therefore has to answer Forgejo's own address itself and forward it to
+the relay, for example with a systemd socket on `127.0.0.1:<forgejo port>` and `systemd-socket-proxyd
+<listen_address>:<port>` (the role `cookscodeinc.ai.agent_test_vm_guest` does this). The guest then uses
+
+```
+127.0.0.1:<forgejo port>/<owner>/<name>:<tag>
+```
+
+the same image name as on the Forgejo host. It is plain HTTP, so a container client has to allow that for this
+address (a `registries.conf.d` entry with `insecure = true`, or `--tls-verify=false` with Podman and skopeo), and
+it signs in with an account of its own ([package-reader.md](package-reader.md)).
 
 ## Not covered
 
