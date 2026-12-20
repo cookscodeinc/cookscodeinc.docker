@@ -28,7 +28,10 @@ publish step and a client-side role, and the server-side work is the one LAN fro
 ### Still to design before the first new format
 
 The file mirror (2026-12-15) answers item 2 for the Forgejo host itself: a restricted read-only account whose
-password is kept root-only on that host. Items 1 and 3, and read access from other machines, are still open.
+password is kept root-only on that host. The `package_reader` entry point (2026-12-20,
+[package-reader.md](package-reader.md)) answers it for clients: one restricted read-only account per client, limited
+to listed organizations, removable on its own; guests reach the registry through a [guest relay](guest-relay.md).
+Items 1 and 3, and rotation on a timer, are still open.
 
 1. How LAN computers reach the registry's package paths: one read-only front on the Forgejo host, its port and
    networks.

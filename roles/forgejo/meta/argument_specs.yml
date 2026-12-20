@@ -388,6 +388,25 @@ argument_specs:
         type: "int"
         default: 20
         description: "Free space in GiB required on that disk before an image is copied (0: no check)."
+      forgejo_package_readers:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Clients that read packages from the registry: name, owners (organizations whose packages the client may
+          read) and optionally state (present or absent). Each gets a restricted account of its own.
+      forgejo_package_reader_prefix:
+        type: "str"
+        default: "pkg-"
+        description: "Start of each reader's account name; the client's name follows."
+      forgejo_package_reader_email_domain:
+        type: "str"
+        default: "localhost.invalid"
+        description: "Domain of the readers' email addresses (never mailed)."
+      forgejo_package_reader_credential_dir:
+        type: "str"
+        default: "/etc/cookscodeinc-forgejo-package-readers"
+        description: "Root-only folder; each reader's password is in <name>/password (0600) below it."
       forgejo_guest_relay_state:
         type: "str"
         choices: ["present", "absent"]
@@ -1129,6 +1148,9 @@ argument_specs:
     options: *forgejo_options
   image_mirror:
     short_description: "Keep pinned container images in the container registry, copied by digest."
+    options: *forgejo_options
+  package_reader:
+    short_description: "Keep a restricted read-only package account per registry client."
     options: *forgejo_options
   guest_relay:
     short_description: "Forgejo for guarded guest networks: a relay on each bridge and two tagged guard rules."
