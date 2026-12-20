@@ -136,6 +136,14 @@ forgejo_image_mirrors: []
 forgejo_image_mirror_skopeo: "/usr/bin/skopeo"
 forgejo_image_mirror_free_path: "/var/lib/docker"
 forgejo_image_mirror_min_free_gib: 20
+# Read-only package accounts for clients of the registry (tasks_from: package_reader, docs/package-reader.md). One
+# entry per client: name, owners (the organizations whose packages it may read) and, to delete it, state: absent.
+# Each gets its own restricted account <prefix><name>, a member of forgejo_file_mirror_team in exactly those
+# organizations, with its password in <credential_dir>/<name>/password (root only) on this host.
+forgejo_package_readers: []
+forgejo_package_reader_prefix: "pkg-"
+forgejo_package_reader_email_domain: "localhost.invalid"
+forgejo_package_reader_credential_dir: "/etc/cookscodeinc-forgejo-package-readers"
 
 # guest_relay entry point (docs/guest-relay.md): Forgejo for guarded guest networks. One entry per network: name,
 # bridge, guard_table, listen_address (the host's address on the bridge), client (the guest, /32) and port.

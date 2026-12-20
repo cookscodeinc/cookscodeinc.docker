@@ -338,6 +338,21 @@ are the file mirror's settings above. Entry point (`tasks_from`): `image_mirror`
 | `forgejo_image_mirror_free_path` | str | Folder on the disk that holds Forgejo's data, checked for free space before a copy. | `"/var/lib/docker"` |
 | `forgejo_image_mirror_min_free_gib` | int | Free space in GiB required there before an image is copied (0: no check). | `20` |
 
+## Package readers (optional)
+
+A restricted read-only account per client of the registry (a guest behind a guest relay, another machine), so a
+client pulls mirrored images and files with a sign-in of its own that can be withdrawn without touching any other
+client. Each account is a member of the read-only packages team (`forgejo_file_mirror_team`) in exactly the listed
+owner organizations. Entry point (`tasks_from`): `package_reader` (needs `forgejo_admin_username` and
+`forgejo_admin_password`). Guide: [docs/package-reader.md](docs/package-reader.md).
+
+| Variable | Type | Description | Default |
+| --- | --- | --- | --- |
+| `forgejo_package_readers` | list | `name`, `owners` (organizations) and optionally `state` (`present`, `absent`). | `[]` |
+| `forgejo_package_reader_prefix` | str | Start of each account name. | `"pkg-"` |
+| `forgejo_package_reader_email_domain` | str | Domain of the accounts' email addresses. | `"localhost.invalid"` |
+| `forgejo_package_reader_credential_dir` | str | Root-only folder holding `<name>/password`. | `"/etc/cookscodeinc-forgejo-package-readers"` |
+
 ## Guest relay (optional)
 
 Forgejo for guarded guest networks: a relay on each network's bridge that reaches only Forgejo's loopback front,
