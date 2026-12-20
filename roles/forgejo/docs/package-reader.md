@@ -37,6 +37,10 @@ containers auth file for Podman, skopeo and buildah:
 {"auths": {"<registry address the client uses>": {"auth": "<base64 of name:password>"}}}
 ```
 
+For container images the registry address a client uses has to be Forgejo's own address (its `ROOT_URL` host and
+port), because the registry sends clients there for the sign-in token; a guest behind a guest relay forwards that
+address to the relay ([guest-relay.md](guest-relay.md), "In the guest").
+
 Getting the password from the host's root-only file into the client is the job of the play that manages the client
 (it reads the file as root with `no_log` and writes the client's auth file with mode 0600). Nothing else should read
 the file.

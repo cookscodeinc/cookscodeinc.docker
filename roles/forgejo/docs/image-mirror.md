@@ -63,4 +63,6 @@ The entry point never deletes. Remove the entry from the list, then delete the t
 ## Not covered yet
 
 Machines other than the Forgejo host need a way to reach the registry over the LAN; see
-[packages.md](packages.md), "Still to design".
+[packages.md](packages.md), "Still to design". Guests on a guarded network pull through a
+[guest relay](guest-relay.md) at Forgejo's own address, with an account of their own
+([package-reader.md](package-reader.md)).
