@@ -25,8 +25,6 @@ NEVER_SCANNED = {"changelogs/changelog.yaml", "tests/test_no_owner_values.py", "
 # Still carrying an owner value in working code; each needs its site value in ansible-config first (next stage).
 PENDING = {
     ".forgejo/workflows/cla.yml",  # Forgejo user to GitHub account map, shared by every repository's CLA check
-    "playbooks/app_preview.yml",  # the controller host check
-    "roles/application_preview/files/app_preview/launch.py",  # the controller host check
 }
 
 
