@@ -119,7 +119,7 @@ def test_refuses_clients_other_than_the_ci_guest() -> None:
     "addresses",
     [
         ("127.0.0.1",),
-        ("192.0.2.65",),
+        ("192.168.100.65",),
         ("10.0.0.5",),
         ("151.101.0.223", "172.16.0.1"),
     ],
@@ -138,7 +138,7 @@ def test_global_address_check() -> None:
     for address in (
         "127.0.0.1",
         "10.1.2.3",
-        "192.0.2.66",
+        "192.168.100.66",
         "169.254.1.1",
         "::1",
         "224.0.0.1",
@@ -170,7 +170,7 @@ def test_validate_mode(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert '"validated"' in capsys.readouterr().out
 
 
-HOST, GUEST, PORT = "192.0.2.65", "192.0.2.66", 3128
+HOST, GUEST, PORT = "192.168.100.65", "192.168.100.66", 3128
 DROP = {"rule": {"chain": "input", "expr": [{"drop": None}], "handle": 1}}
 DROP_OUT = {"rule": {"chain": "output", "expr": [{"drop": None}], "handle": 2}}
 
@@ -236,7 +236,7 @@ def test_guard_validates_guest_identity_and_network(
 ) -> None:
     xml = (
         "<network><name>agent-forgejo-ci-runner</name><bridge name='virbr-forgejoci'/>"
-        "<ip address='192.0.2.65' prefix='28'/></network>"
+        "<ip address='192.168.100.65' prefix='28'/></network>"
     )
     calls: list[tuple[str, ...]] = []
 

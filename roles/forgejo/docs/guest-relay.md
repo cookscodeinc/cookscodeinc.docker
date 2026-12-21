@@ -19,8 +19,8 @@ forgejo_guest_relays:
   - name: agent_mcp_test                       # a-z, 0-9, _
     bridge: virbr-mcptest                      # the network's bridge
     guard_table: cookscodeinc_agent_guard_virbr_mcptest   # libvirt_network names it after the bridge
-    listen_address: 192.0.2.33             # the host's address on the bridge
-    client: 192.0.2.34/32                  # the one guest
+    listen_address: 192.168.100.33             # the host's address on the bridge
+    client: 192.168.100.34/32                  # the one guest
     port: 13300                                # above 1024
 ```
 

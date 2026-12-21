@@ -10,7 +10,7 @@
 <text x="66" y="180" font-size="18" font-weight="bold" fill="#1F7F99">Forgejo</text>
 <text x="66" y="208" font-size="15" fill="#2B3A42">127.0.0.1:3300 (loopback)</text>
 <text x="66" y="230" font-size="15" fill="#2B3A42">repositories, releases, CI</text>
-<text x="66" y="252" font-size="15" fill="#2B3A42">relay 192.0.2.65:13300</text>
+<text x="66" y="252" font-size="15" fill="#2B3A42">relay 192.168.100.65:13300</text>
 <text x="66" y="274" font-size="15" fill="#2B3A42">for the CI guest</text>
 <rect x="50" y="330" width="330" height="170" rx="10" fill="#E8F5EA" stroke="#1E6B2E" stroke-width="2"/>
 <text x="66" y="360" font-size="18" font-weight="bold" fill="#1E6B2E">Mirrors (systemd services)</text>

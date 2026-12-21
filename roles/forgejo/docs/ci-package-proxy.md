@@ -37,7 +37,7 @@ host, result, and bytes sent and received.
 ## How it is built
 
 ```text
-job container ──> CI guest 192.0.2.66 ──(isolated bridge, no forward)──> host 192.0.2.65:3128
+job container ──> CI guest 192.168.100.66 ──(isolated bridge, no forward)──> host 192.168.100.65:3128
                                                                                 │  ci_package_proxy.py
                                                                                 │  (allowlist, public-address check)
                                                                                 └──> pypi.org / registry.npmjs.org / rubygems.org :443
@@ -82,9 +82,9 @@ Forgejo relay so checkout keeps going direct:
 
 ```yaml
 env:
-  HTTPS_PROXY: "http://192.0.2.65:3128"
-  HTTP_PROXY: "http://192.0.2.65:3128"
-  NO_PROXY: "192.0.2.65"
+  HTTPS_PROXY: "http://192.168.100.65:3128"
+  HTTP_PROXY: "http://192.168.100.65:3128"
+  NO_PROXY: "192.168.100.65"
 ```
 
 pip, uv, npm, yarn and Bundler honour these variables. Jobs still get only
