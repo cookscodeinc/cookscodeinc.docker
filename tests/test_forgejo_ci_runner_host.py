@@ -30,9 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 HOSTPART = ROOT / "tests/hostpart"
 GUEST = {
     "name": "agent-forgejo-ci-runner",
-    "uuid": "03e7b3a3-071a-4df1-b2e3-2613f75aeed4",
-    "host_uuid": "00000000-0000-4000-8000-000000000001",
-    "network_uuid": "6c8011f2-411a-5122-a42f-058a903528a3",
+    "uuid": "0f0f0f0f-1111-4222-8333-444444444444",
+    "host_uuid": "0f0f0f0f-5555-4666-8777-888888888888",
+    "network_uuid": "0f0f0f0f-9999-4aaa-8bbb-cccccccccccc",
     "bridge": "virbr-forgejoci",
     "mac": "52:54:00:00:00:73",
     "host_address": "127.0.0.65",
@@ -337,7 +337,7 @@ def test_another_guest_is_refused(world):
     world.set_state(guest=other)
     run = world.run()
     stopped_at(run, "Refuse a missing, different or busy guest")
-    assert "is missing, is not the guest 03e7b3a3-071a-4df1-b2e3-2613f75aeed4" in run.message()
+    assert "is missing, is not the guest 0f0f0f0f-1111-4222-8333-444444444444" in run.message()
     assert world.installed_units() == []
 
 

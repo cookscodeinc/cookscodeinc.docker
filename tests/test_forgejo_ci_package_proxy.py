@@ -243,7 +243,7 @@ def test_guard_validates_guest_identity_and_network(
     def fake_run(*args: str, data: str | None = None) -> str:
         calls.append(args)
         if "domuuid" in args:
-            return "03e7b3a3-071a-4df1-b2e3-2613f75aeed4\n"
+            return "0f0f0f0f-1111-4222-8333-444444444444\n"
         if "net-dumpxml" in args:
             return xml
         if args[:2] == ("nft", "-j"):
@@ -253,12 +253,12 @@ def test_guard_validates_guest_identity_and_network(
     main = GUARD["main"]
     main.__globals__["run"] = fake_run
     try:
-        assert main(["03e7b3a3-071a-4df1-b2e3-2613f75aeed4", "3128", "apply"]) == 0
+        assert main(["0f0f0f0f-1111-4222-8333-444444444444", "3128", "apply"]) == 0
         assert any(call[:2] == ("nft", "--file") for call in calls)
         with pytest.raises(ValueError, match="UUID"):
             main(["00000000-0000-0000-0000-000000000000", "3128", "apply"])
         xml = xml.replace("<bridge", "<forward mode='nat'/><bridge")
         with pytest.raises(ValueError, match="Unexpected CI network"):
-            main(["03e7b3a3-071a-4df1-b2e3-2613f75aeed4", "3128", "inspect"])
+            main(["0f0f0f0f-1111-4222-8333-444444444444", "3128", "inspect"])
     finally:
         main.__globals__["run"] = GUARD["run"]

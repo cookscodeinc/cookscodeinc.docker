@@ -72,7 +72,7 @@ Enable it standalone with the `ci_package_proxy` entry point:
         tasks_from: ci_package_proxy
       vars:
         forgejo_ci_package_proxy_enabled: true
-        forgejo_ci_package_proxy_guest_uuid: "03e7b3a3-071a-4df1-b2e3-2613f75aeed4"
+        forgejo_ci_package_proxy_guest_uuid: "0f0f0f0f-1111-4222-8333-444444444444"
 ```
 
 ## Using it from a workflow
