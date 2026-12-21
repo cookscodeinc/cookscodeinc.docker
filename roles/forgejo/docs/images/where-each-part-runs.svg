@@ -49,7 +49,7 @@
 <text x="400" y="262" font-size="13" fill="#6B7785" text-anchor="middle">jobs</text>
 <text x="225" y="320" font-size="13" fill="#6B7785">release assets</text>
 <rect x="30" y="560" width="1140" height="90" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
-<text x="46" y="590" font-size="18" font-weight="bold" fill="#1F7F99">Computers on the LAN (servers, workstations)</text>
+<text x="46" y="590" font-size="18" font-weight="bold" fill="#1F7F99">Computers on the LAN (workstations)</text>
 <text x="46" y="618" font-size="15" fill="#2B3A42">read-only: flatpak remote-add http://host.example.invalid:4300/...   proposed: apt via cookscodeinc.utils.repo_add from :4301</text>
 <line x1="215" y1="502" x2="215" y2="558" stroke="#1F7F99" stroke-width="2.5" marker-end="url(#a)"/>
 </svg>
