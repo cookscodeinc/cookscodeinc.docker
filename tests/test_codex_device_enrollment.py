@@ -44,7 +44,7 @@ def test_status_is_safe_and_explicit(
 
 
 def test_existing_subscription_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(M, "login_state", lambda _: "chatgpt")
+    monkeypatch.setattr(M, "login_state", lambda _, **__: "chatgpt")
     run = MagicMock()
     monkeypatch.setattr(M.subprocess, "run", run)
     assert M.enroll("desktop-commander") is False
@@ -52,7 +52,7 @@ def test_existing_subscription_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_other_authentication_is_not_replaced(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(M, "login_state", lambda _: "unsupported")
+    monkeypatch.setattr(M, "login_state", lambda _, **__: "unsupported")
     with pytest.raises(ValueError, match="no replacement"):
         M.enroll("desktop-commander")
 
@@ -61,7 +61,7 @@ def test_owner_consent_uses_terminal_not_result_capture(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     states = iter(["not-enrolled", "chatgpt"])
-    monkeypatch.setattr(M, "login_state", lambda _: next(states))
+    monkeypatch.setattr(M, "login_state", lambda _, **__: next(states))
     terminal = MagicMock()
     terminal.__enter__.return_value = terminal
     monkeypatch.setattr(M, "owner_terminal", MagicMock(return_value=terminal))
@@ -131,3 +131,23 @@ def test_detached_worker_can_write_only_to_explicit_owner_terminal() -> None:
     finally:
         os.close(slave)
         os.close(master)
+
+
+def test_the_account_comes_from_the_task() -> None:
+    args = M.exec_prefix("desktop-commander", user="ops-bot", home="/srv/ops-bot")
+    assert args[args.index("--user") + 1] == "ops-bot"
+    assert "HOME=/srv/ops-bot" in args
+
+
+@pytest.mark.parametrize(
+    ("user", "home"),
+    [
+        ("root", "/root"),
+        ("Bad Name", "/home/x"),
+        ("ops-bot", "relative"),
+        ("ops-bot", "/srv/../etc"),
+    ],
+)
+def test_a_bad_account_is_refused(user: str, home: str) -> None:
+    with pytest.raises(ValueError, match="account"):
+        M.exec_prefix("desktop-commander", user=user, home=home)

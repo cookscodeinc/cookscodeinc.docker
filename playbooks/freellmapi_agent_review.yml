@@ -24,6 +24,8 @@
               - "{{ ansible_playbook_python }}"
               - "-I"
               - "{{ playbook_dir }}/../roles/freellmapi/files/agent_acceptance.py"
+              - "--controller-account"
+              - "{{ freellmapi_controller_account | default('agent') }}"
               - "--install-reviewed-manifest"
               - "--configuration-sha256"
               - "{{ freellmapi_agent_acceptance_configuration_sha256 }}"

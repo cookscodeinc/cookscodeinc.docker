@@ -331,6 +331,7 @@ terms before any inference.
 The optional `cookscodeinc.docker.freellmapi_agent_acceptance` playbook
 runs one fixed arithmetic task through a provider-qualified model selector.
 Run only in the existing trusted, unprivileged controller environment,
+as the account in `freellmapi_controller_account` (default `agent`),
 not inside an independent worker. It never accepts arbitrary prompts,
 executes model output, or authorizes unrestricted workers. It requires the
 dedicated client-profile credential and a controller-owned review manifest
