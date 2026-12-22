@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    live_site - new role: serves one branch of a Forgejo repository on loopback with Docker Compose as a dedicated
+    account with a private data directory, published only through a Cloudflare Tunnel connector started from a token
+    file the owner creates. It never contacts the Cloudflare API, creates a tunnel, changes DNS or stores a token.

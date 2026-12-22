@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Absent, then remove the unit and the unpacked releases. The data directory (people, passwords, mail settings) and
+# the secrets directory (tunnel token) are the owner's and always stay.
+- name: "Stop the tunnel and the site"
+  ansible.builtin.include_tasks: "uninstall.yml"
+
+- name: "Remove the tunnel unit"
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ live_site_tunnel_unit }}"
+    state: "absent"
+  notify: "Reload systemd"
+
+- name: "Find the unpacked releases"
+  ansible.builtin.find:
+    paths: "{{ live_site_state_dir }}"
+    patterns: "release-*"
+    file_type: "directory"
+  register: _live_site_releases
+
+- name: "Remove the unpacked releases"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: "absent"
+  loop: "{{ _live_site_releases.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"

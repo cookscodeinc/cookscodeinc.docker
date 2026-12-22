@@ -1,0 +1,65 @@
+# live_site
+
+Serve one branch of a Forgejo repository on the internet without opening a port: the role runs the repository's
+compose file on loopback as a dedicated account, and a Cloudflare Tunnel connector publishes it. Put Cloudflare
+Access in front of the public host name for sign-in or an allow list.
+
+The role never contacts the Cloudflare API, never creates a tunnel, never changes DNS and never stores a token. You
+create the Access application, the tunnel and its public hostname in the Cloudflare dashboard, and put the tunnel
+token in a root-only file on the host.
+
+## What it does
+
+`live_site_state: present`
+
+1. Installs `cloudflared` from Cloudflare's apt repository and a systemd unit for the connector (not started).
+2. Creates the system account `live_site_user`, the root-only secrets directory `live_site_etc_dir` and the private
+   state and data directories.
+3. Reads the current revision of `live_site_branch` with a restricted read-only Forgejo account and unpacks it into
+   `release-<commit>` (owner-only files).
+4. Writes `live_site_data_files` into the data directory once (never replaced), and waits for the files in
+   `live_site_required_files` that you create yourself (secrets such as a mail password). Until they exist the role
+   stops here and says which are missing.
+5. Runs `live_site_prepare_services` (for example a site build), then `live_site_init_service` once, then
+   `docker compose up --build`, checks `live_site_probe_path` on loopback, and removes older releases.
+6. With `live_site_tunnel_state: started`, checks the token file and starts the connector now and at boot.
+
+`absent` stops the connector, then the compose project. `teardown` also removes the unit and the releases. The data
+directory and the secrets directory always stay.
+
+## The compose file
+
+The repository's `live_site_compose_file` gets these environment variables: `LOCAL_UID`, `LOCAL_GID` (the site
+account), `LIVE_DATA_DIR`, `LIVE_HOST`, `LIVE_PORT`, plus everything in `live_site_environment`. Bind
+`LIVE_DATA_DIR` for private data and publish only on `127.0.0.1:${LIVE_PORT}`. Put one-shot services (a build, a
+first-run setup) under a compose profile so `up` does not start them.
+
+## Example
+
+```yaml
+- name: "Live site"
+  hosts: "web"
+  become: true
+  roles:
+    - role: "cookscodeinc.docker.live_site"
+      vars:
+        live_site_name: "example"
+        live_site_host: "www.example.com"
+        live_site_port: 4103
+        live_site_forgejo_api: "http://127.0.0.1:3000/api/v1/repos/example/site"
+        live_site_forgejo_user: "site-reader"
+        live_site_forgejo_password_file: "/etc/site-reader/password"
+        live_site_prepare_services: ["build"]
+        live_site_tunnel_state: "started"
+```
+
+Then, once:
+
+```bash
+sudo install -m 0600 -o root -g root /dev/null /etc/example-live/tunnel.env
+sudoedit /etc/example-live/tunnel.env   # one line: TUNNEL_TOKEN=<token from the dashboard>
+```
+
+In the dashboard, point the tunnel's public hostname at `http://127.0.0.1:<live_site_port>`.
+
+See `meta/argument_specs.yml` for every option.

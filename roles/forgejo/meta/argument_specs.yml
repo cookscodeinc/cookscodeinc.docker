@@ -615,6 +615,14 @@ argument_specs:
         default: "2m"
         description: >-
           How long running jobs may finish when the runner stops or restarts.
+      forgejo_ci_runner_job_env:
+        type: "dict"
+        default: {}
+        description: >-
+          Environment variables handed to every job (runner.envs), for site values such as Forgejo's URL as jobs
+          reach it, the package proxy or a CLA account map, so workflow files carry no address or account of their
+          own. Names are capitals, digits and underscores; values are strings. Empty: runner.envs is left out of
+          the configuration. A change on an existing runner needs runner.envs in forgejo_ci_runner_change_guard.
       forgejo_ci_runner_log_level:
         type: "str"
         default: "info"
@@ -668,7 +676,7 @@ argument_specs:
         default: []
         description: >-
           Settings an existing runner's configuration may change in this run (names such as
-          runner.capacity, runner.labels, unit, relay). Empty: any change. Anything else that differs
+          runner.capacity, runner.labels, runner.envs, unit, relay). Empty: any change. Anything else that differs
           stops the run before a change (takeover safety).
       forgejo_ci_runner_cleanup:
         type: "bool"
