@@ -34,6 +34,12 @@ forgejo_transport_owner_uid: 1000
 # Native Forgejo Actions (CI). On in production since 2026-12-05; false disables CI.
 forgejo_actions_enabled: true
 forgejo_teardown_confirm: false
+# Going back to an older forgejo_image: true puts back the database copy made before that version was replaced, and
+# loses everything since. Forgejo refuses a newer database otherwise. Unused while the version stays or goes up.
+forgejo_restore_database: false
+# Before a newer version starts on the live database, it migrates a second copy of it in a container without network.
+# When that fails the deployed version is started again and nothing changed.
+forgejo_upgrade_rehearsal: true
 forgejo_initialize: false
 forgejo_admin_reconcile_password: false
 forgejo_admin_username: ""

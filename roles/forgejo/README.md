@@ -42,6 +42,8 @@ and `cookscodeinc.ai`.
 | `forgejo_ssh_port` | int | Host SSH port. | `2322` |
 | `forgejo_actions_enabled` | bool | Native Forgejo Actions (CI); `false` disables CI. | `true` |
 | `forgejo_teardown_confirm` | bool | Required for destructive teardown. | `false` |
+| `forgejo_restore_database` | bool | Going back to an older `forgejo_image`: put back the database copy made before that version was replaced. | `false` |
+| `forgejo_upgrade_rehearsal` | bool | Let a newer version migrate a second copy of the database before it starts on the live one. | `true` |
 | `forgejo_initialize` | bool | Explicit owner-authorized first administrator enrollment. | `false` |
 | `forgejo_admin_reconcile_password` | bool | Explicitly reconcile the sole matching bootstrap administrator. | `false` |
 | `forgejo_admin_username` | str | Expected administrator username. | `""` |
@@ -69,6 +71,9 @@ provisioning and authenticated repository access must be accepted separately;
 health alone does not establish a usable development forge. Actions remain
 explicitly disabled until isolated runners are ready. No GitHub credentials,
 automatic mirrors, host Docker socket, or existing repository data are mounted.
+
+Another `forgejo_image` version is a version change: the role keeps a checked copy of the database first, see
+[Upgrading Forgejo](docs/operations.md#upgrading-forgejo).
 
 `absent` preserves the named volume. `teardown` explicitly destroys managed data;
 back up and verify restoration before using it. No existing GitHub remote is
