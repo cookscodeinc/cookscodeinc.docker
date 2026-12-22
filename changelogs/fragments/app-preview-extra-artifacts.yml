@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    application_preview - each application may list ``extra_artifacts`` (repository, branch, artifact, path):
+    built sites of other repositories, read from the newest successful ``pages.yml`` push run of that branch and
+    unpacked into ``path`` of the build context; a newer run deploys the running revision again.
