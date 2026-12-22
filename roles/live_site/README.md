@@ -16,7 +16,7 @@ token in a root-only file on the host.
 2. Creates the system account `live_site_user`, the root-only secrets directory `live_site_etc_dir` and the private
    state and data directories.
 3. Reads the current revision of `live_site_branch` with a restricted read-only Forgejo account and unpacks it into
-   `release-<commit>` (owner-only files).
+   `release-<commit>` (owner-only files). Then puts each of `live_site_extra_artifacts` into the release (below).
 4. Writes `live_site_data_files` into the data directory once (never replaced), and waits for the files in
    `live_site_required_files` that you create yourself (secrets such as a mail password). Until they exist the role
    stops here and says which are missing.
@@ -26,6 +26,21 @@ token in a root-only file on the host.
 
 `absent` stops the connector, then the compose project. `teardown` also removes the unit and the releases. The data
 directory and the secrets directory always stay.
+
+## Extra artifacts (built sites of other repositories)
+
+`live_site_extra_artifacts` lists built sites to put into the release before it is built, each
+`{repository: OWNER/REPO, branch: BRANCH, artifact: NAME, path: RELATIVE/PATH}`. For each, the role reads the named
+artifact (one `site.zip`, like `pages`) of the newest successful `pages.yml` push run on that branch, with the same
+read-only account (which must be able to read that repository), and unpacks it into `path` of the release
+(`files/extra_artifact.py`: no absolute or parent paths, no links, bounded size). A newer run is fetched on the next
+run of the role even when the source revision is the same; a repository with no such artifact yet is reported and
+left out. At most 10. Example, a portal that serves client websites from `_clients/<name>/`:
+
+```yaml
+live_site_extra_artifacts:
+  - {repository: "example-org/example-site", branch: "develop", artifact: "client-preview", path: "_clients/example-site"}
+```
 
 ## The compose file
 
