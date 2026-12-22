@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preflight: tasks/main.yml includes this before any state, so nothing changes when the inputs are wrong.
+
+# ── PHASE 1: lifecycle state ──────────────────────────────────────────────────
+- name: "Check the lifecycle and tunnel states"
+  ansible.builtin.include_tasks: "01_state.yml"
+
+# ── PHASE 2: site inputs ──────────────────────────────────────────────────────
+- name: "Check the site inputs"
+  ansible.builtin.include_tasks: "02_inputs.yml"

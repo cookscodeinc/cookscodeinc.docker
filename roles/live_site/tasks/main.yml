@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Run the preflight checks"
+  ansible.builtin.include_tasks: "preflight/main.yml"
+
+- name: "Report the live site's names and paths"
+  ansible.builtin.debug:
+    msg:
+      - "Live site {{ live_site_name }} ({{ live_site_state }}, tunnel {{ live_site_tunnel_state }})"
+      - "https://{{ live_site_host }} -> http://127.0.0.1:{{ live_site_port }} ({{ live_site_branch }})"
+      - "Data {{ live_site_data_dir }}; token file {{ live_site_tunnel_env }}"
+  when: live_site_debug | bool
+
+- name: "Start the live site"
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: live_site_state == "present"
+
+- name: "Stop the live site"
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: live_site_state == "absent"
+
+- name: "Stop the live site and remove its unit and releases"
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: live_site_state == "teardown"
