@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require known lifecycle and tunnel states"
+  ansible.builtin.assert:
+    that:
+      - live_site_state in ['present', 'absent', 'teardown']
+      - live_site_tunnel_state in ['started', 'stopped', 'unchanged']
+    fail_msg: >-
+      live_site_state must be present, absent or teardown; live_site_tunnel_state must be started, stopped or
+      unchanged.
