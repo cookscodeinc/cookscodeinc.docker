@@ -1,0 +1,158 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One new guest on its own network, through cookscodeinc.utils: verified cloud image, guarded network, guest. A failed
+# run removes what it made, so the next run starts from nothing. The network is not saved for reboots here: the
+# ci_runner host part does that in the host lifecycle transaction, with the relay and the guard's rules.
+- name: "Read the KVM host's facts (cookscodeinc.utils checks its system and architecture)"
+  ansible.builtin.setup:
+    gather_subset: ["!all"]
+  delegate_to: "{{ forgejo_ci_guest_kvm_host }}"
+
+- name: "Read the free disk space for the guest"
+  ansible.builtin.command:
+    argv: ["df", "--block-size=1G", "--output=size,avail", "{{ __forgejo_ci_guest_storage }}"]
+  register: __forgejo_ci_guest_space
+  changed_when: false
+  delegate_to: "{{ forgejo_ci_guest_kvm_host }}"
+  become: true
+
+- name: "Require enough free disk space after the guest's disk has grown to its full size"
+  ansible.builtin.assert:
+    that:
+      - __left >= (__size * forgejo_ci_guest_host_free_percent | int / 100)
+    fail_msg: >-
+      A {{ forgejo_ci_runner_disk_gib }} GiB disk would leave {{ __left }} of {{ __size }} GiB free on
+      {{ forgejo_ci_guest_kvm_host }}, less than {{ forgejo_ci_guest_host_free_percent }} percent
+      (forgejo_ci_guest_host_free_percent).
+    quiet: true
+  vars:
+    __size: "{{ __forgejo_ci_guest_space.stdout_lines[-1].split()[0] | int }}"
+    __left: "{{ __forgejo_ci_guest_space.stdout_lines[-1].split()[1] | int - forgejo_ci_runner_disk_gib | int }}"
+
+- name: "Create the private identity directory on the controller"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "directory"
+    mode: "0700"
+  loop:
+    - "{{ __forgejo_ci_guest_identity_dir | dirname }}"
+    - "{{ __forgejo_ci_guest_identity_dir }}"
+  delegate_to: "localhost"
+  become: false
+
+# The guest starts with only the managed key (entry point ci_guest_identity), so it never needs a bootstrap.
+- name: "Generate the guest's managed administrator key"
+  ansible.builtin.include_tasks: "ci_guest_identity/keygen.yml"
+  vars:
+    __forgejo_ci_guest_identity_keygen_path: "{{ __forgejo_ci_guest_identity_key }}"
+
+- name: "Read its public key"
+  ansible.builtin.include_tasks: "ci_guest_identity/public_lines.yml"
+  vars:
+    __forgejo_ci_guest_identity_public_keys: ["{{ __forgejo_ci_guest_identity_key }}"]
+
+- name: "Remember the public key without its comment"
+  ansible.builtin.set_fact:
+    __forgejo_ci_guest_public_key: "{{ __forgejo_ci_guest_identity_public_lines[0].split()[:2] | join(' ') }}"
+
+# A host key pinned for an earlier guest of this name is not the new guest's.
+- name: "Forget the host key of an earlier guest"
+  ansible.builtin.file:
+    path: "{{ __forgejo_ci_guest_identity_known_hosts }}"
+    state: "absent"
+  delegate_to: "localhost"
+  become: false
+
+- name: "Remove what an interrupted earlier run left"
+  ansible.builtin.include_tasks: "ci_guest/remove_unfinished.yml"
+
+- name: "Create the network and the guest"
+  block:
+    - name: "Prepare the verified Ubuntu cloud image"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.cloud_image"
+        apply:
+          delegate_to: "{{ forgejo_ci_guest_kvm_host }}"
+      vars:
+        cloud_image_state: "present"
+        cloud_image_ubuntu_version: "{{ forgejo_ci_guest_ubuntu_version }}"
+        cloud_image_release: "{{ forgejo_ci_guest_image_release | string }}"
+        cloud_image_sha256: "{{ forgejo_ci_guest_image_sha256 }}"
+
+    - name: "Create the guest's own network, guard first"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_network"
+        apply:
+          delegate_to: "{{ forgejo_ci_guest_kvm_host }}"
+      vars:
+        libvirt_network_state: "present"
+        libvirt_network_create_approved: true
+        libvirt_network_guard_scope: "bridge"
+        libvirt_network_name: "{{ forgejo_ci_runner_guest_name }}"
+        libvirt_network_uuid: "{{ forgejo_ci_runner_network_uuid }}"
+        libvirt_network_bridge: "{{ forgejo_ci_runner_bridge }}"
+        libvirt_network_subnet: "{{ forgejo_ci_runner_subnet }}"
+        libvirt_network_mac: "{{ forgejo_ci_runner_mac }}"
+
+    - name: "Disable IPv6 on the new bridge"
+      ansible.builtin.command:
+        argv: ["sysctl", "-q", "-w", "net.ipv6.conf.{{ forgejo_ci_runner_bridge }}.disable_ipv6=1"]
+      changed_when: true
+      delegate_to: "{{ forgejo_ci_guest_kvm_host }}"
+      become: true
+
+    - name: "Require the address the settings give the guest"
+      ansible.builtin.assert:
+        that:
+          - libvirt_network_verified.addresses.guest == forgejo_ci_runner_guest_address
+        fail_msg: >-
+          The guest gets {{ libvirt_network_verified.addresses.guest }} (the second address of
+          {{ forgejo_ci_runner_subnet }}); forgejo_ci_runner_guest_address says {{ forgejo_ci_runner_guest_address }}.
+        quiet: true
+
+    - name: "Create the guest"
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+        apply:
+          delegate_to: "{{ forgejo_ci_guest_kvm_host }}"
+      vars:
+        libvirt_guest_state: "present"
+        libvirt_guest_create_approved: true
+        libvirt_guest_os: "ubuntu"
+        libvirt_guest_ubuntu_version: "{{ forgejo_ci_guest_ubuntu_version }}"
+        libvirt_guest_name: "{{ forgejo_ci_runner_guest_name }}"
+        libvirt_guest_uuid: "{{ forgejo_ci_runner_guest_uuid }}"
+        libvirt_guest_network: "{{ forgejo_ci_runner_guest_name }}"
+        libvirt_guest_image_path: "{{ cloud_image_verified_path }}"
+        libvirt_guest_image_sha256: "{{ cloud_image_verified_sha256 }}"
+        libvirt_guest_ssh_public_key: "{{ __forgejo_ci_guest_public_key }}"
+        libvirt_guest_vcpus: "{{ forgejo_ci_runner_vcpus }}"
+        libvirt_guest_memory_mib: "{{ forgejo_ci_runner_memory_mib }}"
+        libvirt_guest_disk_gib: "{{ forgejo_ci_runner_disk_gib }}"
+        libvirt_guest_stop_on_reboot: true
+
+  rescue:
+    - name: "Remove the unfinished guest's network, guard and disk"
+      ansible.builtin.include_tasks: "ci_guest/remove_unfinished.yml"
+
+    - name: "Stop: the guest was not created"
+      ansible.builtin.fail:
+        msg: >-
+          Creating {{ forgejo_ci_runner_guest_name }} failed at "{{ ansible_failed_task.name | default('?') }}":
+          {{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('no message'), true) }}
+          What this run had made was removed; run it again once the cause is fixed.
+
+- name: "Wait for the guest to answer on SSH"
+  ansible.builtin.wait_for:
+    host: "{{ forgejo_ci_runner_guest_address }}"
+    port: 22
+    timeout: "{{ forgejo_ci_runner_boot_timeout }}"
+  delegate_to: "{{ forgejo_ci_guest_kvm_host }}"
+
+- name: "Report the new guest"
+  ansible.builtin.debug:
+    msg: >-
+      {{ forgejo_ci_runner_guest_name }} runs on {{ forgejo_ci_guest_kvm_host }} ({{ forgejo_ci_runner_vcpus }} vCPUs,
+      {{ forgejo_ci_runner_memory_mib }} MiB, {{ forgejo_ci_runner_disk_gib }} GiB disk). Run the ci_runner host part
+      next: it adds the relay and keeps the guest across host reboots.

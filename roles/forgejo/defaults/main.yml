@@ -238,6 +238,23 @@ forgejo_ci_runner_render_connection:
   uuid: "00000000-0000-0000-0000-000000000000"
   token: "render-placeholder"
 
+# ci_guest entry point: create the guest the ci_runner settings above describe (docs/ci_guest.md).
+# The inventory name of the libvirt host the guest runs on. The entry point runs against the guest's own name.
+forgejo_ci_guest_kvm_host: ""
+# Create the guest when it does not exist. false: a missing guest stops the run.
+forgejo_ci_guest_create_approved: false
+# The Ubuntu cloud image the guest starts from: release (YYYYMMDD) and SHA-256 from
+# https://cloud-images.ubuntu.com/releases/, checked against Ubuntu's signed list.
+forgejo_ci_guest_ubuntu_version: "22.04"
+forgejo_ci_guest_image_release: ""
+forgejo_ci_guest_image_sha256: ""
+# Percent of the KVM host's image storage that must stay free once the guest's disk has grown to its full size.
+forgejo_ci_guest_host_free_percent: 15
+# ci_guest/engine: packages of the container engine, and the proxy they come through (http://<address>:<port>; empty: the
+# guest reaches its package archive itself).
+forgejo_ci_guest_engine_packages: ["docker.io"]
+forgejo_ci_guest_package_proxy: ""
+
 # ci_image entry point (moved from cookscodeinc.ai.ci_image).
 # ---------------------------------------------------------------------------
 # Lifecycle
@@ -264,6 +281,16 @@ forgejo_ci_image_state: "present"
 #   state         optional present|absent|teardown (default present); lets an image be retired from the list.
 # ---------------------------------------------------------------------------
 forgejo_ci_image_images: []
+
+# Tags of the list this guest leaves out (treated as absent here), for a guest whose runners need only some of them.
+forgejo_ci_image_exclude: []
+
+# A second CI guest: the inventory name of the guest whose images are copied here instead of being built or imported
+# again. Both guests must be connected first (ci_guest_identity/connect). An image that guest does not have is built
+# here as usual. Empty: nothing is copied.
+forgejo_ci_image_copy_from: ""
+# Images outside the list to copy as well, for example the image a runner label names. Never removed by the cleanup.
+forgejo_ci_image_copy_extra: []
 
 # Commands every CI image must provide for the standard native CI workflow (python3 for the egress check, git for
 # the checkout, make for `make CI=1 install/test`, useradd and runuser for the unprivileged test account). Each one

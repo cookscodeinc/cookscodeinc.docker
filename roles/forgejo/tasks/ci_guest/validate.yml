@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require the new guest's settings"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_guest_kvm_host | length > 0
+      - forgejo_ci_guest_kvm_host != inventory_hostname
+      - forgejo_ci_guest_create_approved is boolean
+      - forgejo_ci_guest_ubuntu_version in ["22.04", "24.04"]
+      - forgejo_ci_guest_image_release | string is match("^[0-9]{8}$")
+      - forgejo_ci_guest_image_sha256 is match("^[0-9a-f]{64}$")
+      - forgejo_ci_guest_host_free_percent | int >= 0 and forgejo_ci_guest_host_free_percent | int <= 90
+      - forgejo_ci_runner_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - forgejo_ci_runner_guest_uuid is match(__uuid)
+      - forgejo_ci_runner_network_uuid is match(__uuid)
+      - forgejo_ci_runner_guest_uuid != forgejo_ci_runner_network_uuid
+      - forgejo_ci_runner_bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
+      - forgejo_ci_runner_subnet is match("^[0-9.]+/28$")
+      - forgejo_ci_runner_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
+      - forgejo_ci_runner_guest_address is match("^[0-9]+([.][0-9]+){3}$")
+      - forgejo_ci_runner_vcpus | int > 0
+      - forgejo_ci_runner_memory_mib | int > 0
+      - forgejo_ci_runner_disk_gib | int > 0
+    fail_msg: >-
+      Set forgejo_ci_guest_kvm_host (an inventory host other than the guest), the Ubuntu cloud image's release
+      (YYYYMMDD) and SHA-256, and the guest's ci_runner settings: name (agent-...), a guest and a network UUID chosen
+      for it, bridge (virbr-..., at most 15 characters), private /28, MAC, address, vCPUs, memory and disk size.
+    quiet: true
+  vars:
+    __uuid: "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"

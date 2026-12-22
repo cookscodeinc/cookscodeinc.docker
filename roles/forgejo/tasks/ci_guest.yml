@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs against the CI guest's inventory name, before the guest exists: every host step is delegated to the KVM host
+# (forgejo_ci_guest_kvm_host, become) and the key steps to the controller. The guest's name, UUIDs, network, addresses
+# and size are the ci_runner settings, so both entry points describe the same guest.
+- name: "Check the settings of the new guest"
+  ansible.builtin.include_tasks: "ci_guest/validate.yml"
+
+- name: "Look for the guest on the KVM host"
+  ansible.builtin.command:
+    argv: ["virsh", "-r", "-c", "{{ forgejo_ci_runner_libvirt_uri }}", "domuuid", "{{ forgejo_ci_runner_guest_name }}"]
+  environment:
+    LC_ALL: "C"
+  register: __forgejo_ci_guest_domain
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    __forgejo_ci_guest_domain.rc != 0
+    and "failed to get domain" not in (__forgejo_ci_guest_domain.stderr | default("") | lower)
+  delegate_to: "{{ forgejo_ci_guest_kvm_host }}"
+  become: true
+
+- name: "Refuse a different guest that already has the name"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_ci_guest_domain.rc != 0 or __forgejo_ci_guest_domain.stdout | trim == forgejo_ci_runner_guest_uuid
+    fail_msg: >-
+      {{ forgejo_ci_runner_guest_name }} exists on {{ forgejo_ci_guest_kvm_host }} with the UUID
+      {{ __forgejo_ci_guest_domain.stdout | default('') | trim }}, not {{ forgejo_ci_runner_guest_uuid }}. This entry
+      point never replaces a guest.
+    quiet: true
+
+- name: "Create the missing guest"
+  when: __forgejo_ci_guest_domain.rc != 0
+  block:
+    - name: "Require the approval to create it"
+      ansible.builtin.assert:
+        that:
+          - forgejo_ci_guest_create_approved | bool
+        fail_msg: >-
+          {{ forgejo_ci_runner_guest_name }} does not exist on {{ forgejo_ci_guest_kvm_host }}. Set
+          forgejo_ci_guest_create_approved to true to create it.
+        quiet: true
+
+    - name: "Create it"
+      ansible.builtin.include_tasks: "ci_guest/create.yml"
+      when: not ansible_check_mode
