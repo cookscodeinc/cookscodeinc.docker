@@ -20,15 +20,18 @@
       - forgejo_ci_runner_admin_user | length > 0
       - forgejo_ci_runner_admin_email | length > 0
       - forgejo_ci_runner_change_guard | difference(__guard_keys) | length == 0
+      - forgejo_ci_runner_job_env is mapping
+      - forgejo_ci_runner_job_env.keys() | reject("match", "^[A-Z_][A-Z0-9_]*$") | list | length == 0
+      - forgejo_ci_runner_job_env.values() | reject("string") | list | length == 0
     fail_msg: >-
       List at least one runner (forgejo_ci_runner_runners), a capacity of at least 1, the server URL the guest uses
       (ending in /), labels as name or name:scheme://image, the runner account, an absolute binary path (checksum
-      sha256:<hex>), the Forgejo host, URL and administrator CLI and account. forgejo_ci_runner_change_guard may
-      only list {{ __guard_keys | join(', ') }}.
+      sha256:<hex>), the Forgejo host, URL and administrator CLI and account, and job environment names in capitals
+      with string values. forgejo_ci_runner_change_guard may only list {{ __guard_keys | join(', ') }}.
     quiet: true
   vars:
-    __guard_keys: ["runner.capacity", "runner.labels", "runner.timeout", "runner.shutdown_timeout", "log.level",
-                   "server.connections", "unit", "relay"]
+    __guard_keys: ["runner.capacity", "runner.labels", "runner.timeout", "runner.shutdown_timeout", "runner.envs",
+                   "log.level", "server.connections", "unit", "relay"]
 
 - name: "Start a fresh plan"
   ansible.builtin.set_fact:

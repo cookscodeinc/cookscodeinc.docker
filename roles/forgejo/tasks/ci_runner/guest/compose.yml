@@ -26,6 +26,14 @@
               'token': __forgejo_ci_runner_connection.token}} }}
   no_log: true
 
+# Left out when empty, so a runner without job settings keeps its configuration byte for byte.
+- name: "Add the job environment to {{ __runner.name }}'s configuration"
+  ansible.builtin.set_fact:
+    __forgejo_ci_runner_config: >-
+      {{ __forgejo_ci_runner_config | combine({'runner': {'envs': forgejo_ci_runner_job_env}}, recursive=True) }}
+  when: forgejo_ci_runner_job_env | length > 0
+  no_log: true
+
 # Names only, never values (the connection holds the runner's token).
 - name: "List the changed settings of {{ __runner.name }}"
   ansible.builtin.set_fact:

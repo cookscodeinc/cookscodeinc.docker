@@ -224,6 +224,34 @@ def test_change_listing_names_only_the_capacity(tmp_path: Path) -> None:
     assert json.loads(report.read_text()) == []
 
 
+def test_job_env_adds_runner_envs_and_is_listed_as_a_change(tmp_path: Path) -> None:
+    """forgejo_ci_runner_job_env lands in runner.envs only, and an existing runner reports it as runner.envs."""
+    setup(tmp_path)
+    live = json.loads((render(tmp_path, 1) / "example-ci-runner.json").read_text())
+    assert "envs" not in live["runner"]
+    env = {"COOKSCODEINC_FORGEJO_URL": "http://192.0.2.65:13300", "COOKSCODEINC_CLA_ACCOUNTS": '{"allowlist": []}'}
+    report = tmp_path / "changes.json"
+    config = tmp_path / "config.json"
+    tasks = [
+        {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_runner/render"},
+         "vars": {"forgejo_ci_runner_part": "guest", "forgejo_ci_runner_render_dir": str(tmp_path)}},
+        {"ansible.builtin.set_fact": {"__forgejo_ci_runner_live_config": live,
+                                      "__runner": "{{ __forgejo_ci_runner_plan[0] }}"}},
+        {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo",
+                                          "tasks_from": "ci_runner/guest/compose.yml"}},
+        {"ansible.builtin.copy": {"dest": str(report), "content": "{{ __forgejo_ci_runner_changes | to_json }}",
+                                  "mode": "0600"}},
+        {"ansible.builtin.copy": {"dest": str(config), "mode": "0600",
+                                  "content": "{{ __forgejo_ci_runner_config.runner | to_json }}"}},
+    ]
+    text = yaml.safe_dump([{"hosts": "localhost", "gather_facts": False, "tasks": tasks}])
+    playbook(tmp_path, "envs", text, dict(role_vars(1), forgejo_ci_runner_job_env=env))
+    assert json.loads(report.read_text()) == ["runner.envs"]
+    runner = json.loads(config.read_text())
+    assert runner["envs"] == env
+    assert {k: v for k, v in runner.items() if k != "envs"} == live["runner"]
+
+
 def test_relay_guard_helper_is_parameterized() -> None:
     """The helper carries no host, bridge, address or port of its own and refuses bad usage."""
     text = (ROLE / "files/ci_runner/relay_guard.py").read_text(encoding="utf-8")

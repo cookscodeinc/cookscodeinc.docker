@@ -199,6 +199,9 @@ forgejo_ci_runner_connection: "forgejo"
 forgejo_ci_runner_timeout: "3h"
 forgejo_ci_runner_shutdown_timeout: "2m"
 forgejo_ci_runner_log_level: "info"
+# Environment for every job (runner.envs): site values such as Forgejo's URL as jobs reach it, so workflow files
+# carry no address or account of their own. Names in capitals; values are strings. Empty: the key is left out.
+forgejo_ci_runner_job_env: {}
 forgejo_ci_runner_user: "forgejo-runner"
 forgejo_ci_runner_group: "forgejo-runner"
 forgejo_ci_runner_container_group: "docker"
