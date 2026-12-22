@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    live_site - ``live_site_extra_artifacts`` (repository, branch, artifact, path): built sites of other
+    repositories, read from the newest successful ``pages.yml`` push run of that branch and unpacked into ``path``
+    of the release before it is built.
