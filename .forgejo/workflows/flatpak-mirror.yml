@@ -52,7 +52,7 @@ jobs:
           git init -q src
           cd src
           git fetch -q --no-tags --depth=1 \
-            "http://192.0.2.65:13300/${REPOSITORY}.git" "refs/heads/${SOURCE_REF}"
+            "${COOKSCODEINC_FORGEJO_URL}/${REPOSITORY}.git" "refs/heads/${SOURCE_REF}"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_SHA"
           git checkout -q --detach FETCH_HEAD
           git log -1 --format='checked out %H'
@@ -63,8 +63,8 @@ jobs:
           # flatpak --user finds the GNOME 50 SDK and Platform installed for the image's user "build".
           HOME: "/build"
           XDG_CACHE_HOME: "/root/.cache"
-          NO_PROXY: "localhost,127.0.0.1,::1,192.0.2.65"
-          no_proxy: "localhost,127.0.0.1,::1,192.0.2.65"
+          NO_PROXY: "${{ env.COOKSCODEINC_CI_NO_PROXY }}"
+          no_proxy: "${{ env.COOKSCODEINC_CI_NO_PROXY }}"
         run: |
           set -euo pipefail
           python3 --version
