@@ -84,3 +84,36 @@
     path: "{{ _live_site_release }}/{{ live_site_compose_file }}"
   register: _live_site_compose
   failed_when: not _live_site_compose.stat.exists
+
+# Built sites of other repositories (live_site_extra_artifacts), put into the release before the prepare services
+# and the image build. Each run fetches the newest run's artifact again when it changed; the source revision may
+# stay the same.
+- name: "Put each extra artifact into the release"
+  ansible.builtin.script:
+    cmd: >-
+      extra_artifact.py
+      --forgejo {{ live_site_forgejo_api | regex_replace('/api/v1/repos/.*$', '') | quote }}
+      --user {{ live_site_forgejo_user | quote }}
+      --password-file {{ live_site_forgejo_password_file | quote }}
+      --repository {{ live_site_extra.repository | quote }}
+      --branch {{ live_site_extra.branch | quote }}
+      --artifact {{ live_site_extra.artifact | quote }}
+      --dest {{ (_live_site_release ~ '/' ~ live_site_extra.path) | quote }}
+      --owner {{ _live_site_account.uid }}:{{ _live_site_account.group }}
+    executable: "/usr/bin/python3"
+  loop: "{{ live_site_extra_artifacts }}"
+  loop_control:
+    loop_var: "live_site_extra"
+    label: "{{ live_site_extra.repository }} {{ live_site_extra.artifact }} -> {{ live_site_extra.path }}"
+  register: _live_site_extra
+  changed_when: (_live_site_extra.stdout | from_json).changed
+
+- name: "Report extra artifacts that are not there yet"
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.live_site_extra.repository }} ({{ item.live_site_extra.branch }}):
+      {{ (item.stdout | from_json).reason }}; the release has no {{ item.live_site_extra.path }} from it this time.
+  loop: "{{ _live_site_extra.results | default([]) }}"
+  loop_control:
+    label: "{{ item.live_site_extra.path }}"
+  when: not (item.stdout | from_json).changed and (item.stdout | from_json).reason != 'already the newest run'
