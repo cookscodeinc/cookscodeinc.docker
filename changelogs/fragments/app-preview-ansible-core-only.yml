@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    application_preview - the check of the extra artifact repositories uses only filters of ``ansible.builtin``.
+    It needed ``community.general``, so a boot-time recovery release, which carries only the cookscodeinc
+    collections, stopped there with ``No filter named 'community.general.dict_kv'``.
