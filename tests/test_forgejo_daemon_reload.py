@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Every role in the collection reloads systemd only when a unit file changed.
 
-On server1 a daemon-reload stalled PID 1 for about 45 s; D-Bus dropped its connection, systemd lost
+On the Forgejo host a daemon-reload stalled PID 1 for about 45 s; D-Bus dropped its connection, systemd lost
 track of logind and stopped it, and the owner's desktop session ended (manual run, 2026-12-08). A run that
 changes no unit must therefore never reload systemd: every daemon_reload in a task is either templated on a
 registered change, or the task runs only `when:` something changed. Handlers run only on a change.

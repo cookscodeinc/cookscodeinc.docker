@@ -26,7 +26,7 @@ Always look at `--dry-run` first: it prints every action and changes nothing.
 ```sh
 python3 roles/forgejo/files/github_publish.py cookscodeinc/cookscodeinc.docker --dry-run
 python3 roles/forgejo/files/github_publish.py cookscodeinc/cookscodeinc.docker
-python3 roles/forgejo/files/github_publish.py jcook3701/example-diagrams --branch develop
+python3 roles/forgejo/files/github_publish.py example-owner/example-repo --branch develop
 ```
 
 One-time setup to publish yourself (no sudo):
@@ -176,8 +176,8 @@ forgejo_github_sync_repositories:
   - forgejo: "cookscodeinc/cookscodeinc.docker"
     github: "cookscodeinc/cookscodeinc.docker"
     deploy_key: "{{ vault_github_sync_keys['cookscodeinc.docker'] }}"
-  - forgejo: "jcook3701/example_emacs_config"
-    github: "jcook3701/example_emacs_config"
+  - forgejo: "example-owner/example-config"
+    github: "example-owner/example-config"
     deploy_key: "{{ vault_github_sync_keys['example_emacs_config'] }}"
     publish:
       - "main"

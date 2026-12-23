@@ -24,16 +24,16 @@ RELAY = {
     "name": "agent_mcp_test",
     "bridge": "virbr-mcptest",
     "guard_table": "cookscodeinc_agent_guard_virbr_mcptest",
-    "listen_address": "192.0.2.33",
-    "client": "192.0.2.34/32",
+    "listen_address": "192.168.100.33",
+    "client": "192.168.100.34/32",
     "port": 13300,
 }
 ARGS = [
     "agent_mcp_test",
     "cookscodeinc_agent_guard_virbr_mcptest",
     "virbr-mcptest",
-    "192.0.2.33",
-    "192.0.2.34",
+    "192.168.100.33",
+    "192.168.100.34",
     "13300",
 ]
 DROPS = 'iifname "virbr-mcptest" drop\noifname "virbr-mcptest" drop\n'
@@ -70,7 +70,7 @@ def test_the_guard_adds_exactly_two_tagged_rules_and_nothing_on_a_repeat(monkeyp
     inserts = [call for call in nft.calls if call[:3] == ("nft", "insert", "rule")]
     assert len(inserts) == 2
     request = " ".join(inserts[0])
-    assert 'iifname "virbr-mcptest" ip saddr 192.0.2.34 ip daddr 192.0.2.33 tcp dport 13300' in request
+    assert 'iifname "virbr-mcptest" ip saddr 192.168.100.34 ip daddr 192.168.100.33 tcp dport 13300' in request
     assert request.endswith('comment "guest-relay-agent_mcp_test-request"')
     assert " ".join(inserts[1]).endswith('comment "guest-relay-agent_mcp_test-reply"')
     assert GUARD.main([*ARGS, "apply"])["changed"] is False
@@ -93,7 +93,7 @@ def test_the_guard_refuses_a_table_without_the_bridge_drop_rules(monkeypatch: py
 
 @pytest.mark.parametrize(
     ("position", "value"),
-    [(0, "Bad Name"), (1, "filter"), (2, "eth0"), (3, "not-an-address"), (4, "192.0.2.0/24"), (5, "80")],
+    [(0, "Bad Name"), (1, "filter"), (2, "eth0"), (3, "not-an-address"), (4, "192.168.100.0/24"), (5, "80")],
 )
 def test_the_guard_checks_every_argument(monkeypatch: pytest.MonkeyPatch, position: int, value: str) -> None:
     monkeypatch.setattr(GUARD, "run", Nft())
@@ -121,13 +121,13 @@ def render(name: str, **more: Any) -> str:
 
 def test_the_listener_is_bound_to_the_bridge_and_the_backend_reaches_only_loopback() -> None:
     socket = render("relay.socket.j2")
-    assert "ListenStream=192.0.2.33:13300" in socket
+    assert "ListenStream=192.168.100.33:13300" in socket
     assert "BindToDevice=virbr-mcptest" in socket
     assert "[Install]" not in socket  # started by the role and the boot service, once the bridge exists
     service = render("relay.service.j2")
     assert "ExecStart=/lib/systemd/systemd-socket-proxyd 127.0.0.1:3300" in service
     assert "IPAddressDeny=any" in service
-    assert "IPAddressAllow=127.0.0.1/32 192.0.2.34/32" in service
+    assert "IPAddressAllow=127.0.0.1/32 192.168.100.34/32" in service
     for line in ("DynamicUser=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectHome=yes"):
         assert line in service
 
@@ -146,8 +146,8 @@ def test_the_boot_services_re_add_the_rules_and_wait_for_the_bridge() -> None:
     assert "After=cookscodeinc-agent-guards.service" in guards
     assert guards.count("ExecStart=") == 1
     assert (
-        "guest_relay_guard.py agent_mcp_test cookscodeinc_agent_guard_virbr_mcptest virbr-mcptest 192.0.2.33 "
-        "192.0.2.34 13300 apply" in guards
+        "guest_relay_guard.py agent_mcp_test cookscodeinc_agent_guard_virbr_mcptest virbr-mcptest 192.168.100.33 "
+        "192.168.100.34 13300 apply" in guards
     )
     listeners = render("listeners.service.j2")
     assert "After=libvirtd.service" in listeners

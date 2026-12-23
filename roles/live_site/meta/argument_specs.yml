@@ -74,6 +74,31 @@ argument_specs:
         type: "dict"
         default: {}
         description: "Extra non-secret environment for compose."
+      live_site_extra_artifacts:
+        type: "list"
+        elements: "dict"
+        default: []
+        description:
+          - "Built sites of other repositories put into the release: {repository, branch, artifact, path}."
+          - "Each is the named artifact (one site.zip) of the newest successful pages.yml push run on that branch,"
+          - "read with live_site_forgejo_user and unpacked into path (relative, outside _site) of the release."
+        options:
+          repository:
+            type: "str"
+            required: true
+            description: "OWNER/REPOSITORY on the same Forgejo."
+          branch:
+            type: "str"
+            required: true
+            description: "Branch whose newest successful pages.yml push run is used."
+          artifact:
+            type: "str"
+            required: true
+            description: "Artifact name (lower-case letters, digits and dashes)."
+          path:
+            type: "str"
+            required: true
+            description: "Relative path in the release to unpack into, for example _clients/example-site."
       live_site_data_files:
         type: "list"
         elements: "dict"

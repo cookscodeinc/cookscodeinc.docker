@@ -52,7 +52,7 @@ def network_addresses() -> tuple[str, str]:
     assert elem is not None
     addr = ipaddress.IPv4Interface(f"{elem.get('address')}/{elem.get('prefix')}")
     require(
-        addr.network.subnet_of(ipaddress.IPv4Network("192.0.2.0/24"))
+        addr.network.is_private
         and addr.network.prefixlen == 28
         and addr.ip == addr.network.network_address + 1,
         "Unexpected CIDR",
