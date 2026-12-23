@@ -17,6 +17,8 @@
       - "{{ lookup('ansible.builtin.file', role_path + '/files/initialize.py') }}"
       - "{{ forgejo_directory.base }}"
       - "{{ forgejo_http_port | string }}"
+      # The account table is read from the command line of exactly the deployed version.
+      - "{{ forgejo_image | regex_search(__forgejo_version_pattern) }}"
     stdin: >-
       {{ {"username": forgejo_admin_username, "email": forgejo_admin_email,
           "password": forgejo_admin_password,
@@ -59,7 +61,7 @@
       - "Enrollment failed: Local deployment or transport operation failed"
       - "Enrollment failed: New administrator password update failed"
       - "Enrollment failed: Require a single-line password of at least 8 characters"
-      - "Enrollment failed: Require managed project directory and local port"
+      - "Enrollment failed: Require managed project directory, local port and exact version"
       - "Enrollment failed: Unexpected account state after native enrollment"
       - "Enrollment failed: Unexpected administrative endpoint"
       - "Enrollment failed: Unexpected administrator identity"

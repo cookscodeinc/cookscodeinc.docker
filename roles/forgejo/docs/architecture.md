@@ -37,6 +37,7 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | Entry point | What it manages | Installs on the host | Guide |
 | --- | --- | --- | --- |
 | `main` | The Forgejo server (Docker Compose, SQLite, rootless image) | Compose project in `/opt/forgejo` (service `web`, data volume) | [README](../README.md) |
+| `server` | The Forgejo server alone, with none of `main`'s optional parts; also a version change | as `main` | [operations.md](operations.md#upgrading-forgejo) |
 | `initialize` | Creates or verifies the authorized local administrator | — | [README](../README.md) |
 | `transport` | Forgejo on a Unix socket, the proxy group and the loopback front | socket directory, `cookscodeinc-forgejo-http` | [transport.md](transport.md) |
 | `integration_policy` | Protected `main`, `develop` and `cla-signatures` branches with required checks | Forgejo settings only | [integration_policy.md](integration_policy.md) |

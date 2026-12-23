@@ -114,7 +114,7 @@ def test_role_credentials_are_namespaced_and_secret_safe() -> None:
 def test_account_entries_do_not_invoke_docker_installation() -> None:
     metadata = yaml.safe_load((ROLE / "meta/main.yml").read_text())
     assert metadata["dependencies"] == []
-    installation = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    installation = yaml.safe_load((ROLE / "tasks/server.yml").read_text())
     assert any(
         task.get("ansible.builtin.include_role", {}).get("name")
         == "cookscodeinc.pkgs.docker_ce"
@@ -153,6 +153,7 @@ def test_initializer_reports_only_safe_failure(
             str(ROLE / "files/initialize.py"),
             "/never-touch-this-fixture-path",
             "3300",
+            "15.0.12",
         ],
         input=json.dumps(data),
         capture_output=True,

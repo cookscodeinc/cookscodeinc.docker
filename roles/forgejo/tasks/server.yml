@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The Forgejo server only: its Compose stack, its data volume and (forgejo_http_transport: unix) its private socket.
+# main runs this first and then keeps or removes the optional parts. Use this entry point (tasks_from: server) to
+# deploy or upgrade the server on a host whose other parts are kept by their own entry points.
+- name: Validate Forgejo deployment settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_bind_ip == '127.0.0.1'
+      - forgejo_hostname == '127.0.0.1'
+      - forgejo_external_url == ('http://127.0.0.1:' ~ (forgejo_http_port | string) ~ '/')
+      - forgejo_http_port | int >= 1024 and forgejo_http_port | int <= 65535
+      - forgejo_ssh_port | int >= 1024 and forgejo_ssh_port | int <= 65535
+      - forgejo_http_port | int != forgejo_ssh_port | int
+      - forgejo_image is match('^(codeberg.org|data.forgejo.org)/forgejo/forgejo:[0-9]+[.][0-9]+[.][0-9]+-rootless$')
+  no_log: true
+
+- name: Ensure the Docker runtime for a new or existing deployment
+  ansible.builtin.include_role:
+    name: "cookscodeinc.pkgs.docker_ce"
+    apply:
+      become: true
+
+- name: "Keep a copy of the database before another Forgejo version replaces the deployed one"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/state/version_change.yml"
+  when: not ansible_check_mode
+
+- name: Configure Forgejo
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/main.yml"
+
+- name: Keep the Unix-socket backend and its loopback front before the container starts
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/transport.yml"
+  vars:
+    forgejo_transport_state: "present"
+    __forgejo_transport_skip_accept: true
+  when: forgejo_http_transport == "unix"
+
+- name: Deploy Forgejo with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ forgejo_directory.base }}"
+    container_engine_platform_type: "{{ forgejo_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ forgejo_pull_images }}"
+  become: true
+  no_log: true
+
+- name: Wait for local Forgejo health
+  ansible.builtin.uri:
+    url: "{{ forgejo_external_url }}api/healthz"
+    status_code: 200
+    use_proxy: false
+    return_content: false
+  register: forgejo_health
+  until: forgejo_health.status | default(0) == 200
+  retries: 60
+  delay: 3
+  changed_when: false
+
+- name: "Read the version that answers after a version change"
+  ansible.builtin.command:
+    argv: ["docker", "compose", "exec", "-T", "web", "forgejo", "--version"]
+    chdir: "{{ forgejo_directory.base }}"
+  register: __forgejo_running_version
+  changed_when: false
+  become: true
+  when: __forgejo_version_changes | bool
+
+- name: "Require the wanted version to be the one that runs"
+  ansible.builtin.assert:
+    that: (__forgejo_running_version.stdout | regex_search(__forgejo_version_pattern)) == __forgejo_wanted_version
+    fail_msg: >-
+      Forgejo {{ __forgejo_wanted_version }} was deployed, but the container runs: {{ __forgejo_running_version.stdout }}
+      (does {{ forgejo_directory.base }}/compose.override.yml name another image?)
+    quiet: true
+  when: __forgejo_version_changes | bool

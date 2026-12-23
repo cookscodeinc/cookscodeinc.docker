@@ -3,9 +3,16 @@
 ---
 forgejo_directory:
   base: "{{ forgejo_base_dir | default('/opt/forgejo') }}"
+  database_copies: "{{ forgejo_base_dir | default('/opt/forgejo') }}/database-copies"
 forgejo_file:
   compose: "{{ forgejo_directory.base }}/compose.yml"
   marker: "{{ forgejo_directory.base }}/.cookscodeinc-managed"
+# The Compose project's data volume (project cookscodeinc-forgejo, volume data).
+__forgejo_data_volume: "cookscodeinc-forgejo_data"
+__forgejo_version_pattern: "[0-9]+[.][0-9]+[.][0-9]+"
+# True while a run replaces the deployed version (tasks/state/version_change.yml; never on a first deployment).
+__forgejo_version_changes: >-
+  {{ __forgejo_deployed_version | default('') | length > 0 and __forgejo_deployed_version != __forgejo_wanted_version }}
 forgejo_github_sync_paths:
   install: "/opt/cookscodeinc-forgejo-github-sync"
   config: "/etc/cookscodeinc-forgejo-github-sync"
