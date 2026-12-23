@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    forgejo - ``ci_runner``, part guest, state absent: new setting ``forgejo_ci_runner_registrations_only`` takes the
+    guest's runners out of Forgejo without the guest, for one that is off, gone or broken inside.

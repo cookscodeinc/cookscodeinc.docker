@@ -93,6 +93,15 @@ What is not there is passed over: `absent` also works on a guest that never got 
 registrations Forgejo still has, and a second run changes nothing. A service that is there but cannot be stopped stops
 the run before anything of it is removed.
 
+### A guest that is off, gone or broken inside
+
+The guest part of `absent` works in the guest, so it stops when the guest cannot be used. With
+`forgejo_ci_runner_registrations_only: true` it takes only the registrations out of Forgejo: every task runs on
+`forgejo_ci_runner_forgejo_host` and none in the guest. It removes the registrations whose name is in this guest's
+`forgejo_ci_runner_runners` and no other. A name Forgejo does not have is fine. When Forgejo has two registrations of one
+name, the run stops before it removes any and says which name. Use it before you delete a guest: what is left inside it
+would only try to connect with a registration that is gone. State `present` refuses the setting.
+
 ## Example
 
 ```yaml
