@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    forgejo - ``ci_runner`` finishes a run that stopped between the registration of a runner in Forgejo and the first
+    write of its configuration. It removes that one registration when it was never used (offline, no version, no labels)
+    and the guest has no configuration for it, and registers the runner again. Any other registration of the name still
+    stops the run.
