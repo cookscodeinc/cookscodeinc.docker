@@ -1159,16 +1159,20 @@ argument_specs:
         default: ""
       forgejo_backup_time:
         type: "str"
-        description: "Time of day of the daily run, HH:MM (24 hours) in the host's time zone."
+        description: "Time of day of the daily run, HH:MM (24 hours), by the host's own clock and time zone."
         default: "04:30"
       forgejo_backup_keep_days:
         type: "int"
-        description: "Backups older than this many days are removed after a new one is finished; the newest is kept."
+        description: "Backups older than this many days are removed after a new one; the three newest always stay."
         default: 14
       forgejo_backup_min_free_gib:
         type: "int"
         description: "Free space in GiB that must be left on the backup disk after a run (0 turns the check off)."
         default: 20
+      forgejo_backup_longest_stop_minutes:
+        type: "int"
+        description: "Longest time a backup may keep Forgejo stopped; then it is started and the run fails."
+        default: 30
   server:
     short_description: "Deploy or upgrade only the Forgejo server, leaving the optional parts as they are."
     options: *forgejo_options

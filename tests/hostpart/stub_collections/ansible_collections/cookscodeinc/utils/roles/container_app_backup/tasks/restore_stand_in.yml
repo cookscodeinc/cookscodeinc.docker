@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Hand over a stand-in that the test made"
+  ansible.builtin.set_fact:
+    container_app_backup_restored:
+      name: "20260131T043000Z"
+      path: "{{ stub_folder }}/stand-in"
+      image: "example.invalid/app:1.2.3"
+      image_id: "sha256:abab"

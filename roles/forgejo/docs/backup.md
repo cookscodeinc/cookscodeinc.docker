@@ -23,55 +23,75 @@ Each backup is one folder, named for its time in UTC, for example `20260131T0430
 | --- | --- |
 | `data/` | The whole data volume: database, settings file with its keys, repositories, LFS files, packages, container images, attachments, Actions logs |
 | `deployment/` | `forgejo_base_dir`: the Compose file and the database copies of earlier upgrades |
-| `host/` | Settings and state of this role's own parts on the host (`/etc` and `/var/lib/cookscodeinc-forgejo-*`): service passwords, the Flatpak signing key |
+| `host/` | Settings and state of this role's other parts on the host (`/etc` and `/var/lib/cookscodeinc-forgejo-*`): service passwords, the Flatpak signing key |
 | `backup.json` | When it was made, by which Forgejo image, how large it is, how long Forgejo was stopped, and where each folder came from |
 
-Every backup is complete by itself. A file that did not change since the backup before is stored once and shown in both
-folders (a hard link), so a day costs only what changed. That also means a damaged spot on the disk damages that file
-in every backup: a second copy on another disk or in another place is a separate step. The backup disk needs a file
-system with hard links and exact file times, such as ext4, xfs or btrfs.
+Every backup is complete by itself; a file that did not change is stored once and shown in every backup (a hard link).
+A damaged spot on the disk therefore damages that file in every backup: a second copy on another disk or in another
+place is a separate step. A backup holds passwords and keys: the folder is root's alone (0700), and messages and logs
+show only paths and sizes. The backup disk needs hard links and exact file times (ext4, xfs, btrfs).
 
-A backup holds passwords and keys. The folder is root's alone (0700), and messages and logs show only paths and sizes.
+**Not in a backup:** what lies behind a linked folder inside the volume (the link is kept, not its content), storage
+outside the volume (another disk, S3), and the settings of the backup itself, which the role writes again.
 
 ## How a run works
 
-1. It stops at once when nothing is mounted on `forgejo_backup_mount_point`, or when the copy would leave less than
-   `forgejo_backup_min_free_gib` free. Nothing is written then and Forgejo is not touched.
-2. It copies everything while Forgejo runs. This is the long part, and nobody notices it.
-3. It stops Forgejo, copies again (only what changed in the meantime, and always the database), and starts Forgejo.
-   Forgejo's own documentation says to stop it: a copy taken while it runs can be inconsistent and lose data when it is
-   put back. Pushes, sign-ins and CI wait for this short time; a CI job that runs at that moment can fail.
-4. SQLite checks a copy of the copied database. Only then does the folder get its name; until then it is called
-   `.unfinished-...` and does not count.
-5. Backups older than `forgejo_backup_keep_days` are removed. A run that failed removes nothing, and the newest backup
-   always stays.
+The shared helper `cookscodeinc.utils.container_app_backup` makes the backup; its README has every step. In short: it copies everything while Forgejo runs, stops Forgejo, copies
+what changed since then and the database, starts Forgejo, and lets SQLite check the copied database. Only then does the
+folder get its name. Forgejo's own documentation says to stop it: a copy taken while it runs can be inconsistent and
+lose data when it is put back.
 
-Forgejo is started again whatever happens: when a copy fails, when the run is stopped or killed (`ExecStopPost`), and
-at the next boot when the host went down in between (`cookscodeinc-forgejo-backup-start-again.service`; Docker does not
-do that by itself for a container that was stopped on purpose). A run that failed ends the unit as failed:
-`systemctl status cookscodeinc-forgejo-backup` and `journalctl -u cookscodeinc-forgejo-backup` say why.
+- **What you notice:** pushes, sign-ins and CI wait for the short stop. A CI job, or a timer of this role's other
+  parts, that needs Forgejo at that moment can fail once.
+- **Forgejo is started again whatever happens:** when a copy fails or takes longer than
+  `forgejo_backup_longest_stop_minutes`, when the run is killed, at the next boot when the host went down in between,
+  and every minute until it works when Docker itself is down (`cookscodeinc-forgejo-backup-start-again.service`).
+- **It refuses to start**, and does not touch Forgejo, when nothing is mounted on `forgejo_backup_mount_point`, when the
+  copy would leave less than `forgejo_backup_min_free_gib` free, or when a link is on the way to the database.
+- **It never upgrades or replaces Forgejo:** it only stops and starts the container that exists.
+
+## How to see that it worked
+
+```console
+$ systemctl list-timers cookscodeinc-forgejo-backup.timer     # the next and the last run, by the host's clock
+$ sudo python3 -I /opt/cookscodeinc-forgejo-backup/backup.py status /etc/cookscodeinc-forgejo-backup/config.json
+$ sudo ls /var/backups/cookscodeinc-forgejo                   # one folder per backup, newest last
+$ journalctl -u cookscodeinc-forgejo-backup                   # why a run failed
+```
+
+`status` gives the last run (`"ok": true`), how many hours ago it was, and the finished backups. The newest folder's
+`backup.json` says how large it is and how long Forgejo was stopped. Each run of the `backup` entry point also says when
+the next backup runs.
 
 ## The proof (`backup_accept`)
 
-A backup nobody ever restored is a hope. This entry point makes a backup now, restores the newest one into a stand-in
-folder beside the backups, compares every file by checksum, and lets the Forgejo image that runs now (asked from
-Docker, not read from `forgejo_image`) open the stand-in in a container without network: that version must accept the
-database, and every repository the database names must be there and pass git's own check. The stand-in is removed
-again in every case. It needs as much room on the backup disk as the data itself, for that time.
+A backup nobody ever restored is a hope. This entry point makes a backup now, restores it into a stand-in folder beside
+the backups and compares every file by checksum. Then the Forgejo image that runs now (asked from Docker, not read from
+`forgejo_image`) opens the stand-in in a container without network:
 
-At the end it fails when the last run before it had failed or was more than 36 hours ago: the new backup is good, but
-the nightly ones were not being made.
+- that version accepts the settings file and the database;
+- every repository the database names is there, and git accepts it and its wiki;
+- every attachment, LFS file and package file (container images included) the database names is there, with its size.
+
+The stand-in is removed in every case. It needs as much room on the backup disk as the data itself, for that time. At
+the end it fails when the last run before it had failed or was more than 36 hours ago: the new backup is good, but the
+nightly ones were not being made.
+
+**What it does not prove:** that a missing wiki is noticed (the database does not name wikis), avatars and Actions logs
+(compared with the backup, but not with the database), and that Forgejo serves the restored data in a browser. Restore
+one on another machine once, by the steps below, to see that too.
 
 ## Settings
 
 | Variable | Type | Description / Choices | Default |
 | :--- | :--- | :--- | :--- |
 | `forgejo_backup_state` | str | `present` installs the timer. `absent` and `teardown` remove it and the program. The backups stay in every case; delete them by hand. | `"absent"` |
-| `forgejo_backup_dir` | path | Folder that holds the backups. Best on another disk than Forgejo's data. | `"/var/backups/cookscodeinc-forgejo"` |
+| `forgejo_backup_dir` | path | Folder that holds the backups. A folder of its own: the role closes it to every account but root, so it refuses one that holds other things. Best on another disk than Forgejo's data. | `"/var/backups/cookscodeinc-forgejo"` |
 | `forgejo_backup_mount_point` | str | Mount point of the backup disk. A run refuses while nothing is mounted there, so a missing disk never fills the system disk. Empty: no check. | `""` |
-| `forgejo_backup_time` | str | Time of day of the run, `HH:MM`, in the host's time zone. | `"04:30"` |
-| `forgejo_backup_keep_days` | int | Days a backup is kept. | `14` |
+| `forgejo_backup_time` | str | Time of day of the run, `HH:MM`, by the host's own clock and time zone (`timedatectl` shows it). | `"04:30"` |
+| `forgejo_backup_keep_days` | int | Days a backup is kept. The three newest always stay. | `14` |
 | `forgejo_backup_min_free_gib` | int | GiB that must stay free on the backup disk after a run. | `20` |
+| `forgejo_backup_longest_stop_minutes` | int | Longest time a backup may keep Forgejo stopped. After it the copy is ended, Forgejo is started and the run fails. | `30` |
 
 ## How to restore
 
@@ -90,13 +110,14 @@ Nothing is deleted: what is there now is kept beside the restored data until you
    BACKUP=/var/backups/cookscodeinc-forgejo/20260131T043000Z
    PROJECT=/opt/forgejo
    DATA=$(docker volume inspect --format '{{.Mountpoint}}' cookscodeinc-forgejo_data)
-   systemctl stop cookscodeinc-forgejo-backup.timer
+   systemctl stop cookscodeinc-forgejo-backup.timer cookscodeinc-forgejo-backup.service
    cd "$PROJECT" &&
      docker compose stop --timeout=120 web &&
      mv "$DATA" "$DATA.before-restore" &&
      rsync -aHAX --numeric-ids "$BACKUP/data/" "$DATA/"
    ```
 
+   Stopping the service matters too: a backup that runs at that moment would start Forgejo in the middle of this.
    The `mv` is on one disk and takes no time or room; the copy needs as much room as the data.
 4. **If the settings of the role's parts are gone too** (a new machine: service passwords, the Flatpak signing key),
    put them back:

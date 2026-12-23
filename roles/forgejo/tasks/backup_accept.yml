@@ -1,107 +1,74 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Prove the backup after tasks_from: backup. Makes a backup now (Forgejo is stopped for the short second copy),
-# restores the newest one into a stand-in folder beside the backups, compares every file, and lets the Forgejo image
-# that runs now open it in a container without network: that version accepts the database, and every repository the
-# database names is there and passes git's own check. The stand-in is removed in every case. At the end it says when
-# the nightly runs before this one were failing.
-- name: Read how the last backup went
-  ansible.builtin.command:
-    argv: "{{ __forgejo_backup_command + ['status', forgejo_backup_paths.config ~ '/config.json'] }}"
-  register: __forgejo_backup_before
-  changed_when: false
-  become: true
-
-- name: Make a backup now
+# Prove the backup after tasks_from: backup (docs/backup.md, "The proof"). The shared helper makes a backup now,
+# restores it into a stand-in folder and compares every file. Then the Forgejo image that runs now opens the stand-in in a
+# container without network, and everything the restored database names must be there. The stand-in is removed in every
+# case. At the end it says when the nightly runs before this one were failing.
+- name: Prove the daily backup of Forgejo
+  when: not ansible_check_mode
+  vars:
+    container_app_backup_app: "{{ __forgejo_backup.app }}"
+    container_app_backup_unit: "{{ __forgejo_backup.unit }}"
+    container_app_backup_dir: "{{ forgejo_backup_dir }}"
   block:
-    - name: Run the daily backup once
-      ansible.builtin.systemd_service:
-        name: "cookscodeinc-forgejo-backup.service"
-        state: "started"
-      changed_when: false
-      become: true
-  rescue:
-    - name: Read why the backup failed
-      ansible.builtin.command:
-        argv: "{{ __forgejo_backup_command + ['status', forgejo_backup_paths.config ~ '/config.json'] }}"
-      register: __forgejo_backup_failed
-      changed_when: false
-      become: true
+    - name: Restore a new backup and open it with the running version
+      block:
+        - name: Make a backup and restore it into a stand-in
+          ansible.builtin.include_role:
+            name: "cookscodeinc.utils.container_app_backup"
+            tasks_from: "restore_stand_in"
 
-    - name: Stop with the reason
-      ansible.builtin.fail:
+        # No network and no live data: only the stand-in is mounted where Forgejo expects its volume.
+        - name: Let the running Forgejo version open the restored database
+          ansible.builtin.command:
+            argv: >-
+              {{ __forgejo_backup_container
+                 + ['--volume=' ~ container_app_backup_restored.path ~ '/data:/var/lib/gitea', '--entrypoint=forgejo',
+                    container_app_backup_restored.image_id, 'migrate', '--work-path=/var/lib/gitea',
+                    '--config=/var/lib/gitea/custom/conf/app.ini'] }}
+          changed_when: false
+          become: true
+
+        - name: Require every repository and every stored file the restored database names
+          ansible.builtin.command:
+            argv:
+              - "/usr/bin/python3"
+              - "-I"
+              - "-c"
+              - "{{ lookup('ansible.builtin.file', role_path + '/files/backup_contents.py') }}"
+              - "{{ container_app_backup_restored.path }}/data"
+              - "/var/lib/gitea"
+          register: __forgejo_backup_contents
+          changed_when: false
+          become: true
+
+        - name: Let git check every restored repository and wiki
+          ansible.builtin.command:
+            argv: >-
+              {{ __forgejo_backup_container
+                 + ['--interactive', '--volume=' ~ container_app_backup_restored.path ~ '/data:/var/lib/gitea:ro',
+                    '--entrypoint=/bin/sh', container_app_backup_restored.image_id, '-c', __forgejo_backup_git_check] }}
+            stdin: "{{ (__forgejo_backup_contents.stdout | from_json).repositories | join('\n') }}"
+          changed_when: false
+          become: true
+      always:
+        - name: Remove the stand-in
+          ansible.builtin.include_role:
+            name: "cookscodeinc.utils.container_app_backup"
+            tasks_from: "remove_stand_in"
+
+    - name: Say what was proven
+      ansible.builtin.debug:
         msg: >-
-          The backup failed: {{ ((__forgejo_backup_failed.stdout | from_json).last_run or {}).error
-          | default('it did not start', true) }}. Log: journalctl -u cookscodeinc-forgejo-backup.service
+          Backup {{ container_app_backup_restored.name }} in {{ forgejo_backup_dir }} was restored into a stand-in:
+          every file is the same, {{ container_app_backup_restored.image }} opens its database, git accepts its
+          {{ __forgejo_backup_proven.repositories | length }} repositories and wikis, and its
+          {{ __forgejo_backup_proven.files }} attachments, LFS files and package files are there.
+      vars:
+        __forgejo_backup_proven: "{{ __forgejo_backup_contents.stdout | from_json }}"
 
-- name: Restore it into a stand-in and open that with the running version
-  become: true
-  vars:
-    __forgejo_backup_restored: "{{ __forgejo_backup_stand_in.stdout | from_json }}"
-  block:
-    - name: Restore the newest backup into a stand-in folder and compare every file
-      ansible.builtin.command:
-        argv: "{{ __forgejo_backup_command + ['stand-in', forgejo_backup_paths.config ~ '/config.json'] }}"
-      register: __forgejo_backup_stand_in
-      changed_when: false
-
-    # No network and no live data: only the stand-in is mounted where Forgejo expects its volume.
-    - name: Let the running Forgejo version open the restored database
-      ansible.builtin.command:
-        argv: >-
-          {{ __forgejo_backup_container
-             + ['--volume=' ~ __forgejo_backup_restored.path ~ '/data:/var/lib/gitea', '--entrypoint=forgejo',
-                __forgejo_backup_restored.image_id, 'migrate', '--work-path=/var/lib/gitea',
-                '--config=/var/lib/gitea/custom/conf/app.ini'] }}
-      changed_when: false
-
-    - name: Require every repository the restored database names
-      ansible.builtin.command:
-        argv:
-          - "/usr/bin/python3"
-          - "-I"
-          - "{{ forgejo_backup_paths.install }}/backup_repositories.py"
-          - "{{ __forgejo_backup_restored.path }}/data"
-          - "/var/lib/gitea"
-      register: __forgejo_backup_repositories
-      changed_when: false
-
-    - name: Let git check every restored repository
-      ansible.builtin.command:
-        argv: >-
-          {{ __forgejo_backup_container
-             + ['--interactive', '--volume=' ~ __forgejo_backup_restored.path ~ '/data:/var/lib/gitea:ro',
-                '--entrypoint=/bin/sh', __forgejo_backup_restored.image_id, '-c', __forgejo_backup_git_check] }}
-        stdin: "{{ __forgejo_backup_repositories.stdout }}"
-      changed_when: false
-  always:
-    - name: Remove the stand-in (it holds the settings file)
-      ansible.builtin.file:
-        path: "{{ forgejo_backup_dir }}/.stand-in"
-        state: absent
-      changed_when: false
-
-- name: Say what was proven
-  ansible.builtin.debug:
-    msg: >-
-      Backup {{ __forgejo_backup_restored.name }} in {{ forgejo_backup_dir }} was restored into a stand-in: every file
-      is the same, {{ __forgejo_backup_restored.image }} opens its database, and git accepts its
-      {{ __forgejo_backup_repositories.stdout_lines | length }} repositories.
-  vars:
-    __forgejo_backup_restored: "{{ __forgejo_backup_stand_in.stdout | from_json }}"
-
-- name: "Say when the nightly backups before this one were failing"
-  ansible.builtin.assert:
-    that:
-      - __forgejo_backup_last.last_run is none or __forgejo_backup_last.last_run.ok
-      - __forgejo_backup_last.last_run is none or __forgejo_backup_last.hours_ago <= 36
-    fail_msg: >-
-      The backup made just now is good and proven. But the last run before it
-      {{ 'was ' ~ __forgejo_backup_last.hours_ago ~ ' hours ago'
-         if (__forgejo_backup_last.last_run or {}).ok | default(false)
-         else 'failed: ' ~ (__forgejo_backup_last.last_run or {}).error | default('') }}.
-      Look at: systemctl list-timers cookscodeinc-forgejo-backup.timer; journalctl -u cookscodeinc-forgejo-backup
-    quiet: true
-  vars:
-    __forgejo_backup_last: "{{ __forgejo_backup_before.stdout | from_json }}"
+    - name: Say when the nightly backups before this one were failing
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.container_app_backup"
+        tasks_from: "check_last_run"

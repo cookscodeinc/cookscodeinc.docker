@@ -71,7 +71,7 @@ and proves the result.
 | A site stopped updating | A renamed repository still listed under its old name stops the publisher at that site; update `forgejo_pages_sites`. See [pages.md](pages.md). |
 | CI jobs cannot download packages | The registry host is not on the proxy's allowlist. See [ci-package-proxy.md](ci-package-proxy.md). |
 | A run fails at the administrator session | The session account exists but is not an administrator (never promoted on purpose); see [admin_session.md](admin_session.md). |
-| Forgejo is down and `/var/lib/cookscodeinc-forgejo-backup/stopped` exists | A backup stopped it and could not start it. `systemctl start cookscodeinc-forgejo-backup-start-again` does it once Docker works. |
+| Forgejo is down and `/var/lib/cookscodeinc-forgejo-backup/stopped` exists | A backup stopped it and could not start it. `cookscodeinc-forgejo-backup-start-again` tries every minute and succeeds once Docker works; `journalctl -u cookscodeinc-forgejo-backup-start-again` says what is wrong. |
 | Data is lost or damaged | [How to restore](backup.md#how-to-restore) a daily backup. |
 | After a host reboot | Units are enabled and start on their own; the CI guest's recovery is the site's VM runbook. |
 
