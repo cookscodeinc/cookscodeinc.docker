@@ -26,7 +26,33 @@
         remove_volumes: true
       no_log: true
 
-    - name: Remove the role-owned directory
+    # Session recordings and transferred files are user data: they stay (with the ownership marker, so a later
+    # install can use the folder again) unless guacamole_teardown_remove_data is true.
+    - name: List the deployment folder
+      ansible.builtin.find:
+        paths: "{{ guacamole_directory.base }}"
+        file_type: "any"
+        hidden: true
+        recurse: false
+      register: guacamole_base_entries
+      when: not guacamole_teardown_remove_data | bool
+
+    - name: Remove the role's configuration, keeping recordings and transferred files
+      ansible.builtin.file:
+        path: "{{ guacamole_base_entry.path }}"
+        state: "absent"
+      loop: "{{ guacamole_base_entries.files | default([]) }}"
+      loop_control:
+        loop_var: "guacamole_base_entry"
+        label: "{{ guacamole_base_entry.path }}"
+      when:
+        - not guacamole_teardown_remove_data | bool
+        - >-
+          guacamole_base_entry.path not in
+          [guacamole_directory.drive, guacamole_directory.recordings, guacamole_file.marker]
+
+    - name: Remove the whole role-owned directory, recordings and transferred files included
       ansible.builtin.file:
         path: "{{ guacamole_directory.base }}"
         state: "absent"
+      when: guacamole_teardown_remove_data | bool

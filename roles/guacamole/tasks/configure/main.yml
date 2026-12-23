@@ -3,3 +3,6 @@
 ---
 - name: Seed Apache Guacamole deployment
   ansible.builtin.include_tasks: "01_seed.yml"
+
+- name: Prepare the optional file transfer, recording and proxy pieces
+  ansible.builtin.include_tasks: "02_options.yml"

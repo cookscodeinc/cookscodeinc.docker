@@ -1,6 +1,97 @@
 # Apache Guacamole
 
-Uses official matching images and initializes a new PostgreSQL volume from the image schema. Default Guacamole administrator credentials must be changed immediately before exposing the service beyond loopback. LDAP is optional and TLS is required. No embedded reverse proxy; configure the existing central Nginx separately. See https://guacamole.apache.org/doc/gug/guacamole-docker.html.
+Runs [Apache Guacamole](https://guacamole.apache.org/) (browser access to desktops over RDP, VNC and SSH) as a
+Compose stack: `guacd`, PostgreSQL and the Guacamole web application, from the official matching images. The
+database is initialized from the image's own schema. Every setup below is an option of this one role; the default
+is the plain stack on loopback with logins in Guacamole's own database.
+
+Change the default Guacamole administrator (`guacadmin` / `guacadmin`) at the first login, before the service is
+reachable beyond loopback. See https://guacamole.apache.org/doc/gug/guacamole-docker.html.
+
+## Setups
+
+| Setup | Variables |
+| :--- | :--- |
+| Logins in Guacamole's database, behind a central reverse proxy (default) | none |
+| Logins from LDAP (connections can be stored in the directory too) | `guacamole_auth_type: "ldap"`, `guacamole_ldap` |
+| Duo two-factor login (with database or LDAP logins) | `guacamole_duo_enabled`, `guacamole_duo`, `guacamole_duo_client_secret` |
+| Bundled nginx with HTTPS and a self-signed certificate | `guacamole_proxy_enabled: true` |
+| Bundled nginx with HTTPS and a purchased certificate | `guacamole_proxy_enabled: true`, `guacamole_proxy_certificate_file`, `guacamole_proxy_key_file` |
+| File transfer through a shared folder | `guacamole_drive_enabled: true` |
+| Session recordings, played back from the history | `guacamole_recording_enabled: true` |
+
+The setups combine freely, for example LDAP + Duo + bundled nginx with a purchased certificate.
+
+### LDAP
+
+Guacamole's LDAP extension checks the user's password against the directory; the database keeps connections,
+groups and permissions (and `guacadmin`). Optional keys are left out of the configuration when empty.
+
+```yaml
+guacamole_auth_type: "ldap"
+guacamole_ldap:
+  hostname: "ldap.example.com"
+  port: 636
+  encryption_method: "ssl"            # ssl (636), starttls (389) or none (389, password in clear text)
+  user_base_dn: "ou=people,dc=example,dc=com"
+  config_base_dn: "ou=computers,dc=example,dc=com"   # connections stored as guacConfigGroup entries
+  group_base_dn: "ou=groups,dc=example,dc=com"
+  username_attribute: "uid"
+  group_name_attribute: "cn"
+  search_bind_dn: ""                  # set when users are not all directly under user_base_dn
+guacamole_ldap_search_bind_password: "{{ vault_guacamole_ldap_search_bind_password }}"
+guacamole_ldap_ca_certificate_file: "/etc/ldap/certs/ca.pem"   # only for a directory with a private CA
+```
+
+Guacamole runs on Java, which refuses a directory certificate signed by a private CA. With
+`guacamole_ldap_ca_certificate_file` the role copies that CA into `<base_dir>/trust`, builds a trust store from the
+Guacamole image's own Java CAs plus that CA (so public CAs, such as Duo's, stay trusted), and points the web
+application at it. It is rebuilt when the CA file changes and when the Guacamole image changes (a new tag or a
+re-pulled one), so the public CAs follow the image.
+
+### Duo
+
+Create a Duo "Web SDK" application. `redirect_uri` is the exact https address users open Guacamole at (the
+bundled proxy's address, or the central proxy's). Guacamole 1.6 uses Duo's Universal Prompt: the client ID and
+client secret replace the integration, secret and application keys of earlier releases.
+
+```yaml
+guacamole_duo_enabled: true
+guacamole_duo:
+  api_hostname: "api-XXXXXXXX.duosecurity.com"
+  client_id: "DIXXXXXXXXXXXXXXXXXX"
+  redirect_uri: "https://guacamole.example.com/"
+  auth_timeout: 5
+  bypass_hosts: []        # addresses or subnets that skip Duo
+  enforce_hosts: []       # addresses or subnets that must use Duo (wins over bypass_hosts)
+guacamole_duo_client_secret: "{{ vault_guacamole_duo_client_secret }}"
+```
+
+### Bundled HTTPS proxy
+
+nginx listens on `guacamole_proxy_bind_ip:guacamole_proxy_port` and serves Guacamole at `/`. With
+`guacamole_proxy_certificate_file` and `guacamole_proxy_key_file` (files already on the host, such as a purchased
+certificate with its chain) those are copied into `<base_dir>/ssl`; otherwise the role makes a self-signed
+certificate for `guacamole_proxy_server_name`, and remakes it when it expires within
+`guacamole_proxy_self_signed_renew_days` or when `guacamole_proxy_server_name` changes. The web application also logs the real client address
+(`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need. Leave the proxy off when a central reverse proxy fronts
+Guacamole.
+
+```yaml
+guacamole_proxy_enabled: true
+guacamole_proxy_bind_ip: "0.0.0.0"
+guacamole_proxy_server_name: "guacamole.example.com"
+guacamole_proxy_certificate_file: "/etc/pki/tls/certs/guacamole.crt"
+guacamole_proxy_key_file: "/etc/pki/tls/private/guacamole.key"
+```
+
+### File transfer and recordings
+
+- `guacamole_drive_enabled`: `<base_dir>/drive` is mounted in `guacd` as `/drive`. In a connection, enable the drive
+  and set its path to `/drive`.
+- `guacamole_recording_enabled`: `<base_dir>/recordings` is written by `guacd` (uid 1001) and read by the web
+  application (gid 1000), which plays recordings back from the connection history. In a connection, set the
+  recording path to `${HISTORY_PATH}/${HISTORY_UUID}`.
 
 ## Role Variables
 
@@ -10,7 +101,7 @@ Uses official matching images and initializes a new PostgreSQL volume from the i
 | `guacamole_debug` | bool | Display non-sensitive configuration. | `false` |
 | `guacamole_container_engine` | str | Supported Compose engine. Choices: docker. | `"docker"` |
 | `guacamole_base_dir` | path | Absolute role-owned deployment directory. | `"/opt/guacamole"` |
-| `guacamole_bind_ip` | str | Host bind address for published ports. | `"127.0.0.1"` |
+| `guacamole_bind_ip` | str | Host bind address for the web application's port. | `"127.0.0.1"` |
 | `guacamole_pull_images` | bool | Pull images before starting the stack. | `false` |
 | `guacamole_restart_policy` | str | Container restart policy. Choices: no, always, on-failure, unless-stopped. | `"unless-stopped"` |
 | `guacamole_docker_image` | str | Guacamole web application image repository. | `"guacamole/guacamole"` |
@@ -19,9 +110,63 @@ Uses official matching images and initializes a new PostgreSQL volume from the i
 | `guacamole_db_image` | str | PostgreSQL image. | `"postgres:16-alpine"` |
 | `guacamole_db_name` | str | Database name. | `"guacamole_db"` |
 | `guacamole_db_user` | str | Database user. | `"guacamole_user"` |
-| `guacamole_db_password` | str | Required database password. | `""` |
-| `guacamole_port` | int | Published HTTP port. | `8080` |
-| `guacamole_auth_type` | str | Authentication selection; LDAP augments PostgreSQL. Choices: postgresql, ldap. | `"postgresql"` |
-| `guacamole_ldap` | dict | LDAP host, base DN, port and TLS method. | `{"hostname": "", "user_base_dn": "", "port": 636, "encryption_method": "ssl"}` |
+| `guacamole_db_password` | str | Required database password (at least 16 characters, Vault). | `""` |
+| `guacamole_port` | int | Published HTTP port of the web application. | `8080` |
+| `guacamole_teardown_remove_data` | bool | teardown also deletes the recordings and drive folders (user data). | `false` |
+| `guacamole_auth_type` | str | Login source; LDAP adds directory logins to the database. Choices: postgresql, ldap. | `"postgresql"` |
+| `guacamole_ldap` | dict | LDAP settings (above). | hostname, user_base_dn and optional keys empty; port 636; ssl |
+| `guacamole_ldap_search_bind_password` | str | Password of `guacamole_ldap.search_bind_dn` (Vault). | `""` |
+| `guacamole_ldap_ca_certificate_file` | path | CA certificate on the host that signed the directory's certificate; added to Java's trusted CAs. | `""` |
+| `guacamole_duo_enabled` | bool | Require Duo two-factor login. | `false` |
+| `guacamole_duo` | dict | Duo application settings (above). | empty, auth_timeout 5 |
+| `guacamole_duo_client_secret` | str | Duo client secret, 40 characters (Vault). | `""` |
+| `guacamole_drive_enabled` | bool | Shared file transfer folder `<base_dir>/drive`. | `false` |
+| `guacamole_recording_enabled` | bool | Session recordings in `<base_dir>/recordings`. | `false` |
+| `guacamole_log_max_size` | str | Largest container log file before it rotates. | `"10m"` |
+| `guacamole_log_max_file` | int | Rotated container log files kept per service. | `5` |
+| `guacamole_proxy_enabled` | bool | Bundled nginx with HTTPS in front of Guacamole. | `false` |
+| `guacamole_proxy_image` | str | nginx image for the bundled proxy. | `"nginx:1.28-alpine"` |
+| `guacamole_proxy_bind_ip` | str | Host address the bundled proxy listens on. | `"127.0.0.1"` |
+| `guacamole_proxy_port` | int | Host HTTPS port of the bundled proxy. | `443` |
+| `guacamole_proxy_server_name` | str | Proxy server name and self-signed certificate name. | `"localhost"` |
+| `guacamole_proxy_certificate_file` | path | Certificate (with chain) on the host; empty makes a self-signed one. | `""` |
+| `guacamole_proxy_key_file` | path | Private key on the host for that certificate. | `""` |
+| `guacamole_proxy_self_signed_days` | int | Validity of the self-signed certificate, in days. | `365` |
+| `guacamole_proxy_self_signed_renew_days` | int | Remake the self-signed certificate this many days before it expires (or when the name changes); 0 never remakes it. | `30` |
 
-Uninstall stops and removes the stack, preserving configuration and data. Teardown explicitly removes its managed configuration and Compose volumes. One role-managed stack per host is supported. Existing deployments using older layouts are not automatically migrated. Back up before changing image tags or invoking teardown.
+## States
+
+- `present`: writes `<base_dir>` (Compose file, schema, and the drive, recordings, nginx, ssl and trust folders that
+  the enabled options use) and starts the stack.
+- `absent`: stops and removes the containers; configuration, database, files in the drive folder and recordings
+  stay.
+- `teardown`: also removes the Compose volumes (the database) and the role's files in `<base_dir>` (Compose file,
+  schema, nginx, ssl and trust folders). Session recordings (`<base_dir>/recordings`) and transferred files
+  (`<base_dir>/drive`) are user data and stay, with the ownership marker, so a later install uses the folder again.
+  Set `guacamole_teardown_remove_data: true` to delete them too, together with the whole `<base_dir>`. Back them up
+  first. Supplied certificate files are left where they were.
+
+One role-managed stack per host is supported. An existing directory not made by this role is never adopted. Back up
+before changing image tags or running teardown.
+
+## Requirements
+
+- Docker with the Compose plugin (`cookscodeinc.pkgs.docker_ce`, a role dependency) and `community.docker`.
+- `openssl` on the host when the bundled proxy makes its self-signed certificate.
+- Docker access to the Guacamole image when `guacamole_ldap_ca_certificate_file` is set (the trust store is built
+  with the image's own `keytool`).
+
+## Testing
+
+- `tests/test_new_compose_roles.py` renders the default stack and checks loopback-only ports, named volumes and the
+  shared database password.
+- `tests/test_guacamole_setups.py` renders each setup (LDAP, Duo, bundled proxy with either certificate, drive,
+  recordings, log rotation, the LDAP CA trust store) and checks the trust store rebuild on
+  an image change, the teardown that keeps user data, the environment, mounts and ports, and that the role's tasks
+  validate the settings each setup needs.
+- `tests/test_nginx_self_signed_certificate.py` runs the proxy's certificate tasks and the teardown with real Ansible
+  and real `openssl` in a scratch folder: first certificate, repeat, renewal, a new name, a supplied certificate.
+
+## Author Information
+
+Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.

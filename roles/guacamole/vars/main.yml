@@ -3,6 +3,17 @@
 ---
 guacamole_directory:
   base: "{{ guacamole_base_dir | default('/opt/guacamole') }}"
+  drive: "{{ guacamole_base_dir | default('/opt/guacamole') }}/drive"
+  recordings: "{{ guacamole_base_dir | default('/opt/guacamole') }}/recordings"
+  nginx: "{{ guacamole_base_dir | default('/opt/guacamole') }}/nginx"
+  ssl: "{{ guacamole_base_dir | default('/opt/guacamole') }}/ssl"
+  trust: "{{ guacamole_base_dir | default('/opt/guacamole') }}/trust"
 guacamole_file:
   compose: "{{ guacamole_directory.base }}/compose.yml"
   marker: "{{ guacamole_directory.base }}/.cookscodeinc-managed"
+  nginx_site: "{{ guacamole_directory.nginx }}/guacamole.conf"
+  certificate: "{{ guacamole_directory.ssl }}/guacamole.crt"
+  key: "{{ guacamole_directory.ssl }}/guacamole.key"
+  ldap_ca: "{{ guacamole_directory.trust }}/ldap-ca.pem"
+  truststore: "{{ guacamole_directory.trust }}/cacerts"
+  truststore_image: "{{ guacamole_directory.trust }}/image-id"

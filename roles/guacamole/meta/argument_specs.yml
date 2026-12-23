@@ -69,6 +69,10 @@ argument_specs:
         type: "int"
         description: "Published HTTP port."
         default: 8080
+      guacamole_teardown_remove_data:
+        type: "bool"
+        description: "teardown also deletes <base_dir>/recordings and <base_dir>/drive (user data, kept by default)."
+        default: false
       guacamole_auth_type:
         type: "str"
         description: "Authentication selection; LDAP augments PostgreSQL."
@@ -76,5 +80,100 @@ argument_specs:
         choices: ["postgresql", "ldap"]
       guacamole_ldap:
         type: "dict"
-        description: "LDAP host, base DN, port and TLS method."
-        default: {"hostname": "", "user_base_dn": "", "port": 636, "encryption_method": "ssl"}
+        description: >-
+          LDAP host, user base DN, port and encryption (ssl, starttls or none), plus optional config_base_dn,
+          group_base_dn, username_attribute, group_name_attribute and search_bind_dn (empty keys are left out).
+        default:
+          hostname: ""
+          user_base_dn: ""
+          port: 636
+          encryption_method: "ssl"
+          config_base_dn: ""
+          group_base_dn: ""
+          username_attribute: ""
+          group_name_attribute: ""
+          search_bind_dn: ""
+      guacamole_ldap_search_bind_password:
+        type: "str"
+        description: "Password for guacamole_ldap.search_bind_dn (Vault)."
+        default: ""
+        no_log: true
+      guacamole_ldap_ca_certificate_file:
+        type: "path"
+        description: "CA certificate on the host that signed the directory's certificate; added to Java's trusted CAs."
+        default: ""
+      guacamole_duo_enabled:
+        type: "bool"
+        description: "Require Duo two-factor login after the first login."
+        default: false
+      guacamole_duo:
+        type: "dict"
+        description: >-
+          Duo Web SDK application: api_hostname, client_id, redirect_uri (the exact https URL users open), auth_timeout
+          in minutes, bypass_hosts and enforce_hosts (address or subnet lists).
+        default:
+          api_hostname: ""
+          client_id: ""
+          redirect_uri: ""
+          auth_timeout: 5
+          bypass_hosts: []
+          enforce_hosts: []
+      guacamole_duo_client_secret:
+        type: "str"
+        description: "Duo client secret, 40 characters (Vault)."
+        default: ""
+        no_log: true
+      guacamole_drive_enabled:
+        type: "bool"
+        description: "Share <base_dir>/drive with connections as /drive for file transfer."
+        default: false
+      guacamole_recording_enabled:
+        type: "bool"
+        description: "Store session recordings in <base_dir>/recordings and play them back from the history."
+        default: false
+      guacamole_log_max_size:
+        type: "str"
+        description: "Largest container log file before it rotates."
+        default: "10m"
+      guacamole_log_max_file:
+        type: "int"
+        description: "Rotated container log files kept per service."
+        default: 5
+      guacamole_proxy_enabled:
+        type: "bool"
+        description: "Run a bundled nginx with HTTPS in front of Guacamole."
+        default: false
+      guacamole_proxy_image:
+        type: "str"
+        description: "nginx image for the bundled proxy."
+        default: "nginx:1.28-alpine"
+      guacamole_proxy_bind_ip:
+        type: "str"
+        description: "Host address the bundled proxy listens on."
+        default: "127.0.0.1"
+      guacamole_proxy_port:
+        type: "int"
+        description: "Host HTTPS port of the bundled proxy."
+        default: 443
+      guacamole_proxy_server_name:
+        type: "str"
+        description: "Server name of the proxy site and of the self-signed certificate."
+        default: "localhost"
+      guacamole_proxy_certificate_file:
+        type: "path"
+        description: "Certificate (with chain) on the host for the proxy; empty makes a self-signed one."
+        default: ""
+      guacamole_proxy_key_file:
+        type: "path"
+        description: "Private key on the host for guacamole_proxy_certificate_file."
+        default: ""
+      guacamole_proxy_self_signed_days:
+        type: "int"
+        description: "Validity of the self-signed certificate, in days."
+        default: 365
+      guacamole_proxy_self_signed_renew_days:
+        type: "int"
+        description: >-
+          Remake the self-signed certificate when it expires within this many days (or the name changes); 0 never
+          remakes it.
+        default: 30

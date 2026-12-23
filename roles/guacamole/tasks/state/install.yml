@@ -7,7 +7,24 @@
       - guacamole_db_password | length >= 16
       - guacamole_auth_type != 'ldap' or guacamole_ldap.hostname | default('') | length > 0
       - guacamole_auth_type != 'ldap' or guacamole_ldap.user_base_dn | default('') | length > 0
-      - guacamole_auth_type != 'ldap' or guacamole_ldap.encryption_method | default('ssl') in ['ssl', 'starttls']
+      - >-
+        guacamole_auth_type != 'ldap' or
+        guacamole_ldap.encryption_method | default('ssl') in ['ssl', 'starttls', 'none']
+      - >-
+        guacamole_auth_type != 'ldap' or guacamole_ldap.search_bind_dn | default('') | length == 0 or
+        guacamole_ldap_search_bind_password | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo.api_hostname | default('') | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo.client_id | default('') | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo_client_secret | length >= 40
+      - not guacamole_duo_enabled | bool or guacamole_duo.redirect_uri | default('') is match('^https://')
+      - (guacamole_proxy_certificate_file | length > 0) == (guacamole_proxy_key_file | length > 0)
+      - guacamole_proxy_port | int > 0
+      - guacamole_log_max_file | int >= 1
+    fail_msg: >-
+      Check the Guacamole settings: LDAP needs hostname and user_base_dn (a search_bind_dn needs
+      guacamole_ldap_search_bind_password); Duo needs api_hostname, client_id, a 40-character
+      guacamole_duo_client_secret and an https redirect_uri; a supplied proxy certificate needs its key (both or
+      neither).
   no_log: true
 
 - name: Configure Apache Guacamole

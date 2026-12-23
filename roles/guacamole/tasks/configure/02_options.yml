@@ -1,0 +1,196 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# guacd runs as uid/gid 1001 (guacd) and the web application as uid/gid 1000 (tomcat) in the official images.
+- name: Create the shared file transfer folder
+  ansible.builtin.file:
+    path: "{{ guacamole_directory.drive }}"
+    state: "directory"
+    owner: "1001"
+    group: "1001"
+    mode: "0750"
+  become: true
+  when: guacamole_drive_enabled | bool
+
+- name: Create the session recording folder (guacd writes, the web application reads)
+  ansible.builtin.file:
+    path: "{{ guacamole_directory.recordings }}"
+    state: "directory"
+    owner: "1001"
+    group: "1000"
+    mode: "2750"
+  become: true
+  when: guacamole_recording_enabled | bool
+
+- name: Configure the bundled HTTPS proxy
+  when: guacamole_proxy_enabled | bool
+  become: true
+  block:
+    - name: Create the proxy configuration and certificate folders
+      ansible.builtin.file:
+        path: "{{ guacamole_proxy_directory }}"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: "0700"
+      loop:
+        - "{{ guacamole_directory.nginx }}"
+        - "{{ guacamole_directory.ssl }}"
+      loop_control:
+        loop_var: "guacamole_proxy_directory"
+        label: "{{ guacamole_proxy_directory }}"
+
+    - name: Write the proxy site
+      ansible.builtin.template:
+        src: "nginx.conf.j2"
+        dest: "{{ guacamole_file.nginx_site }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+
+    - name: Install the supplied certificate
+      ansible.builtin.copy:
+        src: "{{ guacamole_proxy_certificate_file }}"
+        dest: "{{ guacamole_file.certificate }}"
+        remote_src: true
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      when: guacamole_proxy_certificate_file | length > 0
+
+    - name: Install the supplied private key
+      ansible.builtin.copy:
+        src: "{{ guacamole_proxy_key_file }}"
+        dest: "{{ guacamole_file.key }}"
+        remote_src: true
+        owner: "root"
+        group: "root"
+        mode: "0600"
+      when: guacamole_proxy_key_file | length > 0
+      no_log: true
+
+    # Remade when it is missing, ends within guacamole_proxy_self_signed_renew_days, or guacamole_proxy_server_name
+    # changed; the stack is recreated on every run, so nginx picks it up.
+    - name: Make or renew the self-signed certificate when none is supplied
+      ansible.builtin.include_role:
+        name: "cookscodeinc.docker.nginx"
+        tasks_from: "self_signed_certificate"
+      vars:
+        nginx_self_signed_key_file: "{{ guacamole_file.key }}"
+        nginx_self_signed_certificate_file: "{{ guacamole_file.certificate }}"
+        nginx_self_signed_key_algorithm: "EC"
+        nginx_self_signed_key_option: "ec_paramgen_curve:P-256"
+        nginx_self_signed_common_name: "{{ guacamole_proxy_server_name }}"
+        nginx_self_signed_days: "{{ guacamole_proxy_self_signed_days }}"
+        nginx_self_signed_subject_alt_names: []
+        nginx_self_signed_renew_days: "{{ guacamole_proxy_self_signed_renew_days }}"
+      when: guacamole_proxy_certificate_file | length == 0
+
+    - name: Keep the proxy private key root-only
+      ansible.builtin.file:
+        path: "{{ guacamole_file.key }}"
+        state: "file"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+
+# Java refuses a directory certificate from a private CA. Copy the JVM's own trust store out of the same Guacamole
+# image and add the CA, so the public CAs (Duo) stay trusted. Rebuilt when the CA changes, when the trust store is
+# missing, and when the image changes (a new tag or a re-pulled one), so the public CAs follow the image.
+- name: Trust the directory's CA
+  when: guacamole_ldap_ca_certificate_file | length > 0
+  become: true
+  block:
+    - name: Create the trust folder
+      ansible.builtin.file:
+        path: "{{ guacamole_directory.trust }}"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: "0755"
+
+    - name: Copy the directory's CA certificate
+      ansible.builtin.copy:
+        src: "{{ guacamole_ldap_ca_certificate_file }}"
+        dest: "{{ guacamole_file.ldap_ca }}"
+        remote_src: true
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      register: guacamole_ldap_ca_copy
+
+    - name: Inspect the trust store
+      ansible.builtin.stat:
+        path: "{{ guacamole_file.truststore }}"
+      register: guacamole_truststore_stat
+
+    - name: Read the image the trust store was built from
+      ansible.builtin.slurp:
+        src: "{{ guacamole_file.truststore_image }}"
+      register: guacamole_truststore_image_saved
+      failed_when: false
+
+    - name: Read the current Guacamole image
+      ansible.builtin.command:
+        argv:
+          - "docker"
+          - "image"
+          - "inspect"
+          - "--format"
+          - "{{ '{{' }}.Id{{ '}}' }}"
+          - "{{ guacamole_docker_image }}:{{ guacamole_docker_tag }}"
+      register: guacamole_image_id_before
+      changed_when: false
+      failed_when: false
+
+    - name: Build the trust store from the image's Java CAs plus the directory's CA
+      ansible.builtin.command:
+        argv:
+          - "docker"
+          - "run"
+          - "--rm"
+          - "--user"
+          - "0"
+          - "--entrypoint"
+          - "sh"
+          - "--volume"
+          - "{{ guacamole_directory.trust }}:/trust"
+          - "{{ guacamole_docker_image }}:{{ guacamole_docker_tag }}"
+          - "-c"
+          - >-
+            cp "$JAVA_HOME/lib/security/cacerts" /trust/cacerts.new &&
+            "$JAVA_HOME/bin/keytool" -importcert -noprompt -trustcacerts -alias cookscodeinc-ldap-ca
+            -file /trust/ldap-ca.pem -keystore /trust/cacerts.new -storepass changeit &&
+            chmod 0644 /trust/cacerts.new && mv /trust/cacerts.new /trust/cacerts
+      register: guacamole_truststore_build
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - >-
+          guacamole_ldap_ca_copy is changed
+          or not guacamole_truststore_stat.stat.exists
+          or guacamole_image_id_before.rc != 0
+          or (guacamole_truststore_image_saved.content | default('') | b64decode | trim)
+             != (guacamole_image_id_before.stdout | trim)
+
+    - name: Read the image the trust store was just built from
+      ansible.builtin.command:
+        argv:
+          - "docker"
+          - "image"
+          - "inspect"
+          - "--format"
+          - "{{ '{{' }}.Id{{ '}}' }}"
+          - "{{ guacamole_docker_image }}:{{ guacamole_docker_tag }}"
+      register: guacamole_image_id_after
+      changed_when: false
+      when: guacamole_truststore_build is not skipped
+
+    - name: Remember the image the trust store was built from
+      ansible.builtin.copy:
+        content: "{{ guacamole_image_id_after.stdout | trim }}\n"
+        dest: "{{ guacamole_file.truststore_image }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      when: guacamole_truststore_build is not skipped
