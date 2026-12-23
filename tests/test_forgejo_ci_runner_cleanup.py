@@ -194,7 +194,8 @@ def test_guest_present_and_absent_wire_the_cleanup() -> None:
     absent = yaml.safe_load((ROLE / "tasks/ci_runner/guest/absent.yml").read_text())
 
     def cleanup(tasks: list) -> dict:
-        found = [t for t in tasks if t.get("ansible.builtin.include_tasks") == "ci_runner/guest/cleanup.yml"]
+        flat = [step for task in tasks for step in task.get("block", [task])]
+        found = [t for t in flat if t.get("ansible.builtin.include_tasks") == "ci_runner/guest/cleanup.yml"]
         assert len(found) == 1
         return found[0]["vars"]
 
