@@ -335,7 +335,7 @@ argument_specs:
       vikunja_backup_min_free_gib:
         type: "int"
         default: 20
-        description: "Free space in GiB that must be left on the backup disk after a run (0 turns the check off)."
+        description: "Free space in GiB that must be left on the backup disk after a run."
       vikunja_backup_longest_stop_minutes:
         type: "int"
         default: 30
@@ -344,11 +344,24 @@ argument_specs:
         type: "list"
         elements: "str"
         default: []
-        description: "Links out of the backed up folders accepted as a gap (paths or patterns); others fail a proof."
+        description: "Links out of the backed up folders accepted as a gap (full paths, no patterns)."
+      vikunja_container_engine:
+        type: "str"
+        default: "docker"
+        choices: ["docker"]
+        description: "Container engine."
       vikunja_base_dir:
         type: "path"
         default: "/opt/vikunja"
         description: "Deployment directory: all of it is in the backup."
+      vikunja_files_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
+        description: "Uploaded files: in the backup, also when they are outside the deployment directory."
+      vikunja_db_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
+        description: "The SQLite database: in the backup, also when it is outside the deployment directory."
       vikunja_bind_ip:
         type: "str"
         default: "127.0.0.1"

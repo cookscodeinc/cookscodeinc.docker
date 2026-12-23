@@ -3,7 +3,7 @@
 Deploy [Vikunja](https://vikunja.io), the self-hosted task and project board app, through the collection's
 shared container engine. Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
 
-Cook's Code uses it for the company project boards that replace the work tracker spreadsheets: the owner works in
+Cook's Code, Inc. uses it for the company project boards that replace the work tracker spreadsheets: the owner works in
 the browser (list, table, Kanban and Gantt views) and tools work through its API with their own tokens. Design:
 "Project Boards: Design (Draft)" in the company Drive.
 
@@ -176,7 +176,8 @@ D13). It runs on the owner's machine with the owner's own `gh` login, only throu
 
 ## Daily backup (entry points `backup` and `backup_accept`)
 
-A full backup of Vikunja every day, on this host, made by a systemd timer. Off by default.
+A full backup of Vikunja every day, on this host, made by a systemd timer. Off by default. Something is wrong right now?
+[How to restore](#how-to-restore).
 
 ```yaml
 - hosts: vikunja_hosts
@@ -190,6 +191,9 @@ A full backup of Vikunja every day, on this host, made by a systemd timer. Off b
     - ansible.builtin.include_role: {name: cookscodeinc.docker.vikunja, tasks_from: backup_accept}
 ```
 
+`backup` is cheap and safe to repeat: it keeps the timer installed. `backup_accept` makes a backup now and proves it, so
+it stops Vikunja once and takes as long as copying everything: run it when you want that, not in every run.
+
 Each backup is one folder, named for its time in UTC (`20260131T045000Z`), that is complete by itself: `deployment/` is
 the whole `vikunja_base_dir` (boards, attached files, settings, the service secret, the tokens), and `backup.json` says
 when it was made, by which image, and how long Vikunja was stopped. `vikunja_files_dir` and `vikunja_db_dir` are in
@@ -197,17 +201,21 @@ folders of their own (`files/`, `db/`) when a site moved them out of `vikunja_ba
 between the days (hard links). It holds secrets, so the folder is root's alone.
 
 The shared helper `cookscodeinc.utils.container_app_backup` makes the backup; its README has every step. It copies
-everything while Vikunja runs, stops Vikunja for the short copy of what changed since then and the database, and starts
-it again whatever happens. The boards and the tools that use them do not answer in that short time. It never upgrades
-or replaces Vikunja: it only stops and starts the container that exists. What lies behind a link that
-leads out of the folders above is not in a backup. The nightly run
-itself does not fail for it, but it prints a line for each, and `backup_accept` fails until the target is backed up too
-or the link is listed in `vikunja_backup_accepted_links`.
+everything while Vikunja runs, stops Vikunja, copies what changed since then and the whole database, and starts it again
+whatever happens. The boards and the tools that use them do not answer in that time. How long it is depends on the number
+of attached files, the size of the database and the disks; every backup writes its own number down
+(`sudo grep stopped_seconds /var/backups/cookscodeinc-vikunja/*/backup.json`). It never upgrades or replaces Vikunja: it
+only stops and starts the container that exists.
+
+What lies behind a link that leads out of the folders above is not in a backup. The nightly run does not fail for it, but
+it prints a line for each, and `backup_accept` fails until it is settled: put the real folder back in the link's place
+(or mount it there: a mounted folder is copied), or list the link in `vikunja_backup_accepted_links`.
 
 `backup_accept` proves it: it makes a backup now, restores it into a stand-in folder, compares every file, lets the
 image that runs now open the restored database in a container without network, and requires every attached file the
-database names. It does not prove that Vikunja serves the restored boards in a browser. At the end it fails when the
-last run before it had failed or was more than 36 hours ago.
+database names. When one is missing, the message says whether the live boards lack it too: then it was lost before the
+backup. It does not prove that Vikunja serves the restored boards in a browser. At the end it fails when the last run
+before it had failed or was more than 36 hours ago.
 
 | Variable | Type | Description / Choices | Default |
 | :--- | :--- | :--- | :--- |
@@ -218,49 +226,124 @@ last run before it had failed or was more than 36 hours ago.
 | `vikunja_backup_keep_days` | int | Days a backup is kept. The three newest always stay. | `14` |
 | `vikunja_backup_min_free_gib` | int | GiB that must stay free on the backup disk after a run. | `20` |
 | `vikunja_backup_longest_stop_minutes` | int | Longest time a backup may keep Vikunja stopped. After it the copy is ended, Vikunja is started and the run fails. | `30` |
-| `vikunja_backup_accepted_links` | list | Links in the data that lead to a place outside the backup and that you accept as a gap (paths on the host or patterns). Any other makes the proof fail. | `[]` |
+| `vikunja_backup_accepted_links` | list | Links that lead to a place outside the backup and that you accept as a gap: full paths on the host, exactly as a run prints them, no patterns. Any other makes the proof fail. | `[]` |
 
-**How to see that it worked:** `systemctl list-timers cookscodeinc-vikunja-backup.timer` shows the next and the last
-run, and `sudo python3 -I /opt/cookscodeinc-vikunja-backup/backup.py status /etc/cookscodeinc-vikunja-backup/config.json`
-says how the last one went. `journalctl -u cookscodeinc-vikunja-backup` says why one failed.
+**How to see that it worked:** `systemctl list-timers cookscodeinc-vikunja-backup.timer` shows the next and the last run,
+and `sudo python3 -I /opt/cookscodeinc-vikunja-backup/backup.py status /etc/cookscodeinc-vikunja-backup/config.json`
+begins with how old the newest finished backup is in hours (more than about 25 means that a night is missing) and whether
+the last run failed. `journalctl -u cookscodeinc-vikunja-backup` says why one failed. **Nobody is told by itself when the
+backups stop being made:** look there from time to time, or run `backup_accept`, which fails then.
 
 ## How to restore
 
-You need one root shell on the host, open from the first step to the last. Nothing is deleted: what is there now is
-kept beside the restored data until you remove it.
+This brings back all boards as they were at the time of one backup, and with them the Vikunja version that made the
+backup. So it is also the way back after an upgrade of Vikunja that went wrong: choose the newest backup that the old
+version made.
 
-1. **Choose a backup.** `ls /var/backups/cookscodeinc-vikunja` lists them (your `vikunja_backup_dir`), newest last.
-   `cat <folder>/backup.json` shows the Vikunja image that made it, under `image`.
-2. **On a new machine only:** set `vikunja_image` to that image and run this role once, so that the container exists.
-   Copy the backup folder to the machine with `rsync -aHAX --numeric-ids`.
-3. **Stop the daily backup and Vikunja**, set the present data aside, and copy the backup in its place. Stopping the
-   backup's service matters too: a backup that runs at that moment would start Vikunja in the middle of this. Put your
-   backup's folder in the first line:
+You need one root shell on the host. The boards are down from step 4 to step 6. Nothing is deleted: what is there now is
+kept beside the restored data until you remove it in the last step.
+
+1. **On a new machine only:** set `vikunja_image` to the image named in the backup's `backup.json` and run this role once,
+   so that the container exists. Copy the backup folder to the machine with `rsync -aHAX --numeric-ids`.
+2. **Choose a backup.** `ls /var/backups/cookscodeinc-vikunja` lists them (your `vikunja_backup_dir`), newest last. Put its
+   folder in the first line. All later steps need these lines: type them again whenever you have to open a new shell.
 
    ```bash
    BACKUP=/var/backups/cookscodeinc-vikunja/20260131T045000Z
    PROJECT=/opt/vikunja
+   grep '"image"' "$BACKUP/backup.json"
+   ```
+
+   The last line shows the Vikunja image that made the backup. That version will run after the restore. (Vikunja changes
+   its database when a newer version opens it, so an old database and an old version belong together.)
+3. **Look for room.** The disk of `$PROJECT` needs room for the whole copy beside the present data. When it is too small for
+   both, make room first.
+
+   ```bash
+   du -sh "$BACKUP/deployment"
+   df -h "$PROJECT"
+   ```
+
+4. **Stop the daily backup and Vikunja, and set the present data aside:**
+
+   ```bash
    systemctl stop cookscodeinc-vikunja-backup.timer cookscodeinc-vikunja-backup.service
    cd "$PROJECT" &&
      docker compose stop --timeout=120 vikunja &&
      cd / &&
-     mv "$PROJECT" "$PROJECT.before-restore" &&
-     rsync -aHAX --numeric-ids "$BACKUP/deployment/" "$PROJECT/"
+     mv --no-target-directory "$PROJECT" "$PROJECT.before-restore"
    ```
 
-   A site that moved the files or the database out of `vikunja_base_dir` does the same with `$BACKUP/files/` and
-   `$BACKUP/db/`; `backup.json` says where they came from, under `folders`.
-4. **Start Vikunja** and see it answer:
+   Stopping the backup's service matters too: a backup that runs at that moment would start Vikunja in the middle of this.
+5. **Copy the backup in its place:**
 
    ```bash
-   cd "$PROJECT" && docker compose start vikunja
+   [ -d "$PROJECT.before-restore" ] &&
+     rsync -aHAX --numeric-ids --delete "$BACKUP/deployment/" "$PROJECT/"
+   ```
+
+   When it stops half-way (a lost connection, a full disk), run these lines again; they go on where they were. Do not
+   repeat step 4: what is in `$PROJECT.before-restore` is your only copy of the data from before.
+   When the backup also has a folder `files/` or `db/`, see [below](#files-or-database-in-a-folder-of-their-own) now.
+6. **Start Vikunja** and see it answer:
+
+   ```bash
+   cd "$PROJECT" && docker compose up --detach vikunja
    curl --fail --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:3456/api/v1/info
    ```
 
-5. **Look at it in the browser**: sign in, open a board, a card and an attached file.
-6. **Run your play for this role** once more, so that the settings are the ones you keep in Ansible, and start the daily
-   backup again with `systemctl start cookscodeinc-vikunja-backup.timer`.
-7. **When you are sure**, remove what was set aside: `rm -r "$PROJECT.before-restore"`.
+   It is `up`, not `start`: after an upgrade the container that exists is the newer version. `up` makes it again from the
+   restored Compose file; with the same version it only starts it.
+7. **Look at it in the browser**: sign in, open a board, a card and an attached file.
+8. **Set `vikunja_image` to the version that runs now**, the one from step 2, when your settings name another one. Then run
+   your play for this role once more, so that the settings are the ones you keep in Ansible, and start the daily backup:
+
+   ```bash
+   systemctl start cookscodeinc-vikunja-backup.timer
+   ```
+
+   When its time of day has passed since the last run, it makes a backup at once, and the boards stop once more for that.
+9. **When you are sure**, remove what was set aside:
+
+   ```bash
+   rm --recursive "$PROJECT.before-restore"
+   ```
+
+**What is gone after a restore:** everything made since that backup, and that includes what other programs still
+remember. An API token or an account that was made later is unknown to the restored Vikunja, also when a tool still holds
+it. The tokens of `vikunja_service_accounts` are in the backup. Run your plays for `service_accounts`, `team` and
+`boards` once more, and those of every tool that has its own account here; tokens that people made are made again by hand.
+
+### Files or database in a folder of their own
+
+Only when your site moved `vikunja_files_dir` or `vikunja_db_dir` out of `vikunja_base_dir`. The backup then has a folder
+`files/` or `db/`, and `backup.json` says under `folders` where it was. After step 5, once for each (here `db`):
+
+```bash
+PART=db
+PLACE=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["folders"][sys.argv[2]])' "$BACKUP/backup.json" "$PART")
+mv --no-target-directory "$PLACE" "$PLACE.before-restore" &&
+  rsync -aHAX --numeric-ids --delete "$BACKUP/$PART/" "$PLACE/"
+```
+
+When the copy stops half-way, run only the `rsync` line again.
+
+### Going back
+
+To what was there before the restore, in the same shell (or after the lines of step 2):
+
+```bash
+cd "$PROJECT" &&
+  docker compose stop --timeout=120 vikunja &&
+  cd / &&
+  mv --no-target-directory "$PROJECT" "$PROJECT.restored" &&
+  mv --no-target-directory "$PROJECT.before-restore" "$PROJECT" &&
+  cd "$PROJECT" &&
+  docker compose up --detach vikunja
+```
+
+Folders of their own are moved back the same way, before the last line. Then start the timer (step 8), and remove
+`$PROJECT.restored` when you no longer need it.
 
 ## Service secret
 

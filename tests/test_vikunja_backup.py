@@ -16,7 +16,20 @@ from typing import Any
 import pytest
 import yaml
 
-from backup_helper import ROOT, StubHost, include, real_helper, real_host, replace_once, restore_commands
+from backup_helper import (
+    NEW,
+    OLD,
+    ROOT,
+    StubHost,
+    compose_file,
+    guide_commands,
+    include,
+    real_helper,
+    real_host,
+    replace_once,
+    same,
+    shell,
+)
 
 ROLE = ROOT / "roles/vikunja"
 PROGRAM = ROLE / "files/backup_contents.py"
@@ -39,9 +52,9 @@ def fill(base: Path, *, database: str = "db/vikunja.db", files: str = "files") -
     connection.close()
 
 
-def contents(base: Path) -> subprocess.CompletedProcess:
+def contents(base: Path, live: Path = Path("/nowhere")) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-I", str(PROGRAM), str(base / "db/vikunja.db"), str(base / "files")],
+        [sys.executable, "-I", str(PROGRAM), str(base / "db/vikunja.db"), str(base / "files"), str(live)],
         capture_output=True,
         text=True,
         check=False,
@@ -59,8 +72,12 @@ def test_a_missing_or_shortened_attachment_is_noticed(tmp_path: Path, damage: st
     fill(tmp_path)
     path = tmp_path / "files/7"
     path.unlink() if damage == "missing" else path.write_bytes(b"1")
-    done = contents(tmp_path)
-    assert done.returncode == 1 and "1 of 1 attached files are not in the copy: 7" in done.stderr
+    (tmp_path / "live").mkdir()
+    (tmp_path / "live/7").write_bytes(b"12345")
+    done = contents(tmp_path, tmp_path / "live")
+    assert done.returncode == 1 and "1 of 1 attached files are not whole in the copy: 7. " in done.stderr
+    assert "live data has them, so the backup is at fault" in done.stderr
+    assert "lacks them too, so they were lost before the backup" in contents(tmp_path, tmp_path / "files").stderr
 
 
 @pytest.mark.parametrize("table", ["users", "projects"])
@@ -73,6 +90,16 @@ def test_an_empty_database_is_noticed(tmp_path: Path, table: str) -> None:
 
 def test_the_program_runs_with_the_python_of_an_older_host() -> None:
     ast.parse(PROGRAM.read_text("utf-8"), feature_version=(3, 9))
+
+
+def accept(host: StubHost, database: str = "deployment/db/vikunja.db", **variables: Any) -> tuple[int, str]:
+    return host.play(
+        include("vikunja", "backup_accept"),
+        **PRESENT,
+        stub_database=database,
+        stub_live={"deployment": "/opt/vikunja"},
+        **variables,
+    )
 
 
 # --- The role with a stand-in of the helper ------------------------------------------------------------------------
@@ -102,6 +129,7 @@ def test_the_helper_gets_vikunjas_values(tmp_path: Path) -> None:
     assert [int(given[name]) for name in ("keep_days", "min_free_gib", "longest_stop_minutes")] == [30, 5, 10]
     assert given["accepted_links"] == ["/srv/link"]
     assert (given["project"], given["service"]) == ("/opt/vikunja", "vikunja")
+    assert given["container_engine"] == "docker"
     assert given["answers_url"] == "http://127.0.0.1:3456/api/v1/info"
     assert given["sources"] == [{"name": "deployment", "path": "/opt/vikunja"}]
     assert given["database"] == {"source": "deployment", "paths": ["db/vikunja.db"], "table": "tasks"}
@@ -119,23 +147,29 @@ def test_folders_a_site_moved_are_backed_up_too(tmp_path: Path) -> None:
     ]
     assert host.given()["database"] == {"source": "db", "paths": ["vikunja.db"], "table": "tasks"}
     fill(host.stand_in, database="db/vikunja.db", files="files")
-    code, said = host.play(include("vikunja", "backup_accept"), **PRESENT, **moved)
+    code, said = accept(host, "db/vikunja.db", **moved)
     assert code == 0 and "1 boards, 1 cards, 2 accounts and 1 attached files" in said, said
 
 
-def test_the_running_image_opens_the_stand_in_without_network(tmp_path: Path) -> None:
+def test_the_running_image_opens_the_stand_in(tmp_path: Path) -> None:
     host = StubHost(tmp_path)
     fill(host.stand_in / "deployment")
-    code, said = host.play(include("vikunja", "backup_accept"), **PRESENT)
+    code, said = accept(host)
     assert code == 0, said
-    assert "it holds 1 boards, 1 cards, 2 accounts and 1 attached files" in said
-    assert "checked the last run of Vikunja (cookscodeinc-vikunja-backup)" in said and "keep me" not in said
+    assert "it holds 1 boards, 1 cards, 2 accounts and 1 attached files" in said and "keep me" not in said
+    assert "proved Vikunja (cookscodeinc-vikunja-backup) in /var/backups/cookscodeinc-vikunja" in said
     ((call, _),) = host.docker()
-    assert {"--rm", "--network=none", "--cap-drop=ALL", "--user=1000:1000"} < set(call)
-    assert (
-        f"--volume={host.stand_in}/deployment/db:/db" in call and "--env=VIKUNJA_DATABASE_PATH=/db/vikunja.db" in call
-    )
-    assert call[-4:] == ["--entrypoint=/app/vikunja/vikunja", "sha256:abab", "user", "list"]
+    assert call == [
+        "run",
+        "--user=1000:1000",
+        f"--volume={host.stand_in}/deployment/db:/db",
+        "--env=VIKUNJA_DATABASE_PATH=/db/vikunja.db",
+        "--env=VIKUNJA_DATABASE_TYPE=sqlite",
+        "--entrypoint=/app/vikunja/vikunja",
+        "sha256:abab",
+        "user",
+        "list",
+    ]
     assert not host.stand_in.exists()
 
 
@@ -144,10 +178,13 @@ def test_a_refused_restore_fails_the_run_and_the_stand_in_goes(tmp_path: Path, p
     host = StubHost(tmp_path)
     fill(host.stand_in / "deployment")
     if problem == "file":
+        shutil.copytree(host.stand_in / "deployment", host.live)
         (host.stand_in / "deployment/files/7").unlink()
-    code, said = host.play(include("vikunja", "backup_accept"), docker_code=int(problem == "database"), **PRESENT)
+    code, said = accept(host, docker_code=int(problem == "database"), vikunja_base_dir=str(host.live))
     assert code != 0 and not host.stand_in.exists()
-    assert problem == "database" or "1 of 1 attached files are not in the copy" in said
+    assert problem == "database" or (
+        "1 of 1 attached files are not whole in the copy" in said and "live data has them" in said
+    )
 
 
 # --- The role with the real helper ---------------------------------------------------------------------------------
@@ -172,16 +209,12 @@ def host(tmp_path: Path) -> Iterator[Any]:
         made.close()
 
 
-def same(one: Path, other: Path) -> bool:
-    done = subprocess.run(["diff", "-r", "--no-dereference", str(one), str(other)], check=False, capture_output=True)
-    return done.returncode == 0
-
-
 @real_helper
 def test_the_boards_are_backed_up_and_the_restore_is_proven(host: Any) -> None:
     code, said = host.play(include("vikunja", "backup", "backup_accept"))
     assert code == 0, said
-    assert "1 boards, 1 cards, 2 accounts and 1 attached files" in " ".join(said.split())
+    said = " ".join(said.split())
+    assert "1 boards, 1 cards, 2 accounts and 1 attached files" in said and "Vikunja's own proof passed" in said
     assert sorted(path.name for path in host.units.iterdir()) == [
         "cookscodeinc-vikunja-backup-start-again.service",
         "cookscodeinc-vikunja-backup.service",
@@ -196,28 +229,60 @@ def test_the_boards_are_backed_up_and_the_restore_is_proven(host: Any) -> None:
 
 
 @real_helper
-def test_the_guides_restore_commands_bring_every_board_back(host: Any) -> None:
-    assert host.play(include("vikunja", "backup", "backup_accept"))[0] == 0
+@pytest.mark.parametrize("upgraded", [False, True], ids=["the same version", "after an upgrade"])
+def test_the_guides_restore_commands_bring_every_board_back(host: Any, upgraded: bool) -> None:
+    compose_file(host, "vikunja", OLD)
+    assert host.play(include("vikunja", "backup"))[0] == 0
+    assert shell(host, "systemctl start cookscodeinc-vikunja-backup.service").returncode == 0
     (name,) = host.names()
+    if upgraded:
+        compose_file(host, "vikunja", NEW)
     shutil.rmtree(host.deployment / "files")
     with sqlite3.connect(host.deployment / "db/vikunja.db") as database:
         database.execute("DROP TABLE tasks")
+    shutil.copytree(host.deployment, host.top / "spoiled")
 
-    script = restore_commands(ROLE / "README.md")
+    script = guide_commands(ROLE / "README.md", "## How to restore")
     script = replace_once(script, "/var/backups/cookscodeinc-vikunja/20260131T045000Z", str(host.backups / name))
     script = replace_once(script, "PROJECT=/opt/vikunja", f"PROJECT={host.deployment}")
     script = replace_once(script, "http://127.0.0.1:3456/", host.url)
-    (host.bin / "curl").write_text('#!/bin/sh\necho "curl $*" >> "$BACKUP_WORLD/curl.log"\n')
-    (host.bin / "curl").chmod(0o755)
+    # The last step, when everything has been looked at, removes what was set aside: not yet.
+    script = replace_once(script, 'rm --recursive "$PROJECT.before-restore"\n', "")
     host.systemctl()
-    done = subprocess.run(
-        ["bash", "-c", script], env=host.environment, capture_output=True, text=True, check=False, timeout=60
-    )
+    done = shell(host, script)
     assert done.returncode == 0, done.stderr
-    assert host.systemctl() == ["stop cookscodeinc-vikunja-backup.timer cookscodeinc-vikunja-backup.service"]
+    assert OLD in done.stdout  # step 2 shows which version made the backup
+    assert host.systemctl() == [
+        "stop cookscodeinc-vikunja-backup.timer cookscodeinc-vikunja-backup.service",
+        "start cookscodeinc-vikunja-backup.timer",
+    ]
     assert same(host.deployment, host.backups / name / "deployment")
-    assert (host.top / "deployment.before-restore").is_dir()
-    assert host.runs and f"{host.url}api/v1/info" in (host.top / "curl.log").read_text()
+    assert host.runs and (host.top / "image").read_text() == OLD
+    assert f"{host.url}api/v1/info" in (host.top / "curl.log").read_text()
+    # A second time: nothing is nested or lost.
+    assert "Directory not empty" in shell(host, script).stderr
+    assert same(host.top / "deployment.before-restore", host.top / "spoiled")
+    # And back to what was there before.
+    head = script[: script.index("grep ")]
+    done = shell(host, f"set -e\n{head}\n" + guide_commands(ROLE / "README.md", "### Going back"))
+    assert done.returncode == 0, done.stderr
+    assert same(host.deployment, host.top / "spoiled") and host.runs
+    assert (host.top / "image").read_text() == (NEW if upgraded else OLD)
+
+
+@real_helper
+def test_the_guide_brings_a_database_in_a_folder_of_its_own_back(host: Any) -> None:
+    moved = host.top / "boards-database"
+    (host.deployment / "db").rename(moved)
+    assert host.play(include("vikunja", "backup"), vikunja_db_dir=str(moved))[0] == 0
+    assert shell(host, "systemctl start cookscodeinc-vikunja-backup.service").returncode == 0
+    (name,) = host.names()
+    (moved / "vikunja.db").write_bytes(b"damaged")
+    script = guide_commands(ROLE / "README.md", "### Files or database in a folder of their own")
+    done = shell(host, f"BACKUP={host.backups / name}\n{script}")
+    assert done.returncode == 0, done.stderr
+    assert same(moved, host.backups / name / "db")
+    assert (host.top / "boards-database.before-restore/vikunja.db").read_bytes() == b"damaged"
 
 
 def test_the_settings_are_documented() -> None:
@@ -230,3 +295,8 @@ def test_the_settings_are_documented() -> None:
         assert f"| `{name}` |" in guide, name
         assert options["backup"]["options"][name]["default"] == defaults[name], name
     assert options["backup_accept"]["options"] == options["backup"]["options"]
+    # What the entry points read besides (vars/main.yml): a site that moved a folder must be able to say so.
+    read = {"vikunja_container_engine", "vikunja_base_dir", "vikunja_files_dir", "vikunja_db_dir"}
+    assert read < set(options["backup"]["options"])
+    for name in read:
+        assert options["backup"]["options"][name]["default"] == options["main"]["options"][name]["default"], name

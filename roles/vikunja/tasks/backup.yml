@@ -18,6 +18,7 @@
     container_app_backup_min_free_gib: "{{ vikunja_backup_min_free_gib }}"
     container_app_backup_longest_stop_minutes: "{{ vikunja_backup_longest_stop_minutes }}"
     container_app_backup_accepted_links: "{{ vikunja_backup_accepted_links }}"
+    container_app_backup_container_engine: "{{ vikunja_container_engine }}"
     container_app_backup_project: "{{ vikunja_directory.base }}"
     container_app_backup_service: "vikunja"
     container_app_backup_answers_url: "{{ vikunja_local_url | trim }}api/v1/info"
