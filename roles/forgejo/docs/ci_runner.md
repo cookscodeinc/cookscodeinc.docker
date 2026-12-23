@@ -85,6 +85,15 @@ Forgejo registration), the daily cleanup timer, the runner binary and the accoun
 network are kept: other packages run on the same guest (its administrator key, its CI images), and
 `cookscodeinc.utils.libvirt_guest` retires only disposable network-less guests.
 
+### A guest that is off, gone or broken inside
+
+The guest part of `absent` works in the guest, so it stops when the guest cannot be used. With
+`forgejo_ci_runner_registrations_only: true` it takes only the registrations out of Forgejo: every task runs on
+`forgejo_ci_runner_forgejo_host` and none in the guest. It removes the registrations whose name is in this guest's
+`forgejo_ci_runner_runners` and no other. A name Forgejo does not have is fine. When Forgejo has two registrations of one
+name, the run stops before it removes any and says which name. Use it before you delete a guest: what is left inside it
+would only try to connect with a registration that is gone. State `present` refuses the setting.
+
 ## Example
 
 ```yaml

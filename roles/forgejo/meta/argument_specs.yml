@@ -463,6 +463,13 @@ argument_specs:
         description: >-
           host: the libvirt host (guest, network, relay, listeners). guest: the CI guest itself (runner
           services).
+      forgejo_ci_runner_registrations_only:
+        type: "bool"
+        default: false
+        description: >-
+          With state absent and part guest: take only the registrations of this guest's runners out of Forgejo
+          and run nothing in the guest, for a guest that is off, gone or broken inside. Stops when Forgejo has
+          two registrations of one name.
       forgejo_ci_runner_guest_name:
         type: "str"
         default: ""

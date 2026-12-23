@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Every listed runner is removed (the plan sets them all absent), then the binary and the account.
+# Every listed runner is removed (the plan sets them all absent), then the binary and the account. With
+# forgejo_ci_runner_registrations_only every task here runs on the Forgejo host and none on the guest, which may be off,
+# gone or broken.
 - name: "Open the Forgejo administrator session"
   ansible.builtin.include_tasks: "ci_runner/guest/session.yml"
   vars:
@@ -18,6 +20,21 @@
   block:
     - name: "Read the runners Forgejo knows"
       ansible.builtin.include_tasks: "ci_runner/guest/list.yml"
+
+    # Without the guest nothing says which of two registrations is its runner.
+    - name: "Require at most one registration of each name"
+      ansible.builtin.assert:
+        that:
+          - __twice | length == 0
+        fail_msg: >-
+          Forgejo has more than one registration of {{ __twice | join(', ') }}. One of them may belong to another machine,
+          so none was removed. Nothing was changed.
+        quiet: true
+      vars:
+        __twice: >-
+          {{ __forgejo_ci_runner_registered.json | groupby('name') | selectattr('1.1', 'defined') | map(attribute='0')
+             | select('in', __forgejo_ci_runner_plan | map(attribute='name') | list) | list }}
+      when: forgejo_ci_runner_registrations_only | bool
 
     - name: "Remove each runner and its registration"
       ansible.builtin.include_tasks: "ci_runner/guest/runner_absent.yml"
@@ -40,28 +57,31 @@
       vars:
         __forgejo_ci_runner_session_state: "absent"
 
-- name: "Remove the daily CI cleanup timer"
-  ansible.builtin.include_tasks: "ci_runner/guest/cleanup.yml"
-  vars:
-    __forgejo_ci_runner_cleanup_state: "absent"
-    __forgejo_ci_runner_cleanup_units:
-      - "cookscodeinc-forgejo-ci-cleanup.service"
-      - "cookscodeinc-forgejo-ci-cleanup.timer"
+- name: "Remove what the runners shared on the guest"
+  when: not forgejo_ci_runner_registrations_only | bool
+  block:
+    - name: "Remove the daily CI cleanup timer"
+      ansible.builtin.include_tasks: "ci_runner/guest/cleanup.yml"
+      vars:
+        __forgejo_ci_runner_cleanup_state: "absent"
+        __forgejo_ci_runner_cleanup_units:
+          - "cookscodeinc-forgejo-ci-cleanup.service"
+          - "cookscodeinc-forgejo-ci-cleanup.timer"
 
-- name: "Remove the runner binary"
-  ansible.builtin.file:
-    path: "{{ forgejo_ci_runner_binary_path }}"
-    state: "absent"
-  become: true
+    - name: "Remove the runner binary"
+      ansible.builtin.file:
+        path: "{{ forgejo_ci_runner_binary_path }}"
+        state: "absent"
+      become: true
 
-- name: "Remove the runner account and its group"
-  ansible.builtin.user:
-    name: "{{ forgejo_ci_runner_user }}"
-    state: "absent"
-  become: true
+    - name: "Remove the runner account and its group"
+      ansible.builtin.user:
+        name: "{{ forgejo_ci_runner_user }}"
+        state: "absent"
+      become: true
 
-- name: "Remove the runner group"
-  ansible.builtin.group:
-    name: "{{ forgejo_ci_runner_group }}"
-    state: "absent"
-  become: true
+    - name: "Remove the runner group"
+      ansible.builtin.group:
+        name: "{{ forgejo_ci_runner_group }}"
+        state: "absent"
+      become: true

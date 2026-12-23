@@ -167,6 +167,9 @@ forgejo_guest_relay_guard_helper: "/opt/cookscodeinc-forgejo-guest-relay/guest_r
 forgejo_ci_runner_state: "present"
 # host: the libvirt host (guest, network, relay, listeners). guest: the CI guest (runner services).
 forgejo_ci_runner_part: "host"
+# With state absent and part guest: take only the registrations of this guest's runners out of Forgejo and run nothing in
+# the guest, for one that is off, gone or broken inside. Give it to the run that needs it, never in the inventory.
+forgejo_ci_runner_registrations_only: false
 
 # --- The guest and its isolated network (host part) ---
 forgejo_ci_runner_guest_name: ""
