@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Say that the last step was reached"
+  ansible.builtin.debug:
+    msg: "checked the last run of {{ container_app_backup_app }} ({{ container_app_backup_unit }})"
