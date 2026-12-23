@@ -15,6 +15,7 @@ and `cookscodeinc.ai`.
 | --- | --- |
 | [Architecture](docs/architecture.md) | The parts, where they run, every entry point, the interface `cookscodeinc.ai` uses, conventions |
 | [Operations](docs/operations.md) | Running order, services and logs, rules that keep the host healthy, recovery, upgrades |
+| [Daily backup](docs/backup.md) | A full backup every day, the proof that it can be restored, and how to restore it, step by step |
 | [Distributing packages](docs/packages.md) | Forgejo's registry where it supports the format, an own publisher only where it doesn't, the checklist for each |
 | [Flatpak mirror](docs/flatpak-mirror.md) | How a release reaches a computer, clients, adding apps, operating it |
 | [File mirror](docs/file-mirror.md), [image mirror](docs/image-mirror.md), [organizations](docs/organizations.md) | Pinned files (ISOs, installers) in the generic package registry; pinned container images in the container registry; organization settings kept in Ansible |
@@ -76,7 +77,7 @@ Another `forgejo_image` version is a version change: the role keeps a checked co
 [Upgrading Forgejo](docs/operations.md#upgrading-forgejo).
 
 `absent` preserves the named volume. `teardown` explicitly destroys managed data;
-back up and verify restoration before using it. No existing GitHub remote is
+back up and verify restoration before using it ([daily backup](docs/backup.md)). No existing GitHub remote is
 modified by this role. See https://forgejo.org/docs/v15.0/admin/installation/docker/.
 
 
@@ -357,6 +358,26 @@ owner organizations. Entry point (`tasks_from`): `package_reader` (needs `forgej
 | `forgejo_package_reader_prefix` | str | Start of each account name. | `"pkg-"` |
 | `forgejo_package_reader_email_domain` | str | Domain of the accounts' email addresses. | `"localhost.invalid"` |
 | `forgejo_package_reader_credential_dir` | str | Root-only folder holding `<name>/password`. | `"/etc/cookscodeinc-forgejo-package-readers"` |
+
+## Daily backup (optional)
+
+A full backup of Forgejo every day, made by a systemd timer: the data volume, the deployment folder and the settings of
+the role's parts on the host, in one dated folder that is complete by itself. Unchanged files are shared between the
+days (hard links). Forgejo is stopped only for the short second of two copies and is started again whatever happens. A
+run refuses to start when the backup disk is not mounted or would get too full. Entry points (`tasks_from`): `backup`
+installs or removes the timer; `backup_accept` makes a backup now, restores it into a stand-in folder and proves that
+the Forgejo version that runs opens it, with every repository. Off unless `forgejo_backup_state` is `present`.
+
+**How to restore:** step by step in [docs/backup.md](docs/backup.md#how-to-restore).
+
+| Variable | Type | Description / Choices | Default |
+| :--- | :--- | :--- | :--- |
+| `forgejo_backup_state` | str | `present`, `absent` or `teardown`. The backups themselves are never deleted by the role. | `"absent"` |
+| `forgejo_backup_dir` | path | Folder that holds the backups (root only). | `"/var/backups/cookscodeinc-forgejo"` |
+| `forgejo_backup_mount_point` | str | Mount point of the backup disk; a run refuses while nothing is mounted there. Empty: no check. | `""` |
+| `forgejo_backup_time` | str | Time of day of the run, `HH:MM`, in the host's time zone. | `"04:30"` |
+| `forgejo_backup_keep_days` | int | Days a backup is kept; the newest always stays. | `14` |
+| `forgejo_backup_min_free_gib` | int | GiB that must stay free on the backup disk after a run. | `20` |
 
 ## Guest relay (optional)
 

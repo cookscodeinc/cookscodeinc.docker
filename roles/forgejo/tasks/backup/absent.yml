@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Look for the backup units
+  ansible.builtin.stat:
+    path: "{{ forgejo_backup_paths.units }}/{{ forgejo_backup_unit }}"
+  loop: "{{ __forgejo_backup_units | reverse | list }}"
+  loop_control:
+    loop_var: forgejo_backup_unit
+    label: "{{ forgejo_backup_unit }}"
+  register: __forgejo_backup_installed
+  become: true
+
+# Stopping the service while a backup is being made starts Forgejo again first (ExecStopPost).
+- name: Stop the backup units
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_backup_found.forgejo_backup_unit }}"
+    state: "stopped"
+    enabled: false
+  loop: "{{ __forgejo_backup_installed.results }}"
+  loop_control:
+    loop_var: forgejo_backup_found
+    label: "{{ forgejo_backup_found.forgejo_backup_unit }}"
+  when: forgejo_backup_found.stat.exists
+  become: true
+
+- name: Remove the backup units, program, settings and state
+  ansible.builtin.file:
+    path: "{{ forgejo_backup_path }}"
+    state: absent
+  loop: >-
+    {{ (__forgejo_backup_units | map('regex_replace', '^', forgejo_backup_paths.units ~ '/') | list)
+       + [forgejo_backup_paths.install, forgejo_backup_paths.config, forgejo_backup_paths.state] }}
+  loop_control:
+    loop_var: forgejo_backup_path
+    label: "{{ forgejo_backup_path }}"
+  become: true
+
+- name: Reload systemd after the removal
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __forgejo_backup_installed.results | selectattr('stat.exists') | list | length > 0
+  become: true
+
+- name: Say where the backups stay
+  ansible.builtin.debug:
+    msg: >-
+      The daily backup is not installed. Backups already made stay in {{ forgejo_backup_dir }}; delete them by hand.

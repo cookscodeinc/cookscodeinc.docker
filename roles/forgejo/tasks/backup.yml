@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A full backup of Forgejo every day (docs/backup.md): its data volume, its deployment folder and the settings and
+# state of the role's own parts on this host, in one dated folder per day. Forgejo is stopped for the short second of
+# two copies and started again whatever happens. absent and teardown remove the timer and the program; the backups
+# themselves are never deleted by this role. Runs on the host that runs Forgejo.
+- name: Validate the backup settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_backup_state in ["present", "absent", "teardown"]
+      - forgejo_backup_dir is match('^/[^/]+(/[^/]+)+$')
+      - "'..' not in forgejo_backup_dir.split('/')"
+      - not (forgejo_backup_dir ~ '/').startswith(forgejo_directory.base ~ '/')
+      - >-
+        forgejo_backup_mount_point | length == 0
+        or (forgejo_backup_mount_point is match('^/[^/]+(/[^/]+)*$')
+            and (forgejo_backup_dir ~ '/').startswith(forgejo_backup_mount_point ~ '/'))
+      - forgejo_backup_time is match('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+      - forgejo_backup_keep_days | int >= 1
+      - forgejo_backup_min_free_gib | int >= 0
+    fail_msg: >-
+      Check the backup settings: forgejo_backup_dir is a full path of at least two folders outside forgejo_base_dir;
+      forgejo_backup_mount_point is empty or the mount point of the disk that holds it; forgejo_backup_time is HH:MM
+      (24 hours); forgejo_backup_keep_days is at least 1 and forgejo_backup_min_free_gib at least 0.
+
+- name: Keep the daily backup
+  ansible.builtin.include_tasks: "backup/present.yml"
+  when: forgejo_backup_state == "present"
+
+- name: Remove the daily backup, keeping the backups
+  ansible.builtin.include_tasks: "backup/absent.yml"
+  when: forgejo_backup_state in ["absent", "teardown"]

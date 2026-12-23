@@ -162,6 +162,21 @@ forgejo_guest_relay_unit_prefix: "cookscodeinc-forgejo-guest-relay"
 forgejo_guest_relay_unit_dir: "/etc/systemd/system"
 forgejo_guest_relay_guard_helper: "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py"
 
+# backup entry point (docs/backup.md): a full backup of Forgejo every day. present installs the timer; absent and
+# teardown remove it and the program. The backups themselves are never deleted by this role.
+forgejo_backup_state: "absent"
+# Where the backups go (root only, one folder per backup). Best on another disk than Forgejo's data.
+forgejo_backup_dir: "/var/backups/cookscodeinc-forgejo"
+# The mount point of the disk that holds forgejo_backup_dir. When set, a run refuses to write while nothing is mounted
+# there, so a missing backup disk never fills the system disk. Empty turns the check off.
+forgejo_backup_mount_point: ""
+# Time of day of the daily run (HH:MM, 24 hours, the host's time zone). Forgejo is stopped for a short time then.
+forgejo_backup_time: "04:30"
+# Backups older than this many days are removed after a new one is finished; the newest is always kept.
+forgejo_backup_keep_days: 14
+# Free space in GiB that must be left on the backup disk after a run; a run that would leave less does not start.
+forgejo_backup_min_free_gib: 20
+
 # ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
 # present | absent | teardown (README.md). Every option is described in meta/argument_specs.yml.
 forgejo_ci_runner_state: "present"

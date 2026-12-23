@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Install rsync for the backup
+  ansible.builtin.package:
+    name:
+      - "rsync"
+    state: "present"
+  become: true
+
+- name: Create the backup program's folders (root only)
+  ansible.builtin.file:
+    path: "{{ forgejo_backup_folder }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  loop:
+    - "{{ forgejo_backup_paths.install }}"
+    - "{{ forgejo_backup_paths.config }}"
+    - "{{ forgejo_backup_paths.state }}"
+  loop_control:
+    loop_var: forgejo_backup_folder
+    label: "{{ forgejo_backup_folder }}"
+  become: true
+
+- name: Install the backup programs
+  ansible.builtin.copy:
+    src: "{{ forgejo_backup_program }}"
+    dest: "{{ forgejo_backup_paths.install }}/{{ forgejo_backup_program }}"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  loop:
+    - "backup.py"
+    - "backup_repositories.py"
+  loop_control:
+    loop_var: forgejo_backup_program
+    label: "{{ forgejo_backup_program }}"
+  become: true
+
+- name: Write the backup settings
+  ansible.builtin.copy:
+    content: "{{ __forgejo_backup_config | to_nice_json(indent=1, sort_keys=true) }}\n"
+    dest: "{{ forgejo_backup_paths.config }}/config.json"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+# Refuses, before it makes a folder, when nothing is mounted on forgejo_backup_mount_point.
+- name: Check the backup disk and keep the backup folder root's alone
+  ansible.builtin.command:
+    argv: "{{ __forgejo_backup_command + ['prepare', forgejo_backup_paths.config ~ '/config.json'] }}"
+  register: __forgejo_backup_prepared
+  changed_when: (__forgejo_backup_prepared.stdout | default('{}', true) | from_json).changed | default(false)
+  become: true
+
+- name: Install the backup units
+  ansible.builtin.template:
+    src: "{{ forgejo_backup_unit }}.j2"
+    dest: "{{ forgejo_backup_paths.units }}/{{ forgejo_backup_unit }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop: "{{ __forgejo_backup_units }}"
+  loop_control:
+    loop_var: forgejo_backup_unit
+    label: "{{ forgejo_backup_unit }}"
+  register: __forgejo_backup_unit_files
+  become: true
+
+- name: Start Forgejo again at boot when the host went down in the middle of a backup
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-backup-start-again.service"
+    # Reload systemd only when a unit file changed (see flatpak_repo.yml for why).
+    daemon_reload: "{{ __forgejo_backup_unit_files is changed }}"
+    enabled: true
+  become: true
+  when: not ansible_check_mode
+
+- name: Enable the daily backup
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-forgejo-backup.timer"
+    enabled: true
+    state: "{{ 'restarted' if __forgejo_backup_unit_files is changed else 'started' }}"
+  become: true
+  when: not ansible_check_mode
