@@ -35,7 +35,7 @@ esac
 BROKEN = '#!/bin/sh\necho "Read-only file system" >&2\nexit 1\n'
 
 
-class SignedForgejo(Forgejo):
+class SignedForgejo(Forgejo, http.server.BaseHTTPRequestHandler):
     """The runner API behind Forgejo's sign-in: only the password the command line set last is good."""
 
     password: Path

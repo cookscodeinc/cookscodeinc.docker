@@ -27,8 +27,8 @@
         that:
           - __twice | length == 0
         fail_msg: >-
-          Forgejo has more than one registration of {{ __twice | join(', ') }}. One of them may belong to another machine,
-          so none was removed. Nothing was changed.
+          Forgejo has more than one registration of {{ __twice | join(', ') }}. One of them may belong to another
+          machine, so none was removed. Nothing was changed.
         quiet: true
       vars:
         __twice: >-
