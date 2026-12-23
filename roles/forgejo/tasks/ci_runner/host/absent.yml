@@ -5,19 +5,28 @@
 # proxy (its own role) and the guest are kept. The guard saved for reboots is refreshed by the next host
 # lifecycle transaction (the boot-time VM recovery); until then a reboot reloads two accept rules for a port
 # nothing listens on.
+- name: "Look for the relay units"
+  ansible.builtin.stat:
+    path: "{{ forgejo_ci_runner_unit_dir }}/{{ __unit }}"
+  loop:
+    - "{{ forgejo_ci_runner_relay_unit }}.socket"
+    - "{{ forgejo_ci_runner_relay_unit }}.service"
+  loop_control:
+    loop_var: "__unit"
+    label: "{{ __unit }}"
+  register: __forgejo_ci_runner_relay_installed
+  become: true
+
 - name: "Stop and disable the relay"
   ansible.builtin.systemd_service:
-    name: "{{ forgejo_ci_runner_relay_unit }}.{{ item }}"
+    name: "{{ __installed.__unit }}"
     state: "stopped"
     enabled: false
-  loop: ["socket", "service"]
-  register: __forgejo_ci_runner_relay_stop
-  # A unit that is already gone is what this task wants: systemd_service says "Could not find the requested service".
-  failed_when: >-
-    __forgejo_ci_runner_relay_stop.failed
-    and 'Could not find the requested service' not in __forgejo_ci_runner_relay_stop.msg | default('')
-    and 'not be found' not in __forgejo_ci_runner_relay_stop.msg | default('')
-    and 'not found' not in __forgejo_ci_runner_relay_stop.msg | default('')
+  loop: "{{ __forgejo_ci_runner_relay_installed.results }}"
+  loop_control:
+    loop_var: "__installed"
+    label: "{{ __installed.__unit }}"
+  when: __installed.stat.exists
   become: true
 
 - name: "Remove the relay units"

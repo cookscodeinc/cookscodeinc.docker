@@ -391,3 +391,19 @@ def test_absent_removes_the_relay_and_its_rules_and_repeats_without_change(world
     assert not [r for r in world.state()["rules"] if r["comment"].startswith("forgejo-ci-relay")]
     again = world.run(run_state="absent")
     assert again.code == 0 and again.recap["changed"] == 0, again.out[-3000:]
+
+
+def test_absent_on_a_host_that_never_had_the_relay_changes_nothing(world):
+    for _ in range(2):
+        run = world.run(run_state="absent")
+        assert run.code == 0 and run.recap["changed"] == 0, run.out[-3000:]
+
+
+def test_a_relay_that_cannot_be_stopped_is_not_removed(world):
+    """The words "not found" in a real failure are no sign that the unit is gone."""
+    world.lock = True
+    passed(world.run(), world)
+    before = world.installed_units()
+    world.set_state(stop_error="Failed to connect to bus: not found")
+    stopped_at(world.run(run_state="absent"), "Stop and disable the relay")
+    assert world.installed_units() == before

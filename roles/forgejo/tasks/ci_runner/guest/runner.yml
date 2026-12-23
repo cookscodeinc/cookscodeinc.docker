@@ -60,7 +60,9 @@
             or __forgejo_ci_runner_registered.json | selectattr('name', 'equalto', __runner.name) | list | length == 0
         fail_msg: >-
           Forgejo already has a runner named {{ __runner.name }} but the guest has no configuration for it
-          ({{ __runner.config }}). Remove that registration in Forgejo, or restore the file; nothing was changed.
+          ({{ __runner.config }}). That registration was not touched. If it is an old one of this guest, run this entry
+          point once with forgejo_ci_runner_state absent for this guest (it removes this guest's runners and their
+          registrations), then again with present. If another machine uses the name, give this runner another name.
         quiet: true
 
     - name: "Register {{ __runner.name }} through the administrator runner API"
