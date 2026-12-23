@@ -130,6 +130,19 @@
       register: guacamole_truststore_image_saved
       failed_when: false
 
+    # The deploy step pulls after this one; the trust store has to come from the image that will run.
+    - name: Pull the Guacamole image before the trust store is built from it
+      ansible.builtin.command:
+        argv:
+          - "docker"
+          - "pull"
+          - "{{ guacamole_docker_image }}:{{ guacamole_docker_tag }}"
+      register: guacamole_image_pull
+      changed_when: "'Downloaded newer image' in guacamole_image_pull.stdout"
+      when:
+        - guacamole_pull_images | bool
+        - not ansible_check_mode
+
     - name: Read the current Guacamole image
       ansible.builtin.command:
         argv:

@@ -47,7 +47,8 @@ Guacamole runs on Java, which refuses a directory certificate signed by a privat
 `guacamole_ldap_ca_certificate_file` the role copies that CA into `<base_dir>/trust`, builds a trust store from the
 Guacamole image's own Java CAs plus that CA (so public CAs, such as Duo's, stay trusted), and points the web
 application at it. It is rebuilt when the CA file changes and when the Guacamole image changes (a new tag or a
-re-pulled one), so the public CAs follow the image.
+re-pulled one), so the public CAs follow the image. With `guacamole_pull_images: true` the role pulls the image first,
+so a newer image and its trust store come in the same run.
 
 ### Duo
 
@@ -73,9 +74,14 @@ nginx listens on `guacamole_proxy_bind_ip:guacamole_proxy_port` and serves Guaca
 `guacamole_proxy_certificate_file` and `guacamole_proxy_key_file` (files already on the host, such as a purchased
 certificate with its chain) those are copied into `<base_dir>/ssl`; otherwise the role makes a self-signed
 certificate for `guacamole_proxy_server_name`, and remakes it when it expires within
-`guacamole_proxy_self_signed_renew_days` or when `guacamole_proxy_server_name` changes. The web application also logs the real client address
-(`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need. Leave the proxy off when a central reverse proxy fronts
-Guacamole.
+`guacamole_proxy_self_signed_renew_days` or when `guacamole_proxy_server_name` changes. The web application also logs
+the real client address (`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need. Leave the proxy off when a central
+reverse proxy fronts Guacamole. Switching it off removes its container and closes its port at the next run.
+
+When the two file settings are emptied again, the supplied certificate stays in use as long as its subject is exactly
+`CN=<guacamole_proxy_server_name>` and it is valid for longer than `guacamole_proxy_self_signed_renew_days`; the
+self-signed one that follows is made with the supplied key. For a new pair at once, delete
+`<base_dir>/ssl/guacamole.crt` and `<base_dir>/ssl/guacamole.key` before the run.
 
 ```yaml
 guacamole_proxy_enabled: true
@@ -122,7 +128,7 @@ guacamole_proxy_key_file: "/etc/pki/tls/private/guacamole.key"
 | `guacamole_duo_client_secret` | str | Duo client secret, 40 characters (Vault). | `""` |
 | `guacamole_drive_enabled` | bool | Shared file transfer folder `<base_dir>/drive`. | `false` |
 | `guacamole_recording_enabled` | bool | Session recordings in `<base_dir>/recordings`. | `false` |
-| `guacamole_log_max_size` | str | Largest container log file before it rotates. | `"10m"` |
+| `guacamole_log_max_size` | str | Largest container log file before it rotates. Every container uses Docker's `json-file` log driver, whatever Docker's own default is. | `"10m"` |
 | `guacamole_log_max_file` | int | Rotated container log files kept per service. | `5` |
 | `guacamole_proxy_enabled` | bool | Bundled nginx with HTTPS in front of Guacamole. | `false` |
 | `guacamole_proxy_image` | str | nginx image for the bundled proxy. | `"nginx:1.28-alpine"` |
@@ -138,13 +144,14 @@ guacamole_proxy_key_file: "/etc/pki/tls/private/guacamole.key"
 
 - `present`: writes `<base_dir>` (Compose file, schema, and the drive, recordings, nginx, ssl and trust folders that
   the enabled options use) and starts the stack.
-- `absent`: stops and removes the containers; configuration, database, files in the drive folder and recordings
-  stay.
+- `absent`: stops and removes the containers, also that of a bundled proxy that was switched off; configuration,
+  database, files in the drive folder and recordings stay.
 - `teardown`: also removes the Compose volumes (the database) and the role's files in `<base_dir>` (Compose file,
   schema, nginx, ssl and trust folders). Session recordings (`<base_dir>/recordings`) and transferred files
-  (`<base_dir>/drive`) are user data and stay, with the ownership marker, so a later install uses the folder again.
-  Set `guacamole_teardown_remove_data: true` to delete them too, together with the whole `<base_dir>`. Back them up
-  first. Supplied certificate files are left where they were.
+  (`<base_dir>/drive`) are user data and stay, with the ownership marker, so a later install uses the folder again;
+  when there are none, the whole `<base_dir>` goes. Set `guacamole_teardown_remove_data: true` to delete them too,
+  together with the whole `<base_dir>`, in the first teardown or in a later one. Back them up first. Supplied
+  certificate files are left where they were.
 
 One role-managed stack per host is supported. An existing directory not made by this role is never adopted. Back up
 before changing image tags or running teardown.
@@ -161,11 +168,13 @@ before changing image tags or running teardown.
 - `tests/test_new_compose_roles.py` renders the default stack and checks loopback-only ports, named volumes and the
   shared database password.
 - `tests/test_guacamole_setups.py` renders each setup (LDAP, Duo, bundled proxy with either certificate, drive,
-  recordings, log rotation, the LDAP CA trust store) and checks the trust store rebuild on
-  an image change, the teardown that keeps user data, the environment, mounts and ports, and that the role's tasks
-  validate the settings each setup needs.
-- `tests/test_nginx_self_signed_certificate.py` runs the proxy's certificate tasks and the teardown with real Ansible
-  and real `openssl` in a scratch folder: first certificate, repeat, renewal, a new name, a supplied certificate.
+  recordings, log rotation, the LDAP CA trust store) and checks the environment, mounts and ports, and that the
+  role's tasks validate the settings each setup needs.
+- `tests/test_nginx_self_signed_certificate.py` runs the proxy's certificate tasks with real Ansible and real
+  `openssl` in a scratch folder: first certificate, repeat, renewal, a new name, a supplied certificate.
+- `tests/test_guacamole_lifecycle.py` runs the whole role with real Ansible in a scratch folder, with a stand-in that
+  keeps Docker's containers and volumes as a list: the proxy switched off, `absent`, `teardown` once, twice and with
+  the data, and the trust store of a newly pulled image.
 
 ## Author Information
 

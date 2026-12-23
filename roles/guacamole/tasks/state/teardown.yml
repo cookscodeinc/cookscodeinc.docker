@@ -7,6 +7,11 @@
 - name: Purge the managed Apache Guacamole deployment
   when: guacamole_marker_stat.stat.isreg | default(false)
   become: true
+  vars:
+    # A folder that could not be looked into (skipped_paths) is kept too: it may hold something.
+    guacamole_kept_folders: >-
+      {{ guacamole_user_data.files | default([]) | map(attribute='path') | map('dirname') | unique
+         + guacamole_user_data.skipped_paths | default({}) | list }}
   block:
     - name: Inspect managed Compose file
       ansible.builtin.stat:
@@ -14,10 +19,20 @@
         follow: false
       register: guacamole_compose_stat
 
-    - name: Require the managed Compose file before removing volumes
+    - name: Inspect the database schema that the install wrote beside it
+      ansible.builtin.stat:
+        path: "{{ guacamole_directory.base }}/initdb.sql"
+        follow: false
+      register: guacamole_sql_stat
+
+    # A finished teardown that kept user data has removed both files, and the stack with them: this one goes on.
+    - name: Refuse to leave containers behind when only the Compose file is missing
       ansible.builtin.assert:
         that:
-          - guacamole_compose_stat.stat.isreg | default(false)
+          - guacamole_compose_stat.stat.isreg | default(false) or not guacamole_sql_stat.stat.exists
+        fail_msg: >-
+          {{ guacamole_file.compose }} is missing, so the containers and the database volume cannot be removed. Run the
+          role once with guacamole_state present, which writes the file again, and then the teardown again.
 
     - name: Remove role-owned Compose volumes
       community.docker.docker_compose_v2:
@@ -25,9 +40,10 @@
         state: "absent"
         remove_volumes: true
       no_log: true
+      when: guacamole_compose_stat.stat.isreg | default(false)
 
-    # Session recordings and transferred files are user data: they stay (with the ownership marker, so a later
-    # install can use the folder again) unless guacamole_teardown_remove_data is true.
+    # Session recordings and transferred files are user data: a folder that holds any stays (with the ownership
+    # marker, so a later install can use it again) unless guacamole_teardown_remove_data is true.
     - name: List the deployment folder
       ansible.builtin.find:
         paths: "{{ guacamole_directory.base }}"
@@ -35,6 +51,17 @@
         hidden: true
         recurse: false
       register: guacamole_base_entries
+      when: not guacamole_teardown_remove_data | bool
+
+    - name: Look for session recordings and transferred files
+      ansible.builtin.find:
+        paths: >-
+          {{ [guacamole_directory.drive, guacamole_directory.recordings]
+             | intersect(guacamole_base_entries.files | map(attribute='path')) }}
+        file_type: "any"
+        hidden: true
+        recurse: false
+      register: guacamole_user_data
       when: not guacamole_teardown_remove_data | bool
 
     - name: Remove the role's configuration, keeping recordings and transferred files
@@ -47,12 +74,10 @@
         label: "{{ guacamole_base_entry.path }}"
       when:
         - not guacamole_teardown_remove_data | bool
-        - >-
-          guacamole_base_entry.path not in
-          [guacamole_directory.drive, guacamole_directory.recordings, guacamole_file.marker]
+        - guacamole_base_entry.path not in guacamole_kept_folders + [guacamole_file.marker]
 
-    - name: Remove the whole role-owned directory, recordings and transferred files included
+    - name: Remove the whole role-owned directory when nothing in it is kept
       ansible.builtin.file:
         path: "{{ guacamole_directory.base }}"
         state: "absent"
-      when: guacamole_teardown_remove_data | bool
+      when: guacamole_kept_folders | length == 0

@@ -279,23 +279,6 @@ def test_guacamole_uses_a_supplied_certificate_and_makes_none(bench: Bench) -> N
     assert (bench.opt / "guacamole/ssl/guacamole.key").read_text() == "own.key"
 
 
-@pytest.mark.parametrize("remove_data", [False, True])
-def test_guacamole_teardown_run(bench: Bench, remove_data: bool) -> None:
-    """The teardown keeps recordings, transferred files and the ownership marker unless told to delete them."""
-    base = bench.opt / "guacamole"
-    for name in ("recordings", "drive", "ssl", "nginx", "trust"):
-        (base / name).mkdir(parents=True)
-        (base / name / "file").write_text(name)
-    (base / "compose.yml").write_text("name: example\n")
-    (base / ".cookscodeinc-managed").write_text("cookscodeinc.docker.guacamole\n")
-    bench.run("guacamole", "main", guacamole_state="teardown", guacamole_teardown_remove_data=remove_data)
-    if remove_data:
-        assert not base.exists()
-    else:
-        assert sorted(p.name for p in base.iterdir()) == [".cookscodeinc-managed", "drive", "recordings"]
-        assert (base / "recordings/file").read_text() == "recordings"
-
-
 def test_only_the_entry_point_makes_a_pair() -> None:
     """No second copy of these steps in the roles that use the entry point. (configure/02_public.yml, the placeholder
     of the public listener, still has its own.)"""

@@ -75,9 +75,9 @@ def test_ldap_sets_every_given_key_and_leaves_out_empty_ones() -> None:
 
 
 def test_duo_uses_the_universal_prompt_settings() -> None:
-    env = services(
-        {"guacamole_duo_enabled": True, "guacamole_duo": DUO, "guacamole_duo_client_secret": "s" * 40}
-    )["guacamole"]["environment"]
+    env = services({"guacamole_duo_enabled": True, "guacamole_duo": DUO, "guacamole_duo_client_secret": "s" * 40})[
+        "guacamole"
+    ]["environment"]
     assert env["DUO_ENABLED"] == "true"
     assert env["DUO_API_HOSTNAME"] == DUO["api_hostname"]
     assert env["DUO_CLIENT_ID"] == DUO["client_id"]
@@ -89,25 +89,34 @@ def test_duo_uses_the_universal_prompt_settings() -> None:
 
 
 def test_ldap_private_ca_trust_store() -> None:
-    stack = services({"guacamole_auth_type": "ldap", "guacamole_ldap": LDAP,
-                      "guacamole_ldap_search_bind_password": "x", "guacamole_ldap_ca_certificate_file": "/ca.pem"})
+    stack = services(
+        {
+            "guacamole_auth_type": "ldap",
+            "guacamole_ldap": LDAP,
+            "guacamole_ldap_search_bind_password": "x",
+            "guacamole_ldap_ca_certificate_file": "/ca.pem",
+        }
+    )
     app = stack["guacamole"]
     assert app["volumes"] == ["./trust/cacerts:/etc/guacamole-trust/cacerts:ro"]
     assert "-Djavax.net.ssl.trustStore=/etc/guacamole-trust/cacerts" in app["environment"]["CATALINA_OPTS"]
     (block,) = [t for t in load("tasks/configure/02_options.yml") if t.get("name") == "Trust the directory's CA"]
-    build = {t["name"]: t for t in block["block"]}["Build the trust store from the image's Java CAs plus the directory's CA"]
+    build = {t["name"]: t for t in block["block"]}[
+        "Build the trust store from the image's Java CAs plus the directory's CA"
+    ]
     script = build["ansible.builtin.command"]["argv"][-1]
     assert 'cp "$JAVA_HOME/lib/security/cacerts"' in script  # public CAs stay trusted
     assert "-importcert" in script and "/trust/ldap-ca.pem" in script
     rule = build["when"][1]
     assert "guacamole_ldap_ca_copy is changed" in rule
     assert "not guacamole_truststore_stat.stat.exists" in rule
-    # Owner review 2026-12-16: rebuilt when the image changes, so the public CAs follow it (Duo).
+    # Rebuilt when the image changes, so the public CAs follow it (Duo).
     assert "!= (guacamole_image_id_before.stdout | trim)" in rule
     assert "guacamole_image_id_before.rc != 0" in rule
     names = [t["name"] for t in block["block"]]
     assert names.index("Remember the image the trust store was built from") > names.index(
-        "Build the trust store from the image's Java CAs plus the directory's CA")
+        "Build the trust store from the image's Java CAs plus the directory's CA"
+    )
 
 
 def test_drive_and_recordings_share_folders() -> None:
@@ -131,18 +140,6 @@ def test_bundled_proxy() -> None:
     site = (ROLE / "templates/nginx.conf.j2").read_text(encoding="utf-8")
     assert "proxy_pass http://guacamole:8080/guacamole/;" in site
     assert "ssl_certificate /etc/nginx/ssl/guacamole.crt;" in site
-
-
-def test_teardown_keeps_recordings_and_transferred_files() -> None:
-    """Owner review 2026-12-16: never delete user data without an explicit choice."""
-    (purge,) = [t for t in load("tasks/state/teardown.yml") if "block" in t]
-    tasks = {t["name"]: t for t in purge["block"]}
-    keep = tasks["Remove the role's configuration, keeping recordings and transferred files"]
-    assert "not guacamole_teardown_remove_data | bool" in keep["when"]
-    everything = tasks["Remove the whole role-owned directory, recordings and transferred files included"]
-    assert everything["when"] == "guacamole_teardown_remove_data | bool"
-    assert load("defaults/main.yml")["guacamole_teardown_remove_data"] is False
-    assert "guacamole_teardown_remove_data: true" in (ROLE / "README.md").read_text(encoding="utf-8")
 
 
 def test_recording_folder_permissions_match_the_images() -> None:

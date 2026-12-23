@@ -5,10 +5,14 @@ minor_changes:
     DNs, attributes, a search bind account and a private-CA trust store (encryption none allowed), Duo two-factor
     login (Guacamole 1.6 Universal Prompt settings), a bundled nginx with HTTPS using a purchased or self-signed
     certificate (renewed before it expires and when the name changes), a shared file transfer folder, session
-    recordings and container log rotation. Defaults keep the existing stack.
+    recordings and container log rotation. An existing stack changes in one point: every container now uses the
+    json-file log driver with a size limit (guacamole_log_max_size, guacamole_log_max_file), also where Docker itself is
+    set to another log driver. Everything else is off by default.
   - >-
     guacamole - teardown keeps session recordings and transferred files unless guacamole_teardown_remove_data is
-    true; the LDAP trust store is rebuilt when the Guacamole image changes.
+    true, and can be run again, also to delete them later; the LDAP trust store is rebuilt when the Guacamole image
+    changes. A bundled proxy that is switched off is removed at the next run (container_engine_remove_orphans of
+    cookscodeinc.utils).
   - >-
     nginx - new entry point self_signed_certificate (tasks_from) makes a private key and a self-signed certificate for
     another role, with an optional renewal; the role's own bootstrap certificate uses it and stays the same.

@@ -44,6 +44,7 @@
     container_engine_project_src: "{{ guacamole_directory.base }}"
     container_engine_platform_type: "{{ guacamole_container_engine }}"
     container_engine_desired_state: "absent"
+    container_engine_remove_orphans: true
     container_engine_trigger_condition: "{{ guacamole_marker_stat.stat.isreg | default(false) }}"
   become: true
   no_log: true
