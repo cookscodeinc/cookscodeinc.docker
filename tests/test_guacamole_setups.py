@@ -151,14 +151,13 @@ def test_recording_folder_permissions_match_the_images() -> None:
 
 
 def test_install_validates_each_setup() -> None:
-    (check,) = [t for t in load("tasks/state/install.yml") if "ansible.builtin.assert" in t]
-    rules = "\n".join(check["ansible.builtin.assert"]["that"])
+    checks = [t["ansible.builtin.assert"] for t in load("tasks/state/install.yml") if "ansible.builtin.assert" in t]
+    rules = "\n".join(rule for check in checks for rule in check["that"])
     assert "['ssl', 'starttls', 'none']" in rules
     assert "guacamole_ldap_search_bind_password | length > 0" in rules
     assert "guacamole_duo_client_secret | length >= 40" in rules
     assert "redirect_uri | default('') is match('^https://')" in rules
     assert "(guacamole_proxy_certificate_file | length > 0) == (guacamole_proxy_key_file | length > 0)" in rules
-    assert check["no_log"] is True
 
 
 def test_every_default_is_specified_and_documented() -> None:

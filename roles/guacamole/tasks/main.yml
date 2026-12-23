@@ -6,10 +6,16 @@
     that:
       - guacamole_state in ['present', 'absent', 'teardown']
       - guacamole_container_engine == 'docker'
+
+- name: Validate the deployment folder
+  ansible.builtin.assert:
+    that:
       - guacamole_base_dir is match('^/[^/]+/.+')
       - guacamole_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
-      - "'..' not in guacamole_base_dir.split('/')"
-      - guacamole_base_dir[-1] != '/'
+      - guacamole_base_dir == guacamole_base_dir | normpath
+    fail_msg: >-
+      guacamole_base_dir must be an absolute path below a top-level folder, written without "//", "/./", "/../" and
+      without a slash at the end, such as /opt/guacamole. It is "{{ guacamole_base_dir }}".
 
 - name: Display Apache Guacamole configuration
   ansible.builtin.debug:

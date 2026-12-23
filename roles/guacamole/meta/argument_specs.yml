@@ -21,7 +21,7 @@ argument_specs:
         choices: ["docker"]
       guacamole_base_dir:
         type: "path"
-        description: "Absolute role-owned deployment directory."
+        description: "Absolute role-owned deployment directory, without //, /./, /../ and a slash at the end."
         default: "/opt/guacamole"
       guacamole_bind_ip:
         type: "str"

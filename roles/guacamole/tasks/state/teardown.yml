@@ -4,44 +4,76 @@
 - name: Stop the managed Apache Guacamole stack
   ansible.builtin.include_tasks: "uninstall.yml"
 
+# By the project's name Docker Compose needs no Compose file: it takes everything that has the project's label, also
+# when the file was lost or no longer names a service.
+- name: Remove the containers and volumes of the stack by its project name
+  community.docker.docker_compose_v2:
+    project_src: "{{ guacamole_directory.base }}"
+    project_name: "{{ guacamole_compose_project }}"
+    check_files_existing: false
+    state: "absent"
+    remove_volumes: true
+    remove_orphans: true
+  become: true
+  when: guacamole_marker_stat.stat.isreg | default(false)
+
+# Docker Compose also succeeds when Docker did not let go of something, such as a volume that is still in use. And when
+# the whole folder was deleted by hand, the stack still runs. Without the folder, a host without Docker is fine.
+- name: List the containers of the stack that are left
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "container"
+      - "ls"
+      - "--all"
+      - "--filter"
+      - "label=com.docker.compose.project={{ guacamole_compose_project }}"
+      - "--format"
+      - "{{ '{{' }}.Names{{ '}}' }}"
+  register: guacamole_containers_left
+  changed_when: false
+  failed_when: guacamole_containers_left.rc != 0 and guacamole_marker_stat.stat.isreg | default(false)
+  become: true
+
+- name: List the volumes of the stack that are left
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "volume"
+      - "ls"
+      - "--quiet"
+      - "--filter"
+      - "label=com.docker.compose.project={{ guacamole_compose_project }}"
+  register: guacamole_volumes_left
+  changed_when: false
+  failed_when: guacamole_volumes_left.rc != 0 and guacamole_marker_stat.stat.isreg | default(false)
+  become: true
+
+- name: Stop while Docker still has something of the stack
+  ansible.builtin.assert:
+    that:
+      - guacamole_stack_left | length == 0
+    fail_msg: >-
+      Docker still has these containers or volumes of Guacamole: {{ guacamole_stack_left | join(', ') }}. This teardown
+      deleted nothing in {{ guacamole_directory.base }}. {{
+        'Remove what still uses them ("docker ps --all" lists every container), then run the teardown again.'
+        if guacamole_marker_stat.stat.isreg | default(false) else
+        'That folder is gone: run the role once with guacamole_state present, which writes it again, and then the '
+        'teardown again.' }}
+  vars:
+    guacamole_stack_left: >-
+      {{ guacamole_containers_left.stdout_lines | default([]) + guacamole_volumes_left.stdout_lines | default([]) }}
+
 - name: Purge the managed Apache Guacamole deployment
   when: guacamole_marker_stat.stat.isreg | default(false)
   become: true
   vars:
-    # A folder that could not be looked into (skipped_paths) is kept too: it may hold something.
+    # A folder that could not be looked into (skipped_paths) is kept too: it may hold something. Paths are compared in
+    # their normal form, so the data is safe however guacamole_base_dir is written.
     guacamole_kept_folders: >-
-      {{ guacamole_user_data.files | default([]) | map(attribute='path') | map('dirname') | unique
-         + guacamole_user_data.skipped_paths | default({}) | list }}
+      {{ (guacamole_user_data.files | default([]) | map(attribute='path') | map('dirname') | unique
+          + guacamole_user_data.skipped_paths | default({}) | list) | map('normpath') | list }}
   block:
-    - name: Inspect managed Compose file
-      ansible.builtin.stat:
-        path: "{{ guacamole_file.compose }}"
-        follow: false
-      register: guacamole_compose_stat
-
-    - name: Inspect the database schema that the install wrote beside it
-      ansible.builtin.stat:
-        path: "{{ guacamole_directory.base }}/initdb.sql"
-        follow: false
-      register: guacamole_sql_stat
-
-    # A finished teardown that kept user data has removed both files, and the stack with them: this one goes on.
-    - name: Refuse to leave containers behind when only the Compose file is missing
-      ansible.builtin.assert:
-        that:
-          - guacamole_compose_stat.stat.isreg | default(false) or not guacamole_sql_stat.stat.exists
-        fail_msg: >-
-          {{ guacamole_file.compose }} is missing, so the containers and the database volume cannot be removed. Run the
-          role once with guacamole_state present, which writes the file again, and then the teardown again.
-
-    - name: Remove role-owned Compose volumes
-      community.docker.docker_compose_v2:
-        project_src: "{{ guacamole_directory.base }}"
-        state: "absent"
-        remove_volumes: true
-      no_log: true
-      when: guacamole_compose_stat.stat.isreg | default(false)
-
     # Session recordings and transferred files are user data: a folder that holds any stays (with the ownership
     # marker, so a later install can use it again) unless guacamole_teardown_remove_data is true.
     - name: List the deployment folder
@@ -56,8 +88,8 @@
     - name: Look for session recordings and transferred files
       ansible.builtin.find:
         paths: >-
-          {{ [guacamole_directory.drive, guacamole_directory.recordings]
-             | intersect(guacamole_base_entries.files | map(attribute='path')) }}
+          {{ [guacamole_directory.drive, guacamole_directory.recordings] | map('normpath') | list
+             | intersect(guacamole_base_entries.files | map(attribute='path') | map('normpath') | list) }}
         file_type: "any"
         hidden: true
         recurse: false
@@ -74,7 +106,7 @@
         label: "{{ guacamole_base_entry.path }}"
       when:
         - not guacamole_teardown_remove_data | bool
-        - guacamole_base_entry.path not in guacamole_kept_folders + [guacamole_file.marker]
+        - guacamole_base_entry.path | normpath not in guacamole_kept_folders + [guacamole_file.marker | normpath]
 
     - name: Remove the whole role-owned directory when nothing in it is kept
       ansible.builtin.file:

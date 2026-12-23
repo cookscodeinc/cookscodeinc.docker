@@ -1,10 +1,16 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# These checks print the rule that failed and the message, never a value.
+- name: Validate the database password
+  ansible.builtin.assert:
+    that:
+      - guacamole_db_password | string | length >= 16
+    fail_msg: "guacamole_db_password is missing or too short. Set it to at least 16 characters (keep it in the Vault)."
+
 - name: Validate Apache Guacamole deployment settings
   ansible.builtin.assert:
     that:
-      - guacamole_db_password | length >= 16
       - guacamole_auth_type != 'ldap' or guacamole_ldap.hostname | default('') | length > 0
       - guacamole_auth_type != 'ldap' or guacamole_ldap.user_base_dn | default('') | length > 0
       - >-
@@ -24,8 +30,7 @@
       Check the Guacamole settings: LDAP needs hostname and user_base_dn (a search_bind_dn needs
       guacamole_ldap_search_bind_password); Duo needs api_hostname, client_id, a 40-character
       guacamole_duo_client_secret and an https redirect_uri; a supplied proxy certificate needs its key (both or
-      neither).
-  no_log: true
+      neither); guacamole_proxy_port and guacamole_log_max_file are 1 or more.
 
 - name: Configure Apache Guacamole
   ansible.builtin.include_tasks: "configure/main.yml"
@@ -43,3 +48,41 @@
     container_engine_remove_orphans: true
   become: true
   no_log: true
+
+# After the deploy step, which removed the proxy's container. Only a pair that the role made goes, with its private key:
+# no file settings, and a certificate that is its own issuer. A supplied one may be the only copy on this host.
+- name: Remove the files of a bundled proxy that is switched off
+  when: not guacamole_proxy_enabled | bool
+  become: true
+  block:
+    - name: Read the name and the issuer of the proxy's certificate
+      ansible.builtin.command:
+        argv:
+          - "openssl"
+          - "x509"
+          - "-in"
+          - "{{ guacamole_file.certificate }}"
+          - "-noout"
+          - "-subject"
+          - "-issuer"
+      register: guacamole_proxy_certificate_names
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Remove the proxy configuration and certificate folders
+      ansible.builtin.file:
+        path: "{{ guacamole_proxy_directory }}"
+        state: "absent"
+      loop:
+        - "{{ guacamole_directory.nginx }}"
+        - "{{ guacamole_directory.ssl }}"
+      loop_control:
+        loop_var: "guacamole_proxy_directory"
+        label: "{{ guacamole_proxy_directory }}"
+      when:
+        - guacamole_proxy_certificate_file | length == 0
+        - guacamole_proxy_certificate_names.rc == 0
+        - >-
+          guacamole_proxy_certificate_names.stdout_lines | map('regex_replace', '^(subject|issuer)=', '')
+          | unique | list | length == 1

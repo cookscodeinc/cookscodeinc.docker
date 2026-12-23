@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# The project's name in templates/compose.yml.j2. Docker labels every container and volume of the stack with it.
+guacamole_compose_project: "cookscodeinc-guacamole"
 guacamole_directory:
   base: "{{ guacamole_base_dir | default('/opt/guacamole') }}"
   drive: "{{ guacamole_base_dir | default('/opt/guacamole') }}/drive"
