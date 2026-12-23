@@ -31,9 +31,6 @@ __forgejo_ci_runner_lock_message: >-
   /run/cookscodeinc-libvirt-lifecycle/host.lock (the boot-time VM recovery does). Nothing was changed. Run the
   host's VM recovery for this guest, then run this play again.
 
-# ci_guest entry point: where cookscodeinc.utils keeps cloud images and guest disks.
-__forgejo_ci_guest_storage: "/var/lib/libvirt/images"
-
 # ci_image entry point (moved from cookscodeinc.ai.ci_image).
 # Toolchains this role can install (files/installers/<name>.sh) and how each one is proven in the new image.
 # "{version}" is replaced with the toolchain's version.

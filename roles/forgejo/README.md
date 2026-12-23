@@ -22,7 +22,7 @@ and `cookscodeinc.ai`.
 | [Pages](docs/pages.md) | Local static site previews |
 | [GitHub sync](docs/github-sync.md) | Publishing to GitHub, contribution sync, making GitHub's repositories match |
 | [Branch protection](docs/integration_policy.md), [admin session](docs/admin_session.md), [transport](docs/transport.md) | Server-side building blocks |
-| [CI runner](docs/ci_runner.md), [new CI guest](docs/ci_guest.md), [CI images](docs/ci_image.md), [CI guest key](docs/ci_guest_identity.md), [CI read credentials](docs/ci_read_credentials.md), [CI package proxy](docs/ci-package-proxy.md) | CI/CD |
+| [CI runner](docs/ci_runner.md), [CI images](docs/ci_image.md), [CI guest key](docs/ci_guest_identity.md), [CI read credentials](docs/ci_read_credentials.md), [CI package proxy](docs/ci-package-proxy.md) | CI/CD |
 
 ## Role Variables
 
@@ -204,7 +204,6 @@ CI/CD is part of the Forgejo package. Each part is an entry point (`tasks_from`)
 | Entry point | What it manages | Guide |
 | --- | --- | --- |
 | `ci_runner` | The CI runner guest VM (host part) and its registered runners (guest part) | [docs/ci_runner.md](docs/ci_runner.md) |
-| `ci_guest` | A new CI runner guest VM and its network, when they do not exist (`ci_guest/engine` installs its container engine) | [docs/ci_guest.md](docs/ci_guest.md) |
 | `ci_image` | The offline CI images on the CI guest | [docs/ci_image.md](docs/ci_image.md) |
 | `ci_guest_identity` | The CI guest's Ansible-managed administrator key (`ci_guest_identity/connect` connects with it) | [docs/ci_guest_identity.md](docs/ci_guest_identity.md) |
 | `ci_read_credentials` | Read-only credentials that let CI clone the listed private repositories | [docs/ci_read_credentials.md](docs/ci_read_credentials.md) |

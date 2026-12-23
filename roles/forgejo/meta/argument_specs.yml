@@ -761,40 +761,6 @@ argument_specs:
         default: {"uuid": "00000000-0000-0000-0000-000000000000", "token": "render-placeholder"}
         description: >-
           Entry point render: placeholder uuid and token written instead of a registration.
-      forgejo_ci_guest_kvm_host:
-        type: "str"
-        default: ""
-        description: "ci_guest: inventory name of the libvirt host the new guest runs on (required)."
-      forgejo_ci_guest_create_approved:
-        type: "bool"
-        default: false
-        description: "ci_guest: create the guest when it does not exist; false stops the run instead."
-      forgejo_ci_guest_ubuntu_version:
-        type: "str"
-        default: "22.04"
-        choices: ["22.04", "24.04"]
-        description: "ci_guest: Ubuntu version of the cloud image."
-      forgejo_ci_guest_image_release:
-        type: "str"
-        default: ""
-        description: "ci_guest: release of the Ubuntu cloud image, YYYYMMDD (required)."
-      forgejo_ci_guest_image_sha256:
-        type: "str"
-        default: ""
-        description: "ci_guest: SHA-256 of that cloud image (required)."
-      forgejo_ci_guest_host_free_percent:
-        type: "int"
-        default: 15
-        description: "ci_guest: percent of the host's image storage that stays free with the guest's disk at full size."
-      forgejo_ci_guest_engine_packages:
-        type: "list"
-        elements: "str"
-        default: ["docker.io"]
-        description: "ci_guest/engine: packages of the container engine."
-      forgejo_ci_guest_package_proxy:
-        type: "str"
-        default: ""
-        description: "ci_guest/engine: proxy for those packages, http://<address>:<port>; empty for none."
       forgejo_ci_image_exclude:
         type: "list"
         elements: "str"
@@ -1213,12 +1179,6 @@ argument_specs:
     options: *forgejo_options
   ci_runner:
     short_description: "Forgejo Actions CI runner guest: guest, relay, listeners and runners (capacity, count)."
-    options: *forgejo_options
-  ci_guest:
-    short_description: "Create the CI runner guest and its guarded network when they do not exist."
-    options: *forgejo_options
-  ci_guest/engine:
-    short_description: "Install the container engine on a new CI guest."
     options: *forgejo_options
   ci_image:
     short_description: "Build a list of offline CI images on a CI guest from pinned bases and verified toolchains."

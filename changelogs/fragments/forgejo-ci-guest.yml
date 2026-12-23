@@ -1,9 +1,0 @@
----
-minor_changes:
-  - >-
-    forgejo - new entry point ``ci_guest`` creates the CI runner guest and its guarded network from the ``ci_runner``
-    settings when they do not exist, and ``ci_guest/engine`` installs its container engine, so a second runner can have
-    a guest of its own.
-  - >-
-    forgejo - ``ci_image`` can copy the images another CI guest already has (``forgejo_ci_image_copy_from``,
-    ``forgejo_ci_image_copy_extra``) and leave some of the list out on one guest (``forgejo_ci_image_exclude``).

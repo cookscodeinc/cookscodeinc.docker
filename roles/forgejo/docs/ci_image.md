@@ -52,7 +52,7 @@ smoke test. This is also how a base made by hand (no `from_pull`) reaches the se
 `forgejo_ci_image_copy_extra` copies images outside the list, for example the one a runner label names.
 `forgejo_ci_image_exclude` leaves listed images out on this guest, for example those only a privileged runner uses.
 Both guests need `ci_guest_identity/connect` earlier in the same play, and their administrator needs `sudo` without a
-password (the user `ci_guest` creates has it).
+password.
 
 ```yaml
 forgejo_ci_image_copy_from: "ci-runner-1"
