@@ -23,6 +23,14 @@ The role takes over an existing guest in place. It never creates, re-keys, repla
 registers a runner that already has a configuration on the guest: an existing configuration keeps its registration
 (UUID and token). A runner with no configuration is registered once; if Forgejo already has that name, the run stops.
 
+One case is finished instead of stopped: a run that ended between the registration and the first write of the
+configuration leaves a registration whose token nobody has. The role removes a registration, and registers the runner
+again, only when all of these hold: the name is one of this guest's `forgejo_ci_runner_runners`, exactly one registration
+in Forgejo has that name, the guest has no configuration for it, and that registration was never used. "Never used" is
+read from three fields of `GET /api/v1/admin/actions/runners`: `status` is `offline`, `version` is empty and `labels` is
+empty. The runner program sends its version and labels when it first connects, and Forgejo keeps both while the runner is
+switched off, so a runner that ran before and is only off still stops the run.
+
 `forgejo_ci_runner_change_guard` makes a takeover provable: when it lists settings (for example `runner.capacity`),
 the run stops before any change if anything else in an existing runner's configuration, a runner unit or the relay
 units would change. The run prints the names (never the values) of the settings that change.
