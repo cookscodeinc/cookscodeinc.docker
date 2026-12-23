@@ -14,8 +14,9 @@ the container also has its own private `/tmp`.
 
 ## Critical safety requirements
 
-- Run on a host with a dedicated `agent` account whose home directory is
-  owned by that account and has mode `0700`.
+- Run on a host with a dedicated agent account (`agent` by default, set by
+  `desktop_commander_system_user`) whose home directory is owned by that
+  account and has mode `0700`.
 - Stop and disable all previous unsandboxed Remote Desktop Commander agents
   before deployment.
 - Do not bind-mount `/var/run/docker.sock`, `/`, personal home directories,
@@ -261,8 +262,9 @@ other applications may still depend on it.
 | `desktop_commander_gh_username` | str | Expected authenticated GitHub username. | `""` |
 | `desktop_commander_gh_token` | str | Optional Vault-managed GitHub authentication token. | `""` |
 | `desktop_commander_base_dir` | path | Root-owned deployment directory; never mounted. | `/opt/desktop_commander` |
-| `desktop_commander_system_user` | str | Required dedicated Linux account. | `agent` |
-| `desktop_commander_host_home` | path | The only permitted host bind mount. | `/home/agent` |
+| `desktop_commander_system_user` | str | Required dedicated Linux account; must match `desktop_commander_system_user_pattern`. | `agent` |
+| `desktop_commander_host_home` | path | The only permitted host bind mount; must be `/home/<system user>`. | `/home/agent` |
+| `desktop_commander_system_user_pattern` | str | Regular expression the account name must match, so the role never runs on a person's account. A site whose agent account has another name sets the account, the home and this rule. | `^(agent\|ai-agent-[a-z0-9][a-z0-9-]{0,19})$` |
 | `desktop_commander_shared_network` | str | Optional internal Docker network. | `""` |
 | `desktop_commander_tmpfs_size` | str | Private `/tmp` size. | `256m` |
 | `desktop_commander_memory_limit` | str | Container memory limit. | `1g` |

@@ -91,6 +91,10 @@ argument_specs:
         type: "str"
         default: ""
         description: "Optional existing dedicated Docker network for trusted AI agents."
+      freellmapi_controller_account:
+        type: "str"
+        default: "agent"
+        description: "The account the acceptance and review playbooks must run as (the reviewed controller)."
       freellmapi_proxy_rate_limit_rpm:
         type: "int"
         default: 120

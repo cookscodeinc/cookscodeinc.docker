@@ -62,12 +62,12 @@ def test_settings_match_the_owner_decision() -> None:
     assert {r["type"] for r in wanted["rules"]} == {"deletion", "non_fast_forward", "pull_request"}
     assert wanted["conditions"]["ref_name"]["include"] == [f"refs/heads/{b}" for b in CONFIG["github_rules_branches"]]
     assert wanted["bypass_actors"] == [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
-    assert "jcook3701/example_emacs_config" in CONFIG["github_rules_exceptions"]
+    assert "example-owner/example-config" in CONFIG["github_rules_exceptions"]
 
 
 def test_private_and_exception_repositories_are_left_alone() -> None:
     assert actions(FakeGitHub(private=True)) == ["skip"]
-    assert actions(FakeGitHub(), "jcook3701/example_emacs_config") == ["skip"]
+    assert actions(FakeGitHub(), "example-owner/example-config") == ["skip"]
 
 
 def test_creates_the_ruleset_when_missing() -> None:

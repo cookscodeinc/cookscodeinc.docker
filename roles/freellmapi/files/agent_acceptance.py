@@ -503,13 +503,15 @@ def private_directory(path: Path) -> None:
     )
 
 
-def controller_directory() -> Path:
+def controller_directory(controller_account: str) -> Path:
     require(
         os.getuid() != 0 and os.getuid() == os.geteuid(),
         "Require unprivileged controller",
     )
     account = pwd.getpwuid(os.getuid())
-    require(account.pw_name == "agent", "Require reviewed controller account")
+    require(
+        account.pw_name == controller_account, "Require reviewed controller account"
+    )
     directory = Path(account.pw_dir) / ".config/cookscodeinc/agent-worker"
     private_directory(directory)
     return directory
@@ -563,6 +565,11 @@ def main() -> int:
     )
     parser.add_argument("--run-id")
     parser.add_argument("--configuration-sha256", required=True)
+    parser.add_argument(
+        "--controller-account",
+        required=True,
+        help="the reviewed account this must run as (freellmapi_controller_account)",
+    )
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--approve-synthetic-inference", action="store_true")
     action.add_argument("--install-reviewed-manifest", action="store_true")
@@ -571,7 +578,7 @@ def main() -> int:
         print("Explicit approval required.", file=sys.stderr)
         return 1
     try:
-        directory = controller_directory()
+        directory = controller_directory(args.controller_account)
         require(
             DIGEST.fullmatch(args.configuration_sha256) is not None,
             "Require reviewed configuration fingerprint",

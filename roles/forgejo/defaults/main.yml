@@ -34,6 +34,12 @@ forgejo_transport_owner_uid: 1000
 # Native Forgejo Actions (CI). On in production since 2026-12-05; false disables CI.
 forgejo_actions_enabled: true
 forgejo_teardown_confirm: false
+# Going back to an older forgejo_image: true puts back the database copy made before that version was replaced, and
+# loses everything since. Forgejo refuses a newer database otherwise. Unused while the version stays or goes up.
+forgejo_restore_database: false
+# Before a newer version starts on the live database, it migrates a second copy of it in a container without network.
+# When that fails the deployed version is started again and nothing changed.
+forgejo_upgrade_rehearsal: true
 forgejo_initialize: false
 forgejo_admin_reconcile_password: false
 forgejo_admin_username: ""
@@ -264,6 +270,16 @@ forgejo_ci_image_state: "present"
 #   state         optional present|absent|teardown (default present); lets an image be retired from the list.
 # ---------------------------------------------------------------------------
 forgejo_ci_image_images: []
+
+# Tags of the list this guest leaves out (treated as absent here), for a guest whose runners need only some of them.
+forgejo_ci_image_exclude: []
+
+# A second CI guest: the inventory name of the guest whose images are copied here instead of being built or imported
+# again. Both guests must be connected first (ci_guest_identity/connect). An image that guest does not have is built
+# here as usual. Empty: nothing is copied.
+forgejo_ci_image_copy_from: ""
+# Images outside the list to copy as well, for example the image a runner label names. Never removed by the cleanup.
+forgejo_ci_image_copy_extra: []
 
 # Commands every CI image must provide for the standard native CI workflow (python3 for the egress check, git for
 # the checkout, make for `make CI=1 install/test`, useradd and runuser for the unprivileged test account). Each one

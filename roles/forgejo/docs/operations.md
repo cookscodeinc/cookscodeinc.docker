@@ -74,5 +74,23 @@ and proves the result.
 
 ## Upgrading Forgejo
 
-Change `forgejo_image` (pinned to an exact version and tag), read Forgejo's release notes for that version, run
-`main`, then each publisher's `*_accept` to prove clients still work.
+1. Read Forgejo's release notes for every version in between, and make a full backup of the data volume: that is
+   Forgejo's own advice, and the copy below holds the database only.
+2. Set `forgejo_image` to the exact version and tag, for example
+   `forgejo_image: "codeberg.org/forgejo/forgejo:17.0.4-rootless"`. Forgejo can go straight to the newest version.
+3. Run the `server` entry point (the server only), or `main` when it also keeps your optional parts, then each
+   publisher's `*_accept` to prove clients still work.
+
+On a version change the role fetches the new image while Forgejo still runs, stops Forgejo, keeps the database in
+`<forgejo_base_dir>/database-copies/<old version>.db` (root only, checked by SQLite, one per version), lets the new
+version migrate a second copy in a container without network (`forgejo_upgrade_rehearsal`), then starts the new version
+on the live database and requires it to be the one that answers. When the copy or that rehearsal fails, the old version
+is started again and nothing else changes. Pushes, sign-ins and CI wait while Forgejo is stopped; a running CI job may fail and need another run.
+
+**Going back.** Forgejo changes its database for a newer version, and an older version then refuses it. To go back, set
+`forgejo_image` to the old version and `forgejo_restore_database: true`, and run it again: it keeps the newer database too,
+then puts the old copy back. Everything recorded since the upgrade (pull requests, comments, CI runs, accounts) is
+lost; the Git repositories themselves are not touched. Set it to `false` again afterwards.
+
+The role's default stays on Forgejo's long-term version. Starting a finished CI run again through the API
+(`cookscodeinc.ai.forgejo_agent_access`, `ci-rerun`) needs 17.0 or newer.

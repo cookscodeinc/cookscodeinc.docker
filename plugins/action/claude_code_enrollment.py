@@ -34,12 +34,35 @@ else:
 
 DOCKER = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
 CONTAINER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+ACCOUNT = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
+# The role's defaults; the task passes desktop_commander_system_user and desktop_commander_host_home.
+DEFAULT_USER = "agent"
+DEFAULT_HOME = "/home/agent"
 
 
-def exec_prefix(container: str, *, interactive: bool = False) -> list[str]:
+def check_account(user: str, home: str) -> None:
+    """A plain non-root account name and an absolute, normalized home folder."""
+    if (
+        not ACCOUNT.fullmatch(user)
+        or user == "root"
+        or not home.startswith("/")
+        or os.path.normpath(home) != home
+        or home == "/"
+    ):
+        raise ValueError("Invalid managed account")
+
+
+def exec_prefix(
+    container: str,
+    *,
+    interactive: bool = False,
+    user: str = DEFAULT_USER,
+    home: str = DEFAULT_HOME,
+) -> list[str]:
     """Use the dedicated account and local daemon only."""
     if not CONTAINER.fullmatch(container):
         raise ValueError("Invalid managed container name")
+    check_account(user, home)
     return [
         *DOCKER,
         "exec",
@@ -49,9 +72,9 @@ def exec_prefix(container: str, *, interactive: bool = False) -> list[str]:
             else []
         ),
         "--user",
-        "agent",
+        user,
         "--env",
-        "HOME=/home/agent",
+        f"HOME={home}",
         container,
         "claude",
     ]
@@ -71,10 +94,12 @@ def classify(status: dict[str, Any]) -> str:
     return "unsupported"
 
 
-def login_state(container: str) -> str:
+def login_state(
+    container: str, *, user: str = DEFAULT_USER, home: str = DEFAULT_HOME
+) -> str:
     """Return only the authentication category, not CLI output."""
     result = subprocess.run(
-        [*exec_prefix(container), "auth", "status"],
+        [*exec_prefix(container, user=user, home=home), "auth", "status"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -119,9 +144,15 @@ def owner_terminal(path: str) -> BinaryIO:
         raise
 
 
-def enroll(container: str, terminal_path: str = "") -> bool:
+def enroll(
+    container: str,
+    terminal_path: str = "",
+    *,
+    user: str = DEFAULT_USER,
+    home: str = DEFAULT_HOME,
+) -> bool:
     """Run the native subscription login directly in the operator terminal."""
-    state = login_state(container)
+    state = login_state(container, user=user, home=home)
     if state == "subscription":
         return False
     if state != "not-enrolled":
@@ -132,7 +163,12 @@ def enroll(container: str, terminal_path: str = "") -> bool:
     # owner's terminal is passed explicitly for the sign-in link and any code.
     with owner_terminal(terminal_path) as terminal:
         result = subprocess.run(
-            [*exec_prefix(container, interactive=True), "auth", "login", "--claudeai"],
+            [
+                *exec_prefix(container, interactive=True, user=user, home=home),
+                "auth",
+                "login",
+                "--claudeai",
+            ],
             stdin=terminal,
             stdout=terminal,
             stderr=terminal,
@@ -143,7 +179,7 @@ def enroll(container: str, terminal_path: str = "") -> bool:
         raise EnrollmentError(
             "Claude sign-in failed; see the native CLI message in your terminal."
         )
-    if login_state(container) != "subscription":
+    if login_state(container, user=user, home=home) != "subscription":
         raise EnrollmentError("Sign-in did not establish a Claude subscription login.")
     return True
 
@@ -164,7 +200,7 @@ class ActionModule(ActionBase):
         if self._task.check_mode:
             return {**result, "changed": False, "skipped": True}
         if (
-            set(args) != {"container", "approved", "terminal"}
+            set(args) != {"container", "approved", "terminal", "user", "home"}
             or args["approved"] is not True
             or variables.get("ansible_connection") != "local"
             or variables.get("inventory_hostname") != socket.getfqdn()
@@ -176,7 +212,12 @@ class ActionModule(ActionBase):
                 "msg": "Require an explicitly approved local operator enrollment",
             }
         try:
-            changed = enroll(args["container"], args["terminal"])
+            changed = enroll(
+                args["container"],
+                args["terminal"],
+                user=args["user"],
+                home=args["home"],
+            )
         except EnrollmentError as exc:
             return {**result, "failed": True, "msg": str(exc)}
         except OSError:

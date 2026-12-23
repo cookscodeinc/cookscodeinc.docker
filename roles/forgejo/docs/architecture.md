@@ -23,7 +23,7 @@ it belongs here; if it only exists so an agent can work, it belongs in `cookscod
 
 ![Where each part runs](images/where-each-part-runs.svg)
 
-The diagram shows the reference installation (server1); every address and port is a setting.
+The diagram shows the reference installation; every address and port is a setting.
 
 Every service binds to loopback unless a setting opens it, every account the services use is a restricted
 read-only Forgejo account made for that service, and the only process that talks to GitHub is the GitHub sync,
@@ -37,6 +37,7 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | Entry point | What it manages | Installs on the host | Guide |
 | --- | --- | --- | --- |
 | `main` | The Forgejo server (Docker Compose, SQLite, rootless image) | Compose project in `/opt/forgejo` (service `web`, data volume) | [README](../README.md) |
+| `server` | The Forgejo server alone, with none of `main`'s optional parts; also a version change | as `main` | [operations.md](operations.md#upgrading-forgejo) |
 | `initialize` | Creates or verifies the authorized local administrator | — | [README](../README.md) |
 | `transport` | Forgejo on a Unix socket, the proxy group and the loopback front | socket directory, `cookscodeinc-forgejo-http` | [transport.md](transport.md) |
 | `integration_policy` | Protected `main`, `develop` and `cla-signatures` branches with required checks | Forgejo settings only | [integration_policy.md](integration_policy.md) |

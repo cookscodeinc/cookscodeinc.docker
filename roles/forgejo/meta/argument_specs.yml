@@ -109,6 +109,16 @@ argument_specs:
         type: "bool"
         description: "Explicit confirmation for destructive teardown."
         default: false
+      forgejo_restore_database:
+        type: "bool"
+        description: >-
+          Going back to an older forgejo_image: put back the database copy made before that version was replaced
+          (everything since is lost). Unused while the version stays or goes up.
+        default: false
+      forgejo_upgrade_rehearsal:
+        type: "bool"
+        description: "Let a newer version migrate a second copy of the database before it starts on the live one."
+        default: true
       forgejo_initialize:
         type: "bool"
         default: false
@@ -761,6 +771,20 @@ argument_specs:
         default: {"uuid": "00000000-0000-0000-0000-000000000000", "token": "render-placeholder"}
         description: >-
           Entry point render: placeholder uuid and token written instead of a registration.
+      forgejo_ci_image_exclude:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Names in forgejo_ci_image_images this guest leaves out (treated as absent)."
+      forgejo_ci_image_copy_from:
+        type: "str"
+        default: ""
+        description: "Inventory name of another CI guest whose images are copied here instead of being built again."
+      forgejo_ci_image_copy_extra:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Images outside the list to copy from that guest too."
       forgejo_ci_image_state:
         type: "str"
         default: "present"
@@ -1118,6 +1142,9 @@ argument_specs:
         type: "str"
         default: ""
         description: "E-mail address of that account (required to create it)."
+  server:
+    short_description: "Deploy or upgrade only the Forgejo server, leaving the optional parts as they are."
+    options: *forgejo_options
   initialize:
     short_description: "Initialize or verify the authorized local administrator."
     options: *forgejo_options

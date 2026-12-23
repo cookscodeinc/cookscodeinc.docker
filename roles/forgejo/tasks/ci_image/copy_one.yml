@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read the content of {{ __copy_image }} on the other guest (layer diff IDs, OS/architecture, config)"
+  ansible.builtin.command:
+    argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format", "{{ __forgejo_ci_image_content }}",
+           "{{ __copy_image }}"]
+  register: __forgejo_ci_image_copy_expected
+  changed_when: false
+  delegate_to: "{{ forgejo_ci_image_copy_from }}"
+  become: true
+
+- name: "Copy {{ __copy_image }} and prove it"
+  block:
+    # pipefail: a broken save must not look like a finished copy.
+    - name: "Stream {{ __copy_image }} from {{ forgejo_ci_image_copy_from }}"
+      ansible.builtin.shell:
+        cmd: "set -o pipefail; {{ __save }} | {{ __load }}"
+        executable: "/bin/bash"
+      vars:
+        __source: "{{ hostvars[forgejo_ci_image_copy_from] }}"
+        # ansible_ssh_common_args is quoted for a shell already (ci_guest_identity/connect).
+        __save: >-
+          ssh {{ __source.ansible_ssh_common_args | default("") }}
+          {{ ["-i", __source.ansible_ssh_private_key_file, "-p", __source.ansible_port | default(22) | string,
+              "-l", __source.ansible_user, __source.ansible_host,
+              "sudo -n " ~ ([forgejo_ci_image_docker_command, "save", __copy_image] | map("quote") | join(" "))]
+             | map("quote") | join(" ") }}
+        __load: >-
+          ssh {{ ansible_ssh_common_args | default("") }}
+          {{ ["-i", ansible_ssh_private_key_file, "-p", ansible_port | default(22) | string,
+              "-l", ansible_user, ansible_host,
+              "sudo -n " ~ ([forgejo_ci_image_docker_command, "load", "--quiet"] | map("quote") | join(" "))]
+             | map("quote") | join(" ") }}
+      delegate_to: "localhost"
+      become: false
+      changed_when: true
+
+    - name: "Read the content of the copied {{ __copy_image }}"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "inspect", "--format",
+               "{{ __forgejo_ci_image_content }}", "{{ __copy_image }}"]
+      register: __forgejo_ci_image_copy_found
+      changed_when: false
+      become: true
+
+    - name: "Require the same image as on {{ forgejo_ci_image_copy_from }}"
+      ansible.builtin.assert:
+        that:
+          - __forgejo_ci_image_copy_found.stdout | trim == __forgejo_ci_image_copy_expected.stdout | trim
+        fail_msg: "The copied {{ __copy_image }} differs from the one on {{ forgejo_ci_image_copy_from }}."
+        quiet: true
+
+  rescue:
+    - name: "Remove the unproven copy"
+      ansible.builtin.command:
+        argv: ["{{ forgejo_ci_image_docker_command }}", "image", "rm", "--force", "{{ __copy_image }}"]
+      become: true
+      changed_when: true
+      failed_when: false
+
+    - name: "Stop on a failed copy"
+      ansible.builtin.fail:
+        msg: >-
+          Copying {{ __copy_image }} from {{ forgejo_ci_image_copy_from }} failed at
+          "{{ ansible_failed_task.name | default('?') }}":
+          {{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('no message'), true) }}

@@ -17,7 +17,9 @@
         that:
           - ansible_facts["os_family"] == "Debian"
           - agent_environment_account == (desktop_commander_system_user | default("agent"))
-          - agent_environment_account == "agent"
+          - >-
+            agent_environment_account is match(desktop_commander_system_user_pattern
+            | default("^(agent|ai-agent-[a-z0-9][a-z0-9-]{0,19})$"))
           - agent_environment_home == "/home/" + agent_environment_account
           - ansible_user is defined
           - ansible_user != agent_environment_account
