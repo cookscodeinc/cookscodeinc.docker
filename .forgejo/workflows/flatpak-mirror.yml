@@ -32,7 +32,7 @@ jobs:
   mirror:
     runs-on: "cookscodeinc-flatpak"
     container:
-      image: "cookscodeinc/ci-flatpak:gnome50-8b075058d47c-limd140"
+      image: "cookscodeinc/ci-flatpak:gnome50-8b075058d47c-limd140-msi106-gp2534"
       # The image's default user "build" owns the SDKs under /build; the runner creates the workspace as root.
       options: "--user 0:0"
     timeout-minutes: 30
