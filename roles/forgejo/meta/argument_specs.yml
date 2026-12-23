@@ -421,7 +421,9 @@ argument_specs:
         type: "str"
         choices: ["present", "absent"]
         default: "present"
-        description: "present: keep the listed guest relays. absent: remove their units, guard rules and helper."
+        description: >-
+          present: keep the listed guest relays. absent: remove their units and guard rules, and the guard helper
+          once no other installed unit calls it.
       forgejo_guest_relays:
         type: "list"
         elements: "dict"
