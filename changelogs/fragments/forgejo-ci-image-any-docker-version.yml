@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    forgejo - ``ci_image`` recognises an imported or copied image as the same one when the two Docker versions differ.
+    It compares the layers, the platform and the image's own settings, each only when it is set, and no longer the
+    whole config as text, which old versions print with empty fields that new ones leave out.

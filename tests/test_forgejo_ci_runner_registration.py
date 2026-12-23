@@ -1,12 +1,14 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""forgejo ci_runner: registering a runner whose configuration is missing on the guest.
+"""forgejo ci_runner: registering a runner whose configuration is missing on the guest, and taking a runner away.
 
-The role's own tasks (ci_runner/guest/list.yml and runner.yml) run under real Ansible against a small stand-in for
-Forgejo's administrator runner API. A registration that was never used (offline, no version, no labels) is what a run
-leaves that stopped before it wrote the configuration: it is removed by its id and the runner is registered again. Every
-other registration of the name stops the run with nothing changed. sudo and systemctl are recording scripts, and the unit
-folder in the copied role is a temporary one. Never skips.
+The role's own tasks (ci_runner/guest/list.yml, runner.yml and runner_absent.yml) run under real Ansible against a small
+stand-in for Forgejo's administrator runner API. A registration that was never used (offline, no version, no labels) is
+what a run leaves that stopped before it wrote the configuration: it is removed by its id and the runner is registered
+again. Every other registration of the name stops the run with nothing changed; state absent takes it away, also from a
+guest without the runner's service. sudo is a small script, systemctl the fake one of the host part (tests/hostpart/bin:
+a unit without a file is "not-found", as systemd says it), and the unit folder in the copied role is a temporary one.
+Never skips.
 """
 
 import getpass
@@ -27,7 +29,8 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-AS_ROOT = ROOT / "tests/hostpart/bin/python-as-root"
+HOSTPART = ROOT / "tests/hostpart/bin"
+AS_ROOT = HOSTPART / "python-as-root"
 NAME = "example-native-ci"
 OTHER = {"id": 7, "name": "example-other-ci", "status": "offline", "version": "", "labels": None}
 UNUSED = {"id": 4, "name": NAME, "status": "offline", "version": "", "labels": None}
@@ -39,20 +42,6 @@ while [ $# -gt 0 ]; do
   case "$1" in -u|-p) shift 2;; -*) shift;; *) break;; esac
 done
 exec "$@"
-"""
-SYSTEMCTL = """#!/bin/sh
-for a; do last="$a"; done
-s="$FAKE_SYSTEMD_STATE"
-case "$*" in
-  *show*) echo "Id=$last"; echo "LoadState=loaded"
-    if [ -f "$s.active" ]; then echo "ActiveState=active"; else echo "ActiveState=inactive"; fi
-    if [ -f "$s.enabled" ]; then echo "UnitFileState=enabled"; else echo "UnitFileState=disabled"; fi;;
-  *is-enabled*) if [ -f "$s.enabled" ]; then echo enabled; exit 0; fi; echo disabled; exit 1;;
-  *is-active*) if [ -f "$s.active" ]; then echo active; exit 0; fi; echo inactive; exit 3;;
-  *enable*) touch "$s.enabled";;
-  *start*) touch "$s.active";;
-esac
-exit 0
 """
 
 
@@ -97,18 +86,21 @@ class Guest:
         self.config = tmp / f"etc/{NAME}.json"
         self.home = tmp / "home"
         self.units = tmp / "units"
+        self.service = self.units / f"{NAME}-unit.service"
         for folder in (self.config.parent, self.units, tmp / "bin"):
             folder.mkdir()
-        for name, text in (("sudo", SUDO), ("systemctl", SYSTEMCTL)):
-            program = tmp / "bin" / name
-            program.write_text(text)
-            program.chmod(program.stat().st_mode | stat.S_IXUSR)
+        systemd = {"unit_dir": str(self.units), "units": {}, "unit_ports": {}, "listening": []}
+        (tmp / "state.json").write_text(json.dumps(systemd))
+        program = tmp / "bin/sudo"
+        program.write_text(SUDO)
+        program.chmod(program.stat().st_mode | stat.S_IXUSR)
         role = tmp / "roles/forgejo"
         shutil.copytree(ROOT / "roles/forgejo", role)
-        tasks = role / "tasks/ci_runner/guest/runner.yml"
-        text = tasks.read_text(encoding="utf-8")
-        assert text.count('"/etc/systemd/system/') == 2
-        tasks.write_text(text.replace('"/etc/systemd/system/', f'"{self.units}/'), encoding="utf-8")
+        for name in ("runner", "runner_absent"):
+            tasks = role / f"tasks/ci_runner/guest/{name}.yml"
+            text = tasks.read_text(encoding="utf-8")
+            assert '"/etc/systemd/system/' in text
+            tasks.write_text(text.replace('"/etc/systemd/system/', f'"{self.units}/'), encoding="utf-8")
 
     def runner(self, name: str) -> dict[str, Any]:
         return {
@@ -125,7 +117,10 @@ class Guest:
             "connection": "example",
         }
 
-    def run(self, *names: str) -> tuple[int, str]:
+    def absent(self) -> tuple[int, str]:
+        return self.run(tasks="runner_absent")
+
+    def run(self, *names: str, tasks: str = "runner") -> tuple[int, str]:
         play = [
             {
                 "hosts": "localhost",
@@ -134,7 +129,7 @@ class Guest:
                 "tasks": [
                     {"ansible.builtin.include_role": {"name": "forgejo", "tasks_from": "ci_runner/guest/list"}},
                     {
-                        "ansible.builtin.include_role": {"name": "forgejo", "tasks_from": "ci_runner/guest/runner"},
+                        "ansible.builtin.include_role": {"name": "forgejo", "tasks_from": f"ci_runner/guest/{tasks}"},
                         "loop": [self.runner(name) for name in names or (NAME,)],
                         "loop_control": {"loop_var": "__runner"},
                     },
@@ -151,12 +146,14 @@ class Guest:
         }
         env = {
             **os.environ,
-            "PATH": f"{self.tmp / 'bin'}{os.pathsep}{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+            "PATH": os.pathsep.join(
+                [str(self.tmp / "bin"), str(HOSTPART), str(Path(sys.executable).parent), os.environ["PATH"]]
+            ),
             "ANSIBLE_ROLES_PATH": str(self.tmp / "roles"),
             "ANSIBLE_BECOME_EXE": str(self.tmp / "bin/sudo"),
             "ANSIBLE_LOCALHOST_WARNING": "False",
             "ANSIBLE_NOCOLOR": "1",
-            "FAKE_SYSTEMD_STATE": str(self.tmp / "unit"),
+            "FAKE_STATE": str(self.tmp),
         }
         command = shutil.which("ansible-playbook", path=env["PATH"])
         assert command, "ansible-playbook is not on PATH (install the project venv); this test never skips"
@@ -183,6 +180,9 @@ class Guest:
 
     def token(self) -> str:
         return json.loads(self.config.read_text())["server"]["connections"]["example"]["token"]
+
+    def unit(self) -> dict[str, bool]:
+        return json.loads((self.tmp / "state.json").read_text())["units"][self.service.name]
 
 
 @pytest.fixture
@@ -269,3 +269,62 @@ def test_each_runner_of_the_guest_is_judged_on_its_own(guest: Guest) -> None:
     assert f"Forgejo already has a runner named {second['name']}" in " ".join(out.split()), out[-3000:]
     assert guest.api.calls == ["DELETE 4", f"POST {NAME}"]
     assert second in guest.api.runners
+
+
+def test_absent_without_the_service_removes_the_registration(guest: Guest) -> None:
+    """A guest that was made again: no service and no configuration, but Forgejo still has its old, used registration."""
+    guest.api.runners += [dict(OTHER), dict(SWITCHED_OFF)]
+    code, out = guest.absent()
+    assert code == 0, out[-3000:]
+    assert "changed=1" in out, out[-1500:]
+    assert guest.api.calls == ["DELETE 4"]
+    assert guest.api.runners == [OTHER]
+    code, out = guest.absent()
+    assert code == 0 and "changed=0" in out, out[-1500:]
+    assert guest.api.calls == ["DELETE 4"]
+
+
+def test_absent_with_nothing_there_changes_nothing(guest: Guest) -> None:
+    code, out = guest.absent()
+    assert code == 0 and "changed=0" in out, out[-3000:]
+    assert guest.api.calls == []
+
+
+def test_absent_stops_and_removes_an_installed_runner(guest: Guest) -> None:
+    code, out = guest.run()
+    assert code == 0, out[-3000:]
+    assert guest.service.exists() and guest.unit() == {"active": True, "enabled": True}
+    code, out = guest.absent()
+    assert code == 0, out[-3000:]
+    assert guest.unit() == {"active": False, "enabled": False}
+    assert not [path for path in (guest.service, guest.config, guest.home) if path.exists()]
+    assert guest.api.calls == [f"POST {NAME}", "DELETE 101"] and guest.api.runners == []
+    code, out = guest.absent()
+    assert code == 0 and "changed=0" in out, out[-1500:]
+
+
+def test_a_runner_that_cannot_be_stopped_is_not_removed(guest: Guest) -> None:
+    """The words "not found" in a real failure are no sign that the service is gone."""
+    code, out = guest.run()
+    assert code == 0, out[-3000:]
+    state = json.loads((guest.tmp / "state.json").read_text())
+    (guest.tmp / "state.json").write_text(json.dumps(dict(state, stop_error="Failed to connect to bus: not found")))
+    code, out = guest.absent()
+    assert code != 0 and "Unable to stop service" in out, out[-3000:]
+    assert guest.service.exists() and guest.config.exists()
+    assert guest.api.calls == [f"POST {NAME}"]
+
+
+def test_absent_then_present_is_the_way_out_the_message_names(guest: Guest) -> None:
+    guest.api.runners += [dict(OTHER), dict(SWITCHED_OFF)]
+    code, out = guest.run()
+    text = " ".join(out.split())
+    assert code != 0 and MESSAGE in text, out[-3000:]
+    assert "run this entry point once with forgejo_ci_runner_state absent for this guest" in text, out[-3000:]
+    assert guest.api.calls == []
+    for step in (guest.absent, guest.run):
+        code, out = step()
+        assert code == 0, out[-3000:]
+    assert guest.api.calls == ["DELETE 4", f"POST {NAME}"]
+    assert [item["name"] for item in guest.api.runners] == [OTHER["name"], NAME]
+    assert guest.token() == "token-101"
