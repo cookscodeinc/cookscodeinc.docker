@@ -44,6 +44,8 @@ elif command in ("start", "restart"):
         state["listening"].append(listener)
 elif command == "stop":
     need_unit()
+    if state.get("stop_error"):
+        fakelib.fail(state["stop_error"])
     runtime["active"] = False
     listener = state["unit_ports"].get(unit)
     if listener in state["listening"]:
