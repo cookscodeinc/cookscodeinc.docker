@@ -10,7 +10,8 @@ cache, and are verified again on the guest. Reach the guest first, for example w
 
 A base the guest does not have can come from a registry, pinned by digest (`from_pull`, for example the official
 ROS 2 image). The controller pulls it, tags it with the image's `from` name and saves it in the cache; the guest
-loads that archive, and its image ID must equal the controller's. The guest never reaches a registry.
+loads that archive, and it must be the same image as the controller's ("The same image" below). The guest never reaches
+a registry.
 
 ## Lifecycle
 
@@ -45,8 +46,8 @@ or be one the role never recorded.
 
 A guest with a runner of its own needs the same images. Give it the same list and name the first guest in
 `forgejo_ci_image_copy_from`: every listed base and image the first guest has and this one lacks is copied from Docker to
-Docker over the controller's SSH logins, without a file on the way, and must then have the same layers, platform and
-config. What the first guest does not have yet is built or imported here as usual, and each image still has to pass its
+Docker over the controller's SSH logins, without a file on the way, and must then be the same image ("The same image"
+below). What the first guest does not have yet is built or imported here as usual, and each image still has to pass its
 smoke test. This is also how a base made by hand (no `from_pull`) reaches the second guest.
 
 `forgejo_ci_image_copy_extra` copies images outside the list, for example the one a runner label names.
@@ -59,6 +60,19 @@ forgejo_ci_image_copy_from: "ci-runner-1"
 forgejo_ci_image_copy_extra: ["registry.example.invalid/tools/default:1.0"]
 forgejo_ci_image_exclude: ["example/ci-flatpak:1"]
 ```
+
+## The same image
+
+After an import or a copy the role compares three things between the two Dockers, and removes the new image when one differs:
+
+- the layers (the content hash of each, in order) and the platform (OS/architecture);
+- the image's own settings, each only when it is set: `User`, `ExposedPorts`, `Env`, `Entrypoint`, `Cmd`, `Volumes`,
+  `WorkingDir`, `Labels` and `StopSignal` (the OCI image config), and `Healthcheck`, `Shell` and `OnBuild` (Docker's own).
+
+The two Dockers may have different versions or image stores. Not compared, because they differ between those for the same
+image: the image ID, and the fields that describe a container and that old versions print for an image too (`Hostname`,
+`Domainname`, `AttachStdin`, `AttachStdout`, `AttachStderr`, `Tty`, `OpenStdin`, `StdinOnce`, `Image`, `NetworkDisabled`,
+`MacAddress`, `StopTimeout`).
 
 ## Toolchains
 
