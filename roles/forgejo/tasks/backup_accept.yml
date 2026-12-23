@@ -2,73 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # Prove the backup after tasks_from: backup (docs/backup.md, "The proof"). The shared helper makes a backup now,
-# restores it into a stand-in folder and compares every file. Then the Forgejo image that runs now opens the stand-in
-# in a container without network, and everything the restored database names must be there. The stand-in is removed in
-# every case. At the end it says when the nightly runs before this one were failing.
+# restores it into a stand-in folder, compares every file, runs Forgejo's own proof (backup/proof.yml) and removes the
+# stand-in in every case. At the end it says when the nightly runs before this one were failing.
 - name: Prove the daily backup of Forgejo
-  when: not ansible_check_mode
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.container_app_backup"
+    tasks_from: "prove_restore"
   vars:
     container_app_backup_app: "{{ __forgejo_backup.app }}"
     container_app_backup_unit: "{{ __forgejo_backup.unit }}"
     container_app_backup_dir: "{{ forgejo_backup_dir }}"
-  block:
-    - name: Restore a new backup and open it with the running version
-      block:
-        - name: Make a backup and restore it into a stand-in
-          ansible.builtin.include_role:
-            name: "cookscodeinc.utils.container_app_backup"
-            tasks_from: "restore_stand_in"
-
-        # No network and no live data: only the stand-in is mounted where Forgejo expects its volume.
-        - name: Let the running Forgejo version open the restored database
-          ansible.builtin.command:
-            argv: >-
-              {{ __forgejo_backup_container
-                 + ['--volume=' ~ container_app_backup_restored.path ~ '/data:/var/lib/gitea', '--entrypoint=forgejo',
-                    container_app_backup_restored.image_id, 'migrate', '--work-path=/var/lib/gitea',
-                    '--config=/var/lib/gitea/custom/conf/app.ini'] }}
-          changed_when: false
-          become: true
-
-        - name: Require every repository and every stored file the restored database names
-          ansible.builtin.command:
-            argv:
-              - "/usr/bin/python3"
-              - "-I"
-              - "-c"
-              - "{{ lookup('ansible.builtin.file', role_path + '/files/backup_contents.py') }}"
-              - "{{ container_app_backup_restored.path }}/data"
-              - "/var/lib/gitea"
-          register: __forgejo_backup_contents
-          changed_when: false
-          become: true
-
-        - name: Let git check every restored repository and wiki
-          ansible.builtin.command:
-            argv: >-
-              {{ __forgejo_backup_container
-                 + ['--interactive', '--volume=' ~ container_app_backup_restored.path ~ '/data:/var/lib/gitea:ro',
-                    '--entrypoint=/bin/sh', container_app_backup_restored.image_id, '-c', __forgejo_backup_git_check] }}
-            stdin: "{{ (__forgejo_backup_contents.stdout | from_json).repositories | join('\n') }}"
-          changed_when: false
-          become: true
-      always:
-        - name: Remove the stand-in
-          ansible.builtin.include_role:
-            name: "cookscodeinc.utils.container_app_backup"
-            tasks_from: "remove_stand_in"
-
-    - name: Say what was proven
-      ansible.builtin.debug:
-        msg: >-
-          Backup {{ container_app_backup_restored.name }} in {{ forgejo_backup_dir }} was restored into a stand-in:
-          every file is the same, {{ container_app_backup_restored.image }} opens its database, git accepts its
-          {{ __forgejo_backup_proven.repositories | length }} repositories and wikis, and its
-          {{ __forgejo_backup_proven.files }} attachments, LFS files and package files are there.
-      vars:
-        __forgejo_backup_proven: "{{ __forgejo_backup_contents.stdout | from_json }}"
-
-    - name: Say when the nightly backups before this one were failing
-      ansible.builtin.include_role:
-        name: "cookscodeinc.utils.container_app_backup"
-        tasks_from: "check_last_run"
+    container_app_backup_proof: "backup/proof.yml"
