@@ -23,7 +23,7 @@ it belongs here; if it only exists so an agent can work, it belongs in `cookscod
 
 ![Where each part runs](images/where-each-part-runs.svg)
 
-The diagram shows the reference installation (server1); every address and port is a setting.
+The diagram shows the reference installation; every address and port is a setting.
 
 Every service binds to loopback unless a setting opens it, every account the services use is a restricted
 read-only Forgejo account made for that service, and the only process that talks to GitHub is the GitHub sync,

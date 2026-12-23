@@ -9,7 +9,7 @@
 github_rules_branches: ["develop", "main", "master"]
 github_rules_exceptions:
   # Personal Emacs configuration with its own long-lived elpaca-package-installer branch (owner exception).
-  - "jcook3701/example_emacs_config"
+  - "example-owner/example-config"
 github_rules_ruleset:
   name: "Protected integration branches"
   target: "branch"

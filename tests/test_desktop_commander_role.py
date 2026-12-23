@@ -365,16 +365,16 @@ def test_desktop_commander_shared_network(
     ("shared_network", "agent_network", "expected_networks"),
     [
         ("", "", {"freellmapi"}),
-        ("jcook3701_proxy", "", {"freellmapi", "shared"}),
+        ("shared_proxy", "", {"freellmapi", "shared"}),
         ("", "desktop_commander_ai", {"freellmapi", "agent"}),
         (
-            "jcook3701_proxy",
+            "shared_proxy",
             "desktop_commander_ai",
             {"freellmapi", "shared", "agent"},
         ),
         (
-            "jcook3701_proxy",
-            "jcook3701_proxy",
+            "shared_proxy",
+            "shared_proxy",
             {"freellmapi", "shared"},
         ),
     ],
@@ -580,13 +580,13 @@ HOME_ACL_CASES = [
     # The owner's traverse-only inbox ACL (ansible-config infrastructure_observation.yml).
     (
         "0710",
-        ["user::rwx", "user:user:--x", "group::---", "mask::--x", "other::---"],
+        ["user::rwx", "user:owner:--x", "group::---", "mask::--x", "other::---"],
         True,
     ),
     ("0710", ["user::rwx", "group::--x", "other::---"], False),  # plain chmod 710
     (
         "0710",
-        ["user::rwx", "user:user:r-x", "group::---", "mask::--x", "other::---"],
+        ["user::rwx", "user:owner:r-x", "group::---", "mask::--x", "other::---"],
         False,
     ),
     (

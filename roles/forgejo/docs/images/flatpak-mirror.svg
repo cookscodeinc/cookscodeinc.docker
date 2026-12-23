@@ -39,7 +39,7 @@
 <text x="464" y="330" font-size="18" font-weight="bold" fill="#1F7F99">Signed repositories</text>
 <text x="436" y="358" font-size="15" fill="#2B3A42">cookscode (full) and cookscode-demo</text>
 <text x="436" y="380" font-size="15" fill="#2B3A42">OSTree repos signed with a GPG key</text>
-<text x="436" y="402" font-size="15" fill="#2B3A42">made on server1 (never leaves)</text>
+<text x="436" y="402" font-size="15" fill="#2B3A42">made on the host (never leaves)</text>
 <text x="436" y="424" font-size="15" fill="#2B3A42">.flatpakrepo and .flatpakref files</text>
 <line x1="808" y1="390" x2="782" y2="390" stroke="#1F7F99" stroke-width="2.5" marker-end="url(#a)"/>
 <rect x="30" y="300" width="360" height="180" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>

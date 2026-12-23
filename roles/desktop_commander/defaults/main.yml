@@ -70,11 +70,14 @@ desktop_commander_spaceship_api_secret: ""
 # ---------------------------------------------------------------------------
 # Fixed Host Filesystem Security Boundary
 # ---------------------------------------------------------------------------
-# Installation fails closed if these paths or this account are changed.
-# Only the home directory below is bind-mounted into the container.
+# Only the home directory below is bind-mounted into the container. The account must match
+# desktop_commander_system_user_pattern and its home must be /home/<account>; installation fails closed
+# otherwise, so the role is never pointed at a person's account. A site whose agent account has another
+# name sets the account, the home and the pattern.
 desktop_commander_base_dir: "/opt/desktop_commander"
 desktop_commander_system_user: "agent"
 desktop_commander_host_home: "/home/agent"
+desktop_commander_system_user_pattern: "^(agent|ai-agent-[a-z0-9][a-z0-9-]{0,19})$"
 
 # ---------------------------------------------------------------------------
 # Optional Shared Docker Networking

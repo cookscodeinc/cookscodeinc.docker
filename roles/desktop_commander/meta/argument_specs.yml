@@ -206,7 +206,11 @@ argument_specs:
       desktop_commander_host_home:
         type: "path"
         default: "/home/agent"
-        description: "Only permitted host bind-mount source; enforced during preflight."
+        description: "Only permitted host bind-mount source; must be /home/<system user>."
+      desktop_commander_system_user_pattern:
+        type: "str"
+        default: "^(agent|ai-agent-[a-z0-9][a-z0-9-]{0,19})$"
+        description: "Regular expression the system user must match, so the role never runs on a person's account."
       desktop_commander_shared_network:
         type: "str"
         default: ""
