@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # Prove the backup after tasks_from: backup (docs/backup.md, "The proof"). The shared helper makes a backup now,
-# restores it into a stand-in folder and compares every file. Then the Forgejo image that runs now opens the stand-in in a
-# container without network, and everything the restored database names must be there. The stand-in is removed in every
-# case. At the end it says when the nightly runs before this one were failing.
+# restores it into a stand-in folder and compares every file. Then the Forgejo image that runs now opens the stand-in
+# in a container without network, and everything the restored database names must be there. The stand-in is removed in
+# every case. At the end it says when the nightly runs before this one were failing.
 - name: Prove the daily backup of Forgejo
   when: not ansible_check_mode
   vars:
