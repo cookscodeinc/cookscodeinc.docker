@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Prove the backup after tasks_from: backup (README.md, "Daily backup"). The shared helper makes a backup now, restores
+# it into a stand-in folder and compares every file. Then the Vikunja image that runs now opens the stand-in in a
+# container without network, and every attached file the restored database names must be there. The stand-in is removed
+# in every case. At the end it says when the nightly runs before this one were failing.
+- name: Prove the daily backup of Vikunja
+  when: not ansible_check_mode
+  vars:
+    container_app_backup_app: "{{ __vikunja_backup.app }}"
+    container_app_backup_unit: "{{ __vikunja_backup.unit }}"
+    container_app_backup_dir: "{{ vikunja_backup_dir }}"
+  block:
+    - name: Restore a new backup and open it with the running version
+      vars:
+        __vikunja_restored_database: >-
+          {{ [container_app_backup_restored.path, __vikunja_backup.database.source, __vikunja_backup.database.paths[0]]
+             | join('/') }}
+      block:
+        - name: Make a backup and restore it into a stand-in
+          ansible.builtin.include_role:
+            name: "cookscodeinc.utils.container_app_backup"
+            tasks_from: "restore_stand_in"
+
+        # No network, no settings and no live data: only the restored database is mounted. Vikunja migrates a database
+        # when it opens it, and this command reads the accounts from it.
+        - name: Let the running Vikunja version open the restored database
+          ansible.builtin.command:
+            argv:
+              - "docker"
+              - "run"
+              - "--rm"
+              - "--network=none"
+              - "--cap-drop=ALL"
+              - "--security-opt=no-new-privileges:true"
+              - "--user={{ vikunja_runtime_uid }}:{{ vikunja_runtime_uid }}"
+              - "--volume={{ __vikunja_restored_database | dirname }}:/db"
+              - "--env=VIKUNJA_DATABASE_TYPE=sqlite"
+              - "--env=VIKUNJA_DATABASE_PATH=/db/vikunja.db"
+              - "--entrypoint=/app/vikunja/vikunja"
+              - "{{ container_app_backup_restored.image_id }}"
+              - "user"
+              - "list"
+          changed_when: false
+          become: true
+
+        - name: Require every attached file the restored database names
+          ansible.builtin.command:
+            argv:
+              - "/usr/bin/python3"
+              - "-I"
+              - "-c"
+              - "{{ lookup('ansible.builtin.file', role_path + '/files/backup_contents.py') }}"
+              - "{{ __vikunja_restored_database }}"
+              - "{{ container_app_backup_restored.path }}/{{ __vikunja_backup.files }}"
+          register: __vikunja_backup_contents
+          changed_when: false
+          become: true
+      always:
+        - name: Remove the stand-in
+          ansible.builtin.include_role:
+            name: "cookscodeinc.utils.container_app_backup"
+            tasks_from: "remove_stand_in"
+
+    - name: Say what was proven
+      ansible.builtin.debug:
+        msg: >-
+          Backup {{ container_app_backup_restored.name }} in {{ vikunja_backup_dir }} was restored into a stand-in:
+          every file is the same, {{ container_app_backup_restored.image }} opens its database, and it holds
+          {{ __vikunja_backup_proven.projects }} boards, {{ __vikunja_backup_proven.tasks }} cards,
+          {{ __vikunja_backup_proven.users }} accounts and {{ __vikunja_backup_proven.files }} attached files.
+      vars:
+        __vikunja_backup_proven: "{{ __vikunja_backup_contents.stdout | from_json }}"
+
+    - name: Say when the nightly backups before this one were failing
+      ansible.builtin.include_role:
+        name: "cookscodeinc.utils.container_app_backup"
+        tasks_from: "check_last_run"

@@ -306,3 +306,54 @@ argument_specs:
         type: "int"
         default: 3456
         description: "Vikunja's port on the host."
+  backup:
+    short_description: "A full backup of Vikunja every day (systemd timer); off by default (vikunja_backup_state)."
+    author:
+      - "Jared W. Cook"
+    options: &vikunja_backup_options
+      vikunja_backup_state:
+        type: "str"
+        default: "absent"
+        choices: ["present", "absent", "teardown"]
+        description: "Daily full backup: present installs the timer; absent and teardown remove it, never the backups."
+      vikunja_backup_dir:
+        type: "path"
+        default: "/var/backups/cookscodeinc-vikunja"
+        description: "Folder that holds the backups (root only, one dated folder per backup)."
+      vikunja_backup_mount_point:
+        type: "str"
+        default: ""
+        description: "Mount point of the backup disk; a run refuses while nothing is mounted there. Empty: no check."
+      vikunja_backup_time:
+        type: "str"
+        default: "04:50"
+        description: "Time of day of the daily run, HH:MM (24 hours), by the host's own clock and time zone."
+      vikunja_backup_keep_days:
+        type: "int"
+        default: 14
+        description: "Backups older than this many days are removed after a new one; the three newest always stay."
+      vikunja_backup_min_free_gib:
+        type: "int"
+        default: 20
+        description: "Free space in GiB that must be left on the backup disk after a run (0 turns the check off)."
+      vikunja_backup_longest_stop_minutes:
+        type: "int"
+        default: 30
+        description: "Longest time a backup may keep Vikunja stopped; then it is started and the run fails."
+      vikunja_base_dir:
+        type: "path"
+        default: "/opt/vikunja"
+        description: "Deployment directory: all of it is in the backup."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
+  backup_accept:
+    short_description: "Make a backup now, restore it into a stand-in and let the running version open it."
+    author:
+      - "Jared W. Cook"
+    options: *vikunja_backup_options

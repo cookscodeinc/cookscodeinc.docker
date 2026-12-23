@@ -35,6 +35,8 @@ def context(**overrides: Any) -> dict[str, Any]:
             for k, v in values.items()
         }
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
+    # The backup's values build on each other, which one pass cannot render; test_vikunja_backup.py has real Ansible.
+    role_vars = {k: v for k, v in role_vars.items() if not k.startswith("__vikunja_backup")}
     rendered = env.from_string(json.dumps(role_vars)).render(values)
     values.update(json.loads(rendered))
     values["inventory_hostname"] = "host.example.invalid"
