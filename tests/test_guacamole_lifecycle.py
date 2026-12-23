@@ -21,7 +21,8 @@ import pytest
 import yaml
 
 ROLES = Path(__file__).resolve().parents[1] / "roles"
-COMPOSE = """#!/usr/bin/python3
+# "python", not "python3": Ansible then runs it with ansible_python_interpreter, which has PyYAML.
+COMPOSE = """#!/usr/bin/python
 # WANT_JSON
 import json, os, sys
 import yaml
