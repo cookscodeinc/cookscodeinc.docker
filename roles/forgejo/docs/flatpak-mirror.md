@@ -8,7 +8,7 @@ provides one; it is the reference implementation of the publisher pattern in [pa
 
 ![Flatpak mirror: how a release reaches a computer](images/flatpak-mirror.svg)
 
-Where it runs on the reference installation (server1), next to Forgejo and the CI guest:
+Where it runs on the reference installation, next to Forgejo and the CI guest:
 
 ![Where each part runs](images/where-each-part-runs.svg)
 

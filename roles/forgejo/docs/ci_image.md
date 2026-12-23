@@ -41,6 +41,25 @@ roll back, put the previous tag back in the list; to keep everything, set `forge
 Workflows name their images directly (`container: image:`), so an image a workflow still uses must stay in the list
 or be one the role never recorded.
 
+## A second CI guest
+
+A guest with a runner of its own needs the same images. Give it the same list and name the first guest in
+`forgejo_ci_image_copy_from`: every listed base and image the first guest has and this one lacks is copied from Docker to
+Docker over the controller's SSH logins, without a file on the way, and must then have the same layers, platform and
+config. What the first guest does not have yet is built or imported here as usual, and each image still has to pass its
+smoke test. This is also how a base made by hand (no `from_pull`) reaches the second guest.
+
+`forgejo_ci_image_copy_extra` copies images outside the list, for example the one a runner label names.
+`forgejo_ci_image_exclude` leaves listed images out on this guest, for example those only a privileged runner uses.
+Both guests need `ci_guest_identity/connect` earlier in the same play, and their administrator needs `sudo` without a
+password.
+
+```yaml
+forgejo_ci_image_copy_from: "ci-runner-1"
+forgejo_ci_image_copy_extra: ["registry.example.invalid/tools/default:1.0"]
+forgejo_ci_image_exclude: ["example/ci-flatpak:1"]
+```
+
 ## Toolchains
 
 Each item of an image's `toolchains` names one of the role's installers (`files/installers/<name>.sh`):
@@ -115,6 +134,9 @@ forgejo_ci_image_images:
 | `forgejo_ci_image_docker_command` | str | Docker CLI on the guest. | `/usr/bin/docker` |
 | `forgejo_ci_image_controller_docker_command` | str | Docker CLI on the controller (`from_pull` only). | `/usr/bin/docker` |
 | `forgejo_ci_image_controller_docker_become` | bool | Run the controller's Docker CLI with become. | `true` |
+| `forgejo_ci_image_exclude` | list | Names in the list this guest leaves out (treated as absent). | `[]` |
+| `forgejo_ci_image_copy_from` | str | Inventory name of another CI guest whose images are copied here instead of being built again. | `""` |
+| `forgejo_ci_image_copy_extra` | list | Images outside the list to copy from that guest too. | `[]` |
 | `forgejo_ci_image_retain` | bool | After a present run, keep the current list plus the previous run's images and bases (one rollback version) and remove the older tags of the images it builds and the bases it imported (never a base it did not import), on the guest and the controller. | `true` |
 | `forgejo_ci_image_record_dir` | path | Root-only directory (guest and controller) with the list the previous run applied. | `/var/lib/cookscodeinc-ci-images/record` |
 

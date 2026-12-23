@@ -271,6 +271,16 @@ forgejo_ci_image_state: "present"
 # ---------------------------------------------------------------------------
 forgejo_ci_image_images: []
 
+# Tags of the list this guest leaves out (treated as absent here), for a guest whose runners need only some of them.
+forgejo_ci_image_exclude: []
+
+# A second CI guest: the inventory name of the guest whose images are copied here instead of being built or imported
+# again. Both guests must be connected first (ci_guest_identity/connect). An image that guest does not have is built
+# here as usual. Empty: nothing is copied.
+forgejo_ci_image_copy_from: ""
+# Images outside the list to copy as well, for example the image a runner label names. Never removed by the cleanup.
+forgejo_ci_image_copy_extra: []
+
 # Commands every CI image must provide for the standard native CI workflow (python3 for the egress check, git for
 # the checkout, make for `make CI=1 install/test`, useradd and runuser for the unprivileged test account). Each one
 # is checked on its own with `command -v` in every image's smoke test; set [] to check none.

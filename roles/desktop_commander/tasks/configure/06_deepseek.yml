@@ -30,7 +30,7 @@
 - name: "Report a missing DeepSeek API key without revealing any credential"
   ansible.builtin.debug:
     msg: >-
-      No DEEPSEEK_API_KEY in /home/agent/.dsh/.env. Set the Vault-managed
+      No DEEPSEEK_API_KEY in {{ desktop_commander_host_home }}/.dsh/.env. Set the Vault-managed
       desktop_commander_deepseek_api_key, or save a key on the dsh Models page.
   when:
     - desktop_commander_deepseek_provider == "api"

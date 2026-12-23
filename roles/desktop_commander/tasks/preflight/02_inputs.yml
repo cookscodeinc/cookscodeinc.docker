@@ -5,11 +5,13 @@
   ansible.builtin.assert:
     that:
       - desktop_commander_container_engine == "docker"
-      - desktop_commander_system_user == "agent"
-      - desktop_commander_host_home == "/home/agent"
+      - desktop_commander_system_user is match(desktop_commander_system_user_pattern)
+      - desktop_commander_host_home == "/home/" ~ desktop_commander_system_user
       - desktop_commander_base_dir == "/opt/desktop_commander"
       - desktop_commander_pids_limit | int > 0
-    fail_msg: "Only the dedicated agent account and home directory are permitted."
+    fail_msg: >-
+      Only a dedicated agent account (matching desktop_commander_system_user_pattern) and its
+      /home/<account> directory are permitted.
 
 - name: "Assert Desktop Commander development configuration"
   ansible.builtin.assert:
@@ -179,8 +181,8 @@
             and (desktop_commander_home_acl_entries
                  | select('match', '^user:[^:]+:--x$') | list | length) > 0)
     fail_msg: >-
-      The dedicated home must exist, belong to agent, and have mode 0700, or 0710 only through
-      traverse-only (--x) ACL entries for named users.
+      The dedicated home must exist, belong to {{ desktop_commander_system_user }}, and have mode 0700,
+      or 0710 only through traverse-only (--x) ACL entries for named users.
   vars:
     desktop_commander_home_acl_entries: >-
       {{ (desktop_commander_home_acl.stdout_lines | default([]))
@@ -208,7 +210,7 @@
         (desktop_commander_mount_targets.stdout_lines
         | select("match", "^" ~ (desktop_commander_host_home | regex_escape) ~ "/")
         | list | length) == 0
-    fail_msg: "A submount under /home/agent would be exposed to the container."
+    fail_msg: "A submount under {{ desktop_commander_host_home }} would be exposed to the container."
 
 - name: "Show non-sensitive identity and mount validation results"
   ansible.builtin.debug:

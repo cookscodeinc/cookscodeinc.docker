@@ -3,7 +3,7 @@
 """The forgejo role's HTTP transport: the Unix-socket backend and the loopback front (entry point transport).
 
 The templates render, for the default settings, byte for byte the units and the tmpfiles entry already running on
-server1 (sha256 below, from the owner's host on 2026-12-08), so taking them over changes nothing and never
+the Forgejo host (sha256 below, from the owner's host on 2026-12-08), so taking them over changes nothing and never
 reloads systemd. The compose template keeps TCP as the default and, with forgejo_http_transport unix, carries what
 the hand-made compose.override.yml carried.
 """

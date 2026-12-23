@@ -771,6 +771,20 @@ argument_specs:
         default: {"uuid": "00000000-0000-0000-0000-000000000000", "token": "render-placeholder"}
         description: >-
           Entry point render: placeholder uuid and token written instead of a registration.
+      forgejo_ci_image_exclude:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Names in forgejo_ci_image_images this guest leaves out (treated as absent)."
+      forgejo_ci_image_copy_from:
+        type: "str"
+        default: ""
+        description: "Inventory name of another CI guest whose images are copied here instead of being built again."
+      forgejo_ci_image_copy_extra:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Images outside the list to copy from that guest too."
       forgejo_ci_image_state:
         type: "str"
         default: "present"
