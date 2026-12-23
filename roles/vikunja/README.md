@@ -199,8 +199,10 @@ between the days (hard links). It holds secrets, so the folder is root's alone.
 The shared helper `cookscodeinc.utils.container_app_backup` makes the backup; its README has every step. It copies
 everything while Vikunja runs, stops Vikunja for the short copy of what changed since then and the database, and starts
 it again whatever happens. The boards and the tools that use them do not answer in that short time. It never upgrades
-or replaces Vikunja: it only stops and starts the container that exists. What lies behind a linked folder is not in a
-backup.
+or replaces Vikunja: it only stops and starts the container that exists. What lies behind a link that
+leads out of the folders above is not in a backup. The nightly run
+itself does not fail for it, but it prints a line for each, and `backup_accept` fails until the target is backed up too
+or the link is listed in `vikunja_backup_accepted_links`.
 
 `backup_accept` proves it: it makes a backup now, restores it into a stand-in folder, compares every file, lets the
 image that runs now open the restored database in a container without network, and requires every attached file the
@@ -216,6 +218,7 @@ last run before it had failed or was more than 36 hours ago.
 | `vikunja_backup_keep_days` | int | Days a backup is kept. The three newest always stay. | `14` |
 | `vikunja_backup_min_free_gib` | int | GiB that must stay free on the backup disk after a run. | `20` |
 | `vikunja_backup_longest_stop_minutes` | int | Longest time a backup may keep Vikunja stopped. After it the copy is ended, Vikunja is started and the run fails. | `30` |
+| `vikunja_backup_accepted_links` | list | Links in the data that lead to a place outside the backup and that you accept as a gap (paths on the host or patterns). Any other makes the proof fail. | `[]` |
 
 **How to see that it worked:** `systemctl list-timers cookscodeinc-vikunja-backup.timer` shows the next and the last
 run, and `sudo python3 -I /opt/cookscodeinc-vikunja-backup/backup.py status /etc/cookscodeinc-vikunja-backup/config.json`

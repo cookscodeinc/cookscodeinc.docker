@@ -340,6 +340,11 @@ argument_specs:
         type: "int"
         default: 30
         description: "Longest time a backup may keep Vikunja stopped; then it is started and the run fails."
+      vikunja_backup_accepted_links:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Links out of the backed up folders that are an accepted gap (paths or patterns); others fail the proof."
       vikunja_base_dir:
         type: "path"
         default: "/opt/vikunja"

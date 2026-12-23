@@ -93,12 +93,14 @@ def test_the_helper_gets_vikunjas_values(tmp_path: Path) -> None:
         vikunja_backup_keep_days=30,
         vikunja_backup_min_free_gib=5,
         vikunja_backup_longest_stop_minutes=10,
+        vikunja_backup_accepted_links=["/srv/link"],
     )
     assert code == 0, said
     given = host.given()
     assert (given["state"], given["app"], given["unit"]) == ("present", "Vikunja", "cookscodeinc-vikunja-backup")
     assert (given["dir"], given["mount_point"], given["time"]) == ("/mnt/disk/vikunja", "/mnt/disk", "03:15")
     assert [int(given[name]) for name in ("keep_days", "min_free_gib", "longest_stop_minutes")] == [30, 5, 10]
+    assert given["accepted_links"] == ["/srv/link"]
     assert (given["project"], given["service"]) == ("/opt/vikunja", "vikunja")
     assert given["answers_url"] == "http://127.0.0.1:3456/api/v1/info"
     assert given["sources"] == [{"name": "deployment", "path": "/opt/vikunja"}]
@@ -221,7 +223,7 @@ def test_the_guides_restore_commands_bring_every_board_back(host: Any) -> None:
 def test_the_settings_are_documented() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
     names = [name for name in defaults if name.startswith("vikunja_backup_")]
-    assert len(names) == 7 and defaults["vikunja_backup_state"] == "absent"
+    assert len(names) == 8 and defaults["vikunja_backup_state"] == "absent"
     guide = (ROLE / "README.md").read_text("utf-8")
     options = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text("utf-8"))["argument_specs"]
     for name in names:
