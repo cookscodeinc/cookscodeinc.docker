@@ -93,9 +93,21 @@ __forgejo_ci_image_file_name: "^[A-Za-z0-9][A-Za-z0-9._+~-]*$"
 # A registry reference pinned by digest (what from_pull accepts).
 __forgejo_ci_image_pinned: "^[a-z0-9]+([._/-][a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$"
 
-# What a pinned base import compares between controller and guest (docker image inspect --format): the layer diff
-# IDs, OS/architecture and image config. These survive docker save/load; image IDs do not (classic vs containerd).
-__forgejo_ci_image_content: "{% raw %}{{json .RootFS.Layers}} {{.Os}}/{{.Architecture}} {{json .Config}}{% endraw %}"
+# What a pinned base import (controller and guest) and a copy from another guest compare between the two Dockers (docker
+# image inspect --format): the layer diff IDs, OS/architecture and the image's own settings, each only when it is set.
+# These survive docker save/load; image IDs do not (classic vs containerd). Never the whole .Config as text: old Docker
+# versions print empty fields that new ones leave out, so the same image would count as another one.
+__forgejo_ci_image_content: "{% raw %}{{json .RootFS.Layers}} {{.Os}}/{{.Architecture}}{{with .Config}}{% endraw %}\
+  {% for setting in __forgejo_ci_image_settings %}\
+  {{ '{{with .' ~ setting ~ '}} ' ~ setting ~ '={{json .}}{{end}}' }}\
+  {% endfor %}{% raw %}{{end}}{% endraw %}"
+# The settings that belong to an image: the fields of the OCI image config, then the three Docker adds to an image.
+# Left out on purpose, because they describe a container and new Docker versions no longer have them in an image:
+# Hostname, Domainname, AttachStdin, AttachStdout, AttachStderr, Tty, OpenStdin, StdinOnce, Image, NetworkDisabled,
+# MacAddress and StopTimeout.
+__forgejo_ci_image_settings:
+  ["User", "ExposedPorts", "Env", "Entrypoint", "Cmd", "Volumes", "WorkingDir", "Labels", "StopSignal",
+   "Healthcheck", "Shell", "OnBuild"]
 
 # docker image inspect format for the base's default user, and whether to run installers as root and restore it.
 __forgejo_ci_image_user_format: "{% raw %}{{.Config.User}}{% endraw %}"
