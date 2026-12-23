@@ -32,7 +32,10 @@ place is a separate step. A backup holds passwords and keys: the folder is root'
 show only paths and sizes. The backup disk needs hard links and exact file times (ext4, xfs, btrfs).
 
 **Not in a backup:** what lies behind a linked folder inside the volume (the link is kept, not its content), storage
-outside the volume (another disk, S3), and the settings of the backup itself, which the role writes again.
+outside the volume (another disk, S3), and the settings of the backup itself, which the role writes again. A link that
+leads out of everything listed above is never passed over in silence: the nightly run
+itself does not fail for it, but it prints a line for each, and `backup_accept` fails until the target is backed up too
+or the link is listed in `forgejo_backup_accepted_links`.
 
 ## How a run works
 
@@ -92,6 +95,7 @@ one on another machine once, by the steps below, to see that too.
 | `forgejo_backup_keep_days` | int | Days a backup is kept. The three newest always stay. | `14` |
 | `forgejo_backup_min_free_gib` | int | GiB that must stay free on the backup disk after a run. | `20` |
 | `forgejo_backup_longest_stop_minutes` | int | Longest time a backup may keep Forgejo stopped. After it the copy is ended, Forgejo is started and the run fails. | `30` |
+| `forgejo_backup_accepted_links` | list | Links in the data that lead to a place outside the backup and that you accept as a gap (paths on the host or patterns). Any other makes the proof fail. | `[]` |
 
 ## How to restore
 

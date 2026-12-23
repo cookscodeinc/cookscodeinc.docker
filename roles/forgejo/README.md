@@ -380,6 +380,7 @@ the Forgejo version that runs opens it, with every repository, attachment, LFS f
 | `forgejo_backup_keep_days` | int | Days a backup is kept; the three newest always stay. | `14` |
 | `forgejo_backup_min_free_gib` | int | GiB that must stay free on the backup disk after a run. | `20` |
 | `forgejo_backup_longest_stop_minutes` | int | Longest time a backup may keep Forgejo stopped. After it the copy is ended, Forgejo is started and the run fails. | `30` |
+| `forgejo_backup_accepted_links` | list | Links in the data that lead to a place outside the backup and that you accept as a gap (paths on the host or patterns). Any other makes the proof fail. | `[]` |
 
 ## Guest relay (optional)
 
