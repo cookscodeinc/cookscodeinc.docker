@@ -78,7 +78,8 @@ and proves the result.
 ## Upgrading Forgejo
 
 1. Read Forgejo's release notes for every version in between, and make a full backup of the data volume: that is
-   Forgejo's own advice, and the copy below holds the database only. `backup_accept` makes one and proves it.
+   Forgejo's own advice, and the copy below holds the database only. `backup_accept` makes one and proves it. Run it
+   right before the upgrade: what was done since the last backup is lost when that backup is the way back.
 2. Set `forgejo_image` to the exact version and tag, for example
    `forgejo_image: "codeberg.org/forgejo/forgejo:17.0.4-rootless"`. Forgejo can go straight to the newest version.
 3. Run the `server` entry point (the server only), or `main` when it also keeps your optional parts, then each
@@ -93,7 +94,9 @@ is started again and nothing else changes. Pushes, sign-ins and CI wait while Fo
 **Going back.** Forgejo changes its database for a newer version, and an older version then refuses it. To go back, set
 `forgejo_image` to the old version and `forgejo_restore_database: true`, and run it again: it keeps the newer database too,
 then puts the old copy back. Everything recorded since the upgrade (pull requests, comments, CI runs, accounts) is
-lost; the Git repositories themselves are not touched. Set it to `false` again afterwards.
+lost; the Git repositories themselves are not touched. Set it to `false` again afterwards. When files are damaged too, or
+this does not work, a daily backup brings everything back:
+[After an upgrade that went wrong](backup.md#after-an-upgrade-that-went-wrong) says which way is for which case.
 
 The role's default stays on Forgejo's long-term version. Starting a finished CI run again through the API
 (`cookscodeinc.ai.forgejo_agent_access`, `ci-rerun`) needs 17.0 or newer.

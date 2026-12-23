@@ -3,8 +3,11 @@ minor_changes:
   - >-
     forgejo - new entry points ``backup`` and ``backup_accept``: a full backup every day by a systemd timer (data
     volume, deployment folder, settings of the role's parts), one dated folder per backup with unchanged files shared
-    by hard links
-    (made by ``cookscodeinc.utils.container_app_backup``). Forgejo is stopped only for the short second copy and started again whatever happens. A run refuses
-    without the mounted backup disk or enough free space. ``backup_accept`` proves a restore with the Forgejo version
-    that
-    runs: every repository, attachment, LFS file and package file its database names. Off by default (``forgejo_backup_state: absent``); the role never deletes a backup by its state.
+    by hard links, made by ``cookscodeinc.utils.container_app_backup``. Forgejo is stopped only for the second of two
+    copies and started again whatever happens. A run refuses without the mounted backup disk or enough free space.
+    ``backup_accept`` proves a restore with the Forgejo version that runs: every repository, attachment, LFS file and
+    package file its database names. Off by default (``forgejo_backup_state: absent``); the role never deletes a
+    backup by its state. ``docs/backup.md`` says how to restore one, also after an upgrade that went wrong.
+  - >-
+    forgejo - the rehearsal of an upgrade starts the new version through the entry point ``run_without_network`` of
+    ``cookscodeinc.utils.container_app_backup``; the container is the same as before.

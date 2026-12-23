@@ -13,6 +13,8 @@ from typing import Any
 import pytest
 import yaml
 
+from backup_helper import STAND_IN, UTILS, StubHost, include, real_helper
+
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "forgejo"
 COPY = runpy.run_path(str(ROLE / "files/database_copy.py"))
 CopyError = COPY["CopyError"]
@@ -203,11 +205,9 @@ def test_the_image_is_fetched_before_forgejo_stops_and_a_failure_starts_it_again
     assert steps[1][4] == "save" and steps[2][4] == "restore"
     assert steps[3] == ["docker", "compose", "start", "web"]
     (trial,) = (t for t in stopped["block"] if "block" in t)
-    layout, migrate = (t["ansible.builtin.command"]["argv"] for t in trial["block"])
-    assert layout[4] == "trial" and "--network=none" in migrate
-    assert [a for a in migrate if a.startswith("--volume=")] == [
-        "--volume={{ forgejo_directory.database_copies }}/.trial:/var/lib/gitea"
-    ]
+    layout, migrate = trial["block"]
+    assert layout["ansible.builtin.command"]["argv"][4] == "trial"
+    assert migrate["ansible.builtin.include_role"]["tasks_from"] == "run_without_network"
     assert trial["always"][0]["ansible.builtin.file"]["state"] == "absent"
     assert "ansible.builtin.fail" in stopped["rescue"][1]
 
@@ -238,3 +238,66 @@ def test_going_back_is_off_by_default_and_documented() -> None:
     option = specs["argument_specs"]["main"]["options"]["forgejo_restore_database"]
     assert option["default"] is False
     assert "`forgejo_restore_database`" in (ROLE / "README.md").read_text("utf-8")
+
+
+# The two modules of community.docker that a version change uses: the image is there, and the volume is a folder.
+MODULE = """#!/usr/bin/python
+import os
+from ansible.module_utils.basic import AnsibleModule
+module = AnsibleModule(argument_spec={"name": {"type": "str"}, "source": {"type": "str"}})
+module.exit_json(changed=False, exists=True, volume={"Mountpoint": os.environ["STUB_FOLDER"] + "/volume"})
+"""
+
+
+def upgrade(top: Path, utils: Path, *, docker_code: int = 0) -> tuple[StubHost, int, str]:
+    """The role's own task file for a version change, run by real Ansible: 15.0.12 is deployed and 17.0.4 is wanted."""
+    host = StubHost(top, utils)
+    modules = top / "collections/ansible_collections/community/docker/plugins/modules"
+    modules.mkdir(parents=True)
+    for name in ("docker_image", "docker_volume_info"):
+        (modules / f"{name}.py").write_text(MODULE)
+    make_database(top / "volume/data/gitea.db", 305).close()
+    (top / "volume/custom/conf").mkdir(parents=True)
+    (top / "volume/custom/conf/app.ini").write_text("[security]\n")
+    (top / "deployment").mkdir()
+    (top / "deployment/compose.yml").write_text(
+        'services: {web: {image: "codeberg.org/forgejo/forgejo:15.0.12-rootless"}}\n'
+    )
+    code, said = host.play(
+        include("forgejo", "state/version_change"),
+        docker_code=docker_code,
+        forgejo_base_dir=str(top / "deployment"),
+        forgejo_image="codeberg.org/forgejo/forgejo:17.0.4-rootless",
+    )
+    return host, code, said
+
+
+@pytest.mark.parametrize("utils", [STAND_IN, pytest.param(UTILS, marks=real_helper)], ids=["stand-in", "real helper"])
+def test_an_upgrade_is_rehearsed_on_a_copy_of_the_database(tmp_path: Path, utils: Path) -> None:
+    host, code, said = upgrade(tmp_path, utils)
+    assert code == 0 and "Forgejo 15.0.12 -> 17.0.4" in said, said
+    copies = tmp_path / "deployment/database-copies"
+    stop, rehearsal = (call for call, _ in host.docker())
+    assert stop == ["compose", "stop", "web"]
+    # The words that keep the container from the network are the helper's own; the stand-in has none.
+    alone = ["--rm", "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges:true"]
+    assert rehearsal == [
+        "run",
+        *(alone if utils == UTILS else []),
+        "--user=1000:1000",
+        f"--volume={copies}/.trial:/var/lib/gitea",
+        "--entrypoint=forgejo",
+        "codeberg.org/forgejo/forgejo:17.0.4-rootless",
+        "migrate",
+        "--work-path=/var/lib/gitea",
+        "--config=/var/lib/gitea/custom/conf/app.ini",
+    ]
+    assert [path.name for path in copies.iterdir()] == ["15.0.12.db"] and value(copies / "15.0.12.db") == 305
+
+
+def test_a_rehearsal_that_fails_starts_the_old_version_again(tmp_path: Path) -> None:
+    host, code, said = upgrade(tmp_path, STAND_IN, docker_code=1)
+    assert code != 0 and "The version was not changed and Forgejo 15.0.12 was started again" in said
+    calls = [call for call, _ in host.docker()]
+    assert calls[-1] == ["compose", "start", "web"] and calls[-2][0] == "run"
+    assert not (tmp_path / "deployment/database-copies/.trial").exists()

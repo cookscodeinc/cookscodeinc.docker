@@ -19,6 +19,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 UTILS = Path(os.environ.get("COOKSCODEINC_COLLECTIONS", "/nowhere")) / "utils"
+STAND_IN = ROOT / "tests/hostpart/stub_collections/ansible_collections/cookscodeinc/utils"
 real_helper = pytest.mark.skipif(
     not (UTILS / "roles/container_app_backup").is_dir(),
     reason="set COOKSCODEINC_COLLECTIONS to a folder with the cookscodeinc collections (utils) to run the real helper",
@@ -28,7 +29,8 @@ import json, os, sys
 stdin = sys.stdin.read() if "--interactive" in sys.argv else ""
 with open(os.environ["STUB_FOLDER"] + "/docker.log", "a") as log:
     log.write(json.dumps([sys.argv[1:], stdin]) + "\\n")
-sys.exit(int(os.environ.get("STUB_DOCKER_CODE", "0")))
+# The code is for the images that run on a copy, not for the steps with the live app.
+sys.exit(int(os.environ.get("STUB_DOCKER_CODE", "0")) if sys.argv[1] == "run" else 0)
 """
 
 
@@ -50,14 +52,14 @@ def include(role: str, *entry_points: str) -> list[dict[str, Any]]:
 
 
 class StubHost:
-    """Real Ansible, the app's real role, and the stand-in of the helper."""
+    """Real Ansible, the app's real role, and the stand-in of the helper (or UTILS: the real one)."""
 
-    def __init__(self, top: Path) -> None:
-        self.top, self.stand_in = top, top / "stand-in"
+    def __init__(self, top: Path, utils: Path = STAND_IN) -> None:
+        self.top, self.stand_in, self.live = top, top / "stand-in", top / "live"
         ours = top / "collections/ansible_collections/cookscodeinc"
         ours.mkdir(parents=True)
         (ours / "docker").symlink_to(ROOT)
-        (ours / "utils").symlink_to(ROOT / "tests/hostpart/stub_collections/ansible_collections/cookscodeinc/utils")
+        (ours / "utils").symlink_to(utils)
         (top / "bin").mkdir()
         (top / "bin/docker").write_text(DOCKER)
         (top / "bin/docker").chmod(0o755)
@@ -103,12 +105,38 @@ class StubHost:
         return [tuple(json.loads(line)) for line in log.read_text().splitlines()] if log.exists() else []
 
 
-def restore_commands(guide: Path) -> str:
-    """Every command of a guide's "How to restore", in order."""
-    text = guide.read_text("utf-8").split("## How to restore", 1)[1].split("\n## ", 1)[0]
-    return "\n".join(re.findall(r"^ *```bash\n(.*?)^ *```$", text, re.MULTILINE | re.DOTALL))
+def guide_commands(guide: Path, heading: str) -> str:
+    """Every command below one heading of a guide (up to the next heading of any level), in order."""
+    (text,) = re.findall(rf"^{heading}\n(.*?)(?=^#+ |\Z)", guide.read_text("utf-8"), re.MULTILINE | re.DOTALL)
+    found = re.findall(r"^ *```bash\n(.*?)^ *```$", text, re.MULTILINE | re.DOTALL)
+    assert found, f"no commands below {heading}"
+    return "\n".join(found)
 
 
 def replace_once(text: str, old: str, new: str) -> str:
     assert text.count(old) == 1, f"the guide has {old!r} {text.count(old)} times"
     return text.replace(old, new)
+
+
+# The image of the small machine's app, and the one an upgrade puts in its place.
+OLD, NEW = "example.invalid/app:1.2.3", "example.invalid/app:2.0.0"
+
+
+def compose_file(host: Any, service: str, image: str) -> None:
+    """The role's Compose file as far as the small machine's docker reads it, and the container made from it."""
+    (host.deployment / "compose.yml").write_text(f'name: example\nservices:\n  {service}:\n    image: "{image}"\n')
+    (host.top / "image").write_text(image)
+
+
+def shell(host: Any, script: str) -> subprocess.CompletedProcess:
+    """Commands of a guide on the small machine. curl only writes down what it was asked (HOST.top/curl.log)."""
+    (host.bin / "curl").write_text('#!/bin/sh\necho "curl $*" >> "$BACKUP_WORLD/curl.log"\n')
+    (host.bin / "curl").chmod(0o755)
+    return subprocess.run(
+        ["bash", "-c", script], env=host.environment, capture_output=True, text=True, check=False, timeout=60
+    )
+
+
+def same(one: Path, other: Path) -> bool:
+    done = subprocess.run(["diff", "-r", "--no-dereference", str(one), str(other)], check=False, capture_output=True)
+    return done.returncode == 0

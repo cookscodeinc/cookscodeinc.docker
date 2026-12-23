@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Hand over a stand-in that the test made, run the app's own proof, and remove the stand-in in every case"
+  block:
+    - name: "Hand over the stand-in"
+      ansible.builtin.set_fact:
+        container_app_backup_restored:
+          name: "20260131T043000Z"
+          path: "{{ stub_folder }}/stand-in"
+          database: "{{ stub_folder }}/stand-in/{{ stub_database }}"
+          live: "{{ stub_live }}"
+          image: "example.invalid/app:1.2.3"
+          image_id: "sha256:abab"
+
+    - name: "Run the app's own proof"
+      ansible.builtin.include_tasks: "{{ ansible_parent_role_paths | first }}/tasks/{{ container_app_backup_proof }}"
+  always:
+    - name: "Remove the stand-in"
+      ansible.builtin.file:
+        path: "{{ stub_folder }}/stand-in"
+        state: "absent"
+
+- name: "Say that the end was reached"
+  ansible.builtin.debug:
+    msg: "proved {{ container_app_backup_app }} ({{ container_app_backup_unit }}) in {{ container_app_backup_dir }}"

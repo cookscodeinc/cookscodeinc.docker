@@ -37,15 +37,10 @@ __forgejo_backup:
     - "{{ forgejo_file_mirror_credential }}"
     - "{{ forgejo_package_reader_credential_dir }}"
   database: {source: "data", paths: ["data/gitea.db", "gitea.db"], table: "version"}
-# The container that opens a restored copy: no network, no rights, Forgejo's own user.
-__forgejo_backup_container:
-  - "docker"
-  - "run"
-  - "--rm"
-  - "--network=none"
-  - "--cap-drop=ALL"
-  - "--security-opt=no-new-privileges:true"
-  - "--user=1000:1000"
+# What makes a Forgejo version open the database in the volume it is given, and change it for itself. For copies only:
+# the restored one of a backup, and the second one before an upgrade (tasks/state/version_change.yml).
+__forgejo_open_database:
+  ["forgejo", "migrate", "--work-path=/var/lib/gitea", "--config=/var/lib/gitea/custom/conf/app.ini"]
 # Reads the repositories' paths from its input. Every object that a branch or tag needs must be there and readable.
 __forgejo_backup_git_check: >-
   while IFS= read -r folder; do [ -n "$folder" ] || continue;

@@ -1167,7 +1167,7 @@ argument_specs:
         default: 14
       forgejo_backup_min_free_gib:
         type: "int"
-        description: "Free space in GiB that must be left on the backup disk after a run (0 turns the check off)."
+        description: "Free space in GiB that must be left on the backup disk after a run."
         default: 20
       forgejo_backup_longest_stop_minutes:
         type: "int"
@@ -1177,7 +1177,7 @@ argument_specs:
         type: "list"
         elements: "str"
         default: []
-        description: "Links out of the backed up folders accepted as a gap (paths or patterns); others fail a proof."
+        description: "Links out of the backed up folders accepted as a gap (full paths, no patterns)."
   server:
     short_description: "Deploy or upgrade only the Forgejo server, leaving the optional parts as they are."
     options: *forgejo_options

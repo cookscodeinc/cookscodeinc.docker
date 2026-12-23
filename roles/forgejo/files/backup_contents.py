@@ -1,13 +1,15 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""What a restored copy of Forgejo's data must hold, by its own database (tasks/backup_accept.yml).
+"""What a restored copy of Forgejo's data must hold, by its own database (tasks/backup/proof.yml).
 
-  backup_contents.py DATA_DIR MOUNT
+  backup_contents.py DATABASE DATA_DIR MOUNT LIVE_DIR
 
-DATA_DIR is a copy of Forgejo's data volume and MOUNT is where the container sees it. The copied database says which
-repositories, attachments, LFS files and package files exist; the copied settings file says where they are. Fails when
-one is missing or has another size. Prints {"repositories": [paths for git to check, wikis included], "files": number}.
-Nothing from the settings file is printed: it holds keys.
+DATA_DIR is a copy of Forgejo's data volume, DATABASE its database and MOUNT where the container sees the volume. The
+copied database says which repositories, attachments, LFS files and package files exist; the copied settings file says
+where they are. Fails when one is missing or has another size, and says whether the live volume LIVE_DIR lacks it too:
+then it was lost before the backup. LIVE_DIR is only looked at.
+Prints {"repositories": [paths for git to check, wikis included], "files": number}. Nothing from the settings file is
+printed: it holds keys.
 """
 
 from __future__ import annotations
@@ -40,9 +42,14 @@ def place_of(store: str, key: str) -> str:
     return f"{key[:2]}/{key[2:4]}/{key[4:] if store == 'lfs' else key}"
 
 
+def whole(path: Path, size: int | None) -> bool:
+    """The file is there, with this size when one is given."""
+    return path.is_file() and size in (None, path.stat().st_size)
+
+
 class Copy:
-    def __init__(self, data: Path, mount: str) -> None:
-        self.data, self.mount = data, mount
+    def __init__(self, database: Path, data: Path, mount: str, live: Path) -> None:
+        self.database, self.data, self.mount, self.live = database, data, mount, live
         self.settings = configparser.RawConfigParser(strict=False, allow_no_value=True)
         try:
             # app.ini may start with settings before its first section.
@@ -62,7 +69,7 @@ class Copy:
     def store(self, name: str) -> PurePosixPath:
         """The folder of one store (Forgejo's guide "Storage settings" gives the order)."""
         folder, older, _ = STORES[name]
-        own = (name, f"storage.{name}")
+        own = (name, f"storage.{folder}")
         kinds = [self.setting(section, "storage_type") for section in (*own, "storage")]
         if next((kind for kind in kinds if kind), "local") != "local":
             raise MissingError(
@@ -76,10 +83,7 @@ class Copy:
         )
 
     def contents(self) -> dict[str, object]:
-        databases = [path for path in (self.data / "data/gitea.db", self.data / "gitea.db") if path.is_file()]
-        if len(databases) != 1:
-            raise MissingError(f"expected one database in the copy, found {len(databases)}")
-        connection = sqlite3.connect(f"file:{databases[0]}?mode=ro", uri=True)
+        connection = sqlite3.connect(f"file:{self.database}?mode=ro", uri=True)
         try:
             repositories = [name for (name,) in connection.execute(READY)]
             files = {name: connection.execute(query).fetchall() for name, (_, _, query) in STORES.items()}
@@ -93,7 +97,7 @@ class Copy:
     def repositories(self, names: list[str]) -> list[str]:
         folder = self.inside(self.setting("repository", "root") or "?", "[repository] ROOT in the copied app.ini")
         here = {str(path.parent.relative_to(self.data / folder)) for path in (self.data / folder).glob("*/*.git/HEAD")}
-        report(f"of {len(names)} repositories", [name for name in names if f"{name}.git" not in here])
+        self.require("repositories", [(folder / f"{name}.git/HEAD", None) for name in names])
         if here and not names:
             raise MissingError(f"the copied database names no repository, but the copy holds {len(here)}")
         wikis = [f"{name}.wiki" for name in names if f"{name}.wiki.git" in here]
@@ -101,25 +105,29 @@ class Copy:
 
     def check(self, store: str, wanted: list[tuple[str, int]]) -> int:
         if wanted:
-            folder = self.data / self.store(store)
-            paths = [(folder / place_of(store, key), size) for key, size in wanted]
-            bad = [
-                str(path.relative_to(self.data))
-                for path, size in paths
-                if not path.is_file() or path.stat().st_size != size
-            ]
-            report(f"of {len(wanted)} {store} files", bad)
+            folder = self.store(store)
+            self.require(f"{store} files", [(folder / place_of(store, key), size) for key, size in wanted])
         return len(wanted)
 
-
-def report(what: str, missing: list[str]) -> None:
-    if missing:
-        raise MissingError(f"{len(missing)} {what} are not in the copy: {', '.join(missing[:10])}")
+    def require(self, what: str, wanted: list[tuple[PurePosixPath, int | None]]) -> None:
+        missing = [(path, size) for path, size in wanted if not whole(self.data / path, size)]
+        if missing:
+            lost = sum(not whole(self.live / path, size) for path, size in missing)
+            answer = {
+                0: "has them, so the backup is at fault",
+                len(missing): "lacks them too, so they were lost before the backup",
+            }
+            raise MissingError(
+                f"{len(missing)} of {len(wanted)} {what} are not whole in the copy: "
+                f"{', '.join(str(path) for path, _ in missing[:10])}. "
+                f"Forgejo's live data {answer.get(lost, f'lacks {lost} of them too')}"
+            )
 
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(Copy(Path(sys.argv[1]), sys.argv[2]).contents()))
+        database, data, mount, live = sys.argv[1:]
+        print(json.dumps(Copy(Path(database), Path(data), mount, Path(live)).contents()))
     except (MissingError, OSError, sqlite3.DatabaseError) as error:
         print(f"Forgejo's data: {error}", file=sys.stderr)
         sys.exit(1)
