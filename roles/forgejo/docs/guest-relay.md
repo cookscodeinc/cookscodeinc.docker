@@ -26,7 +26,7 @@ forgejo_guest_relays:
 
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |
-| `forgejo_guest_relay_state` | `present` | `absent` removes the units, the guard rules and the helper. |
+| `forgejo_guest_relay_state` | `present` | `absent` removes the units and the guard rules, and the helper only when no other installed unit calls it. |
 | `forgejo_guest_relays` | `[]` | The networks, as above. |
 | `forgejo_guest_relay_upstream` | `forgejo_bind_ip:forgejo_http_port` | Forgejo's loopback front. |
 | `forgejo_guest_relay_unit_prefix` | `cookscodeinc-forgejo-guest-relay` | Prefix of the unit names. |
@@ -46,6 +46,10 @@ its bridge has its address (a bridge that is not up does not stop the others).
 
 List both tags in the network's `libvirt_network_guard_extra_comments`, so its guard checks accept them (the same
 as for `cookscodeinc.utils.egress_proxy`).
+
+Several sets of relays can be installed side by side, each with its own `forgejo_guest_relay_unit_prefix`; they
+share the guard helper. `absent` removes one set and keeps the helper while another set's `-guards.service` in
+`forgejo_guest_relay_unit_dir` still calls it. The last set removed takes the helper and its empty folder with it.
 
 The helper refuses any table that is not an agent guard table with the bridge's drop rules, and never touches a
 rule that is not its own. The listener is confirmed by its socket (`ss`): the backend's IP filter refuses the host
