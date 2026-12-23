@@ -1173,6 +1173,11 @@ argument_specs:
         type: "int"
         description: "Longest time a backup may keep Forgejo stopped; then it is started and the run fails."
         default: 30
+      forgejo_backup_accepted_links:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Links out of the backed up folders that are an accepted gap (paths or patterns); others fail the proof."
   server:
     short_description: "Deploy or upgrade only the Forgejo server, leaving the optional parts as they are."
     options: *forgejo_options

@@ -156,6 +156,7 @@ def test_the_helper_gets_forgejos_values(tmp_path: Path) -> None:
         forgejo_backup_keep_days=30,
         forgejo_backup_min_free_gib=5,
         forgejo_backup_longest_stop_minutes=10,
+        forgejo_backup_accepted_links=["/srv/link"],
         forgejo_file_mirror_credential="/etc/moved/password",
     )
     assert code == 0, said
@@ -163,6 +164,7 @@ def test_the_helper_gets_forgejos_values(tmp_path: Path) -> None:
     assert (given["state"], given["app"], given["unit"]) == ("present", "Forgejo", "cookscodeinc-forgejo-backup")
     assert (given["dir"], given["mount_point"], given["time"]) == ("/mnt/disk/forgejo", "/mnt/disk", "03:15")
     assert [int(given[name]) for name in ("keep_days", "min_free_gib", "longest_stop_minutes")] == [30, 5, 10]
+    assert given["accepted_links"] == ["/srv/link"]
     assert (given["project"], given["service"]) == ("/opt/forgejo", "web")
     assert given["answers_url"] == "http://127.0.0.1:3300/api/healthz"
     assert given["sources"] == [
@@ -309,7 +311,7 @@ def test_the_stand_in_of_the_helper_gets_only_names_the_real_one_has(tmp_path: P
 def test_the_settings_are_documented() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
     names = [name for name in defaults if name.startswith("forgejo_backup_")]
-    assert len(names) == 7 and defaults["forgejo_backup_state"] == "absent"
+    assert len(names) == 8 and defaults["forgejo_backup_state"] == "absent"
     guide = (ROLE / "docs/backup.md").read_text("utf-8")
     options = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text("utf-8"))["argument_specs"]
     for name in names:
