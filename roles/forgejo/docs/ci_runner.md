@@ -31,6 +31,10 @@ read from three fields of `GET /api/v1/admin/actions/runners`: `status` is `offl
 empty. The runner program sends its version and labels when it first connects, and Forgejo keeps both while the runner is
 switched off, so a runner that ran before and is only off still stops the run.
 
+When the run stops there and the registration is an old one of this guest (the guest was made again, for example), run the
+entry point once with `forgejo_ci_runner_state: absent` for this guest, then again with `present`. The first run removes
+this guest's runners and their registrations, the second registers them anew.
+
 `forgejo_ci_runner_change_guard` makes a takeover provable: when it lists settings (for example `runner.capacity`),
 the run stops before any change if anything else in an existing runner's configuration, a runner unit or the relay
 units would change. The run prints the names (never the values) of the settings that change.
@@ -84,6 +88,10 @@ only when the guest disk has discard enabled; without it, the space stays reusab
 Forgejo registration), the daily cleanup timer, the runner binary and the account. `teardown` does the same. The guest, its disk and its
 network are kept: other packages run on the same guest (its administrator key, its CI images), and
 `cookscodeinc.utils.libvirt_guest` retires only disposable network-less guests.
+
+What is not there is passed over: `absent` also works on a guest that never got a runner service, where it removes the
+registrations Forgejo still has, and a second run changes nothing. A service that is there but cannot be stopped stops
+the run before anything of it is removed.
 
 ### A guest that is off, gone or broken inside
 

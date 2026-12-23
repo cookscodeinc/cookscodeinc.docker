@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 import yaml
 
-from test_forgejo_ci_runner_registration import AS_ROOT, ROOT, SUDO, SYSTEMCTL, Forgejo
+from test_forgejo_ci_runner_registration import AS_ROOT, HOSTPART, ROOT, SUDO, Forgejo
 
 MINE = ("example-native-ci-2", "example-flatpak-ci-2")
 OTHERS = ("example-native-ci", "example-native-ci-22")
@@ -65,8 +65,11 @@ class World:
         self.tmp, self.url, self.api = tmp, url, api
         for folder in ("bin", "units", "etc", "state"):
             (tmp / folder).mkdir()
-        for name, text in (("sudo", SUDO), ("systemctl", SYSTEMCTL), ("forgejo", CLI)):
+        for name, text in (("sudo", SUDO), ("forgejo", CLI)):
             self.program(name, text)
+        # systemctl is the fake one of the host part, unless a test puts another in bin.
+        systemd = {"unit_dir": f"{tmp}/units", "units": {}, "unit_ports": {}, "listening": []}
+        (tmp / "state.json").write_text(json.dumps(systemd))
         role = tmp / "roles/forgejo"
         shutil.copytree(ROOT / "roles/forgejo", role)
         # The guest's fixed places are in the temporary folder.
@@ -132,14 +135,15 @@ class World:
             "forgejo_ci_runner_admin_email": "ci@example.invalid",
             **settings,
         }
-        path = os.pathsep.join([str(self.tmp / "bin"), str(Path(sys.executable).parent), os.environ["PATH"]])
+        programs = (self.tmp / "bin", HOSTPART, Path(sys.executable).parent, os.environ["PATH"])
+        path = os.pathsep.join(str(folder) for folder in programs)
         env = {
             **os.environ,
             "PATH": path,
             "ANSIBLE_ROLES_PATH": str(self.tmp / "roles"),
             "ANSIBLE_BECOME_EXE": str(self.tmp / "bin/sudo"),
             "ANSIBLE_NOCOLOR": "1",
-            "FAKE_SYSTEMD_STATE": str(self.tmp / "unit"),
+            "FAKE_STATE": str(self.tmp),
             "FAKE_PASSWORD": str(self.api.password),
         }
         command = shutil.which("ansible-playbook", path=path)
