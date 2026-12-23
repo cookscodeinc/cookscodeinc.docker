@@ -344,7 +344,7 @@ argument_specs:
         type: "list"
         elements: "str"
         default: []
-        description: "Links out of the backed up folders that are an accepted gap (paths or patterns); others fail the proof."
+        description: "Links out of the backed up folders accepted as a gap (paths or patterns); others fail a proof."
       vikunja_base_dir:
         type: "path"
         default: "/opt/vikunja"
