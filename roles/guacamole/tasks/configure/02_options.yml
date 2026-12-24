@@ -1,26 +1,78 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# guacd runs as uid/gid 1001 (guacd) and the web application as uid/gid 1000 (tomcat) in the official images.
-- name: Create the shared file transfer folder
-  ansible.builtin.file:
-    path: "{{ guacamole_directory.drive }}"
-    state: "directory"
-    owner: "1001"
-    group: "1001"
-    mode: "0750"
+# The deploy step pulls after this file, and what is read out of an image here has to come from the image that will run.
+- name: Pull the images that something is read from, before it is read
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "pull"
+      - "{{ guacamole_image_to_read }}"
+  loop: "{{ guacamole_images_to_read }}"
+  loop_control:
+    loop_var: "guacamole_image_to_read"
+    label: "{{ guacamole_image_to_read }}"
+  register: guacamole_image_pull
+  changed_when: "'Downloaded newer image' in guacamole_image_pull.stdout"
   become: true
-  when: guacamole_drive_enabled | bool
+  when:
+    - guacamole_pull_images | bool
+    - not ansible_check_mode
 
-- name: Create the session recording folder (guacd writes, the web application reads)
-  ansible.builtin.file:
-    path: "{{ guacamole_directory.recordings }}"
-    state: "directory"
-    owner: "1001"
-    group: "1000"
-    mode: "2750"
+# guacd writes the two folders, and the web application reads the recordings as their group. Both images say themselves
+# which user they run as. Their numbers differ (guacd 1000:1000, the web application 1001:1001 in the official images),
+# and another image may have others. With --check no container runs, so the owner is left out.
+- name: Prepare the folders that guacd writes
+  when: guacamole_drive_enabled | bool or guacamole_recording_enabled | bool
   become: true
-  when: guacamole_recording_enabled | bool
+  block:
+    - name: Read which user and group guacd runs as
+      ansible.builtin.command:
+        argv:
+          - "docker"
+          - "run"
+          - "--rm"
+          - "--entrypoint"
+          - "sh"
+          - "{{ guacamole_guacd_image }}:{{ guacamole_docker_tag }}"
+          - "-c"
+          - "id -u && id -g"
+      register: guacamole_guacd_user
+      changed_when: false
+
+    - name: Read which user and group the web application runs as
+      ansible.builtin.command:
+        argv:
+          - "docker"
+          - "run"
+          - "--rm"
+          - "--entrypoint"
+          - "sh"
+          - "{{ guacamole_docker_image }}:{{ guacamole_docker_tag }}"
+          - "-c"
+          - "id -u && id -g"
+      register: guacamole_web_user
+      changed_when: false
+      when: guacamole_recording_enabled | bool
+
+    # Both steps set the folder itself, also of an installed stack. What is in it stays as it is.
+    - name: Create the shared file transfer folder
+      ansible.builtin.file:
+        path: "{{ guacamole_directory.drive }}"
+        state: "directory"
+        owner: "{{ omit if ansible_check_mode else guacamole_guacd_user.stdout_lines[0] }}"
+        group: "{{ omit if ansible_check_mode else guacamole_guacd_user.stdout_lines[1] }}"
+        mode: "0750"
+      when: guacamole_drive_enabled | bool
+
+    - name: Create the session recording folder (guacd writes, the web application reads)
+      ansible.builtin.file:
+        path: "{{ guacamole_directory.recordings }}"
+        state: "directory"
+        owner: "{{ omit if ansible_check_mode else guacamole_guacd_user.stdout_lines[0] }}"
+        group: "{{ omit if ansible_check_mode else guacamole_web_user.stdout_lines[1] }}"
+        mode: "2750"
+      when: guacamole_recording_enabled | bool
 
 - name: Configure the bundled HTTPS proxy
   when: guacamole_proxy_enabled | bool
@@ -127,19 +179,6 @@
         src: "{{ guacamole_file.truststore_image }}"
       register: guacamole_truststore_image_saved
       failed_when: false
-
-    # The deploy step pulls after this one; the trust store has to come from the image that will run.
-    - name: Pull the Guacamole image before the trust store is built from it
-      ansible.builtin.command:
-        argv:
-          - "docker"
-          - "pull"
-          - "{{ guacamole_docker_image }}:{{ guacamole_docker_tag }}"
-      register: guacamole_image_pull
-      changed_when: "'Downloaded newer image' in guacamole_image_pull.stdout"
-      when:
-        - guacamole_pull_images | bool
-        - not ansible_check_mode
 
     - name: Read the current Guacamole image
       ansible.builtin.command:

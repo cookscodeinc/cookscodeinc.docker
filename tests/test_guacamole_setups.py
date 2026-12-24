@@ -141,14 +141,6 @@ def test_bundled_proxy() -> None:
     assert "proxy_pass http://guacamole:8080/guacamole/;" in site
 
 
-def test_recording_folder_permissions_match_the_images() -> None:
-    tasks = {t["name"]: t for t in load("tasks/configure/02_options.yml") if "name" in t}
-    folder = tasks["Create the session recording folder (guacd writes, the web application reads)"]
-    assert folder["ansible.builtin.file"]["owner"] == "1001"
-    assert folder["ansible.builtin.file"]["group"] == "1000"
-    assert folder["ansible.builtin.file"]["mode"] == "2750"
-
-
 def test_install_validates_each_setup() -> None:
     checks = [t["ansible.builtin.assert"] for t in load("tasks/state/install.yml") if "ansible.builtin.assert" in t]
     rules = "\n".join(rule for check in checks for rule in check["that"])

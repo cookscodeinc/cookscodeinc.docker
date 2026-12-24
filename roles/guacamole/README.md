@@ -100,9 +100,28 @@ guacamole_proxy_key_file: "/etc/pki/tls/private/guacamole.key"
 
 - `guacamole_drive_enabled`: `<base_dir>/drive` is mounted in `guacd` as `/drive`. In a connection, enable the drive
   and set its path to `/drive`.
-- `guacamole_recording_enabled`: `<base_dir>/recordings` is written by `guacd` (uid 1001) and read by the web
-  application (gid 1000), which plays recordings back from the connection history. In a connection, set the
-  recording path to `${HISTORY_PATH}/${HISTORY_UUID}`.
+- `guacamole_recording_enabled`: `<base_dir>/recordings` is written by `guacd` and read by the web application, which
+  plays recordings back from the connection history. In a connection, set the recording path to
+  `${HISTORY_PATH}/${HISTORY_UUID}`.
+
+The two containers run as different users. At every run the role asks the images which user and group that is (it starts
+`id` in a container of each image that is then removed), so there is no number to set, also with images of your own:
+
+| Folder | Owner | Group | Mode | In the official 1.6.0 images |
+| :--- | :--- | :--- | :--- | :--- |
+| `<base_dir>/drive` | the user of `guacd` | the group of `guacd` | `0750` | 1000:1000 |
+| `<base_dir>/recordings` | the user of `guacd` | the group of the web application | `2750` | 1000:1001 |
+
+A run that finds these two folders with another owner corrects them. It changes the folder itself and nothing in it: every
+recording and every transferred file keeps its content, owner and mode. So a file that you put into `drive` yourself has
+to be readable for guacd's user. After a change to images that run as other users, the web application may not be allowed
+to read the recordings made before; they are still in the folder. A run with `--check` starts no container, so it does
+not report a wrong owner.
+
+Guacamole names a recording's folder after the number of the history entry, and a new database counts from 1 again. After
+a `teardown` that keeps the recordings and a new installation, new sessions therefore land in the old folders, as
+`session.1`, and the new history entry lists the old recording too. Nothing is overwritten. Move the old recordings
+somewhere else before the new installation to keep the two apart.
 
 ## Role Variables
 
@@ -175,6 +194,8 @@ before changing image tags or running teardown.
 - `openssl` on the host when the bundled proxy makes its self-signed certificate.
 - Docker access to the Guacamole image when `guacamole_ldap_ca_certificate_file` is set (the trust store is built
   with the image's own `keytool`).
+- `sh` and `id` in the images, as in the official ones, when `guacamole_drive_enabled` or `guacamole_recording_enabled` is
+  set (this is how the role learns their users).
 
 ## Testing
 
@@ -188,8 +209,9 @@ before changing image tags or running teardown.
 - `tests/test_guacamole_lifecycle.py` runs the whole role with real Ansible in a scratch folder, with a stand-in that
   keeps Docker's containers and volumes as a list: the proxy switched off beside files the role did not make, `absent`
   and `teardown`, also without the Compose file and with something that Docker does not let go, `teardown` twice and with
-  the data, the refused settings, and the trust store of a newly pulled image. Another stack on the same machine has to
-  survive every step.
+  the data, the refused settings, the owners of the drive and recordings folders (from the images, also corrected on an
+  installed stack), and what is read from a newly pulled image. Another stack on the same machine has to survive every
+  step. The tests are not root, so a stand-in writes down the owner that the role gives a folder.
 
 ## Author Information
 

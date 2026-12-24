@@ -3,11 +3,12 @@
 """The whole Guacamole role, state after state, with real Ansible in a scratch folder.
 
 The role's own task files and templates run and write real files. Stand-ins: root (the owner and group lines are left
-out), the docker program, and Docker Compose. The Compose stand-in keeps the containers and the volumes of each project
-in a file and follows Docker's rules: "up" starts what the Compose file names, "down" removes what the file names, and a
-container whose service is no longer in the file stays unless remove_orphans is asked for. With a project name "down"
-reads no file and takes what has the project's label. It also succeeds when Docker does not let go of something
-("held"). Another project runs on the same machine; every test ends with a look at it.
+out, and a step that gives a folder to another user writes that user down), the docker program, which knows the user of
+each image, and Docker Compose. The Compose stand-in keeps the containers and the volumes of each project in a file and
+follows Docker's rules: "up" starts what the Compose file names, "down" removes what the file names, and a container
+whose service is no longer in the file stays unless remove_orphans is asked for. With a project name "down" reads no
+file and takes what has the project's label. It also succeeds when Docker does not let go of something ("held").
+Another project runs on the same machine; every test ends with a look at it.
 
 One run of the role takes seconds, so runs are shared: tests that start with an installed stack get a copy of what one
 run wrote (Host.install), and cases that differ only in a setting are several machines of one run (each).
@@ -17,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -72,19 +74,43 @@ CONTAINER_ENGINE = """---
     - container_engine_trigger_condition | bool
     - container_engine_desired_state == 'present' or (container_engine_project_src ~ '/compose.yml') is exists
 """
+# Only root can give a folder to somebody else: this makes the folder and writes down whose it would be.
+FOLDER = """#!/usr/bin/python
+# WANT_JSON
+import json, os, sys
+args, state = json.load(open(sys.argv[1])), json.load(open(os.environ["DOCKER_STATE"]))
+path, name = args["path"], os.path.basename(args["path"])
+known = {"path", "state", "owner", "group", "mode"}
+if args["state"] != "directory" or {one for one in args if not one.startswith("_ansible")} - known:
+    sys.exit("unexpected: " + str(args))
+before = state["owners"].get(name, ["0", "0"])
+after = [args.get("owner", before[0]), args.get("group", before[1])]
+changed = before != after or not os.path.isdir(path)
+if not args["_ansible_check_mode"]:
+    os.makedirs(path, exist_ok=True)
+    os.chmod(path, int(args["mode"], 8))
+    state["owners"][name] = after
+    json.dump(state, open(os.environ["DOCKER_STATE"], "w"))
+print(json.dumps({"changed": changed}))
+"""
 # Needs nothing but Python itself and starts faster this way (-IS). It writes the state only when it changes it, so
 # several machines may look at the same time.
 DOCKER = """#!%s -IS
 import json, os, sys
 state = json.load(open(os.environ["DOCKER_STATE"]))
 call = sys.argv[1:]
+image = next((part for part in call if part in state["registry"]), None)
+if image and image not in state["images"] and call[0] != "pull":
+    sys.exit("Unable to find image '" + image + "' locally")
 if call[0] == "pull":
-    newer = state["image"] != state["registry"]
-    state["image"] = state["registry"]
+    newer = state["images"].get(image) != state["registry"][image]
+    state["images"][image] = state["registry"][image]
     json.dump(state, open(os.environ["DOCKER_STATE"], "w"))
     print("Status: " + ("Downloaded newer image" if newer else "Image is up to date"))
 elif call[:2] == ["image", "inspect"]:
-    print(state["image"])
+    print(state["images"][image]["id"])
+elif call[:5] == ["run", "--rm", "--entrypoint", "sh", image] and call[5:] == ["-c", "id -u && id -g"]:
+    print(*state["images"][image]["user"], sep="\\n")
 elif call[:3] in (["container", "ls", "--all"], ["volume", "ls", "--quiet"]):
     name = call[call.index("--filter") + 1].removeprefix("label=com.docker.compose.project=")
     project = state["projects"].get(name, {"running": [], "volumes": []})
@@ -94,7 +120,7 @@ elif "/opt/guacamole/bin/initdb.sh" in call:
     print("CREATE TABLE example ();")
 elif any("keytool" in part for part in call):
     folder = call[call.index("--volume") + 1].split(":")[0]
-    open(folder + "/cacerts", "w").write("the public CAs of " + state["image"])
+    open(folder + "/cacerts", "w").write("the public CAs of " + state["images"][image]["id"])
     state["builds"] += 1
     json.dump(state, open(os.environ["DOCKER_STATE"], "w"))
 else:
@@ -104,6 +130,11 @@ MARKER = ".cookscodeinc-managed"
 PROJECT = "cookscodeinc-guacamole"
 ROLE = "cookscodeinc.docker.guacamole"
 BYSTANDER = {"running": ["guacd", "web"], "volumes": ["database"]}
+GUACD, WEB = "guacamole/guacd:1.6.0", "guacamole/guacamole:1.6.0"
+# The user and the group that "docker exec CONTAINER id" shows in the official images.
+IMAGES = {GUACD: {"id": "one", "user": [1000, 1000]}, WEB: {"id": "one", "user": [1001, 1001]}}
+# The module name of a file step that names an owner (the lines that say root are gone when this is looked for).
+OTHER_OWNER = r"ansible\.builtin\.file:(?=\n(?: +\w+: .*\n)*? +owner: )"
 
 
 class Host:
@@ -114,15 +145,15 @@ class Host:
         self.installed = installed
         self.base.parent.mkdir()
         projects = {"another-stack": BYSTANDER}
-        self.docker_state.write_text(
-            json.dumps({"projects": projects, "held": [], "image": "one", "registry": "one", "builds": 0})
-        )
+        nothing = {"projects": projects, "held": [], "builds": 0, "owners": {}}
+        self.docker_state.write_text(json.dumps({**nothing, "images": IMAGES, "registry": IMAGES}))
         company = tmp / "coll/ansible_collections/cookscodeinc"
         for role in ("nginx", "guacamole"):
             target = company / "docker/roles" / role
             shutil.copytree(ROLES / role, target, ignore=shutil.ignore_patterns("molecule"))
             for path in (target / "tasks").rglob("*.yml"):
-                text = re.sub(r"^ +(owner|group): .*\n", "", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
+                text = re.sub(r'^ +(owner|group): "root"\n', "", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
+                text = re.sub(OTHER_OWNER, "ansible.legacy.folder_stand_in:", text)
                 text = text.replace("community.docker.docker_compose_v2:", "ansible.legacy.compose_stand_in:")
                 path.write_text(text, encoding="utf-8")
         for role, tasks in (("pkgs/roles/docker_ce", "---\n[]\n"), ("utils/roles/container_engine", CONTAINER_ENGINE)):
@@ -131,6 +162,7 @@ class Host:
         for folder in ("bin", "library"):
             (tmp / folder).mkdir()
         (tmp / "library/compose_stand_in.py").write_text(COMPOSE)
+        (tmp / "library/folder_stand_in.py").write_text(FOLDER)
         (tmp / "bin/docker").write_text(DOCKER % sys.executable)
         (tmp / "bin/docker").chmod(0o755)
 
@@ -462,10 +494,11 @@ def test_a_removal_deletes_no_file_while_docker_still_has_something(host: Host) 
 
 
 def test_a_run_in_check_mode_changes_nothing(host: Host) -> None:
-    """Also not a run with the proxy switched off, which would remove the proxy and its files."""
+    """Also not a run with the proxy switched off, which would remove the proxy and its files, and with file transfer
+    and recordings switched on, whose folders need numbers that such a run does not ask the images for."""
     host.install(**PROXY)
     before = host.docker(), host.files()
-    host.run("present", "--check", each={"present": {}, **REMOVALS})
+    host.run("present", "--check", each={"present": DATA, **REMOVALS})
     assert (host.docker(), host.files()) == before
 
 
@@ -545,17 +578,53 @@ def test_a_refused_setting_is_named_and_no_value_is_shown(host: Host) -> None:
     assert not host.base.exists()
 
 
-def test_the_trust_store_comes_from_the_image_that_was_just_pulled(host: Host) -> None:
+def newer_images(name: str, guacd: list[int], web: list[int]) -> dict[str, Any]:
+    return {GUACD: {"id": name, "user": guacd}, WEB: {"id": name, "user": web}}
+
+
+def test_what_is_read_from_an_image_comes_from_the_one_that_was_just_pulled(host: Host) -> None:
+    """The trust store, and the users that the two folders belong to: newer images may have others."""
     (host.tmp / "ca.pem").write_text("a private CA")
-    settings = {"guacamole_ldap_ca_certificate_file": f"{host.tmp}/ca.pem", "guacamole_pull_images": True}
+    settings = {"guacamole_ldap_ca_certificate_file": f"{host.tmp}/ca.pem", "guacamole_pull_images": True, **DATA}
     host.run("present", **settings)
-    host.change_docker(registry="two")
+    assert host.docker()["owners"] == {"drive": ["1000", "1000"], "recordings": ["1000", "1001"]}
+    two = newer_images("two", guacd=[2000, 2001], web=[3000, 3001])
+    host.change_docker(registry=two)
     host.run("present", **settings)
     assert (host.base / "trust/cacerts").read_text() == "the public CAs of two"
     assert (host.base / "trust/image-id").read_text() == "two\n"
     assert host.docker()["builds"] == 2
+    assert host.docker()["owners"] == {"drive": ["2000", "2001"], "recordings": ["2000", "3001"]}
 
-    host.change_docker(registry="three")
+    host.change_docker(registry=newer_images("three", guacd=[4000, 4001], web=[5000, 5001]))
+    before = host.docker()
     host.run("present", **{**settings, "guacamole_pull_images": False})
-    assert host.docker()["image"] == "two"  # nothing is pulled unless asked for
-    assert host.docker()["builds"] == 2  # and the same image keeps its store
+    assert host.docker() == before  # nothing is pulled unless asked for, and the same images keep their store and users
+
+
+def as_it_is(path: Path) -> tuple[str, int, int]:
+    """What is in a file, its mode, and when anything of it last changed, the owner and the mode too."""
+    return path.read_text(), path.stat().st_mode, path.stat().st_ctime_ns
+
+
+def test_an_ordinary_run_corrects_the_owners_and_keeps_what_is_in_the_folders(host: Host) -> None:
+    """An installed stack whose two folders belong to the wrong users: guacd could write in neither."""
+    with_data(host)
+    data = [host.base / "drive/file", host.base / "recordings/session"]
+    data[0].chmod(0o604)
+    before = [as_it_is(path) for path in data]
+    host.change_docker(owners={"drive": ["1001", "1001"], "recordings": ["1001", "1000"]})
+    host.run("present", **DATA)
+    assert host.docker()["owners"] == {"drive": ["1000", "1000"], "recordings": ["1000", "1001"]}
+    modes = [stat.S_IMODE((host.base / name).stat().st_mode) for name in ("drive", "recordings")]
+    assert modes == [0o750, 0o2750]
+    assert [as_it_is(path) for path in data] == before
+
+
+def test_a_run_that_cannot_ask_an_image_for_its_user_changes_no_container(host: Host) -> None:
+    """It stops before the deploy step and names the image."""
+    host.install()
+    host.change_docker(images={WEB: IMAGES[WEB]})
+    before = host.docker()
+    assert f"Unable to find image '{GUACD}' locally" in host.run("present", fails=True, **DATA)
+    assert host.docker() == before

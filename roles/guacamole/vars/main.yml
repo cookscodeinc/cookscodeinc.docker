@@ -23,6 +23,13 @@ guacamole_file:
   ldap_ca: "{{ guacamole_directory.trust }}/ldap-ca.pem"
   truststore: "{{ guacamole_directory.trust }}/cacerts"
   truststore_image: "{{ guacamole_directory.trust }}/image-id"
+# The images that tasks/configure/02_options.yml reads something from: the user that guacd runs as (both folders that it
+# writes), and the user of the web application (recordings) or its Java trust store (a private CA).
+guacamole_images_to_read: >-
+  {{ ([guacamole_guacd_image ~ ':' ~ guacamole_docker_tag]
+      if guacamole_drive_enabled | bool or guacamole_recording_enabled | bool else [])
+     + ([guacamole_docker_image ~ ':' ~ guacamole_docker_tag]
+        if guacamole_recording_enabled | bool or guacamole_ldap_ca_certificate_file | length > 0 else []) }}
 # The folders of the bundled proxy, and every file that the role itself makes for it. When the proxy is switched off,
 # these files go, and a folder that is empty then. The copy of a supplied pair is not one of them.
 guacamole_proxy_directories:
