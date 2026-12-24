@@ -1151,6 +1151,40 @@ argument_specs:
         type: "str"
         default: ""
         description: "E-mail address of that account (required to create it)."
+      forgejo_backup_state:
+        type: "str"
+        description: "Daily full backup: present installs the timer; absent and teardown remove it, never the backups."
+        default: "absent"
+        choices: ["present", "absent", "teardown"]
+      forgejo_backup_dir:
+        type: "path"
+        description: "Folder that holds the backups (root only, one dated folder per backup)."
+        default: "/var/backups/cookscodeinc-forgejo"
+      forgejo_backup_mount_point:
+        type: "str"
+        description: "Mount point of the backup disk; a run refuses while nothing is mounted there. Empty: no check."
+        default: ""
+      forgejo_backup_time:
+        type: "str"
+        description: "Time of day of the daily run, HH:MM (24 hours), by the host's own clock and time zone."
+        default: "04:30"
+      forgejo_backup_keep_days:
+        type: "int"
+        description: "Backups older than this many days are removed after a new one; the three newest always stay."
+        default: 14
+      forgejo_backup_min_free_gib:
+        type: "int"
+        description: "Free space in GiB that must be left on the backup disk after a run."
+        default: 20
+      forgejo_backup_longest_stop_minutes:
+        type: "int"
+        description: "Longest time a backup may keep Forgejo stopped; then it is started and the run fails."
+        default: 30
+      forgejo_backup_accepted_links:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Links out of the backed up folders accepted as a gap (full paths, no patterns)."
   server:
     short_description: "Deploy or upgrade only the Forgejo server, leaving the optional parts as they are."
     options: *forgejo_options
@@ -1219,6 +1253,12 @@ argument_specs:
     options: *forgejo_options
   client:
     short_description: "Install the Forgejo client and the CLA check for another program (cookscodeinc.ai's strict merge)."
+    options: *forgejo_options
+  backup:
+    short_description: "A full backup of Forgejo every day (systemd timer); off by default (forgejo_backup_state)."
+    options: *forgejo_options
+  backup_accept:
+    short_description: "Make a backup now, restore it into a stand-in and let the running version open it."
     options: *forgejo_options
   transport:
     short_description: "Forgejo's HTTP transport: the backend socket directory and the loopback front."

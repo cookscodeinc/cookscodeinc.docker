@@ -21,6 +21,32 @@ forgejo_ci_package_proxy_paths:
   install: "/opt/cookscodeinc-forgejo-ci-package-proxy"
   config: "/etc/cookscodeinc-forgejo-ci-package-proxy"
 
+# backup and backup_accept entry points (docs/backup.md): what the shared helper needs to know about Forgejo.
+__forgejo_backup:
+  app: "Forgejo"
+  # The units, and the folders in /opt, /etc and /var/lib.
+  unit: "cookscodeinc-forgejo-backup"
+  sources:
+    - {name: "data", volume: "{{ __forgejo_data_volume }}"}
+    - {name: "deployment", path: "{{ forgejo_directory.base }}"}
+  # The role's own parts are found by their names; the two that are settings are named as well, for a site that moved
+  # them.
+  host_paths:
+    - "/etc/cookscodeinc-forgejo-*"
+    - "/var/lib/cookscodeinc-forgejo-*"
+    - "{{ forgejo_file_mirror_credential }}"
+    - "{{ forgejo_package_reader_credential_dir }}"
+  database: {source: "data", paths: ["data/gitea.db", "gitea.db"], table: "version"}
+# What makes a Forgejo version open the database in the volume it is given, and change it for itself. For copies only:
+# the restored one of a backup, and the second one before an upgrade (tasks/state/version_change.yml).
+__forgejo_open_database:
+  ["forgejo", "migrate", "--work-path=/var/lib/gitea", "--config=/var/lib/gitea/custom/conf/app.ini"]
+# Reads the repositories' paths from its input. Every object that a branch or tag needs must be there and readable.
+__forgejo_backup_git_check: >-
+  while IFS= read -r folder; do [ -n "$folder" ] || continue;
+  git -C "$folder" fsck --connectivity-only --no-dangling --no-progress < /dev/null
+  || { echo "git refuses $folder" >&2; exit 1; }; done
+
 # ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
 # Tags of the relay's two accept rules in the guest's guard (files/relay_guard.py).
 __forgejo_ci_runner_relay_tags: ["forgejo-ci-relay-request", "forgejo-ci-relay-reply"]

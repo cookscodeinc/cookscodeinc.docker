@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    vikunja - new entry points ``backup`` and ``backup_accept``: a full backup of the boards every day by a systemd
+    timer (the whole deployment folder), made by ``cookscodeinc.utils.container_app_backup``. Vikunja is stopped only
+    for the second of two copies and started again whatever happens. ``backup_accept`` proves a restore with the
+    Vikunja version that runs. Off by default (``vikunja_backup_state: absent``); the role never deletes a backup by
+    its state. The README says how to restore one, also after an upgrade that went wrong.

@@ -54,6 +54,7 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | `image_mirror` | Pinned container images in the container registry, copied by digest with skopeo; the file mirror's reader account | registry packages, `skopeo`, `/opt/cookscodeinc-forgejo-api` | [image-mirror.md](image-mirror.md) |
 | `package_reader` | A restricted read-only package account per registry client (a guest behind a guest relay, another machine), limited to the listed owner organizations | Forgejo accounts `pkg-<name>`, `/etc/cookscodeinc-forgejo-package-readers/<name>/password`, `/opt/cookscodeinc-forgejo-api` | [package-reader.md](package-reader.md) |
 | `guest_relay` | Forgejo for guarded guest networks: a relay on each bridge to the loopback front, two tagged guard rules per network | `cookscodeinc-forgejo-guest-relay-*` units, `/opt/cookscodeinc-forgejo-guest-relay`, the networks' guard tables | [guest-relay.md](guest-relay.md) |
+| `backup`, `backup_accept` | A full backup of all of the above every day, and the proof that it can be restored (off by default) | `cookscodeinc-forgejo-backup`, `cookscodeinc-forgejo-backup-start-again` | [backup.md](backup.md) |
 | `organizations` | Settings of existing organizations (visibility and others) | Forgejo settings only | [organizations.md](organizations.md) |
 | `github_sync` (`_remove`) | Optional timed GitHub publish and contribution sync (off by default) | `cookscodeinc-forgejo-github-sync` | [github-sync.md](github-sync.md) |
 | — (`files/github_repos.py`) | Owner-run: make GitHub's repositories match the Forgejo list | run by the caller | [github-sync.md](github-sync.md) |
@@ -76,7 +77,7 @@ for that collection and needs a changelog entry and a matching change there.
 
 - **Lifecycle:** `present` installs or updates and proves the result; `absent` stops and removes services but keeps
   data and credentials; `teardown` (or a `*_remove_data` flag) also removes data. Destructive paths are guarded by
-  explicit confirmation settings.
+  explicit confirmation settings. Backups are the exception: no state of `backup` deletes one.
 - **Prove, don't assume:** parts that serve something have an `*_accept` entry point that runs the job once and
   checks the result the way a client would (a site answers on its host name; a throwaway Flatpak installation adds
   the repository and sees every app).

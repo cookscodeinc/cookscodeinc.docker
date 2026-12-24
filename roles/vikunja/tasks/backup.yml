@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A full backup of Vikunja every day (README.md, "Daily backup"): its whole deployment folder, with the boards, the
+# attached files, the settings and the secrets. The shared helper makes the backup; this file only gives it Vikunja's
+# values. absent and teardown remove the timer and the program, never a backup. Runs on the host that runs Vikunja.
+- name: Keep or remove the daily backup of Vikunja
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.container_app_backup"
+  vars:
+    container_app_backup_state: "{{ vikunja_backup_state }}"
+    container_app_backup_app: "{{ __vikunja_backup.app }}"
+    container_app_backup_unit: "{{ __vikunja_backup.unit }}"
+    container_app_backup_dir: "{{ vikunja_backup_dir }}"
+    container_app_backup_mount_point: "{{ vikunja_backup_mount_point }}"
+    container_app_backup_time: "{{ vikunja_backup_time }}"
+    container_app_backup_keep_days: "{{ vikunja_backup_keep_days }}"
+    container_app_backup_min_free_gib: "{{ vikunja_backup_min_free_gib }}"
+    container_app_backup_longest_stop_minutes: "{{ vikunja_backup_longest_stop_minutes }}"
+    container_app_backup_accepted_links: "{{ vikunja_backup_accepted_links }}"
+    container_app_backup_container_engine: "{{ vikunja_container_engine }}"
+    container_app_backup_project: "{{ vikunja_directory.base }}"
+    container_app_backup_service: "vikunja"
+    container_app_backup_answers_url: "{{ vikunja_local_url | trim }}api/v1/info"
+    container_app_backup_sources: "{{ __vikunja_backup.sources }}"
+    container_app_backup_database: "{{ __vikunja_backup.database }}"
