@@ -3,9 +3,16 @@
 ---
 forgejo_directory:
   base: "{{ forgejo_base_dir | default('/opt/forgejo') }}"
+  database_copies: "{{ forgejo_base_dir | default('/opt/forgejo') }}/database-copies"
 forgejo_file:
   compose: "{{ forgejo_directory.base }}/compose.yml"
   marker: "{{ forgejo_directory.base }}/.cookscodeinc-managed"
+# The Compose project's data volume (project cookscodeinc-forgejo, volume data).
+__forgejo_data_volume: "cookscodeinc-forgejo_data"
+__forgejo_version_pattern: "[0-9]+[.][0-9]+[.][0-9]+"
+# True while a run replaces the deployed version (tasks/state/version_change.yml; never on a first deployment).
+__forgejo_version_changes: >-
+  {{ __forgejo_deployed_version | default('') | length > 0 and __forgejo_deployed_version != __forgejo_wanted_version }}
 forgejo_github_sync_paths:
   install: "/opt/cookscodeinc-forgejo-github-sync"
   config: "/etc/cookscodeinc-forgejo-github-sync"
@@ -13,6 +20,32 @@ forgejo_github_sync_paths:
 forgejo_ci_package_proxy_paths:
   install: "/opt/cookscodeinc-forgejo-ci-package-proxy"
   config: "/etc/cookscodeinc-forgejo-ci-package-proxy"
+
+# backup and backup_accept entry points (docs/backup.md): what the shared helper needs to know about Forgejo.
+__forgejo_backup:
+  app: "Forgejo"
+  # The units, and the folders in /opt, /etc and /var/lib.
+  unit: "cookscodeinc-forgejo-backup"
+  sources:
+    - {name: "data", volume: "{{ __forgejo_data_volume }}"}
+    - {name: "deployment", path: "{{ forgejo_directory.base }}"}
+  # The role's own parts are found by their names; the two that are settings are named as well, for a site that moved
+  # them.
+  host_paths:
+    - "/etc/cookscodeinc-forgejo-*"
+    - "/var/lib/cookscodeinc-forgejo-*"
+    - "{{ forgejo_file_mirror_credential }}"
+    - "{{ forgejo_package_reader_credential_dir }}"
+  database: {source: "data", paths: ["data/gitea.db", "gitea.db"], table: "version"}
+# What makes a Forgejo version open the database in the volume it is given, and change it for itself. For copies only:
+# the restored one of a backup, and the second one before an upgrade (tasks/state/version_change.yml).
+__forgejo_open_database:
+  ["forgejo", "migrate", "--work-path=/var/lib/gitea", "--config=/var/lib/gitea/custom/conf/app.ini"]
+# Reads the repositories' paths from its input. Every object that a branch or tag needs must be there and readable.
+__forgejo_backup_git_check: >-
+  while IFS= read -r folder; do [ -n "$folder" ] || continue;
+  git -C "$folder" fsck --connectivity-only --no-dangling --no-progress < /dev/null
+  || { echo "git refuses $folder" >&2; exit 1; }; done
 
 # ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
 # Tags of the relay's two accept rules in the guest's guard (files/relay_guard.py).
@@ -86,9 +119,21 @@ __forgejo_ci_image_file_name: "^[A-Za-z0-9][A-Za-z0-9._+~-]*$"
 # A registry reference pinned by digest (what from_pull accepts).
 __forgejo_ci_image_pinned: "^[a-z0-9]+([._/-][a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$"
 
-# What a pinned base import compares between controller and guest (docker image inspect --format): the layer diff
-# IDs, OS/architecture and image config. These survive docker save/load; image IDs do not (classic vs containerd).
-__forgejo_ci_image_content: "{% raw %}{{json .RootFS.Layers}} {{.Os}}/{{.Architecture}} {{json .Config}}{% endraw %}"
+# What a pinned base import (controller and guest) and a copy from another guest compare between the two Dockers (docker
+# image inspect --format): the layer diff IDs, OS/architecture and the image's own settings, each only when it is set.
+# These survive docker save/load; image IDs do not (classic vs containerd). Never the whole .Config as text: old Docker
+# versions print empty fields that new ones leave out, so the same image would count as another one.
+__forgejo_ci_image_content: "{% raw %}{{json .RootFS.Layers}} {{.Os}}/{{.Architecture}}{{with .Config}}{% endraw %}\
+  {% for setting in __forgejo_ci_image_settings %}\
+  {{ '{{with .' ~ setting ~ '}} ' ~ setting ~ '={{json .}}{{end}}' }}\
+  {% endfor %}{% raw %}{{end}}{% endraw %}"
+# The settings that belong to an image: the fields of the OCI image config, then the three Docker adds to an image.
+# Left out on purpose, because they describe a container and new Docker versions no longer have them in an image:
+# Hostname, Domainname, AttachStdin, AttachStdout, AttachStderr, Tty, OpenStdin, StdinOnce, Image, NetworkDisabled,
+# MacAddress and StopTimeout.
+__forgejo_ci_image_settings:
+  ["User", "ExposedPorts", "Env", "Entrypoint", "Cmd", "Volumes", "WorkingDir", "Labels", "StopSignal",
+   "Healthcheck", "Shell", "OnBuild"]
 
 # docker image inspect format for the base's default user, and whether to run installers as root and restore it.
 __forgejo_ci_image_user_format: "{% raw %}{{.Config.User}}{% endraw %}"

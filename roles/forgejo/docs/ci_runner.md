@@ -23,6 +23,18 @@ The role takes over an existing guest in place. It never creates, re-keys, repla
 registers a runner that already has a configuration on the guest: an existing configuration keeps its registration
 (UUID and token). A runner with no configuration is registered once; if Forgejo already has that name, the run stops.
 
+One case is finished instead of stopped: a run that ended between the registration and the first write of the
+configuration leaves a registration whose token nobody has. The role removes a registration, and registers the runner
+again, only when all of these hold: the name is one of this guest's `forgejo_ci_runner_runners`, exactly one registration
+in Forgejo has that name, the guest has no configuration for it, and that registration was never used. "Never used" is
+read from three fields of `GET /api/v1/admin/actions/runners`: `status` is `offline`, `version` is empty and `labels` is
+empty. The runner program sends its version and labels when it first connects, and Forgejo keeps both while the runner is
+switched off, so a runner that ran before and is only off still stops the run.
+
+When the run stops there and the registration is an old one of this guest (the guest was made again, for example), run the
+entry point once with `forgejo_ci_runner_state: absent` for this guest, then again with `present`. The first run removes
+this guest's runners and their registrations, the second registers them anew.
+
 `forgejo_ci_runner_change_guard` makes a takeover provable: when it lists settings (for example `runner.capacity`),
 the run stops before any change if anything else in an existing runner's configuration, a runner unit or the relay
 units would change. The run prints the names (never the values) of the settings that change.
@@ -76,6 +88,19 @@ only when the guest disk has discard enabled; without it, the space stays reusab
 Forgejo registration), the daily cleanup timer, the runner binary and the account. `teardown` does the same. The guest, its disk and its
 network are kept: other packages run on the same guest (its administrator key, its CI images), and
 `cookscodeinc.utils.libvirt_guest` retires only disposable network-less guests.
+
+What is not there is passed over: `absent` also works on a guest that never got a runner service, where it removes the
+registrations Forgejo still has, and a second run changes nothing. A service that is there but cannot be stopped stops
+the run before anything of it is removed.
+
+### A guest that is off, gone or broken inside
+
+The guest part of `absent` works in the guest, so it stops when the guest cannot be used. With
+`forgejo_ci_runner_registrations_only: true` it takes only the registrations out of Forgejo: every task runs on
+`forgejo_ci_runner_forgejo_host` and none in the guest. It removes the registrations whose name is in this guest's
+`forgejo_ci_runner_runners` and no other. A name Forgejo does not have is fine. When Forgejo has two registrations of one
+name, the run stops before it removes any and says which name. Use it before you delete a guest: what is left inside it
+would only try to connect with a registration that is gone. State `present` refuses the setting.
 
 ## Example
 

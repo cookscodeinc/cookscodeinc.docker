@@ -4,8 +4,12 @@
 
 import importlib.util
 import json
+import os
 import re
+import shlex
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -24,16 +28,16 @@ RELAY = {
     "name": "agent_mcp_test",
     "bridge": "virbr-mcptest",
     "guard_table": "cookscodeinc_agent_guard_virbr_mcptest",
-    "listen_address": "192.0.2.33",
-    "client": "192.0.2.34/32",
+    "listen_address": "192.168.100.33",
+    "client": "192.168.100.34/32",
     "port": 13300,
 }
 ARGS = [
     "agent_mcp_test",
     "cookscodeinc_agent_guard_virbr_mcptest",
     "virbr-mcptest",
-    "192.0.2.33",
-    "192.0.2.34",
+    "192.168.100.33",
+    "192.168.100.34",
     "13300",
 ]
 DROPS = 'iifname "virbr-mcptest" drop\noifname "virbr-mcptest" drop\n'
@@ -70,7 +74,7 @@ def test_the_guard_adds_exactly_two_tagged_rules_and_nothing_on_a_repeat(monkeyp
     inserts = [call for call in nft.calls if call[:3] == ("nft", "insert", "rule")]
     assert len(inserts) == 2
     request = " ".join(inserts[0])
-    assert 'iifname "virbr-mcptest" ip saddr 192.0.2.34 ip daddr 192.0.2.33 tcp dport 13300' in request
+    assert 'iifname "virbr-mcptest" ip saddr 192.168.100.34 ip daddr 192.168.100.33 tcp dport 13300' in request
     assert request.endswith('comment "guest-relay-agent_mcp_test-request"')
     assert " ".join(inserts[1]).endswith('comment "guest-relay-agent_mcp_test-reply"')
     assert GUARD.main([*ARGS, "apply"])["changed"] is False
@@ -93,7 +97,7 @@ def test_the_guard_refuses_a_table_without_the_bridge_drop_rules(monkeypatch: py
 
 @pytest.mark.parametrize(
     ("position", "value"),
-    [(0, "Bad Name"), (1, "filter"), (2, "eth0"), (3, "not-an-address"), (4, "192.0.2.0/24"), (5, "80")],
+    [(0, "Bad Name"), (1, "filter"), (2, "eth0"), (3, "not-an-address"), (4, "192.168.100.0/24"), (5, "80")],
 )
 def test_the_guard_checks_every_argument(monkeypatch: pytest.MonkeyPatch, position: int, value: str) -> None:
     monkeypatch.setattr(GUARD, "run", Nft())
@@ -121,13 +125,13 @@ def render(name: str, **more: Any) -> str:
 
 def test_the_listener_is_bound_to_the_bridge_and_the_backend_reaches_only_loopback() -> None:
     socket = render("relay.socket.j2")
-    assert "ListenStream=192.0.2.33:13300" in socket
+    assert "ListenStream=192.168.100.33:13300" in socket
     assert "BindToDevice=virbr-mcptest" in socket
     assert "[Install]" not in socket  # started by the role and the boot service, once the bridge exists
     service = render("relay.service.j2")
     assert "ExecStart=/lib/systemd/systemd-socket-proxyd 127.0.0.1:3300" in service
     assert "IPAddressDeny=any" in service
-    assert "IPAddressAllow=127.0.0.1/32 192.0.2.34/32" in service
+    assert "IPAddressAllow=127.0.0.1/32 192.168.100.34/32" in service
     for line in ("DynamicUser=yes", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectHome=yes"):
         assert line in service
 
@@ -146,8 +150,8 @@ def test_the_boot_services_re_add_the_rules_and_wait_for_the_bridge() -> None:
     assert "After=cookscodeinc-agent-guards.service" in guards
     assert guards.count("ExecStart=") == 1
     assert (
-        "guest_relay_guard.py agent_mcp_test cookscodeinc_agent_guard_virbr_mcptest virbr-mcptest 192.0.2.33 "
-        "192.0.2.34 13300 apply" in guards
+        "guest_relay_guard.py agent_mcp_test cookscodeinc_agent_guard_virbr_mcptest virbr-mcptest 192.168.100.33 "
+        "192.168.100.34 13300 apply" in guards
     )
     listeners = render("listeners.service.j2")
     assert "After=libvirtd.service" in listeners
@@ -184,3 +188,180 @@ def test_the_entry_point_is_declared_and_never_touches_the_ci_relay() -> None:
     assert names.index("Allow each guest, and only that guest, to reach its relay") < names.index(
         "Start (or restart after a unit change) each relay listener"
     )
+
+
+# The entry point's present and absent task files run through ansible-playbook for two relay sets that share the
+# guard helper, as two callers with their own unit prefixes do. systemctl, ss and systemd-analyze are the stand-ins of
+# tests/hostpart; sudo and nft are below. The units and the helper go to a temporary folder. Never skips.
+HOSTPART = ROOT / "tests/hostpart/bin"
+PLAYBOOK = Path(sys.executable).parent / "ansible-playbook"
+if not PLAYBOOK.exists():
+    PLAYBOOK = Path(shutil.which("ansible-playbook") or "ansible-playbook")
+
+SUDO = """#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in -u|-p) shift 2;; -*) shift;; *) break;; esac
+done
+exec "$@"
+"""
+# The nft calls of guest_relay_guard.py; the tagged rules of each table are kept in $FAKE_STATE/nft.json.
+FAKE_NFT = """#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+store = Path(os.environ["FAKE_STATE"]) / "nft.json"
+tables = json.loads(store.read_text()) if store.exists() else {}
+args = sys.argv[1:]
+if args[:4] == ["-j", "list", "table", "inet"]:
+    print(json.dumps({"nftables": [{"rule": rule} for rule in tables.get(args[4], [])]}))
+elif args[:3] == ["list", "table", "inet"]:
+    bridge = "virbr-" + args[3].removeprefix("cookscodeinc_agent_guard_").replace("_", "-")
+    print(f'iifname "{bridge}" drop')
+    print(f'oifname "{bridge}" drop')
+elif args[:3] == ["insert", "rule", "inet"]:
+    rules = tables.setdefault(args[3], [])
+    handle = 1 + max((rule["handle"] for rule in rules), default=0)
+    rules.append({"chain": args[4], "comment": args[-1].strip('"'), "handle": handle})
+elif args[:3] == ["delete", "rule", "inet"]:
+    tables[args[3]] = [rule for rule in tables[args[3]] if str(rule["handle"]) != args[-1]]
+else:
+    sys.exit("fake nft does not implement " + " ".join(args))
+store.write_text(json.dumps(tables))
+"""
+
+
+class Host:
+    """A temporary folder that stands for the host: the unit folder, the helper's folder and the stand-ins."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.tmp = tmp
+        self.units = tmp / "units"
+        self.helper = tmp / "opt/guest-relay/guest_relay_guard.py"
+        self.units.mkdir()
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        for name, text in (("sudo", SUDO), ("nft", FAKE_NFT)):
+            (bindir / name).write_text(text)
+            (bindir / name).chmod(0o755)
+        (tmp / "state.json").write_text(
+            json.dumps(
+                {
+                    "unit_dir": str(self.units),
+                    "units": {},
+                    "unit_ports": {
+                        f"example-relay-{one}-guest_{one}.socket": f"192.0.2.{host}:13300"
+                        for one, host in (("a", 1), ("b", 5))
+                    },
+                    "listening": [],
+                }
+            )
+        )
+        self.env = {
+            **os.environ,
+            "PATH": f"{bindir}:{HOSTPART}:{os.environ['PATH']}",
+            "FAKE_STATE": str(tmp),
+            "ANSIBLE_ROLES_PATH": str(ROOT / "roles"),
+            "ANSIBLE_BECOME_EXE": str(bindir / "sudo"),
+            "ANSIBLE_LOCALHOST_WARNING": "False",
+            "ANSIBLE_NOCOLOR": "1",
+            "ANSIBLE_NOCOWS": "1",
+        }
+
+    def run(self, state: str, one: str) -> str:
+        """Run tasks/guest_relay/<state>.yml for relay set "a" or "b" and return the output."""
+        host = 1 if one == "a" else 5
+        variables = {
+            "forgejo_guest_relay_unit_prefix": f"example-relay-{one}",
+            "forgejo_guest_relay_unit_dir": str(self.units),
+            "forgejo_guest_relay_guard_helper": str(self.helper),
+            "forgejo_guest_relay_upstream": "127.0.0.1:3300",
+            "forgejo_guest_relays": [
+                {
+                    "name": f"guest_{one}",
+                    "bridge": f"virbr-guest-{one}",
+                    "guard_table": f"cookscodeinc_agent_guard_guest_{one}",
+                    "listen_address": f"192.0.2.{host}",
+                    "client": f"192.0.2.{host + 1}/32",
+                    "port": 13300,
+                }
+            ],
+        }
+        role = {"name": "forgejo", "tasks_from": f"guest_relay/{state}"}
+        play = [{"hosts": "localhost", "gather_facts": False, "tasks": [{"ansible.builtin.include_role": role}]}]
+        (self.tmp / "play.yml").write_text(yaml.safe_dump(play))
+        python = "ansible_python_interpreter=" + str(HOSTPART / "python-as-root")
+        command = [str(PLAYBOOK), "-i", "localhost,", "-c", "local", "-e", python, "-e", json.dumps(variables)]
+        result = subprocess.run(
+            [*command, str(self.tmp / "play.yml")],
+            cwd=self.tmp,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout
+
+    def installed(self) -> list[str]:
+        return sorted(path.name for path in self.units.iterdir())
+
+    def tags(self) -> list[str]:
+        tables = json.loads((self.tmp / "nft.json").read_text())
+        return sorted(rule["comment"] for rules in tables.values() for rule in rules)
+
+    def boot(self, one: str) -> None:
+        """Run what set one's guards.service runs at boot, with the guards loaded without any relay rule."""
+        (self.tmp / "nft.json").unlink()
+        unit = (self.units / f"example-relay-{one}-guards.service").read_text()
+        for line in unit.splitlines():
+            if line.startswith("ExecStart="):
+                subprocess.run(shlex.split(line.removeprefix("ExecStart=")), env=self.env, check=True)
+
+
+def units_of(one: str) -> list[str]:
+    prefix = f"example-relay-{one}"
+    return [
+        f"{prefix}-guards.service",
+        f"{prefix}-guest_{one}.service",
+        f"{prefix}-guest_{one}.socket",
+        f"{prefix}-listeners.service",
+    ]
+
+
+def changed(output: str) -> int:
+    found = re.search(r"changed=(\d+)", output.split("PLAY RECAP", 1)[1])
+    assert found
+    return int(found.group(1))
+
+
+def test_absent_keeps_the_guard_helper_until_the_last_relay_set_goes(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    host.run("present", "a")
+    host.run("present", "b")
+    assert host.installed() == sorted([*units_of("a"), *units_of("b")])
+
+    # One set goes: the other keeps its units, its rules and the helper its boot service calls.
+    assert changed(host.run("absent", "a")) > 0
+    assert host.installed() == units_of("b")
+    assert host.helper.is_file()
+    assert host.tags() == ["guest-relay-guest_b-reply", "guest-relay-guest_b-request"]
+    host.boot("b")
+    assert host.tags() == ["guest-relay-guest_b-reply", "guest-relay-guest_b-request"]
+    assert changed(host.run("absent", "a")) == 0
+    assert host.helper.is_file()
+
+    # The last set goes: the helper and its empty folder go with it, and a repeat changes nothing.
+    assert changed(host.run("absent", "b")) > 0
+    assert host.installed() == []
+    assert not host.helper.parent.exists()
+    assert host.helper.parent.parent.is_dir()
+    assert changed(host.run("absent", "b")) == 0
+
+
+def test_absent_leaves_a_helper_folder_that_holds_something_else(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    host.run("present", "a")
+    other = host.helper.parent / "kept.txt"
+    other.write_text("not ours")
+    host.run("absent", "a")
+    assert not host.helper.exists()
+    assert other.read_text() == "not ours"

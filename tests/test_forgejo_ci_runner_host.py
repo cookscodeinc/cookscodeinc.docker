@@ -30,9 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 HOSTPART = ROOT / "tests/hostpart"
 GUEST = {
     "name": "agent-forgejo-ci-runner",
-    "uuid": "03e7b3a3-071a-4df1-b2e3-2613f75aeed4",
-    "host_uuid": "00000000-0000-4000-8000-000000000001",
-    "network_uuid": "6c8011f2-411a-5122-a42f-058a903528a3",
+    "uuid": "0f0f0f0f-1111-4222-8333-444444444444",
+    "host_uuid": "0f0f0f0f-5555-4666-8777-888888888888",
+    "network_uuid": "0f0f0f0f-9999-4aaa-8bbb-cccccccccccc",
     "bridge": "virbr-forgejoci",
     "mac": "52:54:00:00:00:73",
     "host_address": "127.0.0.65",
@@ -185,7 +185,7 @@ class World:
                 {
                     "all": {
                         "hosts": {
-                            "server1.example.com": {
+                            "host.example.invalid": {
                                 "ansible_connection": "local",
                                 "ansible_python_interpreter": str(HOSTPART / "bin/python-as-root"),
                                 "ansible_become_exe": str(ROOT / "tests/lifecycle/bin/fake-sudo"),
@@ -337,7 +337,7 @@ def test_another_guest_is_refused(world):
     world.set_state(guest=other)
     run = world.run()
     stopped_at(run, "Refuse a missing, different or busy guest")
-    assert "is missing, is not the guest 03e7b3a3-071a-4df1-b2e3-2613f75aeed4" in run.message()
+    assert "is missing, is not the guest 0f0f0f0f-1111-4222-8333-444444444444" in run.message()
     assert world.installed_units() == []
 
 
@@ -391,3 +391,19 @@ def test_absent_removes_the_relay_and_its_rules_and_repeats_without_change(world
     assert not [r for r in world.state()["rules"] if r["comment"].startswith("forgejo-ci-relay")]
     again = world.run(run_state="absent")
     assert again.code == 0 and again.recap["changed"] == 0, again.out[-3000:]
+
+
+def test_absent_on_a_host_that_never_had_the_relay_changes_nothing(world):
+    for _ in range(2):
+        run = world.run(run_state="absent")
+        assert run.code == 0 and run.recap["changed"] == 0, run.out[-3000:]
+
+
+def test_a_relay_that_cannot_be_stopped_is_not_removed(world):
+    """The words "not found" in a real failure are no sign that the unit is gone."""
+    world.lock = True
+    passed(world.run(), world)
+    before = world.installed_units()
+    world.set_state(stop_error="Failed to connect to bus: not found")
+    stopped_at(world.run(run_state="absent"), "Stop and disable the relay")
+    assert world.installed_units() == before

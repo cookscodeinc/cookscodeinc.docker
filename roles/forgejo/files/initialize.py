@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, cast
 
 HEADER = ["ID", "Username", "Email", "IsActive", "IsAdmin", "2FA"]
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 ENV = {"PATH": "/usr/bin:/bin", "HOME": "/root", "LANG": "C.UTF-8"}
 DOCKER = ["/usr/bin/docker", "--host=unix:///var/run/docker.sock"]
 
@@ -211,6 +212,7 @@ def initialize(
     base: Path,
     port: int,
     account: tuple[str, str, str],
+    version: str,
     reconcile: bool = False,
 ) -> str:
     """Initialize the designated account or reconcile an authorized bootstrap login."""
@@ -220,7 +222,7 @@ def initialize(
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         cli = [*args, "exec", "-T", "web", "forgejo"]
         require(
-            "15.0.12" in run([*cli, "--version"]),
+            VERSION.findall(run([*cli, "--version"]))[:1] == [version],
             "Unsupported initialization CLI version",
         )
         config = [
@@ -305,7 +307,10 @@ def initialize(
 def main() -> None:
     """Run only under the owner-authorized Ansible role; never emit credentials."""
     try:
-        require(len(sys.argv) == 3, "Require managed project directory and local port")
+        require(
+            len(sys.argv) == 4 and VERSION.fullmatch(sys.argv[3]) is not None,
+            "Require managed project directory, local port and exact version",
+        )
         data = json.load(sys.stdin)
         username, email, password = validate_inputs(data)
         reconcile = data.get("reconcile", False)
@@ -315,6 +320,7 @@ def main() -> None:
                 Path(sys.argv[1]),
                 int(sys.argv[2]),
                 (username, email, password),
+                sys.argv[3],
                 reconcile,
             )
         )

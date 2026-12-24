@@ -16,9 +16,9 @@ unless the config maps it). For each repository, in this order:
 Never force-pushes your branches. --dry-run prints every action and changes nothing on either side.
 
 Who can run it:
-  * You (user): GitHub access comes from your existing `gh auth login`; Forgejo access from the token file in
+  * The owner: GitHub access comes from your existing `gh auth login`; Forgejo access from the token file in
     the config (create it once in Forgejo: Settings -> Applications).
-  * An agent (agent): GitHub access from the token file you gave it; Forgejo access through its managed socket.
+  * An agent: GitHub access from the token file you gave it; Forgejo access through its managed socket.
 Config: ~/.config/github-publish/config.json (see README.md).
 """
 

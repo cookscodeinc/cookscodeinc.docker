@@ -92,3 +92,171 @@ def test_site_listens_only_where_probed() -> None:
         'url: "http://127.0.0.1:{{ live_site_port }}{{ live_site_probe_path }}"'
         in start
     )
+
+
+# live_site_extra_artifacts: built sites of other repositories put into the release.
+import io  # noqa: E402
+import json  # noqa: E402
+import os  # noqa: E402
+import runpy  # noqa: E402
+import zipfile  # noqa: E402
+
+import pytest  # noqa: E402
+
+EXTRA = runpy.run_path(
+    str(ROLE / "files" / "extra_artifact.py"), run_name="extra_artifact"
+)
+
+
+def zipped(
+    files: dict[str, bytes],
+    outer_name: str = "site.zip",
+    modes: dict[str, int] | None = None,
+) -> bytes:
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as archive:
+        for name, data in files.items():
+            info = zipfile.ZipInfo(name)
+            if modes and name in modes:
+                info.external_attr = modes[name] << 16
+            archive.writestr(info, data)
+    outer = io.BytesIO()
+    with zipfile.ZipFile(outer, "w") as archive:
+        archive.writestr(outer_name, inner.getvalue())
+    return outer.getvalue()
+
+
+SITE = zipped(
+    {
+        "index.html": b"<h1>Client</h1>",
+        "about/index.html": b"a",
+        ".well-known/security.txt": b"s",
+    }
+)
+
+
+def test_extra_artifacts_default_to_none_and_are_specified() -> None:
+    defaults = load("defaults/main.yml")
+    assert isinstance(defaults, dict) and defaults["live_site_extra_artifacts"] == []
+    spec = load("meta/argument_specs.yml")["argument_specs"]["main"]["options"][
+        "live_site_extra_artifacts"
+    ]
+    assert sorted(spec["options"]) == ["artifact", "branch", "path", "repository"]
+    assert all(option["required"] for option in spec["options"].values())
+
+
+def test_extra_artifacts_go_in_before_the_build_and_never_carry_the_password() -> None:
+    tasks = load("tasks/configure/03_release.yml")
+    assert isinstance(tasks, list)
+    (task,) = [task for task in tasks if "ansible.builtin.script" in task]
+    command = task["ansible.builtin.script"]["cmd"]
+    assert command.startswith("extra_artifact.py")
+    assert "--password-file {{ live_site_forgejo_password_file | quote }}" in command
+    assert "_live_site_forgejo_secret" not in command
+    assert task["loop"] == "{{ live_site_extra_artifacts }}"
+
+
+def test_extract_site_unpacks_owner_only(tmp_path: Path) -> None:
+    EXTRA["extract_site"](SITE, tmp_path / "site")
+    assert (tmp_path / "site/about/index.html").read_bytes() == b"a"
+    assert (tmp_path / "site/.well-known/security.txt").is_file()
+    assert (tmp_path / "site/index.html").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        zipped({"../escape.html": b"x", "index.html": b"x"}),
+        zipped({"/abs.html": b"x", "index.html": b"x"}),
+        zipped({"assets/.hidden": b"x", "index.html": b"x"}),
+        zipped({"index.html": b"x", "link": b"/etc/passwd"}, modes={"link": 0o120777}),
+        zipped({"about.html": b"no index"}),
+        zipped({"index.html": b"x"}, outer_name="other.zip"),
+    ],
+)
+def test_extract_site_refuses_unsafe_artifacts(tmp_path: Path, data: bytes) -> None:
+    with pytest.raises(ValueError):
+        EXTRA["extract_site"](data, tmp_path / "site")
+
+
+def test_a_newer_run_replaces_the_site_and_the_same_run_is_not_fetched_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    runs = {"id": 41}
+    fetched: list[str] = []
+    artifacts = {41: SITE, 42: zipped({"index.html": b"newer"})}
+
+    class Forgejo:
+        def __init__(
+            self, base: str, username: str, password: str, repository: str
+        ) -> None:
+            assert password == "synthetic-password"
+
+        def api(self, path: str) -> dict:
+            assert path == "/actions/runs"
+            return {
+                "workflow_runs": [
+                    {
+                        "id": runs["id"],
+                        "index_in_repo": 5,
+                        "workflow_id": "pages.yml",
+                        "event": "push",
+                        "prettyref": "develop",
+                        "status": "success",
+                    },
+                    {
+                        "id": 999,
+                        "index_in_repo": 9,
+                        "workflow_id": "pages.yml",
+                        "event": "push",
+                        "prettyref": "main",
+                        "status": "success",
+                    },
+                ]
+            }
+
+        def sign_in(self) -> None:
+            pass
+
+        def web(self, path: str) -> bytes:
+            fetched.append(path)
+            return artifacts[int(path.split("/")[-3])]
+
+    monkeypatch.setitem(EXTRA["main"].__globals__, "Forgejo", Forgejo)
+    secret = tmp_path / "password"
+    secret.write_text("synthetic-password\n")
+    dest = tmp_path / "release" / "_clients" / "example-site"
+    argv = [
+        "--forgejo",
+        "http://forgejo.example.test",
+        "--user",
+        "reader",
+        "--password-file",
+        str(secret),
+        "--repository",
+        "example-org/example-site",
+        "--branch",
+        "develop",
+        "--artifact",
+        "client-preview",
+        "--dest",
+        str(dest),
+        "--owner",
+        f"{os.getuid()}:{os.getgid()}",
+    ]
+    assert EXTRA["main"](argv) == {"changed": True, "run": 41, "reason": "unpacked"}
+    assert fetched == [
+        "/example-org/example-site/actions/runs/41/artifacts/client-preview"
+    ]
+    assert (dest / "about/index.html").is_file()
+    assert EXTRA["main"](argv)["changed"] is False and len(fetched) == 1
+    runs["id"] = 42
+    assert EXTRA["main"](argv)["changed"] is True
+    assert (dest / "index.html").read_bytes() == b"newer" and not (
+        dest / "about"
+    ).exists()
+    assert (
+        not dest.with_name("example-site.new").exists()
+        and not dest.with_name("example-site.old").exists()
+    )
+    assert "synthetic-password" not in json.dumps(EXTRA["main"](argv))

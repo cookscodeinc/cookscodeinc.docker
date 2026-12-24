@@ -32,6 +32,11 @@ live_site_branch: "main"
 # A restricted account with read access to the repository, and the root-only file holding its password.
 live_site_forgejo_user: ""
 live_site_forgejo_password_file: ""
+# Built sites of other repositories put into the release before it is built, each
+# {repository: OWNER/REPO, branch: BRANCH, artifact: NAME, path: RELATIVE/PATH}: the named artifact (one site.zip,
+# like "pages") of the newest successful pages.yml push run on that branch, read with the same identity and unpacked
+# into that path of the release. Each run fetches it again when there is a newer run.
+live_site_extra_artifacts: []
 
 # -------------------------------------------------------------------------
 # Compose

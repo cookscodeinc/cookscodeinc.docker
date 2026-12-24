@@ -109,6 +109,16 @@ argument_specs:
         type: "bool"
         description: "Explicit confirmation for destructive teardown."
         default: false
+      forgejo_restore_database:
+        type: "bool"
+        description: >-
+          Going back to an older forgejo_image: put back the database copy made before that version was replaced
+          (everything since is lost). Unused while the version stays or goes up.
+        default: false
+      forgejo_upgrade_rehearsal:
+        type: "bool"
+        description: "Let a newer version migrate a second copy of the database before it starts on the live one."
+        default: true
       forgejo_initialize:
         type: "bool"
         default: false
@@ -411,7 +421,9 @@ argument_specs:
         type: "str"
         choices: ["present", "absent"]
         default: "present"
-        description: "present: keep the listed guest relays. absent: remove their units, guard rules and helper."
+        description: >-
+          present: keep the listed guest relays. absent: remove their units and guard rules, and the guard helper
+          once no other installed unit calls it.
       forgejo_guest_relays:
         type: "list"
         elements: "dict"
@@ -451,6 +463,13 @@ argument_specs:
         description: >-
           host: the libvirt host (guest, network, relay, listeners). guest: the CI guest itself (runner
           services).
+      forgejo_ci_runner_registrations_only:
+        type: "bool"
+        default: false
+        description: >-
+          With state absent and part guest: take only the registrations of this guest's runners out of Forgejo
+          and run nothing in the guest, for a guest that is off, gone or broken inside. Stops when Forgejo has
+          two registrations of one name.
       forgejo_ci_runner_guest_name:
         type: "str"
         default: ""
@@ -761,6 +780,20 @@ argument_specs:
         default: {"uuid": "00000000-0000-0000-0000-000000000000", "token": "render-placeholder"}
         description: >-
           Entry point render: placeholder uuid and token written instead of a registration.
+      forgejo_ci_image_exclude:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Names in forgejo_ci_image_images this guest leaves out (treated as absent)."
+      forgejo_ci_image_copy_from:
+        type: "str"
+        default: ""
+        description: "Inventory name of another CI guest whose images are copied here instead of being built again."
+      forgejo_ci_image_copy_extra:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Images outside the list to copy from that guest too."
       forgejo_ci_image_state:
         type: "str"
         default: "present"
@@ -1118,6 +1151,43 @@ argument_specs:
         type: "str"
         default: ""
         description: "E-mail address of that account (required to create it)."
+      forgejo_backup_state:
+        type: "str"
+        description: "Daily full backup: present installs the timer; absent and teardown remove it, never the backups."
+        default: "absent"
+        choices: ["present", "absent", "teardown"]
+      forgejo_backup_dir:
+        type: "path"
+        description: "Folder that holds the backups (root only, one dated folder per backup)."
+        default: "/var/backups/cookscodeinc-forgejo"
+      forgejo_backup_mount_point:
+        type: "str"
+        description: "Mount point of the backup disk; a run refuses while nothing is mounted there. Empty: no check."
+        default: ""
+      forgejo_backup_time:
+        type: "str"
+        description: "Time of day of the daily run, HH:MM (24 hours), by the host's own clock and time zone."
+        default: "04:30"
+      forgejo_backup_keep_days:
+        type: "int"
+        description: "Backups older than this many days are removed after a new one; the three newest always stay."
+        default: 14
+      forgejo_backup_min_free_gib:
+        type: "int"
+        description: "Free space in GiB that must be left on the backup disk after a run."
+        default: 20
+      forgejo_backup_longest_stop_minutes:
+        type: "int"
+        description: "Longest time a backup may keep Forgejo stopped; then it is started and the run fails."
+        default: 30
+      forgejo_backup_accepted_links:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Links out of the backed up folders accepted as a gap (full paths, no patterns)."
+  server:
+    short_description: "Deploy or upgrade only the Forgejo server, leaving the optional parts as they are."
+    options: *forgejo_options
   initialize:
     short_description: "Initialize or verify the authorized local administrator."
     options: *forgejo_options
@@ -1183,6 +1253,12 @@ argument_specs:
     options: *forgejo_options
   client:
     short_description: "Install the Forgejo client and the CLA check for another program (cookscodeinc.ai's strict merge)."
+    options: *forgejo_options
+  backup:
+    short_description: "A full backup of Forgejo every day (systemd timer); off by default (forgejo_backup_state)."
+    options: *forgejo_options
+  backup_accept:
+    short_description: "Make a backup now, restore it into a stand-in and let the running version open it."
     options: *forgejo_options
   transport:
     short_description: "Forgejo's HTTP transport: the backend socket directory and the loopback front."

@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Removal and credential-lifecycle tests: both roles end to end against a fake guest.
+"""Removal and credential-lifecycle tests: both roles end to end against fake guests.
 
 tests/lifecycle/bin holds a fake ssh (public-key auth enforced against the fake guest's authorized_keys),
-ssh-keyscan, sudo and docker. The scripts exit non-zero on the first failed check.
+ssh-keyscan, sudo and docker; tests/lifecycle/machines.sh runs the play for several fake guests at once, because
+nearly all the time of these tests is Ansible running modules. The scripts exit non-zero on the first failed check.
 """
 
 import os

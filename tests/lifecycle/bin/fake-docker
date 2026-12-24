@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I -S
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Fake docker for tests: images and containers are directory trees under $FAKE_DOCKER.
@@ -12,7 +12,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tarfile
 
 state = os.environ["FAKE_DOCKER"]
 images, containers = os.path.join(state, "images"), os.path.join(state, "containers")
@@ -140,10 +139,14 @@ if a[0] == "save":
     if not os.path.isdir(src):
         sys.stderr.write(f"Error response from daemon: No such image: {name}\n")
         sys.exit(1)
+    import tarfile  # only here and in load: it is most of the start-up time
+
     with tarfile.open(output, "w") as archive:
         archive.add(src, arcname=os.path.basename(src))
     sys.exit(0)
 if a[0] == "load":
+    import tarfile
+
     with tarfile.open(a[a.index("--input") + 1]) as archive:
         top = archive.getnames()[0].split("/")[0]
         shutil.rmtree(os.path.join(images, top), ignore_errors=True)

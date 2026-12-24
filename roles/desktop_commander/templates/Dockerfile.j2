@@ -273,21 +273,21 @@ RUN bash /opt/cookscodeinc/agent-tools/install.sh
 # ---------------------------------------------------------------------------
 RUN groupadd \
         --gid "${DEVELOPMENT_GID}" \
-        agent \
+        {{ desktop_commander_system_user }} \
     && useradd \
         --uid "${DEVELOPMENT_UID}" \
         --gid "${DEVELOPMENT_GID}" \
-        --home-dir /home/agent \
+        --home-dir {{ desktop_commander_host_home }} \
         --no-create-home \
         --shell /bin/bash \
-        agent
+        {{ desktop_commander_system_user }}
 
 # ---------------------------------------------------------------------------
 # Runtime Environment
 # ---------------------------------------------------------------------------
-ENV HOME="/home/agent" \
-    XDG_CONFIG_HOME="/home/agent/.config" \
-    XDG_CACHE_HOME="/home/agent/.cache" \
+ENV HOME="{{ desktop_commander_host_home }}" \
+    XDG_CONFIG_HOME="{{ desktop_commander_host_home }}/.config" \
+    XDG_CACHE_HOME="{{ desktop_commander_host_home }}/.cache" \
     PYTHONUNBUFFERED="1" \
     PYTHONDONTWRITEBYTECODE="1" \
     PIP_DISABLE_PIP_VERSION_CHECK="1" \
@@ -297,9 +297,9 @@ ENV HOME="/home/agent" \
     CLOUDSDK_CORE_DISABLE_USAGE_REPORTING="true" \
     CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK="true"
 
-WORKDIR /home/agent
+WORKDIR {{ desktop_commander_host_home }}
 
-USER agent
+USER {{ desktop_commander_system_user }}
 {% endmacro %}
 
 {{- dockerfile() -}}

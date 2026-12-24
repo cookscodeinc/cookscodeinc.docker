@@ -22,13 +22,47 @@
 - name: "Register {{ __runner.name }} once (it has no configuration yet)"
   when: __forgejo_ci_runner_config_raw.content is not defined
   block:
+    # A run that stopped between the registration below and the first write of the configuration leaves a registration
+    # whose token nobody has. The runner program sends its version and labels when it first connects, and Forgejo keeps
+    # both while the runner is off, so "offline without either" is never a runner that is only switched off. Two
+    # registrations of the name, or a field Forgejo does not send, are left to the check that follows.
+    - name: "Take back the one registration of {{ __runner.name }} that was never used"
+      when:
+        - __same_name | length == 1
+        - __same_name[0].status | default("unknown") == "offline"
+        - "'version' in __same_name[0] and not __same_name[0].version"
+        - "'labels' in __same_name[0] and not __same_name[0].labels"
+      vars:
+        __same_name: >-
+          {{ __forgejo_ci_runner_registered.json | selectattr('name', 'equalto', __runner.name) | list }}
+      block:
+        - name: "Remove {{ __runner.name }}'s registration, never used (offline, no version, no labels)"
+          ansible.builtin.uri:
+            url: "{{ forgejo_ci_runner_forgejo_url }}/api/v1/admin/actions/runners/{{ __same_name[0].id }}"
+            method: "DELETE"
+            status_code: 204
+          register: __forgejo_ci_runner_unused
+          delegate_to: "{{ forgejo_ci_runner_forgejo_host }}"
+          changed_when: true
+
+        - name: "Say why it was removed"
+          ansible.builtin.debug:
+            msg: >-
+              Forgejo had exactly one registration of {{ __runner.name }}, this guest has no configuration for it, and
+              it was never used (offline, no version, no labels): an earlier run stopped before it wrote the
+              configuration. It was removed, and the runner is registered again.
+
     - name: "Refuse a second registration of the same name"
       ansible.builtin.assert:
         that:
-          - __forgejo_ci_runner_registered.json | selectattr('name', 'equalto', __runner.name) | list | length == 0
+          - >-
+            __forgejo_ci_runner_unused is changed
+            or __forgejo_ci_runner_registered.json | selectattr('name', 'equalto', __runner.name) | list | length == 0
         fail_msg: >-
           Forgejo already has a runner named {{ __runner.name }} but the guest has no configuration for it
-          ({{ __runner.config }}). Remove that registration in Forgejo, or restore the file; nothing was changed.
+          ({{ __runner.config }}). That registration was not touched. If it is an old one of this guest, run this entry
+          point once with forgejo_ci_runner_state absent for this guest (it removes this guest's runners and their
+          registrations), then again with present. If another machine uses the name, give this runner another name.
         quiet: true
 
     - name: "Register {{ __runner.name }} through the administrator runner API"

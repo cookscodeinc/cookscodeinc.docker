@@ -1,0 +1,12 @@
+---
+minor_changes:
+  - >-
+    forgejo - before another ``forgejo_image`` version replaces the deployed one, the role keeps a checked copy of the
+    database, lets the new version migrate a second copy first (``forgejo_upgrade_rehearsal``), and afterwards requires the wanted version to be the one that runs. ``forgejo_restore_database`` puts
+    the copy back when going to an older version, which is refused without it.
+  - >-
+    forgejo - new entry point ``server`` deploys or upgrades only the Forgejo server; ``main`` runs it first. A host
+    whose optional parts are kept by their own entry points no longer needs ``main`` to change the version.
+bugfixes:
+  - >-
+    forgejo - the administrator enrollment accepts the version in ``forgejo_image`` instead of only 15.0.12.

@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Copy the images another CI guest already has (forgejo_ci_image_copy_from) instead of building them again: the listed
+# bases and images, plus forgejo_ci_image_copy_extra. Only what this guest lacks is copied; an image the other guest
+# does not have yet is built here as usual. Each image streams from one Docker to the other through the controller's two
+# SSH logins (no file on the way), and its layers, platform and config must then equal the source's.
+- name: "Require both guests to be reached with their managed keys"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_image_copy_from in groups["all"]
+      - forgejo_ci_image_copy_from != inventory_hostname
+      - __source.ansible_ssh_private_key_file | default("") | length > 0
+      - ansible_ssh_private_key_file | default("") | length > 0
+    fail_msg: >-
+      forgejo_ci_image_copy_from must be another inventory host, and the ci_guest_identity/connect entry point must have
+      run for it and for {{ inventory_hostname }} in this play.
+    quiet: true
+  vars:
+    __source: "{{ hostvars[forgejo_ci_image_copy_from] | default({}) }}"
+
+- name: "List the other guest's images"
+  ansible.builtin.command:
+    argv: ["{{ forgejo_ci_image_docker_command }}", "image", "ls", "--format",
+           "{{ '{{' }}.Repository{{ '}}' }}:{{ '{{' }}.Tag{{ '}}' }}"]
+  register: __forgejo_ci_image_copy_source
+  changed_when: false
+  delegate_to: "{{ forgejo_ci_image_copy_from }}"
+  become: true
+
+- name: "List this guest's images"
+  ansible.builtin.command:
+    argv: ["{{ forgejo_ci_image_docker_command }}", "image", "ls", "--format",
+           "{{ '{{' }}.Repository{{ '}}' }}:{{ '{{' }}.Tag{{ '}}' }}"]
+  register: __forgejo_ci_image_copy_own
+  changed_when: false
+  become: true
+
+- name: "Work out what to copy: bases first, so an image adds only its own layers"
+  ansible.builtin.set_fact:
+    __forgejo_ci_image_copy_list: >-
+      {{ (__present | map(attribute="from") | list + __present | map(attribute="name") | list
+          + forgejo_ci_image_copy_extra)
+         | unique | select("in", __forgejo_ci_image_copy_source.stdout_lines)
+         | reject("in", __forgejo_ci_image_copy_own.stdout_lines) | list }}
+  vars:
+    __present: "{{ __forgejo_ci_image_plan | selectattr('state', 'equalto', 'present') | list }}"
+
+- name: "Require the extra images somewhere"
+  ansible.builtin.assert:
+    that:
+      - item in __forgejo_ci_image_copy_source.stdout_lines or item in __forgejo_ci_image_copy_own.stdout_lines
+    fail_msg: "Neither {{ forgejo_ci_image_copy_from }} nor {{ inventory_hostname }} has {{ item }}."
+    quiet: true
+  loop: "{{ forgejo_ci_image_copy_extra }}"
+
+- name: "Copy each missing image"
+  ansible.builtin.include_tasks: "ci_image/copy_one.yml"
+  loop: "{{ __forgejo_ci_image_copy_list }}"
+  loop_control:
+    loop_var: "__copy_image"

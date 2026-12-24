@@ -58,7 +58,8 @@
   ansible.builtin.set_fact:
     __forgejo_ci_image_plan: >-
       {{ __forgejo_ci_image_plan
-         + [__ci_image | combine({"state": __ci_image.state | default("present")
+         + [__ci_image | combine({"state": ("absent" if __ci_image.name in forgejo_ci_image_exclude
+                                            else __ci_image.state | default("present"))
                                   if forgejo_ci_image_state == "present" else forgejo_ci_image_state})] }}
   loop: "{{ forgejo_ci_image_images }}"
   loop_control:
@@ -69,6 +70,10 @@
   ansible.builtin.set_fact:
     __forgejo_ci_image_bases_in_use: >-
       {{ __forgejo_ci_image_plan | selectattr("state", "equalto", "present") | map(attribute="from") | list }}
+
+- name: "Copy the images another CI guest already has"
+  ansible.builtin.include_tasks: "ci_image/copy.yml"
+  when: forgejo_ci_image_state == "present" and forgejo_ci_image_copy_from | length > 0
 
 - name: "Build or keep each present image"
   ansible.builtin.include_tasks: "ci_image/state/install.yml"

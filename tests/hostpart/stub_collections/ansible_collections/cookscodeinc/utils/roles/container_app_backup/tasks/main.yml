@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Stand-in for cookscodeinc.utils.container_app_backup where that collection is not installed (the CI of this one): it
+# writes down the values it was given. The real helper runs in the same test files where the collection is there.
+- name: "Write down what the app's role passed"
+  ansible.builtin.copy:
+    content: "{{ __given | to_json }}"
+    dest: "{{ stub_folder }}/given.json"
+    mode: "0600"
+  vars:
+    __given: >-
+      {{ dict(q('ansible.builtin.varnames', '^container_app_backup_')
+              | zip(q('ansible.builtin.vars', *q('ansible.builtin.varnames', '^container_app_backup_')))) }}

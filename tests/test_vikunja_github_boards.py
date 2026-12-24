@@ -199,7 +199,7 @@ def test_export_needs_the_board_inbox_and_a_token(
 
 
 def test_the_program_runs_on_the_owners_python_3_10() -> None:
-    # The owner's /usr/bin/python3 on server1 is 3.10 (first export, 2026-12-10): no datetime.UTC.
+    # The owner's /usr/bin/python3 on the Forgejo host is 3.10 (first export, 2026-12-10): no datetime.UTC.
     text = PROGRAM.read_text(encoding="utf-8")
     assert "import UTC" not in text and "datetime.UTC" not in text
     ast.parse(text, feature_version=(3, 10))
