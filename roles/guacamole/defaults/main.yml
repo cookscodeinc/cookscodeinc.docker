@@ -16,5 +16,80 @@ guacamole_db_name: "guacamole_db"
 guacamole_db_user: "guacamole_user"
 guacamole_db_password: ""
 guacamole_port: 8080
+# Password of Guacamole's administrator "guacadmin", at least 16 characters; keep it in the Vault. The role sets it in
+# place of the standard one. Needed as soon as guacamole_bind_ip, or guacamole_proxy_bind_ip with the proxy on, is not a
+# loopback address. Empty: change the standard password yourself at the first login.
+guacamole_admin_password: ""
+# teardown keeps <base_dir>/recordings and <base_dir>/drive (user data) unless this is true.
+guacamole_teardown_remove_data: false
+
+# Login: "postgresql" (accounts in Guacamole's own database) or "ldap" (directory accounts; the database still
+# keeps connections and permissions). Optional LDAP keys, left empty to skip:
+#   config_base_dn        where connections are stored in the directory (guacConfigGroup entries)
+#   group_base_dn         where user groups are, so directory groups can carry permissions
+#   username_attribute    attribute holding the login name ("uid" for OpenLDAP, "sAMAccountName" for AD)
+#   group_name_attribute  attribute naming a group ("cn")
+#   search_bind_dn        account used to look users up when they are not all directly under user_base_dn
+# encryption_method: "ssl" (port 636), "starttls" (port 389) or "none" (plain LDAP on 389; only on a trusted
+# network, the password crosses it in clear text).
 guacamole_auth_type: "postgresql"
-guacamole_ldap: {"hostname": "", "user_base_dn": "", "port": 636, "encryption_method": "ssl"}
+guacamole_ldap:
+  hostname: ""
+  user_base_dn: ""
+  port: 636
+  encryption_method: "ssl"
+  config_base_dn: ""
+  group_base_dn: ""
+  username_attribute: ""
+  group_name_attribute: ""
+  search_bind_dn: ""
+# Password for guacamole_ldap.search_bind_dn; keep it in the Vault.
+guacamole_ldap_search_bind_password: ""
+# CA certificate (file on the host) that signed the directory's certificate, for ssl/starttls with a private CA.
+# The role adds it to a copy of the Java trust store (public CAs stay trusted). Empty: public CAs only.
+guacamole_ldap_ca_certificate_file: ""
+
+# Duo two-factor login after the first login (any guacamole_auth_type). From a Duo "Web SDK" application:
+# api_hostname (api-XXXXXXXX.duosecurity.com), client_id, and redirect_uri = the exact URL users open
+# Guacamole at. auth_timeout is in minutes. bypass_hosts / enforce_hosts are lists of addresses or subnets that
+# skip / must use Duo (enforce wins when both are set).
+guacamole_duo_enabled: false
+guacamole_duo:
+  api_hostname: ""
+  client_id: ""
+  redirect_uri: ""
+  auth_timeout: 5
+  bypass_hosts: []
+  enforce_hosts: []
+# Duo client secret; keep it in the Vault.
+guacamole_duo_client_secret: ""
+
+# File transfer: a shared folder guacd offers to connections that set the drive path to /drive
+# (<base_dir>/drive on the host).
+guacamole_drive_enabled: false
+# Session recordings: guacd writes them to <base_dir>/recordings and the web application plays them back from
+# the connection history. Set a connection's recording path to ${HISTORY_PATH}/${HISTORY_UUID}.
+guacamole_recording_enabled: false
+
+# Container log rotation for every service.
+guacamole_log_max_size: "10m"
+guacamole_log_max_file: 5
+
+# Bundled nginx in front of Guacamole with HTTPS (off: use a central reverse proxy). With
+# guacamole_proxy_certificate_file and guacamole_proxy_key_file (files on the host, e.g. a purchased certificate)
+# nginx uses that certificate; left empty, the role makes a self-signed one valid for
+# guacamole_proxy_self_signed_days and renews it before it runs out.
+guacamole_proxy_enabled: false
+guacamole_proxy_image: "nginx:1.28-alpine"
+guacamole_proxy_bind_ip: "127.0.0.1"
+guacamole_proxy_port: 443
+guacamole_proxy_server_name: "localhost"
+# Largest request that the proxy lets through, which limits the size of a file that is uploaded in the browser. An nginx
+# size: "500m", "1g", or "0" for no limit.
+guacamole_proxy_client_max_body_size: "1g"
+guacamole_proxy_certificate_file: ""
+guacamole_proxy_key_file: ""
+guacamole_proxy_self_signed_days: 365
+# The self-signed certificate is remade when it expires within this many days, or when
+# guacamole_proxy_server_name changes. 0 never remakes it.
+guacamole_proxy_self_signed_renew_days: 30

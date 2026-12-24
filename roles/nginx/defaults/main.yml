@@ -41,6 +41,20 @@ nginx_tls_bootstrap_self_signed: true
 nginx_tls_bootstrap_days: 365
 nginx_tls_bootstrap_subject_alt_names: []
 
+# Entry point tasks_from: self_signed_certificate, for a role that needs a self-signed pair of its own. It makes
+# the key and the certificate that are missing. The key is what "openssl genpkey" takes: algorithm and one option
+# (for an elliptic curve key: "EC" and "ec_paramgen_curve:P-256"); this role's bootstrap key uses the same two.
+# nginx_self_signed_renew_days above 0 also remakes a certificate that ends within that many days or that carries
+# other names; 0 never replaces an existing one.
+nginx_self_signed_key_file: ""
+nginx_self_signed_certificate_file: ""
+nginx_self_signed_key_algorithm: "RSA"
+nginx_self_signed_key_option: "rsa_keygen_bits:3072"
+nginx_self_signed_common_name: "localhost"
+nginx_self_signed_days: 365
+nginx_self_signed_subject_alt_names: []
+nginx_self_signed_renew_days: 0
+
 # ---------------------------------------------------------------------------
 # Reverse Proxy Routing
 # ---------------------------------------------------------------------------

@@ -35,6 +35,15 @@ inform forwarding are enabled by default.**
 | `nginx_tls_bootstrap_self_signed` | `bool` | Generate a bootstrap self-signed certificate when absent. | `true` |
 | `nginx_tls_bootstrap_days` | `int` | Validity in days for newly generated bootstrap certificates. | `365` |
 | `nginx_tls_bootstrap_subject_alt_names` | `list[str]` | Optional DNS: and IP: entries for a new bootstrap certificate. | `[]` |
+| **Entry point `self_signed_certificate`** | | | |
+| `nginx_self_signed_key_file` | `path` | Absolute path of the private key the self_signed_certificate entry point makes. | `""` |
+| `nginx_self_signed_certificate_file` | `path` | Absolute path of the certificate that entry point makes. | `""` |
+| `nginx_self_signed_key_algorithm` | `str` | Key algorithm for openssl genpkey, e.g. RSA or EC. | `RSA` |
+| `nginx_self_signed_key_option` | `str` | Key size or curve for openssl genpkey, e.g. ec_paramgen_curve:P-256. | `rsa_keygen_bits:3072` |
+| `nginx_self_signed_common_name` | `str` | Name in the certificate. | `localhost` |
+| `nginx_self_signed_days` | `int` | Validity of a new certificate, in days. | `365` |
+| `nginx_self_signed_subject_alt_names` | `list[str]` | Optional DNS: and IP: entries for a new certificate. | `[]` |
+| `nginx_self_signed_renew_days` | `int` | Remake a certificate that ends within this many days or has other names; 0 never replaces one. | `0` |
 | **Reverse Proxy Routing** | | | |
 | `nginx_proxy_sites` | `dict` | Mapping of explicitly enabled virtual hosts to upstream targets. | `{}` |
 | **Public Listener** | | | |
@@ -114,6 +123,28 @@ nginx_tls_bootstrap_self_signed: false
 Make the private key readable by root only. The Nginx container mounts the
 certificate directory read-only. Certificate renewal is not managed by this
 role. Restart/recreate the proxy after replacing certificate files.
+
+### A self-signed certificate for another role
+
+A role that ships its own small proxy does not need its own copy of the certificate tasks. It calls this role's entry
+point, which only makes the key and the certificate; nothing of this role is deployed:
+
+```yaml
+- name: "Make or renew the self-signed certificate"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.nginx"
+    tasks_from: "self_signed_certificate"
+  vars:
+    nginx_self_signed_key_file: "/opt/example/ssl/example.key"
+    nginx_self_signed_certificate_file: "/opt/example/ssl/example.crt"
+    nginx_self_signed_common_name: "app.example.com"
+    nginx_self_signed_subject_alt_names: ["DNS:app.example.com"]
+    nginx_self_signed_renew_days: 30
+```
+
+An existing key is never replaced. An existing certificate stays too, unless `nginx_self_signed_renew_days` is above
+0: then it is made again when it ends within that many days, carries another name, or does not have exactly the
+alternative names that are given. Browsers look only at the alternative names. The folder must exist.
 
 ## Configuring Proxy Routes
 

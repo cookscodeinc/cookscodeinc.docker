@@ -1,8 +1,75 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# The one place for the project's name: templates/compose.yml.j2 reads it too. Docker labels every container and volume
+# of the stack with it, and a removal finds them by it. Not a setting: tasks/main.yml refuses another one.
+guacamole_compose_project: "cookscodeinc-guacamole"
 guacamole_directory:
   base: "{{ guacamole_base_dir | default('/opt/guacamole') }}"
+  drive: "{{ guacamole_base_dir | default('/opt/guacamole') }}/drive"
+  recordings: "{{ guacamole_base_dir | default('/opt/guacamole') }}/recordings"
+  nginx: "{{ guacamole_base_dir | default('/opt/guacamole') }}/nginx"
+  ssl: "{{ guacamole_base_dir | default('/opt/guacamole') }}/ssl"
+  trust: "{{ guacamole_base_dir | default('/opt/guacamole') }}/trust"
 guacamole_file:
   compose: "{{ guacamole_directory.base }}/compose.yml"
   marker: "{{ guacamole_directory.base }}/.cookscodeinc-managed"
+  admin_password_set: "{{ guacamole_directory.base }}/admin-password-set"
+  nginx_site: "{{ guacamole_directory.nginx }}/guacamole.conf"
+  # The pair that the role makes has names of its own, so the role never takes somebody else's pair for it.
+  self_signed_certificate: "{{ guacamole_directory.ssl }}/guacamole-self-signed.crt"
+  self_signed_key: "{{ guacamole_directory.ssl }}/guacamole-self-signed.key"
+  supplied_certificate: "{{ guacamole_directory.ssl }}/guacamole.crt"
+  supplied_key: "{{ guacamole_directory.ssl }}/guacamole.key"
+  ldap_ca: "{{ guacamole_directory.trust }}/ldap-ca.pem"
+  truststore: "{{ guacamole_directory.trust }}/cacerts"
+  truststore_image: "{{ guacamole_directory.trust }}/image-id"
+# The images that tasks/configure/02_options.yml reads something from: the user that guacd runs as (both folders that it
+# writes), and the user of the web application (recordings) or its Java trust store (a private CA).
+guacamole_images_to_read: >-
+  {{ ([guacamole_guacd_image ~ ':' ~ guacamole_docker_tag]
+      if guacamole_drive_enabled | bool or guacamole_recording_enabled | bool else [])
+     + ([guacamole_docker_image ~ ':' ~ guacamole_docker_tag]
+        if guacamole_recording_enabled | bool or guacamole_ldap_ca_certificate_file | length > 0 else []) }}
+# The settings with an address where other machines reach Guacamole, which is any but a loopback address.
+guacamole_loopback_address: "^(127[.][0-9.]+|::1|\\[::1\\])$"
+guacamole_open_settings: >-
+  {{ ([] if guacamole_bind_ip is match(guacamole_loopback_address) else ['guacamole_bind_ip'])
+     + ([] if not guacamole_proxy_enabled | bool or guacamole_proxy_bind_ip is match(guacamole_loopback_address)
+        else ['guacamole_proxy_bind_ip']) }}
+# Where this host itself reaches the web application.
+guacamole_url: >-
+  http://{{ '127.0.0.1' if guacamole_closed or guacamole_bind_ip in ['', '0.0.0.0'] else
+            '[::1]' if guacamole_bind_ip in ['::', '[::]'] else guacamole_bind_ip }}:{{ guacamole_port }}/guacamole
+# A new database volume has a new time.
+guacamole_database_made_command:
+  - "docker"
+  - "volume"
+  - "inspect"
+  - "--format"
+  - "{{ '{{' }}.CreatedAt{{ '}}' }}"
+  - "{{ guacamole_compose_project }}_database"
+# The folders of the bundled proxy, and every file that the role itself makes for it. When the proxy is switched off,
+# these files go, and a folder that is empty then. The copy of a supplied pair is not one of them.
+guacamole_proxy_directories:
+  - "{{ guacamole_directory.nginx }}"
+  - "{{ guacamole_directory.ssl }}"
+guacamole_proxy_files:
+  - "{{ guacamole_file.nginx_site }}"
+  - "{{ guacamole_file.self_signed_certificate }}"
+  - "{{ guacamole_file.self_signed_key }}"
+# The names and addresses that the role's own certificate is valid for. guacamole_proxy_server_name may hold several,
+# as nginx's server_name does. What is no name of a machine there ("_", a regular expression) gets no entry.
+guacamole_proxy_server_names: "{{ guacamole_proxy_server_name.split() | unique }}"
+guacamole_proxy_address_pattern: "^([0-9]{1,3}([.][0-9]{1,3}){3}|[[]?[0-9A-Fa-f.]*:[0-9A-Fa-f:.]+[]]?)$"
+guacamole_proxy_subject_alt_names: >-
+  {{ (guacamole_proxy_server_names | select('match', guacamole_proxy_address_pattern)
+      | map('regex_replace', '[][]', '') | map('regex_replace', '^', 'IP:') | list)
+     + (guacamole_proxy_server_names | reject('match', guacamole_proxy_address_pattern)
+        | select('match', '^([*][.])?[A-Za-z0-9][A-Za-z0-9._-]*$') | map('regex_replace', '^', 'DNS:') | list) }}
+# The pair that the bundled proxy uses: the supplied one, or the role's own.
+guacamole_proxy_certificate: >-
+  {{ guacamole_file.supplied_certificate if guacamole_proxy_certificate_file | length > 0
+     else guacamole_file.self_signed_certificate }}
+guacamole_proxy_key: >-
+  {{ guacamole_file.supplied_key if guacamole_proxy_key_file | length > 0 else guacamole_file.self_signed_key }}
