@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# What the caller passes, as a docker call that the tests read. The words that keep the container from the network are the
+# real helper's own, and tested there.
+- name: "Call docker with what was passed"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['docker', 'run', '--user=' ~ container_app_backup_run_user, '--volume=' ~ container_app_backup_run_volume]
+         + (container_app_backup_run_environment | default({}) | dictsort | map('join', '=')
+            | map('regex_replace', '^', '--env=') | list)
+         + (['--interactive'] if container_app_backup_run_stdin | default('') | length > 0 else [])
+         + ['--entrypoint=' ~ (container_app_backup_run_command | first), container_app_backup_run_image]
+         + container_app_backup_run_command[1:] }}
+    stdin: "{{ container_app_backup_run_stdin | default('') }}"
+  changed_when: false

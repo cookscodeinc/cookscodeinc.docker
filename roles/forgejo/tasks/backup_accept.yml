@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Prove the backup after tasks_from: backup (docs/backup.md, "The proof"). The shared helper makes a backup now,
+# restores it into a stand-in folder, compares every file, runs Forgejo's own proof (backup/proof.yml) and removes the
+# stand-in in every case. At the end it says when the nightly runs before this one were failing.
+- name: Prove the daily backup of Forgejo
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.container_app_backup"
+    tasks_from: "prove_restore"
+  vars:
+    container_app_backup_app: "{{ __forgejo_backup.app }}"
+    container_app_backup_unit: "{{ __forgejo_backup.unit }}"
+    container_app_backup_dir: "{{ forgejo_backup_dir }}"
+    container_app_backup_proof: "backup/proof.yml"

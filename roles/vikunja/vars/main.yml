@@ -53,3 +53,27 @@ vikunja_url: >-
 __vikunja_service_read_only_groups: >-
   {{ ('^(' ~ (vikunja_service_token_read_group_prefixes | join('|')) ~ ')(_|$)')
   if vikunja_service_token_read_group_prefixes | length > 0 else '^$' }}
+
+# backup and backup_accept entry points: what the shared helper needs to know about Vikunja. The files and database
+# folders are inside the deployment folder; one that a site moved out of it is backed up as a folder of its own.
+__vikunja_backup_files_moved: "{{ not vikunja_directory.files.startswith(vikunja_directory.base ~ '/') }}"
+__vikunja_backup_db_moved: "{{ not vikunja_directory.db.startswith(vikunja_directory.base ~ '/') }}"
+__vikunja_backup:
+  app: "Vikunja"
+  # The units, and the folders in /opt, /etc and /var/lib.
+  unit: "cookscodeinc-vikunja-backup"
+  sources: >-
+    {{ [{'name': 'deployment', 'path': vikunja_directory.base}]
+       + ([{'name': 'files', 'path': vikunja_directory.files}] if __vikunja_backup_files_moved | bool else [])
+       + ([{'name': 'db', 'path': vikunja_directory.db}] if __vikunja_backup_db_moved | bool else []) }}
+  # Where the attached files are in a backup.
+  files: >-
+    {{ 'files' if __vikunja_backup_files_moved | bool
+       else 'deployment' ~ vikunja_directory.files[vikunja_directory.base | length:] }}
+  database:
+    source: "{{ 'db' if __vikunja_backup_db_moved | bool else 'deployment' }}"
+    paths:
+      - >-
+        {{ 'vikunja.db' if __vikunja_backup_db_moved | bool
+           else vikunja_directory.db[(vikunja_directory.base | length + 1):] ~ '/vikunja.db' }}
+    table: "tasks"
