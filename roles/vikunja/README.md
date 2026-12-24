@@ -215,7 +215,8 @@ it prints a line for each, and `backup_accept` fails until it is settled: put th
 image that runs now open the restored database in a container without network, and requires every attached file the
 database names. When one is missing, the message says whether the live boards lack it too: then it was lost before the
 backup. It does not prove that Vikunja serves the restored boards in a browser. At the end it fails when the last run
-before it had failed or was more than 36 hours ago.
+before it had failed or was more than 36 hours ago: the new backup is good, but the nightly ones were not being made. Run
+it once more when you know why: the second one passes.
 
 | Variable | Type | Description / Choices | Default |
 | :--- | :--- | :--- | :--- |
@@ -231,8 +232,10 @@ before it had failed or was more than 36 hours ago.
 **How to see that it worked:** `systemctl list-timers cookscodeinc-vikunja-backup.timer` shows the next and the last run,
 and `sudo python3 -I /opt/cookscodeinc-vikunja-backup/backup.py status /etc/cookscodeinc-vikunja-backup/config.json`
 begins with how old the newest finished backup is in hours (more than about 25 means that a night is missing) and whether
-the last run failed. `journalctl -u cookscodeinc-vikunja-backup` says why one failed. **Nobody is told by itself when the
-backups stop being made:** look there from time to time, or run `backup_accept`, which fails then.
+the last run failed. `null` in the first means that no finished backup is in the folder: none was made yet, or the backup
+disk is not mounted. `last_run_failed` can still be `false` then, because it is about the last run and not about the disk.
+`journalctl -u cookscodeinc-vikunja-backup` says why one failed. **Nobody is told by itself when the backups stop being
+made:** look there from time to time, or run `backup_accept`, which fails then.
 
 ## How to restore
 

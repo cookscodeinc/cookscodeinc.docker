@@ -73,9 +73,11 @@ $ journalctl -u cookscodeinc-forgejo-backup                   # why a run failed
 ```
 
 `status` begins with how old the newest finished backup is in hours (`newest_backup_hours_old`: more than about 25 means
-that a night is missing) and whether the last run failed (`last_run_failed`). **Nobody is told by itself when the
-backups stop being made:** look here from time to time, or run `backup_accept`, which fails then. Each run of the
-`backup` entry point also says when the next backup runs.
+that a night is missing) and whether the last run failed (`last_run_failed`). `null` in the first means that no finished
+backup is in the folder: none was made yet, or the backup disk is not mounted. `last_run_failed` can still be `false`
+then, because it is about the last run and not about the disk. **Nobody is told by itself when the backups stop being
+made:** look here from time to time, or run `backup_accept`, which fails then. Each run of the `backup` entry point also
+says when the next backup runs.
 
 ## The proof (`backup_accept`)
 
@@ -91,7 +93,7 @@ the backups and compares every file by checksum. Then the Forgejo image that run
 
 The stand-in is removed in every case. It needs as much room on the backup disk as the data itself, for that time. At
 the end it fails when the last run before it had failed or was more than 36 hours ago: the new backup is good, but the
-nightly ones were not being made.
+nightly ones were not being made. Run it once more when you know why: the second one passes.
 
 **What it does not prove:** that a missing wiki is noticed (the database does not name wikis), avatars and Actions logs
 (compared with the backup, but not with the database), and that Forgejo serves the restored data in a browser. Restore
