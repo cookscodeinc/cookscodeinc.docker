@@ -35,14 +35,21 @@ empty and `guacamole_bind_ip` (or `guacamole_proxy_bind_ip` with the bundled pro
 stops before it changes anything and says what to set. Behind a central reverse proxy Guacamole listens on loopback, so
 the role cannot see that others reach it: set the password there too.
 
-After every start of the stack the role signs in on this host, through Guacamole's own interface:
+After every start of the stack the role signs in on this host, through Guacamole's own interface. It tries the standard
+password only when the account in Guacamole's database does not accept `guacamole_admin_password` (a `guacadmin` in your
+directory is another account):
 
-| The standard password | `guacamole_admin_password` | What the run does |
+| `guacamole_admin_password` | The standard password | What the run does |
 | :--- | :--- | :--- |
-| works | | sets `guacamole_admin_password` and signs in with it |
-| is refused | works | nothing |
-| is refused | is refused, or cannot be checked because Duo does not answer | nothing; it says so and goes on |
-| neither works nor is refused, or cannot be changed | | stops, with the answers in the message |
+| works | not tried | nothing |
+| is not accepted | works | sets `guacamole_admin_password` and signs in with it |
+| is refused, or cannot be checked because Duo does not answer | is refused | nothing; it says so and goes on |
+| is not accepted | neither works nor is refused, or cannot be changed | stops, with the answers in the message |
+
+The official image has a guard of its own against guessed passwords: after five refused sign-ins from one address it
+answers every sign-in from there with HTTP 429 for five minutes. An ordinary run, which finds `guacamole_admin_password`
+in place, makes no refused sign-in; when others have set off the guard for this host's address, the run says that it could
+not check the password, goes on with a database that the role has looked at before, and stops with any other.
 
 Where other machines are to reach Guacamole, or Duo is on, the role starts a new database closed first, and also an
 installed one that it has not looked at yet: on `127.0.0.1` only, without the bundled proxy and without Duo, which would
