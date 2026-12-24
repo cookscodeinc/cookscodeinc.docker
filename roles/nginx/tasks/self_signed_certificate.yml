@@ -71,6 +71,49 @@
       check_mode: false
       when: nginx_self_signed_stat.stat.exists
 
+    # Both lists of names are written by openssl itself (an IPv6 address gets another spelling there), so they can be
+    # compared. The second command only prints a certificate; it writes no file.
+    - name: Read the certificate's alternative names
+      ansible.builtin.command:
+        argv:
+          - "openssl"
+          - "x509"
+          - "-in"
+          - "{{ nginx_self_signed_certificate_file }}"
+          - "-noout"
+          - "-ext"
+          - "subjectAltName"
+      register: nginx_self_signed_names
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when:
+        - nginx_self_signed_stat.stat.exists
+        - nginx_self_signed_subject_alt_names | length > 0
+
+    - name: Read how openssl writes the alternative names that are asked for
+      ansible.builtin.command:
+        argv:
+          - "openssl"
+          - "req"
+          - "-new"
+          - "-x509"
+          - "-key"
+          - "{{ nginx_self_signed_key_file }}"
+          - "-subj"
+          - "/CN=names"
+          - "-addext"
+          - "subjectAltName={{ nginx_self_signed_subject_alt_names | join(',') }}"
+          - "-noout"
+          - "-text"
+      register: nginx_self_signed_names_wanted
+      changed_when: false
+      failed_when: nginx_self_signed_names_wanted.rc != 0 and not ansible_check_mode
+      check_mode: false
+      when:
+        - nginx_self_signed_stat.stat.exists
+        - nginx_self_signed_subject_alt_names | length > 0
+
 - name: Generate the certificate when there is none or a renewal is due
   ansible.builtin.command:
     argv: "{{ nginx_self_signed_command + nginx_self_signed_subject_alt_name_args }}"
@@ -92,9 +135,14 @@
     nginx_self_signed_subject_alt_name_args: >-
       {{ ['-addext', 'subjectAltName=' ~ (nginx_self_signed_subject_alt_names | join(','))]
          if nginx_self_signed_subject_alt_names | length > 0 else [] }}
+    nginx_self_signed_names_pattern: "(?<=Subject Alternative Name:)\\s+.+"
   when: >-
     nginx_self_signed_renew_days | int == 0
     or not nginx_self_signed_stat.stat.exists
     or nginx_self_signed_expiry.rc | default(1) != 0
     or (nginx_self_signed_subject.stdout | default('') | trim) != 'subject=CN=' ~ nginx_self_signed_common_name
+    or (nginx_self_signed_names.stdout | default('') | regex_search(nginx_self_signed_names_pattern)
+        | default('', true) | trim)
+       != (nginx_self_signed_names_wanted.stdout | default('') | regex_search(nginx_self_signed_names_pattern)
+           | default('', true) | trim)
   become: true

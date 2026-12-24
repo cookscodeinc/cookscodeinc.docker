@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import ssl as tls
 import subprocess
 import sys
 from datetime import date
@@ -130,8 +131,9 @@ def bench(tmp_path: Path) -> Bench:
 
 
 def openssl_calls(done: list[Any]) -> list[str]:
-    """The openssl sub-commands that ran, in order."""
-    return [args[0] for name, args in done if name == "openssl"]
+    """The openssl sub-commands that ran, in order. "req -noout" only prints, "req" writes a certificate."""
+    calls = [args for name, args in done if name == "openssl"]
+    return ["req -noout" if args[0] == "req" and "-noout" in args else args[0] for args in calls]
 
 
 def describe(folder: Path, name: str) -> dict[str, Any]:
@@ -152,6 +154,29 @@ def describe(folder: Path, name: str) -> dict[str, Any]:
         "days": (end - start).days,
         "match": openssl("x509", "-in", cert, "-noout", "-pubkey") == openssl("pkey", "-in", key, "-pubout"),
     }
+
+
+def accepts(folder: Path, name: str, host: str) -> bool:
+    """Whether a client that trusts this certificate accepts it for a name or an address: a real TLS handshake in
+    memory. As a browser does, this client looks at the alternative names only."""
+    cert, key = str(folder / f"{name}.crt"), str(folder / f"{name}.key")
+    server_side = tls.SSLContext(tls.PROTOCOL_TLS_SERVER)
+    server_side.load_cert_chain(cert, key)
+    to_server, to_client = tls.MemoryBIO(), tls.MemoryBIO()
+    client_side = tls.create_default_context(cafile=cert)
+    client_side.hostname_checks_common_name = False
+    client = client_side.wrap_bio(to_client, to_server, server_hostname=host)
+    server = server_side.wrap_bio(to_server, to_client, server_side=True)
+    for _ in range(4):
+        for side in (client, server):
+            try:
+                side.do_handshake()
+            except tls.SSLWantReadError:
+                pass
+            except tls.SSLCertVerificationError as error:
+                assert "match" in str(error) or "not valid for" in str(error), error
+                return False
+    return client.version() is not None
 
 
 def folder(path: str, mode: str) -> list[Any]:
@@ -237,6 +262,7 @@ def test_entry_point_needs_both_paths(bench: Bench) -> None:
 
 
 PROXY = {"guacamole_proxy_enabled": True, "guacamole_proxy_server_name": "guacamole.example.com"}
+LOOK = ["x509", "x509", "x509", "req -noout"]  # the days, the name, the alternative names and those that are wanted
 
 
 def test_guacamole_makes_and_renews_its_certificate_through_the_entry_point(bench: Bench) -> None:
@@ -246,24 +272,110 @@ def test_guacamole_makes_and_renews_its_certificate_through_the_entry_point(benc
     assert openssl_calls(done) == ["genpkey", "req"]
     assert bench.output.count("Stand-in docker_ce ran") == 1  # both roles depend on it
     assert not (bench.opt / "nginx").exists()  # nothing of the nginx role itself is deployed
-    expected = {"key": "256 EC", "subject": "subject=CN=guacamole.example.com", "names": "", "days": 365, "match": True}
-    assert describe(ssl, "guacamole-self-signed") == expected
+    assert describe(ssl, "guacamole-self-signed") == {
+        "key": "256 EC",
+        "subject": "subject=CN=guacamole.example.com",
+        "names": "DNS:guacamole.example.com",
+        "days": 365,
+        "match": True,
+    }
+    assert accepts(ssl, "guacamole-self-signed", "guacamole.example.com")
+    assert not accepts(ssl, "guacamole-self-signed", "desk.example.com")
     key_file = {"path": "/opt/guacamole/ssl/guacamole-self-signed.key", "state": "file"}
     assert ["file", {**key_file, "owner": "root", "group": "root", "mode": "0600"}] in done
     key, certificate = ((ssl / f"guacamole-self-signed.{kind}").read_bytes() for kind in ("key", "crt"))
 
-    assert openssl_calls(bench.run("guacamole", "configure/02_options", **PROXY)) == ["x509", "x509"]
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **PROXY)) == LOOK
     assert (ssl / "guacamole-self-signed.crt").read_bytes() == certificate
 
     renamed = {**PROXY, "guacamole_proxy_server_name": "desk.example.com", "guacamole_proxy_self_signed_days": 10}
-    assert openssl_calls(bench.run("guacamole", "configure/02_options", **renamed)) == ["x509", "x509", "req"]
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **renamed)) == [*LOOK, "req"]
     made = describe(ssl, "guacamole-self-signed")
     assert (made["subject"], made["days"], made["match"]) == ("subject=CN=desk.example.com", 10, True)
+    assert made["names"] == "DNS:desk.example.com"
 
     renamed["guacamole_proxy_self_signed_days"] = 365  # the 10 days left are fewer than the 30 of the setting
-    assert openssl_calls(bench.run("guacamole", "configure/02_options", **renamed)) == ["x509", "x509", "req"]
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **renamed)) == [*LOOK, "req"]
     assert describe(ssl, "guacamole-self-signed")["days"] == 365
     assert (ssl / "guacamole-self-signed.key").read_bytes() == key
+
+
+def without_names(ssl: Path, name: str) -> None:
+    """The certificate as an earlier version of the role made it: the name is the common name and nothing else."""
+    pair = ["-key", f"{ssl}/guacamole-self-signed.key", "-out", f"{ssl}/guacamole-self-signed.crt"]
+    make = ["openssl", "req", "-new", "-x509", *pair, "-days", "365", "-subj", f"/CN={name}"]
+    subprocess.run(make, check=True, capture_output=True)
+
+
+def test_an_address_that_openssl_refuses_stops_the_run(bench: Bench) -> None:
+    """Otherwise a certificate without alternative names would stay for ever, and nothing would say so."""
+    ssl = bench.opt / "guacamole/ssl"
+    bench.run("guacamole", "configure/02_options", **PROXY)
+    without_names(ssl, "999.0.2.7")
+    before = (ssl / "guacamole-self-signed.crt").read_bytes()
+    bench.run("guacamole", "configure/02_options", fails=True, **{**PROXY, "guacamole_proxy_server_name": "999.0.2.7"})
+    assert "999.0.2.7" in bench.output
+    assert (ssl / "guacamole-self-signed.crt").read_bytes() == before
+
+
+def test_a_certificate_without_alternative_names_is_replaced_once(bench: Bench) -> None:
+    """An earlier version of the role wrote the name only as the common name, and no browser accepts that. The next run
+    makes the certificate new with the same key; the run after it leaves it alone. With a renewal of 0 it stays."""
+    ssl = bench.opt / "guacamole/ssl"
+    bench.run("guacamole", "configure/02_options", **PROXY)
+    key, certificate = (ssl / f"guacamole-self-signed.{kind}" for kind in ("key", "crt"))
+    same_key = key.read_bytes()
+    without_names(ssl, "guacamole.example.com")
+    assert describe(ssl, "guacamole-self-signed")["names"] == ""
+    assert not accepts(ssl, "guacamole-self-signed", "guacamole.example.com")
+    old = certificate.read_bytes()
+
+    never = bench.run("guacamole", "configure/02_options", **PROXY, guacamole_proxy_self_signed_renew_days=0)
+    assert (openssl_calls(never), certificate.read_bytes()) == ([], old)
+
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **PROXY)) == [*LOOK, "req"]
+    assert accepts(ssl, "guacamole-self-signed", "guacamole.example.com")
+    assert key.read_bytes() == same_key
+    new = certificate.read_bytes()
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **PROXY)) == LOOK
+    assert certificate.read_bytes() == new
+
+
+def test_the_certificate_is_valid_for_every_name_and_address_of_the_setting(bench: Bench) -> None:
+    """guacamole_proxy_server_name goes into nginx's server_name, which takes several names. An address is an address in
+    the certificate, not a name. A repeat changes nothing, also for IPv6, which openssl spells in its own way."""
+    ssl = bench.opt / "guacamole/ssl"
+    names = "guacamole.example.com desk desk 192.0.2.7 [2001:db8::7] *.apps.example.com _ ~^www[.]example"
+    several = {**PROXY, "guacamole_proxy_server_name": names}
+    bench.run("guacamole", "configure/02_options", **several)
+    made = describe(ssl, "guacamole-self-signed")
+    assert made["subject"] == "subject=CN=guacamole.example.com"
+    assert made["names"] == (
+        "IP Address:192.0.2.7, IP Address:2001:DB8:0:0:0:0:0:7, "
+        "DNS:guacamole.example.com, DNS:desk, DNS:*.apps.example.com"
+    )
+    for host in ("guacamole.example.com", "desk", "192.0.2.7", "2001:db8::7", "one.apps.example.com"):
+        assert accepts(ssl, "guacamole-self-signed", host), host
+    for host in ("other.example.com", "192.0.2.8", "2001:db8::8"):
+        assert not accepts(ssl, "guacamole-self-signed", host), host
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **several)) == LOOK
+
+    fewer = {**PROXY, "guacamole_proxy_server_name": "guacamole.example.com 192.0.2.7"}  # the first name is the same
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **fewer)) == [*LOOK, "req"]
+    assert not accepts(ssl, "guacamole-self-signed", "desk")
+
+    address = {**PROXY, "guacamole_proxy_server_name": "192.0.2.7"}
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **address)) == [*LOOK, "req"]
+    assert describe(ssl, "guacamole-self-signed")["names"] == "IP Address:192.0.2.7"
+
+
+def test_a_server_name_that_is_no_name_still_gives_a_certificate(bench: Bench) -> None:
+    """nginx's "_" answers for every name; there is nothing to write into the certificate, as before."""
+    anything = {**PROXY, "guacamole_proxy_server_name": "_"}
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **anything)) == ["genpkey", "req"]
+    made = describe(bench.opt / "guacamole/ssl", "guacamole-self-signed")
+    assert (made["subject"], made["names"]) == ("subject=CN=_", "")
+    assert openssl_calls(bench.run("guacamole", "configure/02_options", **anything)) == ["x509", "x509"]
 
 
 def test_guacamole_uses_a_supplied_certificate_and_makes_none(bench: Bench) -> None:

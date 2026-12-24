@@ -43,7 +43,7 @@ inform forwarding are enabled by default.**
 | `nginx_self_signed_common_name` | `str` | Name in the certificate. | `localhost` |
 | `nginx_self_signed_days` | `int` | Validity of a new certificate, in days. | `365` |
 | `nginx_self_signed_subject_alt_names` | `list[str]` | Optional DNS: and IP: entries for a new certificate. | `[]` |
-| `nginx_self_signed_renew_days` | `int` | Remake a certificate that ends within this many days or has another name; 0 never replaces one. | `0` |
+| `nginx_self_signed_renew_days` | `int` | Remake a certificate that ends within this many days or has other names; 0 never replaces one. | `0` |
 | **Reverse Proxy Routing** | | | |
 | `nginx_proxy_sites` | `dict` | Mapping of explicitly enabled virtual hosts to upstream targets. | `{}` |
 | **Public Listener** | | | |
@@ -118,11 +118,13 @@ point, which only makes the key and the certificate; nothing of this role is dep
     nginx_self_signed_key_file: "/opt/example/ssl/example.key"
     nginx_self_signed_certificate_file: "/opt/example/ssl/example.crt"
     nginx_self_signed_common_name: "app.example.com"
+    nginx_self_signed_subject_alt_names: ["DNS:app.example.com"]
     nginx_self_signed_renew_days: 30
 ```
 
 An existing key is never replaced. An existing certificate stays too, unless `nginx_self_signed_renew_days` is above
-0: then it is made again when it ends within that many days or carries another name. The folder must exist.
+0: then it is made again when it ends within that many days, carries another name, or does not have exactly the
+alternative names that are given. Browsers look only at the alternative names. The folder must exist.
 
 ## Configuring Proxy Routes
 

@@ -58,6 +58,15 @@ guacamole_proxy_files:
   - "{{ guacamole_file.nginx_site }}"
   - "{{ guacamole_file.self_signed_certificate }}"
   - "{{ guacamole_file.self_signed_key }}"
+# The names and addresses that the role's own certificate is valid for. guacamole_proxy_server_name may hold several,
+# as nginx's server_name does. What is no name of a machine there ("_", a regular expression) gets no entry.
+guacamole_proxy_server_names: "{{ guacamole_proxy_server_name.split() | unique }}"
+guacamole_proxy_address_pattern: "^([0-9]{1,3}([.][0-9]{1,3}){3}|[[]?[0-9A-Fa-f.]*:[0-9A-Fa-f:.]+[]]?)$"
+guacamole_proxy_subject_alt_names: >-
+  {{ (guacamole_proxy_server_names | select('match', guacamole_proxy_address_pattern)
+      | map('regex_replace', '[][]', '') | map('regex_replace', '^', 'IP:') | list)
+     + (guacamole_proxy_server_names | reject('match', guacamole_proxy_address_pattern)
+        | select('match', '^([*][.])?[A-Za-z0-9][A-Za-z0-9._-]*$') | map('regex_replace', '^', 'DNS:') | list) }}
 # The pair that the bundled proxy uses: the supplied one, or the role's own.
 guacamole_proxy_certificate: >-
   {{ guacamole_file.supplied_certificate if guacamole_proxy_certificate_file | length > 0

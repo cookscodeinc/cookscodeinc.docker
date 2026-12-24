@@ -120,7 +120,7 @@
       no_log: true
 
     # Remade when it is missing, ends within guacamole_proxy_self_signed_renew_days, or guacamole_proxy_server_name
-    # changed; the stack is recreated on every run, so nginx picks it up.
+    # changed or is not among its alternative names; the stack is recreated on every run, so nginx picks it up.
     - name: Make or renew the self-signed certificate when none is supplied
       ansible.builtin.include_role:
         name: "cookscodeinc.docker.nginx"
@@ -130,9 +130,9 @@
         nginx_self_signed_certificate_file: "{{ guacamole_file.self_signed_certificate }}"
         nginx_self_signed_key_algorithm: "EC"
         nginx_self_signed_key_option: "ec_paramgen_curve:P-256"
-        nginx_self_signed_common_name: "{{ guacamole_proxy_server_name }}"
+        nginx_self_signed_common_name: "{{ guacamole_proxy_server_names[0] }}"
         nginx_self_signed_days: "{{ guacamole_proxy_self_signed_days }}"
-        nginx_self_signed_subject_alt_names: []
+        nginx_self_signed_subject_alt_names: "{{ guacamole_proxy_subject_alt_names }}"
         nginx_self_signed_renew_days: "{{ guacamole_proxy_self_signed_renew_days }}"
       when: guacamole_proxy_certificate_file | length == 0
 

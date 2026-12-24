@@ -4,11 +4,11 @@ minor_changes:
     guacamole - the common Guacamole setups are options of the role: LDAP with config and group base
     DNs, attributes, a search bind account and a private-CA trust store (encryption none allowed), Duo two-factor
     login (Guacamole 1.6 Universal Prompt settings), a bundled nginx with HTTPS using a purchased or self-signed
-    certificate (renewed before it expires and when the name changes) and an upload limit that is a setting
-    (guacamole_proxy_client_max_body_size), a shared file transfer folder, session recordings and container log
-    rotation. An existing stack changes in one point: every container now uses the json-file log driver with a size
-    limit (guacamole_log_max_size, guacamole_log_max_file), also where Docker itself is set to another log driver.
-    Everything else is off by default.
+    certificate (valid for every name and address in guacamole_proxy_server_name, renewed before it expires and when
+    the names change) and an upload limit that is a setting (guacamole_proxy_client_max_body_size), a shared file
+    transfer folder, session recordings and container log rotation. An existing stack changes in one point: every
+    container now uses the json-file log driver with a size limit (guacamole_log_max_size, guacamole_log_max_file),
+    also where Docker itself is set to another log driver. Everything else is off by default.
   - >-
     guacamole - the file transfer and recordings folders belong to the users that the images of guacd and the web
     application run as. The role reads both users from the images at every run, so other images need no setting, and a

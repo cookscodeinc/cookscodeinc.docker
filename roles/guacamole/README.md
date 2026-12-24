@@ -114,11 +114,13 @@ nginx listens on `guacamole_proxy_bind_ip:guacamole_proxy_port` and serves Guaca
 `guacamole_proxy_certificate_file` and `guacamole_proxy_key_file` (files already on the host, such as a purchased
 certificate with its chain) those are copied to `<base_dir>/ssl/guacamole.crt` and `<base_dir>/ssl/guacamole.key`.
 Otherwise the role makes a self-signed certificate for `guacamole_proxy_server_name`, in
-`<base_dir>/ssl/guacamole-self-signed.crt` and `<base_dir>/ssl/guacamole-self-signed.key`, and remakes it when it expires
-within `guacamole_proxy_self_signed_renew_days` or when `guacamole_proxy_server_name` changes. The web application also
-logs the real client address (`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need: nginx passes on the address that
-the connection comes from, and never one that the visitor's own request names. Leave the proxy off when a central
-reverse proxy fronts Guacamole.
+`<base_dir>/ssl/guacamole-self-signed.crt` and `<base_dir>/ssl/guacamole-self-signed.key`, and remakes it when it
+expires within `guacamole_proxy_self_signed_renew_days` or when `guacamole_proxy_server_name` changes. That setting may
+hold several names and addresses with spaces between them; the certificate is valid for each of them (they are its
+alternative names, the only place where browsers look), and a certificate without them is remade at the next run. The
+web application also logs the real client address (`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need: nginx passes
+on the address that the connection comes from, and never one that the visitor's own request names. Leave the proxy off
+when a central reverse proxy fronts Guacamole.
 
 `guacamole_proxy_client_max_body_size` limits the size of one file that somebody uploads into a session in the browser.
 
@@ -253,7 +255,8 @@ before changing image tags or running teardown.
   recordings, log rotation, the LDAP CA trust store) and checks the environment, mounts and ports, and that the
   role's tasks validate the settings each setup needs.
 - `tests/test_nginx_self_signed_certificate.py` runs the proxy's certificate tasks with real Ansible and real
-  `openssl` in a scratch folder: first certificate, repeat, renewal, a new name, a supplied certificate.
+  `openssl` in a scratch folder: first certificate, repeat, renewal, new names, one without alternative
+  names, a supplied certificate; a TLS client checks the names.
 - `tests/test_guacamole_lifecycle.py` runs the whole role with real Ansible in a scratch folder, with a stand-in that
   keeps Docker's containers and volumes as a list: every line of the proxy's nginx site, the proxy switched off beside
   files the role did not make, `absent` and `teardown`, also without the Compose file and with something that Docker

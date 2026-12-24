@@ -197,7 +197,7 @@ argument_specs:
         required: false
         default: 0
         description:
-          - "Remake a certificate that ends within this many days or has another name; 0 never replaces one."
+          - "Remake a certificate that ends within this many days or has other names; 0 never replaces one."
       # ---------------------------------------------------------------------
       # Reverse Proxy Routing
       # ---------------------------------------------------------------------
