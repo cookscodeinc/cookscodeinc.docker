@@ -70,6 +70,21 @@ nginx_proxy_sites: {}
 nginx_unifi_inform_enabled: false
 nginx_unifi_inform_upstream_host: "unifi-network"
 nginx_unifi_inform_upstream_port: 8080
+# Host port on which the devices reach /inform. Another number than nginx_http_external_port publishes the HTTP
+# listener on that port too, so the devices keep their port when the HTTP port moves (for example to 80).
+nginx_unifi_inform_external_port: "{{ nginx_http_external_port | default(8080) }}"
+
+# ---------------------------------------------------------------------------
+# Loopback listener (off by default). The same enabled sites for programs on this host itself, such as a browser on
+# the machine that runs Nginx, published on a loopback address only, at the same host ports as for the network.
+# Docker shows Nginx the host and every container of another network as one address, so a site's allowed_clients
+# cannot tell them apart; a container cannot reach the host's loopback address (README, "Loopback Listener").
+# ---------------------------------------------------------------------------
+nginx_loopback_enabled: false
+nginx_loopback_bind_ip: "127.0.0.1"
+nginx_loopback_https_internal_port: 8444
+# Keep a block in this host's /etc/hosts that points the enabled sites' names at the loopback listener.
+nginx_loopback_manage_host_entries: false
 
 # ---------------------------------------------------------------------------
 # Proxy Connection Handling

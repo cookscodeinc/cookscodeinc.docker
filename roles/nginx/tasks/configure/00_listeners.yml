@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs before anything is written. The container is made new on every run, so a host port that two listeners want,
+# or that another program holds, would otherwise show up only when the old container is already gone.
+- name: Check the loopback listener stays on this host
+  ansible.builtin.assert:
+    that:
+      - nginx_loopback_bind_ip | default('127.0.0.1') is match('^127([.][0-9]{1,3}){3}$')
+      - >-
+        nginx_loopback_https_internal_port | default(8444) | int not in
+        [nginx_http_internal_port | default(8080) | int, nginx_https_internal_port | default(8443) | int,
+         nginx_public_internal_port | default(9443) | int]
+    fail_msg: >-
+      nginx_loopback_bind_ip must be an address in 127.0.0.0/8, and nginx_loopback_https_internal_port must be a
+      container port that no other listener uses.
+    quiet: true
+  when: nginx_loopback_enabled | default(false) | bool
+
+- name: Check every listener has a host port of its own
+  ansible.builtin.assert:
+    that:
+      - __nginx_wanted | unique | length == __nginx_wanted | length
+    fail_msg: >-
+      Two Nginx listeners want the same host port: {{ nginx_published_ports | join(', ') }}. Give each a port or an
+      address of its own (0.0.0.0 covers every address, so the loopback listener needs another nginx_host_bind_ip).
+    quiet: true
+  vars:
+    __nginx_wanted: >-
+      {{ nginx_published_ports | map('regex_replace', '^.*:', '') | list
+         if nginx_published_ports | select('match', '^(0[.]0[.]0[.]0|.::.):') | list | length > 0
+         else nginx_published_ports }}
+
+- name: Read what the running containers publish
+  community.docker.docker_host_info:
+    containers: true
+  register: __nginx_all_containers
+  become: true
+
+# This role's own container holds its ports from the last run until it is made new, so they are free for it. Its own is
+# what Compose started from nginx_base_dir, whatever the container's name.
+- name: Read what this role's own container publishes
+  community.docker.docker_host_info:
+    containers: true
+    containers_filters:
+      label: "com.docker.compose.project.working_dir={{ nginx_directory.base | regex_replace('/+$', '') }}"
+  register: __nginx_own_containers
+  become: true
+
+- name: Look for host ports that Nginx cannot get
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-"
+      - "{{ __nginx_ports | to_json }}"
+    stdin: "{{ lookup('ansible.builtin.file', 'taken_ports.py') }}"
+  vars:
+    __nginx_ports:
+      wanted: "{{ nginx_published_ports }}"
+      own: "{{ __nginx_own_containers.containers | map(attribute='Ports') | flatten }}"
+      others: >-
+        {{ __nginx_all_containers.containers
+           | rejectattr('Id', 'in', __nginx_own_containers.containers | map(attribute='Id') | list)
+           | map(attribute='Ports') | flatten }}
+  register: __nginx_taken_ports
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: Check Nginx can get every host port
+  ansible.builtin.assert:
+    that:
+      - __nginx_port not in __nginx_taken
+    fail_msg: >-
+      {{ __nginx_port }} on this host
+      {{ 'is held by another program' if __nginx_taken[__nginx_port] | default('') == 'taken'
+         else 'cannot be used, because this host does not have that address' }}, so Nginx could not start there.
+      Nothing of Nginx was changed. Set {{ __nginx_setting }} to something else
+      {{- ', or free the port' if __nginx_taken[__nginx_port] | default('') == 'taken' else '' }}.
+    quiet: true
+  vars:
+    __nginx_taken: "{{ __nginx_taken_ports.stdout | from_json }}"
+    __nginx_address: "{{ __nginx_port | regex_replace(':[0-9]+$', '') }}"
+    __nginx_number: "{{ __nginx_port | regex_replace('^.*:', '') | int }}"
+    __nginx_setting: >-
+      {{ 'nginx_loopback_bind_ip (another address in 127.0.0.0/8, such as 127.0.0.2)'
+         if nginx_loopback_enabled | bool and __nginx_address == nginx_loopback_bind_ip
+         else 'nginx_http_external_port or nginx_host_bind_ip' if __nginx_number == nginx_http_external_port | int
+         else 'nginx_https_external_port or nginx_host_bind_ip' if __nginx_number == nginx_https_external_port | int
+         else 'nginx_public_external_port or nginx_public_bind_ip'
+         if nginx_public_enabled | bool and __nginx_number == nginx_public_external_port | int
+         else 'nginx_unifi_inform_external_port or nginx_host_bind_ip' }}
+  loop: "{{ nginx_published_ports }}"
+  loop_control:
+    loop_var: __nginx_port
