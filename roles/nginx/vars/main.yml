@@ -38,6 +38,13 @@ nginx_upstream_socket_groups: >-
      | unique | sort | list }}
 
 # ---------------------------------------------------------------------------
+# Published Host Ports ("address:port", from the Compose file this run would write)
+# ---------------------------------------------------------------------------
+nginx_published_ports: >-
+  {{ (lookup('ansible.builtin.template', 'compose.yml.j2') | from_yaml).services.nginx.ports
+     | map('regex_replace', ':[0-9]+$', '') | list }}
+
+# ---------------------------------------------------------------------------
 # Loopback Listener
 # ---------------------------------------------------------------------------
 # The only clients it lets in: Docker presents a program on this host to the container as the gateway address of the

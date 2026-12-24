@@ -91,6 +91,10 @@ nginx_https_external_port: 443
 ```
 
 Two listeners that want the same host port are refused before anything changes.
+So is a host port that another program holds, or an address the host does not
+have: the run stops with the address, the port and the setting that moves it,
+and the running Nginx stays up. The ports of this role's own container do not
+count; it is known by the Compose folder it was started from, `nginx_base_dir`.
 The role does not install or configure a host-level Nginx service.
 OpenSSL must be installed on the managed host for bootstrap certificate generation.
 
@@ -245,8 +249,15 @@ nginx_loopback_manage_host_entries: true
 - A container cannot use this door: its own loopback address is not the host's, the listener is published on no other
   address, and Docker keeps its bridge networks apart. **That separation is Docker's**, because a container of another
   network that reached the container port would look like the host. Do not turn it off (`iptables: false` in the
-  Docker daemon, or gateway mode `nat-unprotected` or `routed` on the proxy network). A container on the proxy network
-  itself has its own address and gets 403.
+  Docker daemon, or gateway mode `nat-unprotected` or `routed` on the proxy network). On Docker 28 and newer it rests on
+  one rule in the raw table, which three more switches take away: the environment variable
+  `DOCKER_INSECURE_NO_IPTABLES_RAW=1` and the option `allow-direct-routing` of the Docker daemon, and the network option
+  `com.docker.network.bridge.trusted_host_interfaces`. A container on the proxy network itself has its own address and
+  gets 403.
+- **Not tested with Docker's userland proxy switched off** (`userland-proxy: false`); with it on, the listener was
+  tested. Expected is the same: Docker's rules then rewrite a connection to the loopback address and give it the
+  gateway's address. If that were not so, every site would answer 403, or not at all, on the host itself and work from
+  every other machine. Then turn `nginx_loopback_enabled` off; the names in `/etc/hosts` go with it.
 - Every program on the host may use it, and a container with `network_mode: host` is such a program.
 - Containers on the host that look one of these names up get the loopback address too when Docker asks the host's
   resolver. They reach an application by its container name instead.

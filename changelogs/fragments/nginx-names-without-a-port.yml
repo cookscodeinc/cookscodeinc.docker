@@ -11,4 +11,5 @@ minor_changes:
     itself, published on a loopback address only. ``nginx_loopback_manage_host_entries`` points the sites' names at it
     in the host's ``/etc/hosts``. Both are off by default.
   - >-
-    nginx - two listeners that want the same host port are refused before anything is written.
+    nginx - a host port that two listeners want, that another program holds, or whose address the host does not have
+    is refused before anything is written, so the running container stays up.

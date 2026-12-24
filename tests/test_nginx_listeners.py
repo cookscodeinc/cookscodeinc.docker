@@ -3,15 +3,18 @@
 """nginx listeners: standard ports, the UniFi inform port, and the loopback listener for the host itself.
 
 One ansible-playbook run applies the real role to several stand-in machines, one per case. Only what cannot run here is
-replaced: Docker (the network module and the shared container engine), the Docker package role, root as the owner of
-files, and /etc/hosts (each machine has a file of its own).
+replaced: Docker (its two modules and the shared container engine), the Docker package role, root as the owner of files,
+and /etc/hosts (each machine has a file of its own). The machines named port-... ask this computer's real kernel about
+ports that the test holds or leaves free; for the others every port is free.
 """
 
 import getpass
 import grp
+import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -72,12 +75,59 @@ from ansible.module_utils.basic import AnsibleModule
 module = AnsibleModule({"name": {}, "driver": {}, "state": {}, "config": {"type": "raw"}})
 module.exit_json(changed=False, network={"Name": module.params["name"], "IPAM": {"Config": module.params["config"]}})
 """
+HOST_INFO_MODULE = """
+from ansible.module_utils.basic import AnsibleModule
+module = AnsibleModule(
+    {"containers": {"type": "bool"}, "containers_filters": {"type": "dict"}, "running": {"type": "list", "elements": "dict"}},
+    supports_check_mode=True,
+)
+label = (module.params["containers_filters"] or {}).get("label")
+found = [c for c in module.params["running"] if label is None or label == "com.docker.compose.project.working_dir=" + c["folder"]]
+module.exit_json(changed=False, containers=[{"Id": c["Id"], "Ports": c["Ports"]} for c in found])
+"""
 ENGINE = """
 - name: Note what the machine looks like when the container starts or goes
   ansible.builtin.shell: >-
     cp {{ machine }}/hosts {{ machine }}/hosts-seen-by-engine &&
     echo {{ container_engine_desired_state }} >> {{ machine }}/engine
 """
+
+
+def port_cases(work: Path) -> tuple[dict[str, dict[str, Any]], list[socket.socket]]:
+    """Machines whose ports are asked for at the real kernel, and the sockets that hold some of them."""
+    held = []
+
+    def machine(name: str, holder: str = "", container: str = "", **more: Any) -> dict[str, Any]:
+        with socket.socket() as one, socket.socket() as two:
+            one.bind(("0.0.0.0", 0))
+            two.bind(("0.0.0.0", 0))
+            http, https = one.getsockname()[1], two.getsockname()[1]
+        if holder:
+            held.append(socket.create_server((holder, https)))
+        ports = [
+            {"IP": "127.0.0.1", "PublicPort": https, "PrivatePort": 8444, "Type": "tcp"},
+            {"PrivatePort": 80, "Type": "tcp"},
+        ]
+        folder = str(work / name / "nginx") if container == "own" else "/opt/other/nginx"
+        return {
+            "nginx_host_bind_ip": "127.0.0.10",
+            "nginx_http_external_port": http,
+            "nginx_https_external_port": https,
+            "nginx_loopback_enabled": True,
+            "ask_kernel": sys.executable,
+            "running": [{"Id": "1", "folder": folder, "Ports": ports}] if container else [],
+            **more,
+        }
+
+    cases = {
+        "port-free": machine("port-free"),
+        "port-held": machine("port-held", holder="127.0.0.1"),
+        "port-held-everywhere": machine("port-held-everywhere", holder="0.0.0.0", nginx_loopback_enabled=False),
+        "port-own": machine("port-own", holder="127.0.0.1", container="own"),
+        "port-other-container": machine("port-other-container", container="other"),
+        "port-no-address": machine("port-no-address", nginx_host_bind_ip="192.0.2.10"),
+    }
+    return cases, held
 
 
 def swap(path: Path, old: str, new: str, times: int | None = None) -> None:
@@ -104,16 +154,25 @@ def machines(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
         'driver: "bridge"\n    config: "{{ network_config }}"',
         1,
     )
+    listeners = role / "tasks/configure/00_listeners.yml"
+    swap(listeners, "    containers: true\n", '    containers: true\n    running: "{{ running }}"\n', 2)
+    swap(listeners, '"/usr/bin/python3"', '"{{ ask_kernel }}"', 1)
+    every_port_is_free = work / "every-port-is-free"
+    every_port_is_free.write_text("#!/bin/sh\ncat > /dev/null\necho '{}'\n", encoding="utf-8")
+    every_port_is_free.chmod(0o755)
     for path, text in {
         "community/docker/plugins/modules/docker_network.py": NETWORK_MODULE,
+        "community/docker/plugins/modules/docker_host_info.py": HOST_INFO_MODULE,
         "cookscodeinc/pkgs/roles/docker_ce/tasks/main.yml": "[]\n",
         "cookscodeinc/utils/roles/container_engine/tasks/main.yml": ENGINE,
     }.items():
-        (base / path).parent.mkdir(parents=True)
+        (base / path).parent.mkdir(parents=True, exist_ok=True)
         (base / path).write_text(text, encoding="utf-8")
 
     hosts = {}
-    for name, settings in CASES.items():
+    asking, held = port_cases(work)
+    cases = {**CASES, **asking}
+    for name, settings in cases.items():
         machine = work / name
         (machine / "nginx/certs").mkdir(parents=True)
         for pair in ("server.key", "server.crt"):
@@ -124,6 +183,8 @@ def machines(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
             "nginx_base_dir": str(machine / "nginx"),
             "nginx_proxy_sites": SITES,
             "network_config": [{"Subnet": "198.51.100.0/24", "Gateway": GATEWAY}],
+            "ask_kernel": str(every_port_is_free),
+            "running": [],
             **settings,
         }
     common = {
@@ -146,19 +207,19 @@ def machines(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
         "ANSIBLE_LOCAL_TEMP": str(work / "t"),
         "ANSIBLE_REMOTE_TEMP": str(work / "r"),
         "ANSIBLE_NOCOLOR": "1",
-        "ANSIBLE_FORKS": str(len(CASES)),
+        "ANSIBLE_FORKS": str(len(cases)),
         "ANSIBLE_PIPELINING": "1",
     }
-    result = subprocess.run(
-        [playbook, "-i", str(work / "inventory.yml"), str(work / "play.yml")],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    command = [playbook, "-i", str(work / "inventory.yml"), str(work / "play.yml")]
+    result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
+    check = [*command, "--check", "--limit", "port-held"]
+    checked = subprocess.run(check, env=env, capture_output=True, text=True, check=False)
+    (work / "check.txt").write_text(checked.stdout + checked.stderr, encoding="utf-8")
+    for holder in held:
+        holder.close()
     (work / "output.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
     recap = dict(re.findall(r"^(\S+)\s+: .*?failed=(\d+)", result.stdout, re.MULTILINE))
-    assert set(recap) == set(CASES), (result.stdout + result.stderr)[-3000:]
+    assert set(recap) == set(cases), (result.stdout + result.stderr)[-3000:]
     return work, result.stdout + result.stderr
 
 
@@ -280,3 +341,81 @@ def test_a_wrong_listener_is_refused_before_the_container_is_touched(
     assert not (work / machine / "engine").exists()
     assert not list((work / machine).glob("nginx/**/*.conf")) and not (work / machine / "nginx/compose.yml").exists()
     assert (work / machine / "hosts").read_text(encoding="utf-8") == HOSTS_FILE
+
+
+@pytest.mark.parametrize("machine", ["port-free", "port-own"])
+def test_free_ports_and_the_ports_of_its_own_container_are_accepted(machines: tuple[Path, str], machine: str) -> None:
+    work, output = machines
+    assert failed(output, machine) == ""
+    assert (work / machine / "engine").read_text(encoding="utf-8") == "present\n"
+
+
+@pytest.mark.parametrize(
+    ("machine", "address", "reason", "setting"),
+    [
+        ("port-held", "127.0.0.1", "is held by another program", "nginx_loopback_bind_ip"),
+        ("port-held-everywhere", "127.0.0.10", "is held by another program", "nginx_https_external_port"),
+        ("port-other-container", "127.0.0.1", "is held by another program", "nginx_loopback_bind_ip"),
+        ("port-no-address", "192.0.2.10", "this host does not have that address", "nginx_host_bind_ip"),
+    ],
+)
+def test_a_port_nginx_cannot_get_stops_the_run_before_anything_changes(
+    machines: tuple[Path, str], machine: str, address: str, reason: str, setting: str
+) -> None:
+    work, output = machines
+    port = yaml.safe_load((work / "inventory.yml").read_text("utf-8"))["all"]["hosts"][machine][
+        "nginx_https_external_port"
+    ]
+    (message,) = [part for part in re.findall(r'"msg": "([^"]*)"', output) if f"{address}:{port} on this host" in part]
+    assert reason in message and setting in message
+    assert not (work / machine / "engine").exists()
+    assert not (work / machine / "nginx/compose.yml").exists() and not (work / machine / "nginx/config").exists()
+
+
+def test_check_mode_reports_a_held_port_too(machines: tuple[Path, str]) -> None:
+    work, _ = machines
+    assert "is held by another program" in (work / "check.txt").read_text(encoding="utf-8")
+
+
+def cannot_get(wanted: str, own: list[str] = [], others: list[str] = []) -> dict[str, str]:  # noqa: B006
+    """Ask the role's program directly; own and others are "address port" as Docker lists them."""
+
+    def entries(texts: list[str]) -> list[dict[str, Any]]:
+        return [{"IP": t.split()[0], "PublicPort": int(t.split()[1]), "Type": "tcp"} for t in texts]
+
+    given = json.dumps({"wanted": [wanted], "own": entries(own), "others": entries(others)})
+    program = [sys.executable, "-I", str(ROOT / "roles/nginx/files/taken_ports.py"), given]
+    return json.loads(subprocess.run(program, capture_output=True, text=True, check=True).stdout)
+
+
+def test_listeners_on_every_address_count_and_the_own_container_hides_no_stranger() -> None:
+    with socket.create_server(("127.0.0.1", 0)) as holder:
+        port = holder.getsockname()[1]
+        assert cannot_get(f"127.0.0.1:{port}") == {f"127.0.0.1:{port}": "taken"}
+        assert cannot_get(f"127.0.0.2:{port}") == {}
+        assert cannot_get(f"127.0.0.1:{port}", own=[f"127.0.0.1 {port}"]) == {}
+        # Nginx moves from one address to all of them: its own container is in the way only for itself ...
+        assert cannot_get(f"0.0.0.0:{port}", own=[f"127.0.0.1 {port}"]) == {}
+        # ... but a stranger on another address of the same port still counts.
+        assert cannot_get(f"0.0.0.0:{port}", own=[f"127.0.0.3 {port}"]) == {f"0.0.0.0:{port}": "taken"}
+    with socket.create_server(("0.0.0.0", 0)) as holder:
+        port = holder.getsockname()[1]
+        assert cannot_get(f"127.0.0.1:{port}") == {f"127.0.0.1:{port}": "taken"}
+        assert cannot_get(f"127.0.0.1:{port}", own=[f"0.0.0.0 {port}"]) == {}
+        assert cannot_get(f"127.0.0.1:{port}", others=[f"0.0.0.0 {port}"]) == {f"127.0.0.1:{port}": "taken"}
+
+
+def test_a_port_that_is_reserved_without_listening_counts() -> None:
+    with socket.socket() as holder:
+        holder.bind(("127.0.0.1", 0))
+        port = holder.getsockname()[1]
+        assert cannot_get(f"127.0.0.1:{port}") == {f"127.0.0.1:{port}": "taken"}
+        assert cannot_get(f"127.0.0.1:{port}", own=[f"127.0.0.1 {port}"]) == {}
+
+
+@pytest.mark.skipif(not socket.has_dualstack_ipv6(), reason="this computer has no IPv6")
+def test_an_ipv6_listener_on_every_address_counts_only_when_it_takes_ipv4_too() -> None:
+    for both, answer in ((True, "taken"), (False, None)):
+        with socket.create_server(("::", 0), family=socket.AF_INET6, dualstack_ipv6=both) as holder:
+            wanted = f"127.0.0.1:{holder.getsockname()[1]}"
+            assert cannot_get(wanted).get(wanted) == answer
