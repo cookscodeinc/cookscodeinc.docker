@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    The ansible-lint pre-commit hook installs ansible-core 2.19.15 or a later 2.19 release, the version the native CI
+    image has and the newest line that runs on the hook's Python 3.11.
