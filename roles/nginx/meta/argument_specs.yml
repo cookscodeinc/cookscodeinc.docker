@@ -231,6 +231,40 @@ argument_specs:
         default: 8080
         description:
           - "Internal TCP port of the UniFi inform endpoint."
+      nginx_unifi_inform_external_port:
+        type: "int"
+        required: false
+        description:
+          - "Host TCP port on which UniFi devices reach /inform. Defaults to nginx_http_external_port."
+          - "Another number publishes the HTTP listener on that port too."
+      # ---------------------------------------------------------------------
+      # Loopback Listener
+      # ---------------------------------------------------------------------
+      nginx_loopback_enabled:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Also serve the enabled sites to programs on this host itself, on a loopback address only."
+          - "Needs an nginx_host_bind_ip other than 0.0.0.0, because both use the same host ports."
+      nginx_loopback_bind_ip:
+        type: "str"
+        required: false
+        default: "127.0.0.1"
+        description:
+          - "Loopback address (127.0.0.0/8) the loopback listener is published on."
+      nginx_loopback_https_internal_port:
+        type: "int"
+        required: false
+        default: 8444
+        description:
+          - "Container HTTPS port of the loopback listener."
+      nginx_loopback_manage_host_entries:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Keep a block in this host's /etc/hosts that points the enabled sites' names at the loopback listener."
       # ---------------------------------------------------------------------
       # Proxy Connection Handling
       # ---------------------------------------------------------------------

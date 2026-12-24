@@ -50,6 +50,12 @@ inform forwarding are enabled by default.**
 | `nginx_unifi_inform_enabled` | `bool` | Enable forwarding of UniFi device /inform requests. | `false` |
 | `nginx_unifi_inform_upstream_host` | `str` | Docker DNS host of the UniFi inform endpoint. | `unifi-network` |
 | `nginx_unifi_inform_upstream_port` | `int` | Internal TCP port of the UniFi inform endpoint. | `8080` |
+| `nginx_unifi_inform_external_port` | `int` | Host TCP port on which UniFi devices reach `/inform`. | `nginx_http_external_port` |
+| **Loopback Listener** | | | |
+| `nginx_loopback_enabled` | `bool` | Also serve the enabled sites to programs on this host itself. | `false` |
+| `nginx_loopback_bind_ip` | `str` | Loopback address (127.0.0.0/8) the loopback listener is published on. | `127.0.0.1` |
+| `nginx_loopback_https_internal_port` | `int` | Container HTTPS port of the loopback listener. | `8444` |
+| `nginx_loopback_manage_host_entries` | `bool` | Point the enabled sites' names at that listener in this host's `/etc/hosts`. | `false` |
 | **Proxy Connection Handling** | | | |
 | `nginx_client_max_body_size` | `str` | Maximum permitted client request body size. | `100m` |
 | `nginx_proxy_connect_timeout` | `str` | Timeout while connecting to backend services. | `10s` |
@@ -74,7 +80,21 @@ The role creates `/opt/nginx`, renders `config/nginx.conf` and `compose.yml`,
 creates the `nginx_proxy_network_name` Docker bridge network (default `proxy`), and uses
 `cookscodeinc.utils.container_engine` to deploy the Nginx Compose service.
 
-The default ports are **HTTP 8080** and **HTTPS 8443**, not 80 and 443.
+The default ports are **HTTP 8080** and **HTTPS 8443**, not 80 and 443. To open
+every site by its name alone, without a port, publish the standard ports; the
+redirect to HTTPS then names no port either. They must be free on
+`nginx_host_bind_ip`:
+
+```yaml
+nginx_http_external_port: 80
+nginx_https_external_port: 443
+```
+
+Two listeners that want the same host port are refused before anything changes.
+So is a host port that another program holds, or an address the host does not
+have: the run stops with the address, the port and the setting that moves it,
+and the running Nginx stays up. The ports of this role's own container do not
+count; it is known by the Compose folder it was started from, `nginx_base_dir`.
 The role does not install or configure a host-level Nginx service.
 OpenSSL must be installed on the managed host for bootstrap certificate generation.
 
@@ -207,6 +227,41 @@ nginx_public_sites:
 
 Admin pages (Headscale's API, Headplane, metrics) are not listed, so they stay reachable only on the LAN.
 
+### Loopback Listener (this host itself)
+
+Docker shows Nginx a browser on the host that runs it and a container of another network under one and the same
+address, the gateway of the proxy network. So a site whose `allowed_clients` leaves that address out, to keep
+containers away, is closed to the host's own browser too. The loopback listener is a second door for the host alone:
+
+```yaml
+nginx_host_bind_ip: "192.0.2.10"
+nginx_loopback_enabled: true
+nginx_loopback_manage_host_entries: true
+```
+
+- It serves the same enabled sites on `nginx_loopback_bind_ip`, at the same host ports as for the network, so the same
+  address works on the host and on every other machine. `nginx_host_bind_ip` must be one address, not `0.0.0.0`.
+- It lets in only the proxy network's gateway address, which the role reads from Docker. A site's `allowed_clients`
+  does not apply there.
+- `nginx_loopback_manage_host_entries` keeps one marked block in the host's `/etc/hosts` with the names of the enabled
+  sites (addresses, wildcards and patterns in `server_name` are left out). It is written after the container is up and
+  taken away when the option is off and on `absent` and `teardown`.
+- A container cannot use this door: its own loopback address is not the host's, the listener is published on no other
+  address, and Docker keeps its bridge networks apart. **That separation is Docker's**, because a container of another
+  network that reached the container port would look like the host. Do not turn it off (`iptables: false` in the
+  Docker daemon, or gateway mode `nat-unprotected` or `routed` on the proxy network). On Docker 28 and newer it rests on
+  one rule in the raw table, which three more switches take away: the environment variable
+  `DOCKER_INSECURE_NO_IPTABLES_RAW=1` and the option `allow-direct-routing` of the Docker daemon, and the network option
+  `com.docker.network.bridge.trusted_host_interfaces`. A container on the proxy network itself has its own address and
+  gets 403.
+- **Not tested with Docker's userland proxy switched off** (`userland-proxy: false`); with it on, the listener was
+  tested. Expected is the same: Docker's rules then rewrite a connection to the loopback address and give it the
+  gateway's address. If that were not so, every site would answer 403, or not at all, on the host itself and work from
+  every other machine. Then turn `nginx_loopback_enabled` off; the names in `/etc/hosts` go with it.
+- Every program on the host may use it, and a container with `network_mode: host` is such a program.
+- Containers on the host that look one of these names up get the loopback address too when Docker asks the host's
+  resolver. They reach an application by its container name instead.
+
 ### Attaching Other Docker Applications
 
 Each application remains owned by its **own Ansible role and Compose project**.
@@ -246,8 +301,10 @@ nginx_unifi_inform_upstream_host: "unifi-network"
 nginx_unifi_inform_upstream_port: 8080
 ```
 
-The default HTTP listener on Nginx's host port 8080 forwards `/inform` requests
-when enabled. HTTPS management can be exposed as a separate virtual host using
+The HTTP listener on Nginx's host port 8080 forwards `/inform` requests
+when enabled. When `nginx_http_external_port` moves, for example to 80, keep the
+port the devices report to with `nginx_unifi_inform_external_port: 8080`: the
+HTTP listener is then published on both ports and the devices notice nothing. HTTPS management can be exposed as a separate virtual host using
 `nginx_proxy_sites`. Keep UniFi's other required TCP/UDP ports configured in
 its own role. Do not change existing device inform addresses until the replacement
 route is reachable and tested. This Nginx role does not reconfigure UniFi devices.

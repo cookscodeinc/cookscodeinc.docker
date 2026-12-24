@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Check the Nginx listeners
+  ansible.builtin.include_tasks: "00_listeners.yml"
+
 - name: Prepare Nginx socket routes
   ansible.builtin.include_tasks: "00_upstream_sockets.yml"
   when: nginx_upstream_socket_sites | length > 0

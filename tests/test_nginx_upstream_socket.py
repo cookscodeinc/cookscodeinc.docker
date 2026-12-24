@@ -98,8 +98,9 @@ def test_group_file_gives_the_socket_group_to_the_nginx_user() -> None:
 
 def test_checks_run_before_anything_is_written_and_refuse_unsafe_paths() -> None:
     main = yaml.safe_load((ROLE / "tasks/configure/main.yml").read_text("utf-8"))
-    assert main[0]["ansible.builtin.include_tasks"] == "00_upstream_sockets.yml"
-    assert main[0]["when"] == "nginx_upstream_socket_sites | length > 0"
+    steps = [task["ansible.builtin.include_tasks"] for task in main]
+    assert steps[:3] == ["00_listeners.yml", "00_upstream_sockets.yml", "01_seed.yml"]
+    assert main[1]["when"] == "nginx_upstream_socket_sites | length > 0"
     tasks = yaml.safe_load((ROLE / "tasks/configure/00_upstream_sockets.yml").read_text("utf-8"))
     assert "ansible.builtin.assert" in tasks[0]
     rules = "\n".join(tasks[0]["ansible.builtin.assert"]["that"])
