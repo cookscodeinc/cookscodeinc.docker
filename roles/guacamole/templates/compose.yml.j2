@@ -7,7 +7,7 @@
         max-file: "{{ guacamole_log_max_file }}"
 {%- endmacro %}
 {% macro docker_compose() -%}
-name: "cookscodeinc-guacamole"
+name: {{ guacamole_compose_project | to_json }}
 services:
   guacd:
     image: "{{ guacamole_guacd_image }}:{{ guacamole_docker_tag }}"

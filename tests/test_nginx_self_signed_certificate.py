@@ -247,23 +247,23 @@ def test_guacamole_makes_and_renews_its_certificate_through_the_entry_point(benc
     assert bench.output.count("Stand-in docker_ce ran") == 1  # both roles depend on it
     assert not (bench.opt / "nginx").exists()  # nothing of the nginx role itself is deployed
     expected = {"key": "256 EC", "subject": "subject=CN=guacamole.example.com", "names": "", "days": 365, "match": True}
-    assert describe(ssl, "guacamole") == expected
-    assert ["file", {"path": "/opt/guacamole/ssl/guacamole.key", "state": "file", "owner": "root", "group": "root",
-                     "mode": "0600"}] in done  # fmt: skip
-    key, certificate = (ssl / "guacamole.key").read_bytes(), (ssl / "guacamole.crt").read_bytes()
+    assert describe(ssl, "guacamole-self-signed") == expected
+    key_file = {"path": "/opt/guacamole/ssl/guacamole-self-signed.key", "state": "file"}
+    assert ["file", {**key_file, "owner": "root", "group": "root", "mode": "0600"}] in done
+    key, certificate = ((ssl / f"guacamole-self-signed.{kind}").read_bytes() for kind in ("key", "crt"))
 
     assert openssl_calls(bench.run("guacamole", "configure/02_options", **PROXY)) == ["x509", "x509"]
-    assert (ssl / "guacamole.crt").read_bytes() == certificate
+    assert (ssl / "guacamole-self-signed.crt").read_bytes() == certificate
 
     renamed = {**PROXY, "guacamole_proxy_server_name": "desk.example.com", "guacamole_proxy_self_signed_days": 10}
     assert openssl_calls(bench.run("guacamole", "configure/02_options", **renamed)) == ["x509", "x509", "req"]
-    made = describe(ssl, "guacamole")
+    made = describe(ssl, "guacamole-self-signed")
     assert (made["subject"], made["days"], made["match"]) == ("subject=CN=desk.example.com", 10, True)
 
     renamed["guacamole_proxy_self_signed_days"] = 365  # the 10 days left are fewer than the 30 of the setting
     assert openssl_calls(bench.run("guacamole", "configure/02_options", **renamed)) == ["x509", "x509", "req"]
-    assert describe(ssl, "guacamole")["days"] == 365
-    assert (ssl / "guacamole.key").read_bytes() == key
+    assert describe(ssl, "guacamole-self-signed")["days"] == 365
+    assert (ssl / "guacamole-self-signed.key").read_bytes() == key
 
 
 def test_guacamole_uses_a_supplied_certificate_and_makes_none(bench: Bench) -> None:

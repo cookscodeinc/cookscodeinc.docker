@@ -139,7 +139,6 @@ def test_bundled_proxy() -> None:
     assert stack["guacamole"]["environment"]["REMOTE_IP_VALVE_ENABLED"] == "true"
     site = (ROLE / "templates/nginx.conf.j2").read_text(encoding="utf-8")
     assert "proxy_pass http://guacamole:8080/guacamole/;" in site
-    assert "ssl_certificate /etc/nginx/ssl/guacamole.crt;" in site
 
 
 def test_recording_folder_permissions_match_the_images() -> None:

@@ -1,68 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Stop the managed Apache Guacamole stack
+- name: Remove the managed Apache Guacamole stack with its volumes
   ansible.builtin.include_tasks: "uninstall.yml"
-
-# By the project's name Docker Compose needs no Compose file: it takes everything that has the project's label, also
-# when the file was lost or no longer names a service.
-- name: Remove the containers and volumes of the stack by its project name
-  community.docker.docker_compose_v2:
-    project_src: "{{ guacamole_directory.base }}"
-    project_name: "{{ guacamole_compose_project }}"
-    check_files_existing: false
-    state: "absent"
-    remove_volumes: true
-    remove_orphans: true
-  become: true
-  when: guacamole_marker_stat.stat.isreg | default(false)
-
-# Docker Compose also succeeds when Docker did not let go of something, such as a volume that is still in use. And when
-# the whole folder was deleted by hand, the stack still runs. Without the folder, a host without Docker is fine.
-- name: List the containers of the stack that are left
-  ansible.builtin.command:
-    argv:
-      - "docker"
-      - "container"
-      - "ls"
-      - "--all"
-      - "--filter"
-      - "label=com.docker.compose.project={{ guacamole_compose_project }}"
-      - "--format"
-      - "{{ '{{' }}.Names{{ '}}' }}"
-  register: guacamole_containers_left
-  changed_when: false
-  failed_when: guacamole_containers_left.rc != 0 and guacamole_marker_stat.stat.isreg | default(false)
-  become: true
-
-- name: List the volumes of the stack that are left
-  ansible.builtin.command:
-    argv:
-      - "docker"
-      - "volume"
-      - "ls"
-      - "--quiet"
-      - "--filter"
-      - "label=com.docker.compose.project={{ guacamole_compose_project }}"
-  register: guacamole_volumes_left
-  changed_when: false
-  failed_when: guacamole_volumes_left.rc != 0 and guacamole_marker_stat.stat.isreg | default(false)
-  become: true
-
-- name: Stop while Docker still has something of the stack
-  ansible.builtin.assert:
-    that:
-      - guacamole_stack_left | length == 0
-    fail_msg: >-
-      Docker still has these containers or volumes of Guacamole: {{ guacamole_stack_left | join(', ') }}. This teardown
-      deleted nothing in {{ guacamole_directory.base }}. {{
-        'Remove what still uses them ("docker ps --all" lists every container), then run the teardown again.'
-        if guacamole_marker_stat.stat.isreg | default(false) else
-        'That folder is gone: run the role once with guacamole_state present, which writes it again, and then the '
-        'teardown again.' }}
-  vars:
-    guacamole_stack_left: >-
-      {{ guacamole_containers_left.stdout_lines | default([]) + guacamole_volumes_left.stdout_lines | default([]) }}
 
 - name: Purge the managed Apache Guacamole deployment
   when: guacamole_marker_stat.stat.isreg | default(false)

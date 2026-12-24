@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# The project's name in templates/compose.yml.j2. Docker labels every container and volume of the stack with it.
+# The one place for the project's name: templates/compose.yml.j2 reads it too. Docker labels every container and volume
+# of the stack with it, and a removal finds them by it. Not a setting: tasks/main.yml refuses another one.
 guacamole_compose_project: "cookscodeinc-guacamole"
 guacamole_directory:
   base: "{{ guacamole_base_dir | default('/opt/guacamole') }}"
@@ -14,8 +15,26 @@ guacamole_file:
   compose: "{{ guacamole_directory.base }}/compose.yml"
   marker: "{{ guacamole_directory.base }}/.cookscodeinc-managed"
   nginx_site: "{{ guacamole_directory.nginx }}/guacamole.conf"
-  certificate: "{{ guacamole_directory.ssl }}/guacamole.crt"
-  key: "{{ guacamole_directory.ssl }}/guacamole.key"
+  # The pair that the role makes has names of its own, so the role never takes somebody else's pair for it.
+  self_signed_certificate: "{{ guacamole_directory.ssl }}/guacamole-self-signed.crt"
+  self_signed_key: "{{ guacamole_directory.ssl }}/guacamole-self-signed.key"
+  supplied_certificate: "{{ guacamole_directory.ssl }}/guacamole.crt"
+  supplied_key: "{{ guacamole_directory.ssl }}/guacamole.key"
   ldap_ca: "{{ guacamole_directory.trust }}/ldap-ca.pem"
   truststore: "{{ guacamole_directory.trust }}/cacerts"
   truststore_image: "{{ guacamole_directory.trust }}/image-id"
+# The folders of the bundled proxy, and every file that the role itself makes for it. When the proxy is switched off,
+# these files go, and a folder that is empty then. The copy of a supplied pair is not one of them.
+guacamole_proxy_directories:
+  - "{{ guacamole_directory.nginx }}"
+  - "{{ guacamole_directory.ssl }}"
+guacamole_proxy_files:
+  - "{{ guacamole_file.nginx_site }}"
+  - "{{ guacamole_file.self_signed_certificate }}"
+  - "{{ guacamole_file.self_signed_key }}"
+# The pair that the bundled proxy uses: the supplied one, or the role's own.
+guacamole_proxy_certificate: >-
+  {{ guacamole_file.supplied_certificate if guacamole_proxy_certificate_file | length > 0
+     else guacamole_file.self_signed_certificate }}
+guacamole_proxy_key: >-
+  {{ guacamole_file.supplied_key if guacamole_proxy_key_file | length > 0 else guacamole_file.self_signed_key }}

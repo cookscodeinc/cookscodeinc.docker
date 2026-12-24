@@ -17,6 +17,18 @@
       guacamole_base_dir must be an absolute path below a top-level folder, written without "//", "/./", "/../" and
       without a slash at the end, such as /opt/guacamole. It is "{{ guacamole_base_dir }}".
 
+# A removal under another name would take somebody else's stack. "-e" is stronger than every variable of a role, so
+# the name is compared with the role's own file before anything is changed.
+- name: Validate the name of the Compose project
+  ansible.builtin.assert:
+    that:
+      - >-
+        guacamole_compose_project ==
+        (lookup('ansible.builtin.file', role_path ~ '/vars/main.yml') | from_yaml).guacamole_compose_project
+    fail_msg: >-
+      guacamole_compose_project is not a setting: this role manages the Compose project that its vars/main.yml names,
+      and would remove another stack under another name. Do not set it. It is "{{ guacamole_compose_project }}".
+
 - name: Display Apache Guacamole configuration
   ansible.builtin.debug:
     msg:

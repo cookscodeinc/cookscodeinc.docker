@@ -72,21 +72,21 @@ guacamole_duo_client_secret: "{{ vault_guacamole_duo_client_secret }}"
 
 nginx listens on `guacamole_proxy_bind_ip:guacamole_proxy_port` and serves Guacamole at `/`. With
 `guacamole_proxy_certificate_file` and `guacamole_proxy_key_file` (files already on the host, such as a purchased
-certificate with its chain) those are copied into `<base_dir>/ssl`; otherwise the role makes a self-signed
-certificate for `guacamole_proxy_server_name`, and remakes it when it expires within
-`guacamole_proxy_self_signed_renew_days` or when `guacamole_proxy_server_name` changes. The web application also logs
-the real client address (`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need. Leave the proxy off when a central
+certificate with its chain) those are copied to `<base_dir>/ssl/guacamole.crt` and `<base_dir>/ssl/guacamole.key`.
+Otherwise the role makes a self-signed certificate for `guacamole_proxy_server_name`, in
+`<base_dir>/ssl/guacamole-self-signed.crt` and `<base_dir>/ssl/guacamole-self-signed.key`, and remakes it when it expires
+within `guacamole_proxy_self_signed_renew_days` or when `guacamole_proxy_server_name` changes. The web application also
+logs the real client address (`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need. Leave the proxy off when a central
 reverse proxy fronts Guacamole.
 
-Switching it off removes, at the next run, its container (which closes its port) and the folders `<base_dir>/nginx` and
-`<base_dir>/ssl` with the self-signed certificate and its private key. When you supplied the certificate, both folders
-stay, with the copy of its private key: as long as the two file settings are set, and after they are emptied too, unless
-that certificate is self-signed. Delete the two folders yourself when you no longer need them, or run `teardown`.
+Switching it off removes, at the next run, its container (which closes its port) and the three files that the role makes
+for it: `<base_dir>/nginx/guacamole.conf` and the self-signed certificate with its private key. The folders
+`<base_dir>/nginx` and `<base_dir>/ssl` go too when they are empty then. Every other file in them stays, and the run does
+not mention it: the copy of a certificate you supplied, with its private key, whether the two file settings are still set
+or not, and whatever you put there yourself. Delete those when you no longer need them, or run `teardown`.
 
-When the two file settings are emptied again, the supplied certificate stays in use as long as its subject is exactly
-`CN=<guacamole_proxy_server_name>` and it is valid for longer than `guacamole_proxy_self_signed_renew_days`; the
-self-signed one that follows is made with the supplied key. For a new pair at once, delete
-`<base_dir>/ssl/guacamole.crt` and `<base_dir>/ssl/guacamole.key` before the run.
+When the two file settings are emptied while the proxy is on, nginx serves the role's own self-signed certificate from
+that run on. The copy of the supplied one stays in the folder, unused.
 
 ```yaml
 guacamole_proxy_enabled: true
@@ -149,16 +149,20 @@ guacamole_proxy_key_file: "/etc/pki/tls/private/guacamole.key"
 
 - `present`: writes `<base_dir>` (Compose file, schema, and the drive, recordings, nginx, ssl and trust folders that
   the enabled options use) and starts the stack.
-- `absent`: stops and removes the containers, also that of a bundled proxy that was switched off; configuration,
-  database, files in the drive folder and recordings stay.
-- `teardown`: also removes the Compose volumes (the database) and the role's files in `<base_dir>` (Compose file,
-  schema, nginx, ssl and trust folders). It finds the stack by its project name, `cookscodeinc-guacamole`, so it also
-  works when the Compose file was lost. When Docker still has a container or a volume of the stack afterwards, it stops,
-  names it and deletes no file. Session recordings (`<base_dir>/recordings`) and transferred files
-  (`<base_dir>/drive`) are user data and stay, with the ownership marker, so a later install uses the folder again;
-  when there are none, the whole `<base_dir>` goes. Set `guacamole_teardown_remove_data: true` to delete them too,
-  together with the whole `<base_dir>`, in the first teardown or in a later one. Back them up first. Supplied
-  certificate files are left where they were.
+- `absent`: stops and removes the containers, also that of a bundled proxy that was switched off. Every volume (the
+  database) and every file in `<base_dir>` stays.
+- `teardown`: removes the containers and the Compose volumes (the database), and then everything in `<base_dir>` but the
+  user data: session recordings (`<base_dir>/recordings`) and transferred files (`<base_dir>/drive`) stay, with the
+  ownership marker, so a later install uses the folder again. When there are none, the whole `<base_dir>` goes. Set
+  `guacamole_teardown_remove_data: true` to delete them too, together with the whole `<base_dir>`, in the first teardown
+  or in a later one. Back them up first. Certificate files that you supplied are left where they are, unless you keep
+  them inside `<base_dir>`: that folder is the role's, so keep your own files outside it.
+
+`absent` and `teardown` find the stack by its project name, `cookscodeinc-guacamole`, so they also work when the Compose
+file was lost. When Docker still has something of the stack afterwards (a container; for `teardown` also a volume), or
+`<base_dir>` is not there although the stack is, they stop, name it, say how to go on and delete no file.
+The project name is not a setting: a run that is given another `guacamole_compose_project` with `-e` stops before it
+changes anything, because it would remove another stack.
 
 One role-managed stack per host is supported. An existing directory not made by this role is never adopted. Back up
 before changing image tags or running teardown.
@@ -167,7 +171,7 @@ before changing image tags or running teardown.
 
 - Docker with the Compose plugin (`cookscodeinc.pkgs.docker_ce`, a role dependency) and `community.docker`.
 - A `cookscodeinc.utils` whose `container_engine` role has the option `container_engine_remove_orphans`. An older one
-  ignores it without a message: a bundled proxy that is switched off then keeps running until `teardown`.
+  ignores it without a message: a bundled proxy that is switched off then keeps running until `absent` or `teardown`.
 - `openssl` on the host when the bundled proxy makes its self-signed certificate.
 - Docker access to the Guacamole image when `guacamole_ldap_ca_certificate_file` is set (the trust store is built
   with the image's own `keytool`).
@@ -182,9 +186,10 @@ before changing image tags or running teardown.
 - `tests/test_nginx_self_signed_certificate.py` runs the proxy's certificate tasks with real Ansible and real
   `openssl` in a scratch folder: first certificate, repeat, renewal, a new name, a supplied certificate.
 - `tests/test_guacamole_lifecycle.py` runs the whole role with real Ansible in a scratch folder, with a stand-in that
-  keeps Docker's containers and volumes as a list: the proxy switched off, `absent`, `teardown` once, twice, with the
-  data, without the Compose file and with a volume that Docker does not let go, the refused settings, and the trust
-  store of a newly pulled image. Another stack on the same machine has to survive every step.
+  keeps Docker's containers and volumes as a list: the proxy switched off beside files the role did not make, `absent`
+  and `teardown`, also without the Compose file and with something that Docker does not let go, `teardown` twice and with
+  the data, the refused settings, and the trust store of a newly pulled image. Another stack on the same machine has to
+  survive every step.
 
 ## Author Information
 

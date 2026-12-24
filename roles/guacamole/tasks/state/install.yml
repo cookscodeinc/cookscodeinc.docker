@@ -49,40 +49,31 @@
   become: true
   no_log: true
 
-# After the deploy step, which removed the proxy's container. Only a pair that the role made goes, with its private key:
-# no file settings, and a certificate that is its own issuer. A supplied one may be the only copy on this host.
+# After the deploy step, which removed the proxy's container. Only the files that the role makes for the proxy go. A
+# file that it does not know is somebody else's, and the copy of a supplied pair may be the only one on this host.
 - name: Remove the files of a bundled proxy that is switched off
   when: not guacamole_proxy_enabled | bool
   become: true
   block:
-    - name: Read the name and the issuer of the proxy's certificate
+    - name: Remove the proxy site and the self-signed pair that the role made
+      ansible.builtin.file:
+        path: "{{ guacamole_proxy_file }}"
+        state: "absent"
+      loop: "{{ guacamole_proxy_files }}"
+      loop_control:
+        loop_var: "guacamole_proxy_file"
+        label: "{{ guacamole_proxy_file }}"
+
+    # rmdir removes an empty folder and nothing else. It says no when something is in the folder or there is none.
+    - name: Remove the proxy folders that are empty now
       ansible.builtin.command:
         argv:
-          - "openssl"
-          - "x509"
-          - "-in"
-          - "{{ guacamole_file.certificate }}"
-          - "-noout"
-          - "-subject"
-          - "-issuer"
-      register: guacamole_proxy_certificate_names
-      changed_when: false
-      failed_when: false
-      check_mode: false
-
-    - name: Remove the proxy configuration and certificate folders
-      ansible.builtin.file:
-        path: "{{ guacamole_proxy_directory }}"
-        state: "absent"
-      loop:
-        - "{{ guacamole_directory.nginx }}"
-        - "{{ guacamole_directory.ssl }}"
+          - "rmdir"
+          - "{{ guacamole_proxy_directory }}"
+      loop: "{{ guacamole_proxy_directories }}"
       loop_control:
         loop_var: "guacamole_proxy_directory"
         label: "{{ guacamole_proxy_directory }}"
-      when:
-        - guacamole_proxy_certificate_file | length == 0
-        - guacamole_proxy_certificate_names.rc == 0
-        - >-
-          guacamole_proxy_certificate_names.stdout_lines | map('regex_replace', '^(subject|issuer)=', '')
-          | unique | list | length == 1
+      register: guacamole_proxy_rmdir
+      changed_when: guacamole_proxy_rmdir.rc == 0
+      failed_when: false

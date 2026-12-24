@@ -12,10 +12,11 @@ minor_changes:
     guacamole - teardown keeps session recordings and transferred files unless guacamole_teardown_remove_data is
     true, and can be run again, also to delete them later; the LDAP trust store is rebuilt when the Guacamole image
     changes. A bundled proxy that is switched off is removed at the next run (container_engine_remove_orphans of
-    cookscodeinc.utils), with its configuration and the private key that the role made; a supplied certificate stays.
+    cookscodeinc.utils), with its configuration and the private key that the role made; every other file in its folders
+    stays, a supplied certificate too.
   - >-
-    guacamole - teardown removes the stack by its project name, so also after the Compose file was lost, and stops
-    without deleting a file when Docker still has a container or volume of it. A guacamole_base_dir with //, /./, /../
+    guacamole - absent and teardown remove the stack by its project name, so also after the Compose file was lost, and
+    stop without deleting a file when Docker still has something of it. A guacamole_base_dir with //, /./, /../
     or a slash at the end is refused, and the message for a missing or short guacamole_db_password names the setting.
   - >-
     nginx - new entry point self_signed_certificate (tasks_from) makes a private key and a self-signed certificate for
