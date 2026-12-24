@@ -119,3 +119,27 @@ vikunja_board_done_column: "Done"
 vikunja_board_team_right: 1
 # true: change nothing and report what would change.
 vikunja_board_plan: false
+
+# ---------------------------------------------------------------------------
+# Daily backup (entry points backup and backup_accept)
+# ---------------------------------------------------------------------------
+# A full backup of Vikunja every day. present installs the timer; absent and teardown remove it and the program. The
+# backups themselves are never deleted by this role.
+vikunja_backup_state: "absent"
+# Where the backups go: a folder of its own (root only, one folder per backup). Best on another disk than the boards.
+vikunja_backup_dir: "/var/backups/cookscodeinc-vikunja"
+# The mount point of the disk that holds vikunja_backup_dir. When set, a run refuses to write while nothing is mounted
+# there, so a missing backup disk never fills the system disk. Empty turns the check off.
+vikunja_backup_mount_point: ""
+# Time of day of the daily run (HH:MM, 24 hours, the host's own clock and time zone). Vikunja is stopped for a part of
+# it (README.md, "Daily backup").
+vikunja_backup_time: "04:50"
+# Backups older than this many days are removed after a new one is finished; the three newest are always kept.
+vikunja_backup_keep_days: 14
+# Free space in GiB that must be left on the backup disk after a run; a run that would leave less does not start.
+vikunja_backup_min_free_gib: 20
+# The longest time in minutes a backup may keep Vikunja stopped; then Vikunja is started and the run fails.
+vikunja_backup_longest_stop_minutes: 30
+# Links that lead to a place outside the backup and that you accept as a gap: full paths on the host, exactly as a run
+# prints them. Any other makes backup_accept fail, because what is behind it is not in the backup.
+vikunja_backup_accepted_links: []

@@ -1,0 +1,5 @@
+---
+trivial:
+  - >-
+    forgejo - the end-to-end tests of ci_guest_identity and ci_image make the same checks in less than half the time:
+    cases that need nothing from each other are machines of one Ansible run.

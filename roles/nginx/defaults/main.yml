@@ -61,6 +61,8 @@ nginx_self_signed_renew_days: 0
 # Sites default to disabled until explicitly listed in this mapping.
 # Each site supports enabled, server_name, upstream_host, upstream_port,
 # upstream_scheme, websocket, proxy_ssl_verify, allowed_clients, and proxy_buffering.
+# A site may set upstream_socket and upstream_socket_group in place of upstream_host and upstream_port
+# to reach an application that listens on a Unix socket on this host (README, "Socket Routes").
 nginx_proxy_sites: {}
 
 # Separate UniFi device inform traffic from virtual-host proxy settings.

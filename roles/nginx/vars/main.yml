@@ -17,6 +17,19 @@ nginx_file:
   config: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config/nginx.conf' }}"
   certificate: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.crt' }}"
   private_key: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.key' }}"
+  upstream_socket_group: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config/upstream-socket-group' }}"
+
+# ---------------------------------------------------------------------------
+# Socket Routes (enabled nginx_proxy_sites entries that set upstream_socket)
+# ---------------------------------------------------------------------------
+nginx_upstream_socket_sites: >-
+  {{ (nginx_proxy_sites | default({})) | dict2items
+     | selectattr('value.enabled', 'defined')
+     | selectattr('value.enabled', 'truthy', convert_bool=true)
+     | selectattr('value.upstream_socket', 'defined') | list }}
+nginx_upstream_socket_groups: >-
+  {{ nginx_upstream_socket_sites | map(attribute='value.upstream_socket_group', default='')
+     | unique | sort | list }}
 
 nginx_public_directory:
   certs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/public-certs' }}"

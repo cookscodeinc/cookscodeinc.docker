@@ -170,6 +170,41 @@ nginx_proxy_sites:
 - Nginx resolves backend names dynamically; a temporarily absent backend does
   not prevent the Nginx container from starting, but requests may return 502.
 
+### Socket Routes
+
+A route can reach an application that listens on a Unix socket on the same
+host, with no network port between the two. Set `upstream_socket` and
+`upstream_socket_group` in place of `upstream_host` and `upstream_port`:
+
+```yaml
+nginx_proxy_sites:
+  app:
+    enabled: true
+    server_name: "app.example.com"
+    upstream_socket: "/run/example-app/http.sock"
+    upstream_socket_group: "example-app-proxy"
+    allowed_clients:
+      - "192.0.2.0/24"
+```
+
+- `upstream_socket` is the socket's path on the host, at least three levels
+  deep. Its directory is mounted read-only into the Nginx container at the same
+  path, so the socket keeps working when the application recreates it.
+- `upstream_socket_group` is the host group the application shares the socket
+  with. The group must already exist; this role never creates or changes it,
+  and never changes the socket or its directory.
+- Nginx's worker processes are given that group through a small group file
+  (`<nginx_base_dir>/config/upstream-socket-group`) mounted read-only as the
+  container's `/etc/group`. The file is only mounted when a socket route is
+  enabled.
+- The application must be deployed first: the play stops, before changing
+  anything, when the directory or the group is missing.
+- Socket routes speak plain HTTP over the socket. `websocket`,
+  `allowed_clients` and `proxy_buffering` work as for other routes. Socket
+  routes are not available on the public listener.
+- The application still builds its own links from its own configured address.
+  Point that address at the route's name if its pages should link to it.
+
 ### Public Listener (internet-facing)
 
 `nginx_proxy_sites` are for the LAN. The public listener is a second, separate port (default host port 443) meant to

@@ -1,0 +1,16 @@
+{#
+# upstream-socket-group.j2 for cookscodeinc.docker.nginx
+#
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Mounted read-only as the container's /etc/group when a route uses upstream_socket. Nginx's worker processes take
+# their groups from this file, which is how they are allowed to open a socket that the host shares with one group.
+#}
+root:x:0:root
+nginx:x:101:nginx
+nogroup:x:65533:
+nobody:x:65534:
+{% for group_name in nginx_upstream_socket_groups %}
+{{ group_name }}:x:{{ getent_group[group_name][1] }}:nginx
+{% endfor %}
