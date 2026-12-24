@@ -158,6 +158,7 @@ argument_specs:
         default: {}
         description:
           - "Mapping of explicitly enabled virtual hosts to upstream targets."
+          - "A site sets upstream_host and upstream_port, or upstream_socket and upstream_socket_group."
       nginx_public_enabled:
         type: "bool"
         required: false
