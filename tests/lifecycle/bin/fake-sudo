@@ -9,5 +9,4 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
-echo "BECOME $*" | cut -c1-60 >> "${FAKE_SUDO_LOG:-/dev/null}"
 exec "$@"
