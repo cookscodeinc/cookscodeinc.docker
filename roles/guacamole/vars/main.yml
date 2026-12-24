@@ -14,6 +14,7 @@ guacamole_directory:
 guacamole_file:
   compose: "{{ guacamole_directory.base }}/compose.yml"
   marker: "{{ guacamole_directory.base }}/.cookscodeinc-managed"
+  admin_password_set: "{{ guacamole_directory.base }}/admin-password-set"
   nginx_site: "{{ guacamole_directory.nginx }}/guacamole.conf"
   # The pair that the role makes has names of its own, so the role never takes somebody else's pair for it.
   self_signed_certificate: "{{ guacamole_directory.ssl }}/guacamole-self-signed.crt"
@@ -30,6 +31,24 @@ guacamole_images_to_read: >-
       if guacamole_drive_enabled | bool or guacamole_recording_enabled | bool else [])
      + ([guacamole_docker_image ~ ':' ~ guacamole_docker_tag]
         if guacamole_recording_enabled | bool or guacamole_ldap_ca_certificate_file | length > 0 else []) }}
+# The settings with an address where other machines reach Guacamole, which is any but a loopback address.
+guacamole_loopback_address: "^(127[.][0-9.]+|::1|\\[::1\\])$"
+guacamole_open_settings: >-
+  {{ ([] if guacamole_bind_ip is match(guacamole_loopback_address) else ['guacamole_bind_ip'])
+     + ([] if not guacamole_proxy_enabled | bool or guacamole_proxy_bind_ip is match(guacamole_loopback_address)
+        else ['guacamole_proxy_bind_ip']) }}
+# Where this host itself reaches the web application.
+guacamole_url: >-
+  http://{{ '127.0.0.1' if guacamole_closed or guacamole_bind_ip in ['', '0.0.0.0'] else
+            '[::1]' if guacamole_bind_ip in ['::', '[::]'] else guacamole_bind_ip }}:{{ guacamole_port }}/guacamole
+# A new database volume has a new time.
+guacamole_database_made_command:
+  - "docker"
+  - "volume"
+  - "inspect"
+  - "--format"
+  - "{{ '{{' }}.CreatedAt{{ '}}' }}"
+  - "{{ guacamole_compose_project }}_database"
 # The folders of the bundled proxy, and every file that the role itself makes for it. When the proxy is switched off,
 # these files go, and a folder that is empty then. The copy of a supplied pair is not one of them.
 guacamole_proxy_directories:

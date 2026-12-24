@@ -13,6 +13,12 @@ minor_changes:
     application run as. The role reads both users from the images at every run, so other images need no setting, and a
     folder with another owner is corrected. What is in the folders stays as it is.
   - >-
+    guacamole - guacamole_admin_password replaces the standard password of the administrator guacadmin. A new database
+    answers its own host alone until that is done. Without it, a run stops before it changes anything when
+    guacamole_bind_ip, or guacamole_proxy_bind_ip with the bundled proxy on, is not a loopback address. An installed
+    Guacamole that listens on such an address needs the setting now; when you changed the password by hand, set it to
+    that password.
+  - >-
     guacamole - teardown keeps session recordings and transferred files unless guacamole_teardown_remove_data is
     true, and can be run again, also to delete them later; the LDAP trust store is rebuilt when the Guacamole image
     changes. A bundled proxy that is switched off is removed at the next run (container_engine_remove_orphans of

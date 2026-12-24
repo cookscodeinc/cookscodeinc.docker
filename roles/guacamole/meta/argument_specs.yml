@@ -69,6 +69,13 @@ argument_specs:
         type: "int"
         description: "Published HTTP port."
         default: 8080
+      guacamole_admin_password:
+        type: "str"
+        description: >-
+          Password of the administrator guacadmin, at least 16 characters (Vault), set in place of the standard one.
+          Required when guacamole_bind_ip, or guacamole_proxy_bind_ip with the proxy on, is not a loopback address.
+        default: ""
+        no_log: true
       guacamole_teardown_remove_data:
         type: "bool"
         description: "teardown also deletes <base_dir>/recordings and <base_dir>/drive (user data, kept by default)."

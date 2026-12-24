@@ -7,6 +7,7 @@
         max-file: "{{ guacamole_log_max_file }}"
 {%- endmacro %}
 {% macro docker_compose() -%}
+{% set closed = guacamole_closed | default(false) %}
 name: {{ guacamole_compose_project | to_json }}
 services:
   guacd:
@@ -68,7 +69,7 @@ services:
       LDAP_SEARCH_BIND_PASSWORD: {{ guacamole_ldap_search_bind_password | replace('$', '$$') | to_json }}
 {% endif %}
 {% endif %}
-{% if guacamole_duo_enabled | bool %}
+{% if guacamole_duo_enabled | bool and not closed %}
       DUO_ENABLED: "true"
       DUO_API_HOSTNAME: {{ guacamole_duo.api_hostname | to_json }}
       DUO_CLIENT_ID: {{ guacamole_duo.client_id | to_json }}
@@ -102,9 +103,9 @@ services:
 {% endif %}
 {% endif %}
     ports:
-      - "{{ guacamole_bind_ip }}:{{ guacamole_port }}:8080"
+      - "{{ '127.0.0.1' if closed else guacamole_bind_ip }}:{{ guacamole_port }}:8080"
 {{ logging() }}
-{% if guacamole_proxy_enabled | bool %}
+{% if guacamole_proxy_enabled | bool and not closed %}
   nginx:
     image: {{ guacamole_proxy_image | to_json }}
     restart: {{ guacamole_restart_policy | to_json }}

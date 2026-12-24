@@ -5,8 +5,10 @@ Compose stack: `guacd`, PostgreSQL and the Guacamole web application, from the o
 database is initialized from the image's own schema. Every setup below is an option of this one role; the default
 is the plain stack on loopback with logins in Guacamole's own database.
 
-Change the default Guacamole administrator (`guacadmin` / `guacadmin`) at the first login, before the service is
-reachable beyond loopback. See https://guacamole.apache.org/doc/gug/guacamole-docker.html.
+A new Guacamole has the administrator `guacadmin` with the password `guacadmin`. Set `guacamole_admin_password`, and the
+role puts your password in its place; as soon as other machines can reach Guacamole the role insists on it (see "The
+administrator's password"). Only when you leave it empty, with everything on a loopback address: change the password
+yourself at the first login. See https://guacamole.apache.org/doc/gug/guacamole-docker.html.
 
 ## Setups
 
@@ -21,6 +23,37 @@ reachable beyond loopback. See https://guacamole.apache.org/doc/gug/guacamole-do
 | Session recordings, played back from the history | `guacamole_recording_enabled: true` |
 
 The setups combine freely, for example LDAP + Duo + bundled nginx with a purchased certificate.
+
+### The administrator's password
+
+```yaml
+guacamole_admin_password: "{{ vault_guacamole_admin_password }}"   # 16 characters or more, from the Vault
+```
+
+It is the password of Guacamole's own administrator `guacadmin`, who also exists beside LDAP and Duo logins. When it is
+empty and `guacamole_bind_ip` (or `guacamole_proxy_bind_ip` with the bundled proxy on) is not a loopback address, the run
+stops before it changes anything and says what to set. Behind a central reverse proxy Guacamole listens on loopback, so
+the role cannot see that others reach it: set the password there too.
+
+After every start of the stack the role signs in on this host, through Guacamole's own interface:
+
+| The standard password | `guacamole_admin_password` | What the run does |
+| :--- | :--- | :--- |
+| works | | sets `guacamole_admin_password` and signs in with it |
+| is refused | works | nothing |
+| is refused | is refused, or cannot be checked because Duo does not answer | nothing; it says so and goes on |
+| neither works nor is refused, or cannot be changed | | stops, with the answers in the message |
+
+Where other machines are to reach Guacamole, or Duo is on, the role starts a new database closed first, and also an
+installed one that it has not looked at yet: on `127.0.0.1` only, without the bundled proxy and without Duo, which would
+not let the role in. When the password is set, the same run starts the stack again as configured. So a new installation
+never answers another machine while it has the standard password, and a run that stops halfway leaves it closed.
+`<base_dir>/admin-password-set` holds the creation time of the database volume that the role has looked at, and no
+password.
+
+To change the password later, sign in as `guacadmin`, change it on the page Settings, Preferences, and then put the new one
+into the Vault. The role does not know the old password, so a new value of the setting alone changes nothing; the run
+says so. When you changed the password by hand before you had this setting, set it to that password.
 
 ### LDAP
 
@@ -91,6 +124,7 @@ that run on. The copy of the supplied one stays in the folder, unused.
 ```yaml
 guacamole_proxy_enabled: true
 guacamole_proxy_bind_ip: "0.0.0.0"
+guacamole_admin_password: "{{ vault_guacamole_admin_password }}"   # required with this address
 guacamole_proxy_server_name: "guacamole.example.com"
 guacamole_proxy_certificate_file: "/etc/pki/tls/certs/guacamole.crt"
 guacamole_proxy_key_file: "/etc/pki/tls/private/guacamole.key"
@@ -142,6 +176,7 @@ somewhere else before the new installation to keep the two apart.
 | `guacamole_db_user` | str | Database user. | `"guacamole_user"` |
 | `guacamole_db_password` | str | Required database password (at least 16 characters, Vault). | `""` |
 | `guacamole_port` | int | Published HTTP port of the web application. | `8080` |
+| `guacamole_admin_password` | str | Password of the administrator `guacadmin` (at least 16 characters, Vault), set in place of the standard one. Required when `guacamole_bind_ip`, or `guacamole_proxy_bind_ip` with the proxy on, is not a loopback address. | `""` |
 | `guacamole_teardown_remove_data` | bool | teardown also deletes the recordings and drive folders (user data). | `false` |
 | `guacamole_auth_type` | str | Login source; LDAP adds directory logins to the database. Choices: postgresql, ldap. | `"postgresql"` |
 | `guacamole_ldap` | dict | LDAP settings (above). | hostname, user_base_dn and optional keys empty; port 636; ssl |
@@ -167,7 +202,8 @@ somewhere else before the new installation to keep the two apart.
 ## States
 
 - `present`: writes `<base_dir>` (Compose file, schema, and the drive, recordings, nginx, ssl and trust folders that
-  the enabled options use) and starts the stack.
+  the enabled options use) and starts the stack, with `guacamole_admin_password` first for this host alone where that is
+  needed.
 - `absent`: stops and removes the containers, also that of a bundled proxy that was switched off. Every volume (the
   database) and every file in `<base_dir>` stays.
 - `teardown`: removes the containers and the Compose volumes (the database), and then everything in `<base_dir>` but the
@@ -190,7 +226,8 @@ before changing image tags or running teardown.
 
 - Docker with the Compose plugin (`cookscodeinc.pkgs.docker_ce`, a role dependency) and `community.docker`.
 - A `cookscodeinc.utils` whose `container_engine` role has the option `container_engine_remove_orphans`. An older one
-  ignores it without a message: a bundled proxy that is switched off then keeps running until `absent` or `teardown`.
+  ignores it without a message: a bundled proxy that is switched off then keeps running until `absent` or `teardown`, and
+  one that runs already keeps running while the stack starts closed.
 - `openssl` on the host when the bundled proxy makes its self-signed certificate.
 - Docker access to the Guacamole image when `guacamole_ldap_ca_certificate_file` is set (the trust store is built
   with the image's own `keytool`).
@@ -212,6 +249,10 @@ before changing image tags or running teardown.
   the data, the refused settings, the owners of the drive and recordings folders (from the images, also corrected on an
   installed stack), and what is read from a newly pulled image. Another stack on the same machine has to survive every
   step. The tests are not root, so a stand-in writes down the owner that the role gives a folder.
+- `tests/test_guacamole_admin_password.py` runs the whole role on the same scratch machine beside a small web server that
+  answers like Guacamole's interface: the closed first start, with the bundled proxy and Duo too, the repeat, a new
+  database, the standard password that came back, a password that cannot be set, one that was set by hand, and the
+  addresses that are refused without a password.
 
 ## Author Information
 

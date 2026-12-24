@@ -4,8 +4,8 @@
 
 The role's own task files and templates run and write real files. Stand-ins: root (the owner and group lines are left
 out, and a step that gives a folder to another user writes that user down), the docker program, which knows the user of
-each image, and Docker Compose. The Compose stand-in keeps the containers and the volumes of each project in a file and
-follows Docker's rules: "up" starts what the Compose file names, "down" removes what the file names, and a container
+each image, and Docker Compose. The Compose stand-in keeps the containers and the volumes of each project in a file, with
+every start, and follows Docker's rules: "up" starts what the Compose file names, "down" removes what the file names, and a container
 whose service is no longer in the file stays unless remove_orphans is asked for. With a project name "down" reads no
 file and takes what has the project's label. It also succeeds when Docker does not let go of something ("held").
 Another project runs on the same machine; every test ends with a look at it.
@@ -53,6 +53,11 @@ before = state["projects"].get(name, {"running": [], "volumes": []})
 others = [] if args.get("remove_orphans") else [one for one in before["running"] if one not in project["services"]]
 if args["state"] == "present":
     after = {"running": sorted([*project["services"], *others]), "volumes": sorted(project["volumes"])}
+    state["made"] += not before["volumes"]
+    services = project["services"]
+    ports = [port for service in services.values() for port in service.get("ports", [])]
+    duo = "DUO_ENABLED" in services["guacamole"]["environment"]
+    state["starts"].append({"services": sorted(services), "ports": ports, "duo": duo})
 else:
     after = {
         "running": [one for one in before["running"] if one in others or one in state["held"]],
@@ -111,6 +116,10 @@ elif call[:2] == ["image", "inspect"]:
     print(state["images"][image]["id"])
 elif call[:5] == ["run", "--rm", "--entrypoint", "sh", image] and call[5:] == ["-c", "id -u && id -g"]:
     print(*state["images"][image]["user"], sep="\\n")
+elif call[:2] == ["volume", "inspect"]:
+    if not state["projects"].get(call[-1].removesuffix("_database"), {"volumes": []})["volumes"]:
+        sys.exit("Error response from daemon: get " + call[-1] + ": no such volume")
+    print("the time of database " + str(state["made"]))
 elif call[:3] in (["container", "ls", "--all"], ["volume", "ls", "--quiet"]):
     name = call[call.index("--filter") + 1].removeprefix("label=com.docker.compose.project=")
     project = state["projects"].get(name, {"running": [], "volumes": []})
@@ -145,7 +154,7 @@ class Host:
         self.installed = installed
         self.base.parent.mkdir()
         projects = {"another-stack": BYSTANDER}
-        nothing = {"projects": projects, "held": [], "builds": 0, "owners": {}}
+        nothing = {"projects": projects, "held": [], "builds": 0, "owners": {}, "starts": [], "made": 0}
         self.docker_state.write_text(json.dumps({**nothing, "images": IMAGES, "registry": IMAGES}))
         company = tmp / "coll/ansible_collections/cookscodeinc"
         for role in ("nginx", "guacamole"):
@@ -226,6 +235,10 @@ class Host:
         )
         assert (result.returncode != 0) is fails, result.stdout + result.stderr
         return result.stdout
+
+    def as_machine(self, **settings: Any) -> dict[str, Any]:
+        """This machine as one of several ("each") in a run that another one starts."""
+        return {"guacamole_base_dir": str(self.base), "docker_state": str(self.docker_state), **settings}
 
     def docker(self) -> dict[str, Any]:
         """Docker's state, with Guacamole's own containers and volumes as "running" and "volumes"."""
@@ -310,7 +323,7 @@ def test_a_run_without_the_proxy_deletes_nothing_that_it_did_not_make(host: Host
         (host.base / folder).mkdir()
     (host.base / "nginx/my-site.conf").write_text("server {}")
     self_signed_pair(host.base / "ssl", "guacamole")
-    host.run("present")
+    host.run("present", guacamole_proxy_bind_ip="0.0.0.0")  # and the address of a proxy that is off opens nothing
     assert host.files() == [*PLAIN, "nginx/my-site.conf", *SUPPLIED]
 
 
@@ -599,7 +612,8 @@ def test_what_is_read_from_an_image_comes_from_the_one_that_was_just_pulled(host
     host.change_docker(registry=newer_images("three", guacd=[4000, 4001], web=[5000, 5001]))
     before = host.docker()
     host.run("present", **{**settings, "guacamole_pull_images": False})
-    assert host.docker() == before  # nothing is pulled unless asked for, and the same images keep their store and users
+    after = {**host.docker(), "starts": before["starts"]}
+    assert after == before  # nothing is pulled unless asked for, and the same images keep their store and users
 
 
 def as_it_is(path: Path) -> tuple[str, int, int]:
@@ -608,23 +622,24 @@ def as_it_is(path: Path) -> tuple[str, int, int]:
 
 
 def test_an_ordinary_run_corrects_the_owners_and_keeps_what_is_in_the_folders(host: Host) -> None:
-    """An installed stack whose two folders belong to the wrong users: guacd could write in neither."""
+    """An installed stack whose two folders belong to the wrong users: guacd could write in neither. In the same run a
+    machine whose image cannot be asked: the run stops there before the deploy step and names the image."""
+    (host.tmp / "other").mkdir()
+    other = Host(host.tmp / "other", host.installed)
+    other.install()
+    other.change_docker(images={WEB: IMAGES[WEB]})
+    untouched = other.docker()
     with_data(host)
     data = [host.base / "drive/file", host.base / "recordings/session"]
     data[0].chmod(0o604)
     before = [as_it_is(path) for path in data]
     host.change_docker(owners={"drive": ["1001", "1001"], "recordings": ["1001", "1000"]})
-    host.run("present", **DATA)
+    machines = {"wrong-owners": host.as_machine(**DATA), "no-image": other.as_machine(**DATA)}
+    output = host.run("present", fails=True, each=machines)
+    assert list(failures(output)) == ["no-image"]
+    assert f"Unable to find image '{GUACD}' locally" in output
+    assert other.docker() == untouched
     assert host.docker()["owners"] == {"drive": ["1000", "1000"], "recordings": ["1000", "1001"]}
     modes = [stat.S_IMODE((host.base / name).stat().st_mode) for name in ("drive", "recordings")]
     assert modes == [0o750, 0o2750]
     assert [as_it_is(path) for path in data] == before
-
-
-def test_a_run_that_cannot_ask_an_image_for_its_user_changes_no_container(host: Host) -> None:
-    """It stops before the deploy step and names the image."""
-    host.install()
-    host.change_docker(images={WEB: IMAGES[WEB]})
-    before = host.docker()
-    assert f"Unable to find image '{GUACD}' locally" in host.run("present", fails=True, **DATA)
-    assert host.docker() == before

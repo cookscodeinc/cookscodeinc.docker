@@ -16,6 +16,10 @@ guacamole_db_name: "guacamole_db"
 guacamole_db_user: "guacamole_user"
 guacamole_db_password: ""
 guacamole_port: 8080
+# Password of Guacamole's administrator "guacadmin", at least 16 characters; keep it in the Vault. The role sets it in
+# place of the standard one. Needed as soon as guacamole_bind_ip, or guacamole_proxy_bind_ip with the proxy on, is not a
+# loopback address. Empty: change the standard password yourself at the first login.
+guacamole_admin_password: ""
 # teardown keeps <base_dir>/recordings and <base_dir>/drive (user data) unless this is true.
 guacamole_teardown_remove_data: false
 
