@@ -109,8 +109,11 @@ certificate with its chain) those are copied to `<base_dir>/ssl/guacamole.crt` a
 Otherwise the role makes a self-signed certificate for `guacamole_proxy_server_name`, in
 `<base_dir>/ssl/guacamole-self-signed.crt` and `<base_dir>/ssl/guacamole-self-signed.key`, and remakes it when it expires
 within `guacamole_proxy_self_signed_renew_days` or when `guacamole_proxy_server_name` changes. The web application also
-logs the real client address (`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need. Leave the proxy off when a central
+logs the real client address (`REMOTE_IP_VALVE_ENABLED`), which Duo's host lists need: nginx passes on the address that
+the connection comes from, and never one that the visitor's own request names. Leave the proxy off when a central
 reverse proxy fronts Guacamole.
+
+`guacamole_proxy_client_max_body_size` limits the size of one file that somebody uploads into a session in the browser.
 
 Switching it off removes, at the next run, its container (which closes its port) and the three files that the role makes
 for it: `<base_dir>/nginx/guacamole.conf` and the self-signed certificate with its private key. The folders
@@ -194,6 +197,7 @@ somewhere else before the new installation to keep the two apart.
 | `guacamole_proxy_bind_ip` | str | Host address the bundled proxy listens on. | `"127.0.0.1"` |
 | `guacamole_proxy_port` | int | Host HTTPS port of the bundled proxy. | `443` |
 | `guacamole_proxy_server_name` | str | Proxy server name and self-signed certificate name. | `"localhost"` |
+| `guacamole_proxy_client_max_body_size` | str | Largest file that can be uploaded in the browser through the proxy, as an nginx size (`500m`, `1g`); `0` is no limit. | `"1g"` |
 | `guacamole_proxy_certificate_file` | path | Certificate (with chain) on the host; empty makes a self-signed one. | `""` |
 | `guacamole_proxy_key_file` | path | Private key on the host for that certificate. | `""` |
 | `guacamole_proxy_self_signed_days` | int | Validity of the self-signed certificate, in days. | `365` |
@@ -244,11 +248,12 @@ before changing image tags or running teardown.
 - `tests/test_nginx_self_signed_certificate.py` runs the proxy's certificate tasks with real Ansible and real
   `openssl` in a scratch folder: first certificate, repeat, renewal, a new name, a supplied certificate.
 - `tests/test_guacamole_lifecycle.py` runs the whole role with real Ansible in a scratch folder, with a stand-in that
-  keeps Docker's containers and volumes as a list: the proxy switched off beside files the role did not make, `absent`
-  and `teardown`, also without the Compose file and with something that Docker does not let go, `teardown` twice and with
-  the data, the refused settings, the owners of the drive and recordings folders (from the images, also corrected on an
-  installed stack), and what is read from a newly pulled image. Another stack on the same machine has to survive every
-  step. The tests are not root, so a stand-in writes down the owner that the role gives a folder.
+  keeps Docker's containers and volumes as a list: every line of the proxy's nginx site, the proxy switched off beside
+  files the role did not make, `absent` and `teardown`, also without the Compose file and with something that Docker
+  does not let go, `teardown` twice and with the data, the refused settings, the owners of the drive and recordings
+  folders (from the images, also corrected on an installed stack), and what is read from a newly pulled image. Another
+  stack on the same machine has to survive every step. The tests are not root, so a stand-in writes down the owner
+  that the role gives a folder.
 - `tests/test_guacamole_admin_password.py` runs the whole role on the same scratch machine beside a small web server that
   answers like Guacamole's interface: the closed first start, with the bundled proxy and Duo too, the repeat, a new
   database, the standard password that came back, a password that cannot be set, one that was set by hand, and the

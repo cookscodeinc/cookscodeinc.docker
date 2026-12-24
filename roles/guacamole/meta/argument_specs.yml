@@ -166,6 +166,10 @@ argument_specs:
         type: "str"
         description: "Server name of the proxy site and of the self-signed certificate."
         default: "localhost"
+      guacamole_proxy_client_max_body_size:
+        type: "str"
+        description: "Largest file that can be uploaded in the browser through the proxy (nginx size; 0: no limit)."
+        default: "1g"
       guacamole_proxy_certificate_file:
         type: "path"
         description: "Certificate (with chain) on the host for the proxy; empty makes a self-signed one."

@@ -84,6 +84,9 @@ guacamole_proxy_image: "nginx:1.28-alpine"
 guacamole_proxy_bind_ip: "127.0.0.1"
 guacamole_proxy_port: 443
 guacamole_proxy_server_name: "localhost"
+# Largest request that the proxy lets through, which limits the size of a file that is uploaded in the browser. An nginx
+# size: "500m", "1g", or "0" for no limit.
+guacamole_proxy_client_max_body_size: "1g"
 guacamole_proxy_certificate_file: ""
 guacamole_proxy_key_file: ""
 guacamole_proxy_self_signed_days: 365

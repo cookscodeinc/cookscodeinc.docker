@@ -262,10 +262,15 @@ class Host:
     def files(self) -> list[str]:
         return files(self.base)
 
+    def site(self) -> list[str]:
+        """The proxy's site as nginx reads it: every directive and every bracket, without the comments."""
+        text = (self.base / "nginx/guacamole.conf").read_text(encoding="utf-8")
+        text = re.sub(r"^ *#.*\n", "", text, flags=re.MULTILINE)
+        return [" ".join(part.split()) for part in re.findall(r"[^;{}]+[;{]|}", text)]
+
     def proxy_uses(self) -> list[str]:
         """The names of the certificate and the key in the proxy's site."""
-        site = (self.base / "nginx/guacamole.conf").read_text(encoding="utf-8")
-        return re.findall(r"ssl_certificate(?:_key)? /etc/nginx/ssl/(.+);", site)
+        return re.findall(r"ssl_certificate(?:_key)? /etc/nginx/ssl/(.+?);", " ".join(self.site()))
 
 
 def files(folder: Path) -> list[str]:
@@ -301,6 +306,38 @@ SELF_SIGNED = ["ssl/guacamole-self-signed.crt", "ssl/guacamole-self-signed.key"]
 SUPPLIED = ["ssl/guacamole.crt", "ssl/guacamole.key"]
 PROXY = {"guacamole_proxy_enabled": True, "guacamole_proxy_server_name": "guacamole.example.com"}
 DATA = {"guacamole_drive_enabled": True, "guacamole_recording_enabled": True}
+
+
+def test_the_proxys_site_fits_the_stack_beside_it(host: Host) -> None:
+    """No nginx runs here, so every directive is named, with the reason for those that are easily lost."""
+    host.install(**PROXY)
+    assert host.site() == [
+        "server {",
+        "listen 443 ssl;",
+        "server_name guacamole.example.com;",
+        "ssl_certificate /etc/nginx/ssl/guacamole-self-signed.crt;",
+        "ssl_certificate_key /etc/nginx/ssl/guacamole-self-signed.key;",
+        "ssl_protocols TLSv1.2 TLSv1.3;",
+        "location / {",
+        "proxy_pass http://guacamole:8080/guacamole/;",
+        "proxy_cookie_path ~^/guacamole/? /;",  # Tomcat names the path of a cookie without the slash at the end
+        "proxy_buffering off;",  # without these four there is no tunnel
+        "proxy_http_version 1.1;",
+        "proxy_set_header Upgrade $http_upgrade;",
+        "proxy_set_header Connection $http_connection;",
+        "proxy_set_header Host $http_host;",
+        "proxy_set_header X-Forwarded-For $remote_addr;",  # not a list that the visitor began: Duo's bypass_hosts
+        "proxy_set_header X-Forwarded-Proto https;",
+        "client_max_body_size 1g;",
+        "access_log off;",  # the address of the tunnel contains the session's token
+        "}",
+        "}",
+    ]
+    services = yaml.safe_load((host.base / "compose.yml").read_text(encoding="utf-8"))["services"]
+    assert services["nginx"]["ports"] == ["127.0.0.1:443:443"]
+    assert "./ssl:/etc/nginx/ssl:ro" in services["nginx"]["volumes"]
+    assert services["guacamole"]["ports"] == ["127.0.0.1:8080:8080"]
+    assert services["guacamole"]["environment"]["REMOTE_IP_VALVE_ENABLED"] == "true"
 
 
 def test_a_proxy_that_is_switched_off_takes_only_its_own_files_with_it(host: Host) -> None:
@@ -360,8 +397,9 @@ def test_a_supplied_pair_stays_when_the_proxy_is_switched_off(host: Host) -> Non
     supplied = self_signed_pair(host.base / "ssl", "my")
     key = (host.base / "ssl/my.key").read_text()
     stays = [*PLAIN, *SUPPLIED, "ssl/my.crt", "ssl/my.key"]
-    host.run("present", **PROXY, **supplied)
+    host.run("present", **PROXY, **supplied, guacamole_proxy_client_max_body_size="500m")
     assert host.proxy_uses() == ["guacamole.crt", "guacamole.key"]
+    assert "client_max_body_size 500m;" in host.site()
     host.run("present", **supplied)
     assert (host.docker()["running"], host.files()) == (STACK, stays)
     host.run("present", **PROXY)  # emptied while the proxy is on: from now on it uses a pair that the role makes

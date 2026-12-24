@@ -137,8 +137,6 @@ def test_bundled_proxy() -> None:
     assert proxy["volumes"] == ["./nginx/guacamole.conf:/etc/nginx/conf.d/default.conf:ro", "./ssl:/etc/nginx/ssl:ro"]
     assert set(proxy["depends_on"]) == {"guacamole"}
     assert stack["guacamole"]["environment"]["REMOTE_IP_VALVE_ENABLED"] == "true"
-    site = (ROLE / "templates/nginx.conf.j2").read_text(encoding="utf-8")
-    assert "proxy_pass http://guacamole:8080/guacamole/;" in site
 
 
 def test_install_validates_each_setup() -> None:
