@@ -1,0 +1,148 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One private key and one self-signed certificate: the place where this collection makes such a pair for a proxy.
+# configure/02_public.yml still makes the placeholder of each public site itself (card 1143 brings it here).
+# configure/01_seed.yml includes it for this role's own bootstrap certificate; another role calls it with include_role
+# and tasks_from: self_signed_certificate (README, "A self-signed certificate for another role").
+# An existing key is never replaced. An existing certificate is replaced only when the caller sets
+# nginx_self_signed_renew_days above 0: it may be a real one that somebody put there.
+- name: Require absolute paths for the key and the certificate
+  ansible.builtin.assert:
+    that:
+      - nginx_self_signed_key_file is match('^/.+')
+      - nginx_self_signed_certificate_file is match('^/.+')
+    fail_msg: "Set nginx_self_signed_key_file and nginx_self_signed_certificate_file to absolute paths."
+    quiet: true
+
+- name: Generate the private key when there is none
+  ansible.builtin.command:
+    argv:
+      - "openssl"
+      - "genpkey"
+      - "-algorithm"
+      - "{{ nginx_self_signed_key_algorithm }}"
+      - "-pkeyopt"
+      - "{{ nginx_self_signed_key_option }}"
+      - "-out"
+      - "{{ nginx_self_signed_key_file }}"
+    creates: "{{ nginx_self_signed_key_file }}"
+  become: true
+
+- name: Look at the existing certificate before a renewal
+  when: nginx_self_signed_renew_days | int > 0
+  become: true
+  block:
+    - name: Inspect the certificate
+      ansible.builtin.stat:
+        path: "{{ nginx_self_signed_certificate_file }}"
+      register: nginx_self_signed_stat
+
+    - name: Check whether the certificate is still valid long enough
+      ansible.builtin.command:
+        argv:
+          - "openssl"
+          - "x509"
+          - "-in"
+          - "{{ nginx_self_signed_certificate_file }}"
+          - "-noout"
+          - "-checkend"
+          - "{{ (nginx_self_signed_renew_days | int * 86400) | string }}"
+      register: nginx_self_signed_expiry
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: nginx_self_signed_stat.stat.exists
+
+    - name: Read the certificate's name
+      ansible.builtin.command:
+        argv:
+          - "openssl"
+          - "x509"
+          - "-in"
+          - "{{ nginx_self_signed_certificate_file }}"
+          - "-noout"
+          - "-subject"
+          - "-nameopt"
+          - "RFC2253"
+      register: nginx_self_signed_subject
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: nginx_self_signed_stat.stat.exists
+
+    # Both lists of names are written by openssl itself (an IPv6 address gets another spelling there), so they can be
+    # compared. The second command only prints a certificate; it writes no file.
+    - name: Read the certificate's alternative names
+      ansible.builtin.command:
+        argv:
+          - "openssl"
+          - "x509"
+          - "-in"
+          - "{{ nginx_self_signed_certificate_file }}"
+          - "-noout"
+          - "-ext"
+          - "subjectAltName"
+      register: nginx_self_signed_names
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when:
+        - nginx_self_signed_stat.stat.exists
+        - nginx_self_signed_subject_alt_names | length > 0
+
+    - name: Read how openssl writes the alternative names that are asked for
+      ansible.builtin.command:
+        argv:
+          - "openssl"
+          - "req"
+          - "-new"
+          - "-x509"
+          - "-key"
+          - "{{ nginx_self_signed_key_file }}"
+          - "-subj"
+          - "/CN=names"
+          - "-addext"
+          - "subjectAltName={{ nginx_self_signed_subject_alt_names | join(',') }}"
+          - "-noout"
+          - "-text"
+      register: nginx_self_signed_names_wanted
+      changed_when: false
+      failed_when: nginx_self_signed_names_wanted.rc != 0 and not ansible_check_mode
+      check_mode: false
+      when:
+        - nginx_self_signed_stat.stat.exists
+        - nginx_self_signed_subject_alt_names | length > 0
+
+- name: Generate the certificate when there is none or a renewal is due
+  ansible.builtin.command:
+    argv: "{{ nginx_self_signed_command + nginx_self_signed_subject_alt_name_args }}"
+    creates: "{{ omit if nginx_self_signed_renew_days | int > 0 else nginx_self_signed_certificate_file }}"
+  vars:
+    nginx_self_signed_command:
+      - "openssl"
+      - "req"
+      - "-new"
+      - "-x509"
+      - "-key"
+      - "{{ nginx_self_signed_key_file }}"
+      - "-out"
+      - "{{ nginx_self_signed_certificate_file }}"
+      - "-days"
+      - "{{ nginx_self_signed_days | string }}"
+      - "-subj"
+      - "/CN={{ nginx_self_signed_common_name }}"
+    nginx_self_signed_subject_alt_name_args: >-
+      {{ ['-addext', 'subjectAltName=' ~ (nginx_self_signed_subject_alt_names | join(','))]
+         if nginx_self_signed_subject_alt_names | length > 0 else [] }}
+    nginx_self_signed_names_pattern: "(?<=Subject Alternative Name:)\\s+.+"
+  when: >-
+    nginx_self_signed_renew_days | int == 0
+    or not nginx_self_signed_stat.stat.exists
+    or nginx_self_signed_expiry.rc | default(1) != 0
+    or (nginx_self_signed_subject.stdout | default('') | trim) != 'subject=CN=' ~ nginx_self_signed_common_name
+    or (nginx_self_signed_names.stdout | default('') | regex_search(nginx_self_signed_names_pattern)
+        | default('', true) | trim)
+       != (nginx_self_signed_names_wanted.stdout | default('') | regex_search(nginx_self_signed_names_pattern)
+           | default('', true) | trim)
+  become: true

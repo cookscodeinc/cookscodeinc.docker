@@ -33,6 +33,9 @@ def render(role: str, overrides: dict[str, Any] | None = None) -> dict[str, Any]
             libre_chat_jwt_secret="c" * 32,
             libre_chat_jwt_refresh_secret="d" * 32,
         )
+    if role == "guacamole":  # the one template that takes the project's name from the role's vars
+        name = "guacamole_compose_project"
+        defaults[name] = yaml.safe_load((ROOT / role / "vars/main.yml").read_text())[name]
     defaults.update(overrides or {})
     env = Environment(undefined=StrictUndefined, autoescape=False, trim_blocks=True)
     env.filters["to_json"] = json.dumps

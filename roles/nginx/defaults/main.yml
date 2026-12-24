@@ -41,12 +41,28 @@ nginx_tls_bootstrap_self_signed: true
 nginx_tls_bootstrap_days: 365
 nginx_tls_bootstrap_subject_alt_names: []
 
+# Entry point tasks_from: self_signed_certificate, for a role that needs a self-signed pair of its own. It makes
+# the key and the certificate that are missing. The key is what "openssl genpkey" takes: algorithm and one option
+# (for an elliptic curve key: "EC" and "ec_paramgen_curve:P-256"); this role's bootstrap key uses the same two.
+# nginx_self_signed_renew_days above 0 also remakes a certificate that ends within that many days or that carries
+# other names; 0 never replaces an existing one.
+nginx_self_signed_key_file: ""
+nginx_self_signed_certificate_file: ""
+nginx_self_signed_key_algorithm: "RSA"
+nginx_self_signed_key_option: "rsa_keygen_bits:3072"
+nginx_self_signed_common_name: "localhost"
+nginx_self_signed_days: 365
+nginx_self_signed_subject_alt_names: []
+nginx_self_signed_renew_days: 0
+
 # ---------------------------------------------------------------------------
 # Reverse Proxy Routing
 # ---------------------------------------------------------------------------
 # Sites default to disabled until explicitly listed in this mapping.
 # Each site supports enabled, server_name, upstream_host, upstream_port,
 # upstream_scheme, websocket, proxy_ssl_verify, allowed_clients, and proxy_buffering.
+# A site may set upstream_socket and upstream_socket_group in place of upstream_host and upstream_port
+# to reach an application that listens on a Unix socket on this host (README, "Socket Routes").
 nginx_proxy_sites: {}
 
 # Separate UniFi device inform traffic from virtual-host proxy settings.
@@ -54,6 +70,21 @@ nginx_proxy_sites: {}
 nginx_unifi_inform_enabled: false
 nginx_unifi_inform_upstream_host: "unifi-network"
 nginx_unifi_inform_upstream_port: 8080
+# Host port on which the devices reach /inform. Another number than nginx_http_external_port publishes the HTTP
+# listener on that port too, so the devices keep their port when the HTTP port moves (for example to 80).
+nginx_unifi_inform_external_port: "{{ nginx_http_external_port | default(8080) }}"
+
+# ---------------------------------------------------------------------------
+# Loopback listener (off by default). The same enabled sites for programs on this host itself, such as a browser on
+# the machine that runs Nginx, published on a loopback address only, at the same host ports as for the network.
+# Docker shows Nginx the host and every container of another network as one address, so a site's allowed_clients
+# cannot tell them apart; a container cannot reach the host's loopback address (README, "Loopback Listener").
+# ---------------------------------------------------------------------------
+nginx_loopback_enabled: false
+nginx_loopback_bind_ip: "127.0.0.1"
+nginx_loopback_https_internal_port: 8444
+# Keep a block in this host's /etc/hosts that points the enabled sites' names at the loopback listener.
+nginx_loopback_manage_host_entries: false
 
 # ---------------------------------------------------------------------------
 # Proxy Connection Handling

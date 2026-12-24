@@ -1,26 +1,119 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# These checks print the rule that failed and the message, never a value.
+- name: Validate the database password
+  ansible.builtin.assert:
+    that:
+      - guacamole_db_password | string | length >= 16
+    fail_msg: "guacamole_db_password is missing or too short. Set it to at least 16 characters (keep it in the Vault)."
+
+- name: Validate the length of the administrator's password
+  ansible.builtin.assert:
+    that:
+      - guacamole_admin_password | string | length >= 16
+    fail_msg: "guacamole_admin_password is too short. Set it to at least 16 characters (keep it in the Vault)."
+  when: guacamole_admin_password | string | length > 0
+
+- name: Refuse the standard administrator password where other machines reach Guacamole
+  ansible.builtin.assert:
+    that:
+      - guacamole_admin_password | string | length > 0 or guacamole_open_settings | length == 0
+    fail_msg: >-
+      Set guacamole_admin_password to at least 16 characters (keep it in the Vault), or set
+      {{ guacamole_open_settings | join(' and ') }} to 127.0.0.1: other machines would reach Guacamole there while its
+      administrator guacadmin still has the standard password.
+
 - name: Validate Apache Guacamole deployment settings
   ansible.builtin.assert:
     that:
-      - guacamole_db_password | length >= 16
       - guacamole_auth_type != 'ldap' or guacamole_ldap.hostname | default('') | length > 0
       - guacamole_auth_type != 'ldap' or guacamole_ldap.user_base_dn | default('') | length > 0
-      - guacamole_auth_type != 'ldap' or guacamole_ldap.encryption_method | default('ssl') in ['ssl', 'starttls']
-  no_log: true
+      - >-
+        guacamole_auth_type != 'ldap' or
+        guacamole_ldap.encryption_method | default('ssl') in ['ssl', 'starttls', 'none']
+      - >-
+        guacamole_auth_type != 'ldap' or guacamole_ldap.search_bind_dn | default('') | length == 0 or
+        guacamole_ldap_search_bind_password | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo.api_hostname | default('') | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo.client_id | default('') | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo_client_secret | length >= 40
+      - not guacamole_duo_enabled | bool or guacamole_duo.redirect_uri | default('') is match('^https://')
+      - (guacamole_proxy_certificate_file | length > 0) == (guacamole_proxy_key_file | length > 0)
+      - guacamole_proxy_port | int > 0
+      - guacamole_log_max_file | int >= 1
+    fail_msg: >-
+      Check the Guacamole settings: LDAP needs hostname and user_base_dn (a search_bind_dn needs
+      guacamole_ldap_search_bind_password); Duo needs api_hostname, client_id, a 40-character
+      guacamole_duo_client_secret and an https redirect_uri; a supplied proxy certificate needs its key (both or
+      neither); guacamole_proxy_port and guacamole_log_max_file are 1 or more.
 
 - name: Configure Apache Guacamole
   ansible.builtin.include_tasks: "configure/main.yml"
 
-- name: Deploy Apache Guacamole with the shared container engine
-  ansible.builtin.import_role:
-    name: "cookscodeinc.utils.container_engine"
-  vars:
-    container_engine_project_src: "{{ guacamole_directory.base }}"
-    container_engine_platform_type: "{{ guacamole_container_engine }}"
-    container_engine_desired_state: "present"
-    container_engine_trigger_condition: true
-    container_engine_pull_images: "{{ guacamole_pull_images }}"
+# The role remembers the database whose administrator does not have the standard password any more.
+- name: Read which database is known to be without the standard administrator password
+  ansible.builtin.slurp:
+    src: "{{ guacamole_file.admin_password_set }}"
+  register: guacamole_admin_password_set
+  failed_when: false
   become: true
-  no_log: true
+  when: guacamole_admin_password | string | length > 0
+
+- name: Read when the database volume was made
+  ansible.builtin.command:
+    argv: "{{ guacamole_database_made_command }}"
+  register: guacamole_database_made
+  changed_when: false
+  failed_when: false
+  become: true
+  when: guacamole_admin_password | string | length > 0
+
+# With any other database, a new one above all, the stack starts closed first: on 127.0.0.1 only and without the bundled
+# proxy, so the standard password never opens Guacamole to other machines, also when this run stops halfway. Without Duo
+# too, because the role can only sign in where the password is enough.
+- name: Start Guacamole for this host alone until the administrator's password is set
+  ansible.builtin.include_tasks: "start.yml"
+  vars:
+    guacamole_closed: true
+  when:
+    - guacamole_admin_password | string | length > 0
+    - guacamole_open_settings | length > 0 or guacamole_duo_enabled | bool
+    - not ansible_check_mode
+    - >-
+      guacamole_database_made.rc != 0 or
+      (guacamole_admin_password_set.content | default('') | b64decode | trim) != (guacamole_database_made.stdout | trim)
+
+- name: Start Guacamole as it is configured
+  ansible.builtin.include_tasks: "start.yml"
+  vars:
+    guacamole_closed: false
+
+# After the start, which removed the proxy's container. Only the files that the role makes for the proxy go. A
+# file that it does not know is somebody else's, and the copy of a supplied pair may be the only one on this host.
+- name: Remove the files of a bundled proxy that is switched off
+  when: not guacamole_proxy_enabled | bool
+  become: true
+  block:
+    - name: Remove the proxy site and the self-signed pair that the role made
+      ansible.builtin.file:
+        path: "{{ guacamole_proxy_file }}"
+        state: "absent"
+      loop: "{{ guacamole_proxy_files }}"
+      loop_control:
+        loop_var: "guacamole_proxy_file"
+        label: "{{ guacamole_proxy_file }}"
+
+    # rmdir removes an empty folder and nothing else. It says no when something is in the folder or there is none.
+    - name: Remove the proxy folders that are empty now
+      ansible.builtin.command:
+        argv:
+          - "rmdir"
+          - "{{ guacamole_proxy_directory }}"
+      loop: "{{ guacamole_proxy_directories }}"
+      loop_control:
+        loop_var: "guacamole_proxy_directory"
+        label: "{{ guacamole_proxy_directory }}"
+      register: guacamole_proxy_rmdir
+      changed_when: guacamole_proxy_rmdir.rc == 0
+      failed_when: false

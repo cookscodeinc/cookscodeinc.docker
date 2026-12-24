@@ -9,7 +9,7 @@ argument_specs:
       - "Publish HTTP 8080 and HTTPS 8443 by default."
     author:
       - "Jared W. Cook"
-    options:
+    options: &nginx_options
       # ---------------------------------------------------------------------
       # Runtime Orchestration Engine and Service State
       # ---------------------------------------------------------------------
@@ -149,6 +149,55 @@ argument_specs:
         default: []
         description:
           - "Optional DNS: and IP: entries for a newly generated bootstrap certificate."
+      nginx_self_signed_key_file:
+        type: "path"
+        required: false
+        default: ""
+        description:
+          - "Absolute path of the private key the self_signed_certificate entry point makes."
+      nginx_self_signed_certificate_file:
+        type: "path"
+        required: false
+        default: ""
+        description:
+          - "Absolute path of the certificate that entry point makes."
+      nginx_self_signed_key_algorithm:
+        type: "str"
+        required: false
+        default: "RSA"
+        description:
+          - "Key algorithm for openssl genpkey, e.g. RSA or EC."
+      nginx_self_signed_key_option:
+        type: "str"
+        required: false
+        default: "rsa_keygen_bits:3072"
+        description:
+          - "Key size or curve for openssl genpkey, e.g. ec_paramgen_curve:P-256."
+      nginx_self_signed_common_name:
+        type: "str"
+        required: false
+        default: "localhost"
+        description:
+          - "Name in the certificate."
+      nginx_self_signed_days:
+        type: "int"
+        required: false
+        default: 365
+        description:
+          - "Validity of a new certificate, in days."
+      nginx_self_signed_subject_alt_names:
+        type: "list"
+        elements: "str"
+        required: false
+        default: []
+        description:
+          - "Optional DNS: and IP: entries for a new certificate."
+      nginx_self_signed_renew_days:
+        type: "int"
+        required: false
+        default: 0
+        description:
+          - "Remake a certificate that ends within this many days or has other names; 0 never replaces one."
       # ---------------------------------------------------------------------
       # Reverse Proxy Routing
       # ---------------------------------------------------------------------
@@ -158,6 +207,7 @@ argument_specs:
         default: {}
         description:
           - "Mapping of explicitly enabled virtual hosts to upstream targets."
+          - "A site sets upstream_host and upstream_port, or upstream_socket and upstream_socket_group."
       nginx_public_enabled:
         type: "bool"
         required: false
@@ -230,6 +280,40 @@ argument_specs:
         default: 8080
         description:
           - "Internal TCP port of the UniFi inform endpoint."
+      nginx_unifi_inform_external_port:
+        type: "int"
+        required: false
+        description:
+          - "Host TCP port on which UniFi devices reach /inform. Defaults to nginx_http_external_port."
+          - "Another number publishes the HTTP listener on that port too."
+      # ---------------------------------------------------------------------
+      # Loopback Listener
+      # ---------------------------------------------------------------------
+      nginx_loopback_enabled:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Also serve the enabled sites to programs on this host itself, on a loopback address only."
+          - "Needs an nginx_host_bind_ip other than 0.0.0.0, because both use the same host ports."
+      nginx_loopback_bind_ip:
+        type: "str"
+        required: false
+        default: "127.0.0.1"
+        description:
+          - "Loopback address (127.0.0.0/8) the loopback listener is published on."
+      nginx_loopback_https_internal_port:
+        type: "int"
+        required: false
+        default: 8444
+        description:
+          - "Container HTTPS port of the loopback listener."
+      nginx_loopback_manage_host_entries:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Keep a block in this host's /etc/hosts that points the enabled sites' names at the loopback listener."
       # ---------------------------------------------------------------------
       # Proxy Connection Handling
       # ---------------------------------------------------------------------
@@ -257,3 +341,6 @@ argument_specs:
         default: "3600s"
         description:
           - "Timeout while sending requests to backend services."
+  self_signed_certificate:
+    short_description: "Make a private key and a self-signed certificate for another role; deploys nothing."
+    options: *nginx_options

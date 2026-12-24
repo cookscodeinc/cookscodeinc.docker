@@ -1,0 +1,15 @@
+---
+minor_changes:
+  - >-
+    nginx - the redirect to HTTPS names no port when ``nginx_https_external_port`` is 443, so sites on the standard
+    ports are reached by their name alone.
+  - >-
+    nginx - ``nginx_unifi_inform_external_port`` keeps the host port UniFi devices report to when
+    ``nginx_http_external_port`` moves. The default is the HTTP port, which publishes nothing new.
+  - >-
+    nginx - optional loopback listener (``nginx_loopback_enabled``): the same enabled sites for programs on the host
+    itself, published on a loopback address only. ``nginx_loopback_manage_host_entries`` points the sites' names at it
+    in the host's ``/etc/hosts``. Both are off by default.
+  - >-
+    nginx - a host port that two listeners want, that another program holds, or whose address the host does not have
+    is refused before anything is written, so the running container stays up.

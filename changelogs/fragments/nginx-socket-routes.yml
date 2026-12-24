@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    nginx - a ``nginx_proxy_sites`` route can name a Unix socket on the host (``upstream_socket`` with
+    ``upstream_socket_group``) in place of ``upstream_host`` and ``upstream_port``. The socket's directory is mounted
+    read-only into the container and the socket's group is given to Nginx's worker processes; no new port is opened.
