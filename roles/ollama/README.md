@@ -201,7 +201,7 @@ ssh -N \
   -L 6274:127.0.0.1:6274 \
   -L 6275:127.0.0.1:6275 \
   -L 6278:127.0.0.1:6278 \
-  user@server1.example.com
+  user@host.example.invalid
 ```
 
 Open the following URL in the workstation's browser:

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROLE = Path(__file__).resolve().parents[1] / "roles/cubicle"
 M = runpy.run_path(str(ROLE / "files/status_relay.py"))
@@ -103,6 +104,22 @@ def test_invalid_source_clears(paths: tuple[Path, Path], raw: bytes) -> None:
     assert json.loads((destination / "observations.json").read_text()) == {}
 
 
+def test_source_size_boundary(paths: tuple[Path, Path]) -> None:
+    source, destination = paths
+    observations = source / "observations.json"
+    limit = M["MAX_BYTES"]
+    raw = sample().ljust(limit, b" ")
+    assert len(raw) == limit
+    assert json.loads(raw) == json.loads(raw + b" ")
+
+    write(observations, raw)
+    assert relay(paths) == 1
+
+    write(observations, raw + b" ")
+    assert relay(paths) == 0
+    assert json.loads((destination / "observations.json").read_text()) == {}
+
+
 def test_links_modes_and_fifo(paths: tuple[Path, Path]) -> None:
     source, destination = paths
     file = source / "observations.json"
@@ -168,3 +185,57 @@ def test_units_have_no_execution_path_for_source() -> None:
     timer = (ROLE / "templates/status-relay.timer.j2").read_text()
     assert "OnUnitActiveSec=5s" in timer
     assert "Unit=cookscodeinc-cubicle-status-relay.service" in timer
+
+
+def test_relay_rejects_source_replaced_during_open(
+    paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, destination = paths
+    original = source / "observations.json"
+    replacement = source / "replacement.json"
+    write(original, sample())
+    assert relay(paths) == 1
+    write(replacement, sample())
+    assert original.stat().st_ino != replacement.stat().st_ino
+    source_identity = source.stat()
+    real_open = os.open
+    replaced = False
+
+    def replace_then_open(
+        path: Any, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+    ) -> int:
+        nonlocal replaced
+        if not replaced and path == original.name and dir_fd is not None:
+            directory_info = os.fstat(dir_fd)
+            if (directory_info.st_dev, directory_info.st_ino) == (
+                source_identity.st_dev,
+                source_identity.st_ino,
+            ):
+                os.replace(replacement, original)
+                replaced = True
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", replace_then_open)
+        assert relay(paths) == 0
+    assert replaced
+    assert json.loads((destination / "observations.json").read_text()) == {}
+
+
+def test_status_relay_follows_the_role_layout() -> None:
+    """Owner review of #88 (2026-12-17): the status relay uses the configure directory like the normal pattern. The
+    entry point only dispatches: checks in tasks/preflight/, install in tasks/configure/, stop in tasks/state/.
+    """
+    entry = yaml.safe_load(
+        (ROLE / "tasks/status_relay.yml").read_text(encoding="utf-8")
+    )
+    assert [step["ansible.builtin.include_tasks"] for step in entry] == [
+        "preflight/04_status_relay.yml",
+        "configure/02_status_relay.yml",
+        "state/stop_status_relay.yml",
+    ]
+    assert "when" not in entry[0]
+    assert not (ROLE / "tasks/configure/status_relay.yml").exists()
+    main = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
+    assert main[0]["ansible.builtin.include_tasks"] == "preflight/main.yml"
+    assert not any("ansible.builtin.assert" in step for step in main)

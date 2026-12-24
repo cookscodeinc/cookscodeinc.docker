@@ -1,0 +1,10 @@
+---
+bugfixes:
+  - >-
+    application_preview - the preview VM's guest play runs again: the launcher's ``--limit`` now also names the guest
+    the play adds (``<vm>-guest``), so it is no longer skipped with "no hosts matched", and the guest receives the
+    site settings it reads (``app_preview_opt``, ``_etc``, ``_lib``, ``_base_reference``, ``_base_tag``,
+    ``_base_layers``, ``_agent_public_key``) through ``add_host``, since the controller's host_vars never reach it.
+  - >-
+    application_preview - a run started by the owner forgets earlier staging failures (``stage_host.py
+    forget-failures``) before promoting, so it retries at once instead of waiting out the timer's backoff.

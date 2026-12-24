@@ -1,0 +1,5 @@
+---
+trivial:
+  - >-
+    forgejo - documentation: a container registry client behind a guest relay has to reach Forgejo's own address
+    (the registry's sign-in token lives there), with an account of its own.

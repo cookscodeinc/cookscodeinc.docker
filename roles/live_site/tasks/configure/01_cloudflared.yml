@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require Docker with the compose plugin"
+  ansible.builtin.command:
+    argv: ["docker", "compose", "version"]
+  changed_when: false
+
+- name: "Install Cloudflare's package signing key"
+  ansible.builtin.get_url:
+    url: "{{ live_site_cloudflared_key_url }}"
+    dest: "{{ live_site_cloudflared_keyring }}"
+    mode: "0644"
+    owner: "root"
+    group: "root"
+
+- name: "Add Cloudflare's cloudflared repository"
+  ansible.builtin.copy:
+    dest: "/etc/apt/sources.list.d/cloudflared.list"
+    content: "deb [signed-by={{ live_site_cloudflared_keyring }}] {{ live_site_cloudflared_repository }} any main\n"
+    mode: "0644"
+    owner: "root"
+    group: "root"
+
+- name: "Install cloudflared"
+  ansible.builtin.apt:
+    name: "cloudflared"
+    state: "present"
+    update_cache: true

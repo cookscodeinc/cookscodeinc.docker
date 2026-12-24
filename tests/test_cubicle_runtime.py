@@ -199,7 +199,7 @@ def test_reject_boundary_drift(metadata: dict[str, Any], case: str) -> None:
 
 def test_read_only_acceptance_is_opt_in() -> None:
     play = yaml.safe_load((ROOT / "playbooks/cubicle_acceptance.yml").read_text())[0]
-    assert play["hosts"] == "cubicle_servers"
+    assert play["hosts"] == "docker_cubicle_servers"
     assert DEFAULTS["cubicle_acceptance_approved"] is False
     assert play["tasks"][0]["when"] == [
         "cubicle_acceptance_approved | default(false) | bool",

@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point ``guest_relay``: guarded guest networks reach Forgejo (package and container registry,
+    mirrors) through a relay on their bridge that can only open the loopback front, with two tagged rules in the
+    network's guard. The CI guest's relay is unchanged.

@@ -14,3 +14,10 @@
     container_engine_trigger_condition: true
     container_engine_pull_images: false
   become: true
+
+- name: Remove the superseded llama.cpp builds
+  ansible.builtin.include_tasks: "configure/superseded.yml"
+  when:
+    - llama_cpp_build_from_source | bool
+    - llama_cpp_container_engine == 'docker'
+    - not ansible_check_mode

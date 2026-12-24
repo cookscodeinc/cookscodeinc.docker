@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    vikunja - new entry point ``agent_accounts`` (Project Boards PB-05): local Vikunja accounts for AI agents, made
+    with Vikunja's own command line in the running container, each with one scoped API token kept root-only on the
+    host and reused until it nears its end. The token may use the projects, tasks and labels permission groups but
+    never deletes boards, views or columns. Tokens are handed to the caller as the fact ``vikunja_agent_tokens``.

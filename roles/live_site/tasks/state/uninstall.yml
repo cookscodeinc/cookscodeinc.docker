@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Stop the tunnel first, so the public name never points at a stopped site; data and secrets stay.
+- name: "Check for the tunnel unit"
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ live_site_tunnel_unit }}"
+  register: _live_site_unit_file
+
+- name: "Stop and disable the tunnel connector"
+  ansible.builtin.systemd_service:
+    name: "{{ live_site_tunnel_unit }}"
+    state: "stopped"
+    enabled: false
+  when: _live_site_unit_file.stat.exists
+
+- name: "Stop the site's compose project"
+  ansible.builtin.command:
+    argv: ["docker", "compose", "--project-name", "{{ live_site_compose_project }}", "down", "--remove-orphans"]
+  register: _live_site_down
+  changed_when: "'Removed' in _live_site_down.stderr or 'Stopped' in _live_site_down.stderr"

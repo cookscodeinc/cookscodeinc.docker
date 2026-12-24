@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate Forgejo lifecycle inputs
+  ansible.builtin.assert:
+    that:
+      - forgejo_state in ['present', 'absent', 'teardown']
+      - forgejo_container_engine == 'docker'
+      - forgejo_base_dir is match('^/[^/]+/.+')
+      - forgejo_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
+      - "'..' not in forgejo_base_dir.split('/')"
+      - forgejo_base_dir[-1] != '/'
+      - forgejo_state != 'teardown' or forgejo_teardown_confirm | bool
+
+- name: Display Forgejo configuration
+  ansible.builtin.debug:
+    msg:
+      state: "{{ forgejo_state }}"
+      directory: "{{ forgejo_directory.base }}"
+  when: forgejo_debug | bool
+
+- name: Install Forgejo
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: forgejo_state == 'present'
+
+- name: Remove Forgejo
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: forgejo_state == 'absent'
+
+- name: Teardown Forgejo
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: forgejo_state == 'teardown'

@@ -1,0 +1,9 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point ``image_mirror``: pinned container images kept in Forgejo's container registry
+    (``forgejo_image_mirrors``: owner, name, tag, source, digest). An image is copied by its digest with skopeo when
+    the registry lacks the tag and read back; a stored tag is never overwritten; the file mirror's restricted
+    read-only account must be able to read every image. New settings ``forgejo_image_mirror_skopeo``,
+    ``forgejo_image_mirror_free_path`` and ``forgejo_image_mirror_min_free_gib``. Guide:
+    ``roles/forgejo/docs/image-mirror.md``.

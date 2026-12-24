@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The managed key is not authorized yet: add it once through the guest's previous administrator access (never by
+# hand). authorize.yml revokes that previous access afterwards.
+- name: "Require the previous administrator access"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_guest_identity_bootstrap_inventory | length > 0 or forgejo_ci_guest_identity_bootstrap_key_file | length > 0
+    fail_msg: >-
+      The managed key {{ __forgejo_ci_guest_identity_key }} is not authorized on {{ forgejo_ci_guest_identity_guest_name }} yet.
+      Set forgejo_ci_guest_identity_bootstrap_inventory and forgejo_ci_guest_identity_bootstrap_host (the inventory that reached
+      this guest before; optionally forgejo_ci_guest_identity_bootstrap_config, _vars_file and _vault_password_file) or
+      forgejo_ci_guest_identity_bootstrap_key_file for this guest, and run again. It is used once, then revoked.
+    quiet: true
+
+- name: "Read the managed public key"
+  ansible.builtin.include_tasks: "ci_guest_identity/public_lines.yml"
+  vars:
+    __forgejo_ci_guest_identity_public_keys: ["{{ __forgejo_ci_guest_identity_key }}"]
+
+- name: "Build the one-time authorization command"
+  ansible.builtin.set_fact:
+    __forgejo_ci_guest_identity_bootstrap_argv: >-
+      {{ [forgejo_ci_guest_identity_ansible_command]
+         + (([forgejo_ci_guest_identity_bootstrap_host, "-i", forgejo_ci_guest_identity_bootstrap_inventory | expanduser])
+            if forgejo_ci_guest_identity_bootstrap_inventory | length > 0 else
+            (["all", "-i", forgejo_ci_guest_identity_guest_address ~ ",", "-u", forgejo_ci_guest_identity_guest_user,
+              "--private-key", forgejo_ci_guest_identity_bootstrap_key_file | expanduser,
+              "--ssh-common-args",
+              (__forgejo_ci_guest_identity_ssh_options + forgejo_ci_guest_identity_ssh_extra_args) | map("quote") | join(" "),
+              "-e", {"ansible_port": forgejo_ci_guest_identity_guest_port | int} | to_json]))
+         + (["-e", "@" ~ (forgejo_ci_guest_identity_bootstrap_vars_file | expanduser)]
+            if forgejo_ci_guest_identity_bootstrap_vars_file | length > 0 else [])
+         + (["--vault-password-file", forgejo_ci_guest_identity_bootstrap_vault_password_file | expanduser]
+            if forgejo_ci_guest_identity_bootstrap_vault_password_file | length > 0 else [])
+         + ["-e", {"ansible_become": false} | to_json,
+            "-m", "ansible.builtin.lineinfile",
+            "-a", {"path": "~/.ssh/authorized_keys", "line": __forgejo_ci_guest_identity_public_lines[0],
+                   "create": true, "mode": "0600"} | to_json] }}
+
+- name: "Authorize the managed key through the previous administrator access"
+  ansible.builtin.command:
+    argv: "{{ __forgejo_ci_guest_identity_bootstrap_argv }}"
+  environment: >-
+    {{ {"ANSIBLE_NOCOLOR": "1", "ANSIBLE_NOCOWS": "1"}
+       | combine({"ANSIBLE_CONFIG": forgejo_ci_guest_identity_bootstrap_config | expanduser}
+                 if forgejo_ci_guest_identity_bootstrap_config | length > 0 else {}) }}
+  register: __forgejo_ci_guest_identity_bootstrap_run
+  delegate_to: "localhost"
+  become: false
+  changed_when: true
+  failed_when: __forgejo_ci_guest_identity_bootstrap_run.rc != 0
+
+- name: "Check the managed key now"
+  ansible.builtin.include_tasks: "ci_guest_identity/probe.yml"
+  vars:
+    __forgejo_ci_guest_identity_probe_key: "{{ __forgejo_ci_guest_identity_key }}"
+
+- name: "Require the managed key to work"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_ci_guest_identity_probe_ok | bool
+    fail_msg: >-
+      The previous access ran but the managed key still cannot log in as {{ forgejo_ci_guest_identity_guest_user }}
+      ({{ __forgejo_ci_guest_identity_probe.stderr | default('') | trim }}). The previous access must log in as that user.
+    quiet: true

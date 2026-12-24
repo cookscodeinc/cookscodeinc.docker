@@ -105,9 +105,12 @@ def test_late_event_never_returns_success(store: StoreType) -> None:
 
 def test_concurrent_duplicate_admission(store: StoreType) -> None:
     def submit(_: int) -> str:
-        return store.admit(
-            REGISTRY, Admission("agent-a", "run-1", TASK), 1, 100
-        ).state.value
+        return cast(
+            str,
+            store.admit(
+                REGISTRY, Admission("agent-a", "run-1", TASK), 1, 100
+            ).state.value,
+        )
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         assert list(pool.map(submit, range(8))) == ["queued"] * 8

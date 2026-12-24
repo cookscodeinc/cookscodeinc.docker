@@ -3,3 +3,5 @@
 ---
 - name: "Prepare the dedicated office configuration"
   ansible.builtin.include_tasks: "01_seed.yml"
+
+# 02_status_relay.yml runs from the status_relay entry point (tasks/status_relay.yml), with its own approval.

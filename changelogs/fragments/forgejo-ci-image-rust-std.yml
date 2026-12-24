@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    forgejo - ci_image has a new toolchain installer, rust-std, that adds one more compilation target to the Rust
+    already in an image from the official standalone component tarball, offline and checksum-verified like the other
+    installers. It refuses a component for another Rust version. First use: cross-compiling cookscodeinc/example-app
+    for Windows (x86_64-pc-windows-gnu, with Debian's MinGW-w64 as debian-package toolchains) in its Wine CI image.

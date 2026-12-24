@@ -46,17 +46,17 @@ services:
     init: true
     user: {{ ((getent_passwd[desktop_commander_system_user][1] | string)
       ~ ":" ~ (getent_passwd[desktop_commander_system_user][2] | string)) | to_json }}
-    working_dir: "/home/agent"
+    working_dir: {{ desktop_commander_host_home | to_json }}
     command:
       - "npx"
       - "--yes"
       - {{ ("@wonderwhy-er/desktop-commander@" ~ desktop_commander_package_version) | to_json }}
       - "remote"
     environment:
-      HOME: "/home/agent"
-      XDG_CONFIG_HOME: "/home/agent/.config"
-      XDG_CACHE_HOME: "/home/agent/.cache"
-      NPM_CONFIG_CACHE: "/home/agent/.npm"
+      HOME: {{ desktop_commander_host_home | to_json }}
+      XDG_CONFIG_HOME: {{ (desktop_commander_host_home ~ '/.config') | to_json }}
+      XDG_CACHE_HOME: {{ (desktop_commander_host_home ~ '/.cache') | to_json }}
+      NPM_CONFIG_CACHE: {{ (desktop_commander_host_home ~ '/.npm') | to_json }}
       NPM_CONFIG_UPDATE_NOTIFIER: "false"
       GH_NO_UPDATE_NOTIFIER: "1"
       GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
@@ -78,7 +78,7 @@ services:
     volumes:
       - type: "bind"
         source: {{ desktop_commander_host_home | to_json }}
-        target: "/home/agent"
+        target: {{ desktop_commander_host_home | to_json }}
         read_only: false
         bind:
           create_host_path: false

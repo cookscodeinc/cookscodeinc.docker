@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read the restricted read-only Forgejo identity"
+  ansible.builtin.slurp:
+    src: "{{ live_site_forgejo_password_file }}"
+  register: _live_site_forgejo_secret
+  no_log: true
+
+- name: "Read the branch's current revision"
+  ansible.builtin.uri:
+    url: "{{ live_site_forgejo_api }}/branches/{{ live_site_branch | urlencode }}"
+    url_username: "{{ live_site_forgejo_user }}"
+    url_password: "{{ _live_site_forgejo_secret.content | b64decode | trim }}"
+    force_basic_auth: true
+    return_content: true
+  register: _live_site_branch
+  no_log: true
+
+- name: "Name the release directory after the exact revision"
+  ansible.builtin.set_fact:
+    _live_site_revision: "{{ _live_site_branch.json.commit.id }}"
+    _live_site_release: "{{ live_site_state_dir }}/release-{{ _live_site_branch.json.commit.id }}"
+
+- name: "Require a full commit id"
+  ansible.builtin.assert:
+    that:
+      - _live_site_revision is match('^[0-9a-f]{40,64}$')
+    fail_msg: "Forgejo did not return a commit id for {{ live_site_branch }}."
+
+- name: "Check whether this revision is already unpacked"
+  ansible.builtin.stat:
+    path: "{{ _live_site_release }}/{{ live_site_compose_file }}"
+  register: _live_site_unpacked
+
+- name: "Fetch and unpack the exact revision privately"
+  when: not _live_site_unpacked.stat.exists
+  block:
+    - name: "Download the source archive of the revision"
+      ansible.builtin.get_url:
+        url: "{{ live_site_forgejo_api }}/archive/{{ _live_site_revision }}.tar.gz"
+        dest: "{{ live_site_state_dir }}/release.tar.gz"
+        url_username: "{{ live_site_forgejo_user }}"
+        url_password: "{{ _live_site_forgejo_secret.content | b64decode | trim }}"
+        force_basic_auth: true
+        mode: "0600"
+        timeout: 600
+      no_log: true
+
+    - name: "Create the release directory"
+      ansible.builtin.file:
+        path: "{{ _live_site_release }}"
+        state: "directory"
+        mode: "0700"
+        owner: "{{ live_site_user }}"
+        group: "{{ live_site_user }}"
+
+    - name: "Unpack the revision"
+      ansible.builtin.unarchive:
+        src: "{{ live_site_state_dir }}/release.tar.gz"
+        dest: "{{ _live_site_release }}"
+        remote_src: true
+        extra_opts: ["--strip-components=1", "--no-same-permissions"]
+        owner: "{{ live_site_user }}"
+        group: "{{ live_site_user }}"
+
+    - name: "Make every unpacked directory owner-only"
+      ansible.builtin.command:
+        argv: ["find", "{{ _live_site_release }}", "-type", "d", "-exec", "chmod", "0700", "{}", "+"]
+      changed_when: true
+
+    - name: "Make every unpacked file owner-only"
+      ansible.builtin.command:
+        argv: ["find", "{{ _live_site_release }}", "-type", "f", "-exec", "chmod", "0600", "{}", "+"]
+      changed_when: true
+
+    - name: "Remove the downloaded archive"
+      ansible.builtin.file:
+        path: "{{ live_site_state_dir }}/release.tar.gz"
+        state: "absent"
+
+- name: "Require the compose file in the release"
+  ansible.builtin.stat:
+    path: "{{ _live_site_release }}/{{ live_site_compose_file }}"
+  register: _live_site_compose
+  failed_when: not _live_site_compose.stat.exists
+
+# Built sites of other repositories (live_site_extra_artifacts), put into the release before the prepare services
+# and the image build. Each run fetches the newest run's artifact again when it changed; the source revision may
+# stay the same.
+- name: "Put each extra artifact into the release"
+  ansible.builtin.script:
+    cmd: >-
+      extra_artifact.py
+      --forgejo {{ live_site_forgejo_api | regex_replace('/api/v1/repos/.*$', '') | quote }}
+      --user {{ live_site_forgejo_user | quote }}
+      --password-file {{ live_site_forgejo_password_file | quote }}
+      --repository {{ live_site_extra.repository | quote }}
+      --branch {{ live_site_extra.branch | quote }}
+      --artifact {{ live_site_extra.artifact | quote }}
+      --dest {{ (_live_site_release ~ '/' ~ live_site_extra.path) | quote }}
+      --owner {{ _live_site_account.uid }}:{{ _live_site_account.group }}
+    executable: "/usr/bin/python3"
+  loop: "{{ live_site_extra_artifacts }}"
+  loop_control:
+    loop_var: "live_site_extra"
+    label: "{{ live_site_extra.repository }} {{ live_site_extra.artifact }} -> {{ live_site_extra.path }}"
+  register: _live_site_extra
+  changed_when: (_live_site_extra.stdout | from_json).changed
+
+- name: "Report extra artifacts that are not there yet"
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.live_site_extra.repository }} ({{ item.live_site_extra.branch }}):
+      {{ (item.stdout | from_json).reason }}; the release has no {{ item.live_site_extra.path }} from it this time.
+  loop: "{{ _live_site_extra.results | default([]) }}"
+  loop_control:
+    label: "{{ item.live_site_extra.path }}"
+  when: not (item.stdout | from_json).changed and (item.stdout | from_json).reason != 'already the newest run'

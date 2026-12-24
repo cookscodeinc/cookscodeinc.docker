@@ -290,3 +290,8 @@ for Compose removal during uninstall.
 ## Author Information
 
 Maintained as part of the `cookscodeinc.docker` Ansible collection.
+
+## Old builds
+
+Each build replaces the previous one: a rebuild of the same version removes the image it replaced, and a new version
+removes the older versions' tags (`tasks/configure/superseded.yml`), so old builds never pile up on the disk.

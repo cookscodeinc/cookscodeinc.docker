@@ -246,7 +246,15 @@ def test_approval_gate_no_io() -> None:
         patch.object(
             sys,
             "argv",
-            ["fixture", "--run-id", "one", "--configuration-sha256", CONFIG],
+            [
+                "fixture",
+                "--run-id",
+                "one",
+                "--configuration-sha256",
+                CONFIG,
+                "--controller-account",
+                "agent",
+            ],
         ),
         patch.object(pilot, "read_private") as read,
         patch.object(pilot, "live_connection") as connect,
@@ -317,6 +325,7 @@ def test_review_playbook_opt_in() -> None:
     command = play["tasks"][0]["block"][1]
     assert command["no_log"] is True
     assert "--install-reviewed-manifest" in command["ansible.builtin.command"]["argv"]
+    assert "--controller-account" in command["ansible.builtin.command"]["argv"]
 
 
 @pytest.mark.parametrize(

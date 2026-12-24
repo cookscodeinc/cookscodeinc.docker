@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Remove the local Flatpak mirror's units, programs and configuration (state absent). With
+# forgejo_flatpak_repo_remove_data (state teardown), also remove the published repositories, the signing key and the
+# retained account password; the restricted Forgejo account itself is left for the Forgejo administrator.
+- name: Inspect mirror units
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ forgejo_flatpak_repo_unit }}"
+  loop:
+    - "cookscodeinc-forgejo-flatpak-publish.timer"
+    - "cookscodeinc-forgejo-flatpak-publish.service"
+    - "cookscodeinc-forgejo-flatpak-serve.service"
+  loop_control:
+    loop_var: forgejo_flatpak_repo_unit
+    label: "{{ forgejo_flatpak_repo_unit }}"
+  register: forgejo_flatpak_repo_installed
+  become: true
+
+- name: Stop mirror units
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_flatpak_repo_entry.forgejo_flatpak_repo_unit }}"
+    state: "stopped"
+    enabled: false
+  loop: "{{ forgejo_flatpak_repo_installed.results }}"
+  loop_control:
+    loop_var: forgejo_flatpak_repo_entry
+    label: "{{ forgejo_flatpak_repo_entry.forgejo_flatpak_repo_unit }}"
+  when: forgejo_flatpak_repo_entry.stat.exists
+  become: true
+
+- name: Remove mirror units, programs and configuration
+  ansible.builtin.file:
+    path: "{{ forgejo_flatpak_repo_remove_path }}"
+    state: "absent"
+  loop: >-
+    {{ ['/etc/systemd/system/cookscodeinc-forgejo-flatpak-publish.timer',
+        '/etc/systemd/system/cookscodeinc-forgejo-flatpak-publish.service',
+        '/etc/systemd/system/cookscodeinc-forgejo-flatpak-serve.service',
+        '/etc/cookscodeinc-forgejo-flatpak/config.json',
+        '/opt/cookscodeinc-forgejo-flatpak']
+       + (['/var/lib/cookscodeinc-forgejo-flatpak', '/etc/cookscodeinc-forgejo-flatpak']
+          if forgejo_flatpak_repo_remove_data | bool else []) }}
+  loop_control:
+    loop_var: forgejo_flatpak_repo_remove_path
+    label: "{{ forgejo_flatpak_repo_remove_path }}"
+  register: forgejo_flatpak_repo_removed
+  become: true
+
+- name: Reload systemd after mirror removal
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: forgejo_flatpak_repo_removed.changed
+  become: true

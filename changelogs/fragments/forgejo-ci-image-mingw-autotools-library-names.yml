@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    forgejo - ci_image's mingw-autotools installer finds Windows system libraries named with a capital letter
+    (libusbmuxd links -lIphlpapi; MinGW-w64 on Linux ships libiphlpapi.a) through links made for that build only,
+    and stops the build when libtool could make only a static library instead of the DLL.

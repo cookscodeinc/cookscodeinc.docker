@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Read-only: the exact network, guard (base rules plus the listed tagged extras) and guest identities.
+- name: "Probe the exact network, guard and guest"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.libvirt_network"
+    tasks_from: "state/probe.yml"
+  vars:
+    libvirt_network_uri: "{{ forgejo_ci_runner_libvirt_uri }}"
+    libvirt_network_name: "{{ forgejo_ci_runner_guest_name }}"
+    libvirt_network_bridge: "{{ forgejo_ci_runner_bridge }}"
+    libvirt_network_subnet: "{{ forgejo_ci_runner_subnet }}"
+    libvirt_network_mac: "{{ forgejo_ci_runner_mac }}"
+    libvirt_network_guard_scope: "bridge"
+    libvirt_network_persistent: true
+    libvirt_network_guard_extra_comments: "{{ __forgejo_ci_runner_extra_comments }}"
+    libvirt_network_expected_uuid: "{{ forgejo_ci_runner_network_uuid }}"
+    libvirt_network_expected_host_uuid: "{{ forgejo_ci_runner_host_uuid }}"
+    libvirt_network_expected_guest_uuid: "{{ forgejo_ci_runner_guest_uuid }}"
+
+- name: "Remember what the probe saw"
+  ansible.builtin.set_fact:
+    __forgejo_ci_runner_lifecycle: "{{ libvirt_network_lifecycle }}"

@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Read-only package accounts for clients of Forgejo's registry (docs/package-reader.md). Each entry of
+# forgejo_package_readers gets a restricted account of its own, a member of the read-only packages team
+# (forgejo_file_mirror_team) in exactly the listed owner organizations, with its password in a root-only file on this
+# host. An entry with state absent is deleted with its file. Runs on the host that runs Forgejo.
+- name: Validate package reader settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_admin_username | length > 0
+      - forgejo_admin_password | length > 0
+      - forgejo_package_readers | length > 0
+      - forgejo_file_mirror_team is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$')
+      - forgejo_package_reader_credential_dir is match('^/etc/[A-Za-z0-9._/-]+$')
+      - forgejo_package_reader_prefix is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$')
+      - forgejo_package_readers | map(attribute='name') | map('regex_search', '^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$')
+        | select | list | length == forgejo_package_readers | length
+    fail_msg: >-
+      Set forgejo_admin_username and forgejo_admin_password and list the clients in forgejo_package_readers (each
+      with a name of at most 20 letters, digits, dots, dashes or underscores); the team, the credential folder
+      (under /etc) and the account prefix need valid values.
+  no_log: true
+
+- name: Install the Forgejo API helpers
+  ansible.builtin.include_tasks: "configure/api_helpers.yml"
+
+- name: Create the folder of the reader credentials (root only)
+  ansible.builtin.file:
+    path: "{{ forgejo_package_reader_credential_dir }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: Create each reader's own folder (root only)
+  ansible.builtin.file:
+    path: "{{ forgejo_package_reader_credential_dir }}/{{ forgejo_package_reader_item.name }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  loop: "{{ forgejo_package_readers }}"
+  loop_control:
+    loop_var: forgejo_package_reader_item
+    label: "{{ forgejo_package_reader_item.name }}"
+  when: forgejo_package_reader_item.state | default('present') == 'present'
+  become: true
+
+- name: Keep the package reader accounts
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "/opt/cookscodeinc-forgejo-api/package_reader.py"]
+    stdin: >-
+      {{ {'port': forgejo_http_port | int, 'admin_username': forgejo_admin_username,
+          'admin_password': forgejo_admin_password, 'team': forgejo_file_mirror_team,
+          'reserved_usernames': [forgejo_file_mirror_username],
+          'prefix': forgejo_package_reader_prefix, 'email_domain': forgejo_package_reader_email_domain,
+          'credential_dir': forgejo_package_reader_credential_dir,
+          'readers': forgejo_package_readers} | to_json }}
+  register: forgejo_package_reader_result
+  changed_when: (forgejo_package_reader_result.stdout | from_json).changed | default(false)
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: Stop when a package reader could not be kept
+  ansible.builtin.fail:
+    msg: "{{ (forgejo_package_reader_result.stdout | from_json).msg | default('the package reader helper failed') }}"
+  when: forgejo_package_reader_result.rc != 0
+
+- name: Remove the credential folders of removed readers
+  ansible.builtin.file:
+    path: "{{ forgejo_package_reader_credential_dir }}/{{ forgejo_package_reader_gone.name }}"
+    state: absent
+  loop: "{{ forgejo_package_readers }}"
+  loop_control:
+    loop_var: forgejo_package_reader_gone
+    label: "{{ forgejo_package_reader_gone.name }}"
+  when: forgejo_package_reader_gone.state | default('present') == 'absent'
+  become: true
+
+- name: Report the package readers
+  ansible.builtin.debug:
+    msg: "{{ (forgejo_package_reader_result.stdout | from_json).readers }}"

@@ -8,7 +8,7 @@
       - "Nginx container engine: {{ nginx_container_engine | default('docker') }}"
       - "HTTP listener: {{ nginx_host_bind_ip | default('0.0.0.0') }}:{{ nginx_http_external_port | default(8080) }}"
       - "HTTPS listener: {{ nginx_host_bind_ip | default('0.0.0.0') }}:{{ nginx_https_external_port | default(8443) }}"
-      - "Proxy network: {{ nginx_proxy_network_name | default('jcook3701_proxy') }}"
+      - "Proxy network: {{ nginx_proxy_network_name }}"
   when: nginx_debug_mode | default(false) | bool
 
 - name: Ensure Nginx is installed and configured

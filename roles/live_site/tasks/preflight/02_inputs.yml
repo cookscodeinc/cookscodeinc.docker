@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require a safe site name and absolute private paths"
+  ansible.builtin.assert:
+    that:
+      - live_site_name is match('^[a-z][a-z0-9-]{1,40}$')
+      - live_site_user is match('^[a-z][a-z0-9-]{1,31}$')
+      - live_site_compose_project is match('^[a-z0-9][a-z0-9_-]*$')
+      - live_site_tunnel_unit is match('^[a-zA-Z0-9@._-]+\.service$')
+      - live_site_etc_dir is match('^/etc/[A-Za-z0-9._-]+$')
+      - live_site_state_dir is match('^/var/lib/[A-Za-z0-9._-]+$')
+      - live_site_data_dir is match('^/var/lib/[A-Za-z0-9._/-]+$')
+      - (live_site_data_dir + '/') is search('^' + (live_site_state_dir | regex_escape) + '/')
+      - live_site_tunnel_env is match('^/etc/[A-Za-z0-9._/-]+$')
+    fail_msg: >-
+      Set live_site_name (lower-case letters, digits and dashes). The secrets directory must be under /etc, the
+      state and data directories under /var/lib, with the data directory inside the state directory.
+
+- name: "Require the site's host, port and source (to start it)"
+  ansible.builtin.assert:
+    that:
+      - live_site_host is match('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')
+      - live_site_port | int > 1023
+      - live_site_port | int < 65536
+      - live_site_forgejo_api is match('^https?://[^/\s]+/api/v1/repos/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$')
+      - live_site_branch is match('^[A-Za-z0-9._/-]+$')
+      - live_site_forgejo_user | length > 0
+      - live_site_forgejo_password_file is match('^/')
+      - live_site_compose_file is match('^[A-Za-z0-9._-]+\.ya?ml$')
+      - live_site_prepare_services | select('match', '^[a-z0-9][a-z0-9_-]*$') | list | length
+        == live_site_prepare_services | length
+      - live_site_init_service == '' or live_site_init_service is match('^[a-z0-9][a-z0-9_-]*$')
+      - (live_site_init_service == '') == (live_site_init_creates == '')
+      - live_site_init_creates == '' or live_site_init_creates is match('^[A-Za-z0-9._-]+$')
+      - live_site_required_files | select('match', '^[A-Za-z0-9._-]+$') | list | length
+        == live_site_required_files | length
+      - live_site_data_files | map(attribute='name') | select('match', '^[A-Za-z0-9._-]+$') | list | length
+        == live_site_data_files | length
+      - live_site_data_files | selectattr('content', 'string') | list | length == live_site_data_files | length
+      - live_site_probe_path is match('^/')
+      - live_site_probe_status | length > 0
+      - live_site_extra_artifacts | length <= 10
+      - live_site_extra_artifacts | rejectattr('repository', 'match', _live_site_repository_re) | list | length == 0
+      - live_site_extra_artifacts | rejectattr('branch', 'match', _live_site_branch_re) | list | length == 0
+      - live_site_extra_artifacts | rejectattr('artifact', 'match', '^[a-z][a-z0-9-]{0,63}$') | list | length == 0
+      - live_site_extra_artifacts | rejectattr('path', 'match', _live_site_extra_path_re) | list | length == 0
+      - live_site_extra_artifacts | map(attribute='path') | unique | list | length == live_site_extra_artifacts | length
+    fail_msg: >-
+      Set live_site_host (a DNS name), live_site_port (1024-65535), live_site_forgejo_api
+      (.../api/v1/repos/OWNER/REPOSITORY), live_site_forgejo_user and live_site_forgejo_password_file. Compose
+      service and file names are plain names; data files are {name, content} with plain names; an init service
+      needs live_site_init_creates and the reverse. live_site_extra_artifacts (at most 10) are
+      {repository: OWNER/REPO, branch, artifact (lower-case name), path (relative, unique)}.
+  vars:
+    _live_site_repository_re: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    _live_site_branch_re: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$"
+    _live_site_extra_path_re: "^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}){0,3}$"
+  when: live_site_state == "present"

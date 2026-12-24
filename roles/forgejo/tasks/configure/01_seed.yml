@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect existing Forgejo deployment directory
+  ansible.builtin.stat:
+    path: "{{ forgejo_directory.base }}"
+    follow: false
+  register: forgejo_base_stat
+  become: true
+
+- name: Inspect the role ownership marker
+  ansible.builtin.stat:
+    path: "{{ forgejo_file.marker }}"
+    follow: false
+  register: forgejo_marker_stat
+  become: true
+
+- name: Refuse to adopt an existing unmanaged deployment directory
+  ansible.builtin.assert:
+    that:
+      - >-
+        not forgejo_base_stat.stat.exists or
+        (forgejo_base_stat.stat.isdir and not forgejo_base_stat.stat.islnk)
+      - not forgejo_base_stat.stat.exists or
+        forgejo_marker_stat.stat.isreg | default(false)
+    fail_msg: "Existing directory is not managed by this role. Migrate or choose a new base directory."
+
+- name: Read the existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ forgejo_file.marker }}"
+  register: forgejo_marker_content
+  become: true
+  when: forgejo_marker_stat.stat.isreg | default(false)
+
+- name: Validate existing ownership marker
+  ansible.builtin.assert:
+    that:
+      - (forgejo_marker_content.content | b64decode | trim) == 'cookscodeinc.docker.forgejo'
+  when: forgejo_marker_stat.stat.isreg | default(false)
+
+- name: Inspect any existing data volume before first deployment
+  community.docker.docker_volume_info:
+    name: "cookscodeinc-forgejo_data"
+  register: forgejo_existing_volume
+  become: true
+  when: not forgejo_base_stat.stat.exists
+
+- name: Refuse to adopt an unmanaged Forgejo volume
+  ansible.builtin.assert:
+    that:
+      - not forgejo_existing_volume.exists
+  when: not forgejo_base_stat.stat.exists
+
+- name: Create the role-owned deployment directory
+  ansible.builtin.file:
+    path: "{{ forgejo_directory.base }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: Record role ownership of the deployment directory
+  ansible.builtin.copy:
+    content: "cookscodeinc.docker.forgejo\n"
+    dest: "{{ forgejo_file.marker }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: Write Forgejo Compose configuration
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ forgejo_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  no_log: true

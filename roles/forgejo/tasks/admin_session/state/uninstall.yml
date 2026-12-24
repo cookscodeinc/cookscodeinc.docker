@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Close: nobody keeps a usable password. absent replaces it with an unknown one; teardown deletes the account.
+- name: "List the administrators"
+  ansible.builtin.command:
+    argv: "{{ forgejo_admin_session_cli + ['admin', 'user', 'list'] + forgejo_admin_session_cli_options
+              + ['--admin'] }}"
+  register: __forgejo_admin_session_admins
+  changed_when: false
+  become: true
+
+- name: "Replace the session password with an unknown one"
+  ansible.builtin.command:
+    argv: "{{ forgejo_admin_session_cli + ['admin', 'user', 'change-password'] + forgejo_admin_session_cli_options
+              + ['--username',
+              forgejo_admin_session_user, '--password',
+              lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits']),
+              '--must-change-password=false'] }}"
+  when:
+    - forgejo_admin_session_state == "absent"
+    - forgejo_admin_session_user in __forgejo_admin_session_names
+  become: true
+  no_log: true
+  changed_when: false
+
+- name: "Delete the administrator account"
+  ansible.builtin.command:
+    argv: "{{ forgejo_admin_session_cli + ['admin', 'user', 'delete'] + forgejo_admin_session_cli_options
+              + ['--username', forgejo_admin_session_user] }}"
+  when:
+    - forgejo_admin_session_state == "teardown"
+    - forgejo_admin_session_user in __forgejo_admin_session_names
+  become: true
+  changed_when: true
+
+- name: "Accept: the session password is refused"
+  ansible.builtin.uri:
+    url: "{{ forgejo_admin_session_url }}/api/v1/user"
+    url_username: "{{ forgejo_admin_session_user }}"
+    url_password: "{{ forgejo_admin_session_password }}"
+    force_basic_auth: true
+    use_proxy: false
+    status_code: 401
+  when: forgejo_admin_session_password | default('') | length > 0
+  no_log: true
+
+- name: "Forget the session password"
+  ansible.builtin.set_fact:
+    forgejo_admin_session_password: ""

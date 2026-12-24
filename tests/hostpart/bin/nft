@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake nft: `-a -j list table inet T` as JSON and `--file -` for the insert/delete rule lines of relay_guard.py."""
+
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fakelib  # noqa: E402
+
+args = sys.argv[1:]
+state = fakelib.load()
+table = state["guard_table"]
+
+
+def expr_of(text):
+    expr = []
+    for key, pattern in (("iifname", r'iifname "([^"]+)"'), ("oifname", r'oifname "([^"]+)"')):
+        found = re.search(pattern, text)
+        if found:
+            expr.append({"match": {"op": "==", "left": {"meta": {"key": key}}, "right": found.group(1)}})
+    for field in ("saddr", "daddr"):
+        found = re.search(rf"ip {field} (\S+)", text)
+        if found:
+            expr.append(
+                {
+                    "match": {
+                        "op": "==",
+                        "left": {"payload": {"protocol": "ip", "field": field}},
+                        "right": found.group(1),
+                    }
+                }
+            )
+    found = re.search(r"tcp (dport|sport) (\d+)", text)
+    if found:
+        expr.append(
+            {
+                "match": {
+                    "op": "==",
+                    "left": {"payload": {"protocol": "tcp", "field": found.group(1)}},
+                    "right": int(found.group(2)),
+                }
+            }
+        )
+    expr.append({"accept": None})
+    return expr
+
+
+if args[:4] == ["-a", "-j", "list", "table"]:
+    if args[4:] != ["inet", table]:
+        fakelib.fail(f"Error: No such file or directory: {args[4:]}")
+    items = [
+        {"metainfo": {"version": "1.0.9", "release_name": "Old Doc Yak #3", "json_schema_version": 1}},
+        {"table": {"family": "inet", "name": table, "handle": 1}},
+    ]
+    for chain in ("input", "output"):
+        items.append(
+            {
+                "chain": {
+                    "family": "inet",
+                    "table": table,
+                    "name": chain,
+                    "handle": 2,
+                    "type": "filter",
+                    "hook": chain,
+                    "prio": 0,
+                    "policy": "accept",
+                }
+            }
+        )
+    for rule in state["rules"]:
+        items.append(
+            {
+                "rule": {
+                    "family": "inet",
+                    "table": table,
+                    "chain": rule["chain"],
+                    "handle": rule["handle"],
+                    "expr": rule["expr"],
+                    **({"comment": rule["comment"]} if rule["comment"] else {}),
+                }
+            }
+        )
+    print(json.dumps({"nftables": items}))
+elif args in (["--check", "--file", "-"], ["--file", "-"]):
+    batch = sys.stdin.read()
+    lines = [line for line in batch.splitlines() if line.strip()]
+    for line in lines:
+        if not re.match(
+            rf"^(insert rule inet {table} (input|output) .+ accept comment \"[a-z-]+\"|"
+            rf"delete rule inet {table} (input|output) handle \d+)$",
+            line,
+        ):
+            fakelib.fail(f"Error: syntax error, unexpected: {line}")
+    if args[0] == "--file":
+        for line in lines:
+            if line.startswith("insert"):
+                chain = re.match(rf"insert rule inet {table} (input|output) ", line).group(1)
+                state["next_handle"] += 1
+                state["rules"].append(
+                    {
+                        "chain": chain,
+                        "handle": state["next_handle"],
+                        "expr": expr_of(line),
+                        "comment": re.search(r'comment "([^"]+)"', line).group(1),
+                    }
+                )
+            else:
+                found = re.match(rf"delete rule inet {table} (input|output) handle (\d+)", line)
+                state["rules"] = [
+                    r
+                    for r in state["rules"]
+                    if not (r["chain"] == found.group(1) and r["handle"] == int(found.group(2)))
+                ]
+        fakelib.save(state)
+else:
+    fakelib.fail(f"Error: fake nft does not implement {args}")

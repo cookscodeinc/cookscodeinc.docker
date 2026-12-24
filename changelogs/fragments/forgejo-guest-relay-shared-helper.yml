@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    forgejo - ``guest_relay`` with state ``absent`` keeps the shared guard helper while another installed set of
+    relays still calls it, so removing one set no longer breaks the others at the next boot. The helper and its
+    empty folder go with the last set.

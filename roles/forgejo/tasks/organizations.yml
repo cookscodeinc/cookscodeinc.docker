@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Organization settings kept in Ansible (docs/organizations.md): for each entry of forgejo_organizations, the keys
+# given (visibility, full_name, description, website) are applied through the administrator API. Organizations are
+# never created, renamed or deleted here. Runs on the host that runs Forgejo.
+- name: Validate organization settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_admin_username | length > 0
+      - forgejo_admin_password | length > 0
+      - forgejo_organizations | length > 0
+      - forgejo_organizations | map(attribute='name') | unique | length == forgejo_organizations | length
+      - forgejo_organizations | rejectattr('visibility', 'undefined')
+        | rejectattr('visibility', 'in', ['public', 'limited', 'private']) | list | length == 0
+    fail_msg: >-
+      Set forgejo_admin_username and forgejo_admin_password, and list each organization once in
+      forgejo_organizations with a visibility of public, limited or private.
+  no_log: true
+
+- name: Install the Forgejo API helpers
+  ansible.builtin.include_tasks: "configure/api_helpers.yml"
+
+- name: Apply the organization settings
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "/opt/cookscodeinc-forgejo-api/organizations.py"]
+    stdin: >-
+      {{ {'port': forgejo_http_port | int, 'admin_username': forgejo_admin_username,
+          'admin_password': forgejo_admin_password, 'organizations': forgejo_organizations} | to_json }}
+  register: forgejo_organizations_result
+  changed_when: (forgejo_organizations_result.stdout | from_json).changed | default(false)
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: Stop when an organization could not be set
+  ansible.builtin.fail:
+    msg: "{{ (forgejo_organizations_result.stdout | from_json).msg | default('the organizations helper failed') }}"
+  when: forgejo_organizations_result.rc != 0
+
+- name: Report the organization settings
+  ansible.builtin.debug:
+    msg: "{{ (forgejo_organizations_result.stdout | from_json).organizations }}"

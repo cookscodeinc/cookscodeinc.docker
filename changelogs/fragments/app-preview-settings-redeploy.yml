@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    application_preview - a change to an application's settings (its arguments, tmpfs paths, Dockerfile or ports)
+    now deploys the running revision again. The host staging configuration carries a fingerprint of each
+    application's settings; before, new settings waited until the next commit to the application's branch. The first
+    run after this change deploys each application once more, because its state has no fingerprint yet.

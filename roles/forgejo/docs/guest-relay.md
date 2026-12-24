@@ -1,0 +1,80 @@
+# Guest relay (entry point `guest_relay`)
+
+Forgejo for guarded guest networks. A guarded network (`cookscodeinc.utils.libvirt_network`) lets nothing through
+but SSH from the host, and Forgejo listens on loopback only, so a guest on such a network cannot reach the package
+registry, the container registry or the mirrors. The guest relay is the controlled way in: one listener per network,
+on the host's address on that network's bridge, that can only reach Forgejo's loopback front.
+
+It adds no way around Forgejo's sign-in: every call still needs an account. Give a guest the restricted read-only
+account of the [file mirror](file-mirror.md) and [image mirror](image-mirror.md), never an agent's or an
+administrator's.
+
+The CI guest has its own relay, kept by the [`ci_runner`](ci_runner.md) entry point. This entry point does not
+touch it; do not list the CI network here.
+
+## Settings
+
+```yaml
+forgejo_guest_relays:
+  - name: agent_mcp_test                       # a-z, 0-9, _
+    bridge: virbr-mcptest                      # the network's bridge
+    guard_table: cookscodeinc_agent_guard_virbr_mcptest   # libvirt_network names it after the bridge
+    listen_address: 192.168.100.33             # the host's address on the bridge
+    client: 192.168.100.34/32                  # the one guest
+    port: 13300                                # above 1024
+```
+
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `forgejo_guest_relay_state` | `present` | `absent` removes the units and the guard rules, and the helper only when no other installed unit calls it. |
+| `forgejo_guest_relays` | `[]` | The networks, as above. |
+| `forgejo_guest_relay_upstream` | `forgejo_bind_ip:forgejo_http_port` | Forgejo's loopback front. |
+| `forgejo_guest_relay_unit_prefix` | `cookscodeinc-forgejo-guest-relay` | Prefix of the unit names. |
+| `forgejo_guest_relay_guard_helper` | `/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py` | The guard helper. |
+
+## What it keeps, per network
+
+| Piece | Where |
+| :--- | :--- |
+| Listener bound to the bridge (`BindToDevice`) | `<prefix>-<name>.socket` |
+| Backend: `systemd-socket-proxyd` to the loopback front, dynamic user, no capabilities, read-only system, IP filter admitting only the guest and loopback | `<prefix>-<name>.service` |
+| Two tagged rules in the network's guard: guest to `listen_address:port`, and the replies | tags `guest-relay-<name>-request` and `guest-relay-<name>-reply` |
+
+and once per host: `<prefix>-guards.service`, which adds the rules again at boot after the saved guards are loaded
+(`cookscodeinc-agent-guards.service`), and `<prefix>-listeners.service`, which starts each listener at boot once
+its bridge has its address (a bridge that is not up does not stop the others).
+
+List both tags in the network's `libvirt_network_guard_extra_comments`, so its guard checks accept them (the same
+as for `cookscodeinc.utils.egress_proxy`).
+
+Several sets of relays can be installed side by side, each with its own `forgejo_guest_relay_unit_prefix`; they
+share the guard helper. `absent` removes one set and keeps the helper while another set's `-guards.service` in
+`forgejo_guest_relay_unit_dir` still calls it. The last set removed takes the helper and its empty folder with it.
+
+The helper refuses any table that is not an agent guard table with the bridge's drop rules, and never touches a
+rule that is not its own. The listener is confirmed by its socket (`ss`): the backend's IP filter refuses the host
+itself, so a test connection from the host would fail by design.
+
+## In the guest
+
+Forgejo is `http://<listen_address>:<port>/`: git over HTTP, the API and package downloads work at that address
+with a sign-in.
+
+**The container registry needs one more step.** Forgejo's registry answers every client with "get a token at
+`<Forgejo's ROOT_URL>/v2/token`". With Forgejo on loopback that is `http://127.0.0.1:<forgejo port>/v2/token`, an
+address inside the guest, so a pull through the relay's address fails before the sign-in, whatever the credentials
+(found 2026-12-20 by trying it). The guest therefore has to answer Forgejo's own address itself and forward it to
+the relay, for example with a systemd socket on `127.0.0.1:<forgejo port>` and `systemd-socket-proxyd
+<listen_address>:<port>` (the role `cookscodeinc.ai.agent_test_vm_guest` does this). The guest then uses
+
+```
+127.0.0.1:<forgejo port>/<owner>/<name>:<tag>
+```
+
+the same image name as on the Forgejo host. It is plain HTTP, so a container client has to allow that for this
+address (a `registries.conf.d` entry with `insecure = true`, or `--tls-verify=false` with Podman and skopeo), and
+it signs in with an account of its own ([package-reader.md](package-reader.md)).
+
+## Not covered
+
+Machines on the LAN: see [packages.md](packages.md), "Still to design".

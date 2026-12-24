@@ -1,0 +1,9 @@
+---
+bugfixes:
+  - >-
+    forgejo - ``ci_runner`` with ``forgejo_ci_runner_state: absent`` works on a guest without the runner service, and
+    on a host without the relay, whatever ansible-core's message for a missing service says. It looks for the unit
+    files first and stops only what is there. A service that cannot be stopped now always stops the run.
+  - >-
+    forgejo - ``ci_runner`` names the way out when Forgejo has a runner's name but the guest has no configuration for
+    it: ``forgejo_ci_runner_state: absent`` once for this guest, then ``present`` again.

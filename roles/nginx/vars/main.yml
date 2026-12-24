@@ -17,3 +17,11 @@ nginx_file:
   config: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config/nginx.conf' }}"
   certificate: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.crt' }}"
   private_key: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.key' }}"
+
+nginx_public_directory:
+  certs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/public-certs' }}"
+  logs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/logs' }}"
+
+nginx_public_file:
+  access_log: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/logs/public-access.log' }}"
+  logrotate: "/etc/logrotate.d/cookscodeinc-nginx-public"

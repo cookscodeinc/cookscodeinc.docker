@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    forgejo - the ci_image cleanup removes only images an earlier run recorded as created by the role (record field
+    created); a tag it never recorded is never touched, even in a repository it builds into. The first version
+    removed every unlisted tag in those repositories, including a hand-made one that workflows still used.

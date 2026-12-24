@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# -------------------------------------------------------------------------
+# Lifecycle
+# -------------------------------------------------------------------------
+# present: install cloudflared and the tunnel unit, fetch the branch's current revision from Forgejo and start the
+# site on loopback. absent: stop the tunnel and the site (data and secrets stay). teardown: absent, then remove the
+# tunnel unit and the unpacked releases (the data directory and the secrets directory still stay).
+live_site_state: "present"
+# started: start the tunnel connector now and at boot (needs the owner's token file). stopped: stop it.
+# unchanged: leave it as it is (a new release does not interrupt a running tunnel).
+live_site_tunnel_state: "unchanged"
+live_site_debug: false
+
+# -------------------------------------------------------------------------
+# The site
+# -------------------------------------------------------------------------
+# Short name used for the account, directories, compose project and tunnel unit (lower-case letters, digits, dashes).
+live_site_name: ""
+# Public host name the visitors use (the tunnel's public hostname). Passed to compose as LIVE_HOST.
+live_site_host: ""
+# Loopback port the site listens on; the tunnel is the only way in. Passed to compose as LIVE_PORT.
+live_site_port: 0
+
+# -------------------------------------------------------------------------
+# Source: one branch of one Forgejo repository, fetched read-only
+# -------------------------------------------------------------------------
+# Repository API URL, for example http://127.0.0.1:3000/api/v1/repos/OWNER/REPOSITORY
+live_site_forgejo_api: ""
+live_site_branch: "main"
+# A restricted account with read access to the repository, and the root-only file holding its password.
+live_site_forgejo_user: ""
+live_site_forgejo_password_file: ""
+# Built sites of other repositories put into the release before it is built, each
+# {repository: OWNER/REPO, branch: BRANCH, artifact: NAME, path: RELATIVE/PATH}: the named artifact (one site.zip,
+# like "pages") of the newest successful pages.yml push run on that branch, read with the same identity and unpacked
+# into that path of the release. Each run fetches it again when there is a newer run.
+live_site_extra_artifacts: []
+
+# -------------------------------------------------------------------------
+# Compose
+# -------------------------------------------------------------------------
+# Compose file in the repository that runs the site. It reads LOCAL_UID, LOCAL_GID, LIVE_DATA_DIR, LIVE_HOST and
+# LIVE_PORT, plus any name in live_site_environment.
+live_site_compose_file: "compose.live.yml"
+# One-shot compose services run in order with "docker compose run --rm" before the site starts (a site build).
+live_site_prepare_services: []
+# A one-shot compose service run once, while live_site_init_creates does not exist in the data directory.
+live_site_init_service: ""
+live_site_init_creates: ""
+# Extra environment for compose (non-secret values only).
+live_site_environment: {}
+
+# -------------------------------------------------------------------------
+# Private data directory (bound into the site, kept across releases)
+# -------------------------------------------------------------------------
+# Files written once into the data directory when missing (mode 0600, owned by the site account), as
+# {name: <file name>, content: <text>}. Never put a secret here: secrets are files the owner creates.
+live_site_data_files: []
+# Files the owner must create in the data directory before the site starts (for example a mail password).
+live_site_required_files: []
+
+# -------------------------------------------------------------------------
+# Checks
+# -------------------------------------------------------------------------
+live_site_probe_path: "/"
+live_site_probe_status: [200]
+
+# -------------------------------------------------------------------------
+# Paths and names (derived from live_site_name)
+# -------------------------------------------------------------------------
+live_site_user: "{{ live_site_name }}-live"
+live_site_etc_dir: "/etc/{{ live_site_name }}-live"
+live_site_state_dir: "/var/lib/{{ live_site_name }}-live"
+live_site_data_dir: "{{ live_site_state_dir }}/data"
+live_site_tunnel_env: "{{ live_site_etc_dir }}/tunnel.env"
+live_site_tunnel_unit: "{{ live_site_name }}-tunnel.service"
+live_site_compose_project: "{{ live_site_name }}-live"
+
+# -------------------------------------------------------------------------
+# cloudflared (Cloudflare's official Debian repository)
+# -------------------------------------------------------------------------
+live_site_cloudflared_key_url: "https://pkg.cloudflare.com/cloudflare-main.gpg"
+live_site_cloudflared_keyring: "/usr/share/keyrings/cloudflare-main.gpg"
+live_site_cloudflared_repository: "https://pkg.cloudflare.com/cloudflared"

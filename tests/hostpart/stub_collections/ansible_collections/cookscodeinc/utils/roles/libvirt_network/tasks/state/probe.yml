@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Stand-in for the read-only probe of cookscodeinc.utils.libvirt_network: the same facts, from the fake host.
+- name: "Probe the fake host"
+  ansible.builtin.command:
+    argv: ["fakectl", "probe"]
+  register: libvirt_network_lifecycle_probe
+  changed_when: false
+
+- name: "Record lifecycle evidence"
+  ansible.builtin.set_fact:
+    libvirt_network_lifecycle: "{{ libvirt_network_lifecycle_probe.stdout | from_json }}"

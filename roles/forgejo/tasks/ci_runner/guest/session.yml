@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Open (present) or close (absent) the one-run administrator session on the Forgejo host.
+- name: "{{ 'Open' if __forgejo_ci_runner_session_state == 'present' else 'Close' }} the administrator session"
+  ansible.builtin.include_tasks:
+    file: "admin_session.yml"
+    apply:
+      delegate_to: "{{ forgejo_ci_runner_forgejo_host }}"
+  vars:
+    forgejo_admin_session_state: "{{ __forgejo_ci_runner_session_state }}"
+    forgejo_admin_session_url: "{{ forgejo_ci_runner_forgejo_url }}"
+    forgejo_admin_session_cli: "{{ forgejo_ci_runner_admin_cli }}"
+    forgejo_admin_session_cli_options: "{{ forgejo_ci_runner_admin_cli_options }}"
+    forgejo_admin_session_user: "{{ forgejo_ci_runner_admin_user }}"
+    forgejo_admin_session_email: "{{ forgejo_ci_runner_admin_email }}"
