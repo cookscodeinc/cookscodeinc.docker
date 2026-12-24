@@ -4,6 +4,8 @@
 # Vikunja's own proof of a restored backup. The shared helper runs it between the restore and the removal of the
 # stand-in (backup_accept.yml). The Vikunja image that runs now gets the restored database only: no network, no
 # settings, no live data. Vikunja migrates a database when it opens it, and this command reads the accounts from it.
+# Vikunja refuses that command while CORS is on (its default) without a public address, and also when it has no files
+# folder it can open: it gets one inside the stand-in.
 - name: Let the running Vikunja version open the restored database
   ansible.builtin.include_role:
     name: "cookscodeinc.utils.container_app_backup"
@@ -15,6 +17,8 @@
     container_app_backup_run_environment:
       VIKUNJA_DATABASE_TYPE: "sqlite"
       VIKUNJA_DATABASE_PATH: "/db/vikunja.db"
+      VIKUNJA_CORS_ENABLE: "false"
+      VIKUNJA_FILES_BASEPATH: "/db/files"
     container_app_backup_run_command: ["/app/vikunja/vikunja", "user", "list"]
 
 - name: Require every attached file the restored database names
@@ -22,11 +26,12 @@
     argv:
       - "/usr/bin/python3"
       - "-I"
-      - "-c"
-      - "{{ lookup('ansible.builtin.file', 'backup_contents.py') }}"
+      - "-"
       - "{{ container_app_backup_restored.database }}"
       - "{{ container_app_backup_restored.path }}/{{ __vikunja_backup.files }}"
       - "{{ vikunja_directory.files }}"
+    # Not as an argument: a failed check would then print the whole program before the reason.
+    stdin: "{{ lookup('ansible.builtin.file', 'backup_contents.py') }}"
   register: __vikunja_backup_contents
   changed_when: false
   become: true

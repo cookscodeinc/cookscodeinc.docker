@@ -260,11 +260,13 @@ def test_a_refused_restore_fails_the_run_and_the_stand_in_goes(tmp_path: Path, p
     if problem == "file":
         shutil.copytree(host.stand_in / "data", host.live)
         files["packages"].unlink()
-    code, said = accept(host, docker_code=int(problem == "database"))
+    code, said = accept(host, docker_code=int(problem == "database"), verbose=True)
     assert code != 0 and not host.stand_in.exists()
     assert problem == "database" or (
         "1 of 1 packages files are not whole in the copy" in said and "live data has them" in said
     )
+    # The reason, and not the program that found it, also with -v.
+    assert "import sqlite3" not in said
 
 
 # --- The role with the real helper ---------------------------------------------------------------------------------

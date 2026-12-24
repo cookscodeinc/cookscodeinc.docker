@@ -163,8 +163,10 @@ def test_the_running_image_opens_the_stand_in(tmp_path: Path) -> None:
         "run",
         "--user=1000:1000",
         f"--volume={host.stand_in}/deployment/db:/db",
+        "--env=VIKUNJA_CORS_ENABLE=false",
         "--env=VIKUNJA_DATABASE_PATH=/db/vikunja.db",
         "--env=VIKUNJA_DATABASE_TYPE=sqlite",
+        "--env=VIKUNJA_FILES_BASEPATH=/db/files",
         "--entrypoint=/app/vikunja/vikunja",
         "sha256:abab",
         "user",
@@ -180,11 +182,14 @@ def test_a_refused_restore_fails_the_run_and_the_stand_in_goes(tmp_path: Path, p
     if problem == "file":
         shutil.copytree(host.stand_in / "deployment", host.live)
         (host.stand_in / "deployment/files/7").unlink()
-    code, said = accept(host, docker_code=int(problem == "database"), vikunja_base_dir=str(host.live))
+    refused = {"docker_code": int(problem == "database"), "vikunja_base_dir": str(host.live)}
+    code, said = accept(host, verbose=True, **refused)
     assert code != 0 and not host.stand_in.exists()
     assert problem == "database" or (
         "1 of 1 attached files are not whole in the copy" in said and "live data has them" in said
     )
+    # The reason, and not the program that found it, also with -v.
+    assert "import sqlite3" not in said
 
 
 # --- The role with the real helper ---------------------------------------------------------------------------------

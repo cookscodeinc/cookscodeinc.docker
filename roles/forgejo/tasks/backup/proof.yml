@@ -18,12 +18,13 @@
     argv:
       - "/usr/bin/python3"
       - "-I"
-      - "-c"
-      - "{{ lookup('ansible.builtin.file', 'backup_contents.py') }}"
+      - "-"
       - "{{ container_app_backup_restored.database }}"
       - "{{ container_app_backup_restored.path }}/data"
       - "/var/lib/gitea"
       - "{{ container_app_backup_restored.live.data }}"
+    # Not as an argument: a failed check would then print the whole program before the reason.
+    stdin: "{{ lookup('ansible.builtin.file', 'backup_contents.py') }}"
   register: __forgejo_backup_contents
   changed_when: false
   become: true

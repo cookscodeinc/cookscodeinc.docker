@@ -29,6 +29,14 @@ import json, os, sys
 stdin = sys.stdin.read() if "--interactive" in sys.argv else ""
 with open(os.environ["STUB_FOLDER"] + "/docker.log", "a") as log:
     log.write(json.dumps([sys.argv[1:], stdin]) + "\\n")
+# Vikunja 2.8.0 did this with the real image: without these settings it ends before it looks at the database.
+if "--entrypoint=/app/vikunja/vikunja" in sys.argv:
+    given = dict(word.removeprefix("--env=").split("=", 1) for word in sys.argv if word.startswith("--env="))
+    folder = next(word for word in sys.argv if word.startswith("--volume=")).split(":")[1]
+    if given.get("VIKUNJA_CORS_ENABLE") != "false" and "VIKUNJA_SERVICE_PUBLICURL" not in given:
+        sys.exit("service.publicurl is required when cors.enable is true")
+    if not given.get("VIKUNJA_FILES_BASEPATH", "").startswith(folder + "/"):
+        sys.exit("Could not init file handler")
 # The code is for the images that run on a copy, not for the steps with the live app.
 sys.exit(int(os.environ.get("STUB_DOCKER_CODE", "0")) if sys.argv[1] == "run" else 0)
 """
@@ -64,7 +72,9 @@ class StubHost:
         (top / "bin/docker").write_text(DOCKER)
         (top / "bin/docker").chmod(0o755)
 
-    def play(self, tasks: list[dict[str, Any]], *, docker_code: int = 0, **variables: Any) -> tuple[int, str]:
+    def play(
+        self, tasks: list[dict[str, Any]], *, docker_code: int = 0, verbose: bool = False, **variables: Any
+    ) -> tuple[int, str]:
         (self.top / "play.yml").write_text(json.dumps([{"hosts": "localhost", "gather_facts": False, "tasks": tasks}]))
         given = {
             "ansible_connection": "local",
@@ -76,7 +86,8 @@ class StubHost:
         (self.top / "vars.json").write_text(json.dumps(given))
         program = str(Path(sys.executable).parent / "ansible-playbook")
         done = subprocess.run(
-            [program, "-i", "localhost,", "-e", f"@{self.top}/vars.json", str(self.top / "play.yml")],
+            [program, "-i", "localhost,", "-e", f"@{self.top}/vars.json", str(self.top / "play.yml")]
+            + (["-v"] if verbose else []),
             cwd=self.top,
             env={
                 **os.environ,
