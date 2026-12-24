@@ -87,7 +87,20 @@
     name: "{{ nginx_proxy_network_name }}"
     driver: "bridge"
     state: "present"
+  register: __nginx_proxy_network
   become: true
+
+- name: Require the proxy network's gateway address for the loopback listener
+  ansible.builtin.assert:
+    that:
+      - nginx_loopback_clients | length > 0
+    fail_msg: >-
+      Docker names no gateway address for the network {{ nginx_proxy_network_name }}. The loopback listener knows
+      this host by that address and would let nobody in.
+    quiet: true
+  when:
+    - nginx_loopback_enabled | default(false) | bool
+    - not ansible_check_mode
 
 - name: Deploy Nginx application configuration
   ansible.builtin.template:

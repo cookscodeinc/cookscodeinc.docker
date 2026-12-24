@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs before anything is written. The container is made new on every run, so a host port that two listeners want
+# would otherwise show up only when the old container is already gone.
+- name: Check the loopback listener stays on this host
+  ansible.builtin.assert:
+    that:
+      - nginx_loopback_bind_ip | default('127.0.0.1') is match('^127([.][0-9]{1,3}){3}$')
+      - >-
+        nginx_loopback_https_internal_port | default(8444) | int not in
+        [nginx_http_internal_port | default(8080) | int, nginx_https_internal_port | default(8443) | int,
+         nginx_public_internal_port | default(9443) | int]
+    fail_msg: >-
+      nginx_loopback_bind_ip must be an address in 127.0.0.0/8, and nginx_loopback_https_internal_port must be a
+      container port that no other listener uses.
+    quiet: true
+  when: nginx_loopback_enabled | default(false) | bool
+
+- name: Check every listener has a host port of its own
+  ansible.builtin.assert:
+    that:
+      - __nginx_wanted | unique | length == __nginx_wanted | length
+    fail_msg: >-
+      Two Nginx listeners want the same host port: {{ __nginx_published | join(', ') }}. Give each a port or an
+      address of its own (0.0.0.0 covers every address, so the loopback listener needs another nginx_host_bind_ip).
+    quiet: true
+  vars:
+    __nginx_published: >-
+      {{ (lookup('ansible.builtin.template', 'compose.yml.j2') | from_yaml).services.nginx.ports
+         | map('regex_replace', ':[0-9]+$', '') | list }}
+    __nginx_wanted: >-
+      {{ __nginx_published | map('regex_replace', '^.*:', '') | list
+         if __nginx_published | select('match', '^(0[.]0[.]0[.]0|.::.):') | list | length > 0
+         else __nginx_published }}

@@ -44,6 +44,20 @@ services:
       - {{ ((nginx_host_bind_ip | default('0.0.0.0')) ~ ':' ~
           (nginx_https_external_port | default(8443) | string) ~ ':' ~
           (nginx_https_internal_port | default(8443) | string)) | to_json }}
+{% if nginx_unifi_inform_enabled | default(false) | bool and
+      nginx_unifi_inform_external_port | int != nginx_http_external_port | default(8080) | int %}
+      - {{ ((nginx_host_bind_ip | default('0.0.0.0')) ~ ':' ~
+          (nginx_unifi_inform_external_port | string) ~ ':' ~
+          (nginx_http_internal_port | default(8080) | string)) | to_json }}
+{% endif %}
+{% if nginx_loopback_enabled | default(false) | bool %}
+      - {{ ((nginx_loopback_bind_ip | default('127.0.0.1')) ~ ':' ~
+          (nginx_http_external_port | default(8080) | string) ~ ':' ~
+          (nginx_http_internal_port | default(8080) | string)) | to_json }}
+      - {{ ((nginx_loopback_bind_ip | default('127.0.0.1')) ~ ':' ~
+          (nginx_https_external_port | default(8443) | string) ~ ':' ~
+          (nginx_loopback_https_internal_port | default(8444) | string)) | to_json }}
+{% endif %}
 {% if nginx_public_enabled | default(false) | bool %}
       - {{ ((nginx_public_bind_ip | default('0.0.0.0')) ~ ':' ~
           (nginx_public_external_port | default(443) | string) ~ ':' ~

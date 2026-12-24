@@ -13,3 +13,6 @@
     container_engine_desired_state: "present"
     container_engine_trigger_condition: true
     container_engine_pull_images: "{{ nginx_pull_images | default(false) | bool }}"
+
+- name: Keep this host's names for the loopback listener
+  ansible.builtin.include_tasks: "configure/03_host_entries.yml"

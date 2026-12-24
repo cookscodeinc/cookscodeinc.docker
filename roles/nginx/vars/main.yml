@@ -18,19 +18,45 @@ nginx_file:
   certificate: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.crt' }}"
   private_key: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.key' }}"
   upstream_socket_group: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config/upstream-socket-group' }}"
+  hosts: "/etc/hosts"
+
+# ---------------------------------------------------------------------------
+# Enabled Routes
+# ---------------------------------------------------------------------------
+nginx_enabled_sites: >-
+  {{ (nginx_proxy_sites | default({})) | dict2items
+     | selectattr('value.enabled', 'defined')
+     | selectattr('value.enabled', 'truthy', convert_bool=true) | list }}
 
 # ---------------------------------------------------------------------------
 # Socket Routes (enabled nginx_proxy_sites entries that set upstream_socket)
 # ---------------------------------------------------------------------------
 nginx_upstream_socket_sites: >-
-  {{ (nginx_proxy_sites | default({})) | dict2items
-     | selectattr('value.enabled', 'defined')
-     | selectattr('value.enabled', 'truthy', convert_bool=true)
-     | selectattr('value.upstream_socket', 'defined') | list }}
+  {{ nginx_enabled_sites | selectattr('value.upstream_socket', 'defined') | list }}
 nginx_upstream_socket_groups: >-
   {{ nginx_upstream_socket_sites | map(attribute='value.upstream_socket_group', default='')
      | unique | sort | list }}
 
+# ---------------------------------------------------------------------------
+# Loopback Listener
+# ---------------------------------------------------------------------------
+# The only clients it lets in: Docker presents a program on this host to the container as the gateway address of the
+# proxy network (configure/01_seed.yml reads the network). Empty lets nobody in.
+nginx_loopback_clients: >-
+  {{ ((__nginx_proxy_network.network | default({}, true)).IPAM | default({}, true)).Config | default([], true)
+     | selectattr('Gateway', 'defined') | map(attribute='Gateway') | list }}
+# The enabled sites' host names, for /etc/hosts. Addresses, wildcards and patterns in server_name are left out.
+nginx_loopback_host_names: >-
+  {{ (nginx_enabled_sites | map(attribute='value.server_name') | join(' ')).split()
+     | select('match', '^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?[.])*[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?$')
+     | unique | list
+     if nginx_state | default('present') == 'present' and nginx_loopback_enabled | default(false) | bool
+        and nginx_loopback_manage_host_entries | default(false) | bool
+     else [] }}
+
+# ---------------------------------------------------------------------------
+# Public Listener
+# ---------------------------------------------------------------------------
 nginx_public_directory:
   certs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/public-certs' }}"
   logs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/logs' }}"
