@@ -9,7 +9,7 @@
 # Managed by Ansible. Manual edits will be overwritten.
 # Frees what finished CI jobs leave behind. Never touches running containers, tagged images or volumes.
 [Unit]
-Description=Cook's Code CI guest cleanup (old stopped containers, dangling images, old build cache)
+Description=Cook's Code, Inc. CI guest cleanup (old stopped containers, dangling images, old build cache)
 After={{ forgejo_ci_runner_container_service }}
 Requires={{ forgejo_ci_runner_container_service }}
 
