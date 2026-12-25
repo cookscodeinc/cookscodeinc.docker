@@ -72,6 +72,7 @@
     group: "root"
     mode: "0755"
   loop:
+    - "pages_client.py"
     - "pages_publish.py"
     - "pages_serve.py"
     - "pages_identity.py"
