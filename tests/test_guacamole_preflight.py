@@ -16,7 +16,21 @@ from typing import Any
 import pytest
 
 import test_guacamole_lifecycle as lifecycle
-from test_guacamole_lifecycle import DATA, MARKER, PLAIN, PROJECT, PROXY, REMOVALS, ROLE, STACK, Host, failures
+from test_guacamole_lifecycle import (
+    DATA,
+    MARKER,
+    PLAIN,
+    PROJECT,
+    PROXY,
+    REMOVALS,
+    ROLE,
+    STACK,
+    WITH_PROXY,
+    Host,
+    failures,
+    openssl,
+    self_signed_pair,
+)
 
 host, installed = lifecycle.host, lifecycle.installed
 ADMIN = {"guacamole_admin_password": "made up for this test"}
@@ -25,6 +39,11 @@ DUO = {
     "guacamole_duo": {"api_hostname": "api.example.com", "client_id": "DI", "redirect_uri": "https://a.example"},
     "guacamole_duo_client_secret": "s" * 40,
 }
+NO_CERTIFICATE = "(guacamole_ldap_ca_certificate_file) holds no certificate. Nothing was changed."
+
+
+def pair_of(certificate: str, key: str) -> dict[str, str]:
+    return {"guacamole_proxy_certificate_file": certificate, "guacamole_proxy_key_file": key}
 
 
 @pytest.fixture
@@ -41,6 +60,13 @@ def machine(host: Host, name: str) -> Host:
 
 def test_every_condition_stops_the_run_before_docker(host: Host, held: int) -> None:
     here = f"127.0.0.1:{held}"
+    for name in ("one", "two"):
+        self_signed_pair(host.tmp, name)
+    openssl(
+        "pkey", "-in", f"{host.tmp}/one.key", "-aes256", "-passout", "pass:made up", "-out", f"{host.tmp}/locked.key"
+    )
+    (host.tmp / "empty").write_text("")
+    (host.tmp / "page").write_text("<html>Sign in to download</html>")
     wanted: dict[str, tuple[dict[str, Any], str]] = {
         "password": ({"guacamole_db_password": "short"}, "guacamole_db_password is missing or too short."),
         "folder": ({}, "Existing directory is not managed by this role."),
@@ -49,11 +75,7 @@ def test_every_condition_stops_the_run_before_docker(host: Host, held: int) -> N
             "does not have the file /nowhere/ca.pem (guacamole_ldap_ca_certificate_file). Nothing was changed.",
         ),
         "pair": (
-            {
-                **PROXY,
-                "guacamole_proxy_certificate_file": "/nowhere/a.crt",
-                "guacamole_proxy_key_file": "/nowhere/a.key",
-            },
+            {**PROXY, **pair_of("/nowhere/a.crt", "/nowhere/a.key")},
             "the file /nowhere/a.crt (guacamole_proxy_certificate_file), and not the file /nowhere/a.key "
             "(guacamole_proxy_key_file)",
         ),
@@ -74,6 +96,33 @@ def test_every_condition_stops_the_run_before_docker(host: Host, held: int) -> N
             "192.0.2.9:443 is no address of this host (guacamole_proxy_bind_ip and guacamole_proxy_port)",
         ),
         "container": ({}, "127.0.0.1:8080 is held by another program (guacamole_bind_ip and guacamole_port)"),
+        "no-name": ({**PROXY, "guacamole_proxy_server_name": " "}, "guacamole_proxy_server_name has to be one name or"),
+        "slash": ({**PROXY, "guacamole_proxy_server_name": "a/b"}, "guacamole_proxy_server_name has to be one name or"),
+        "long-name": ({**PROXY, "guacamole_proxy_server_name": "a" * 65}, "first one not longer than 64 characters"),
+        "colon": ({"guacamole_base_dir": f"{host.tmp}/a:b"}, "without a colon or a slash at the end"),
+        "port-0": ({"guacamole_port": 0}, 'guacamole_port has to be a port from 1 to 65535; it is "0". Nothing was'),
+        "port-70000": (
+            {**PROXY, "guacamole_proxy_port": 70000},
+            "guacamole_proxy_port has to be a port from 1 to 65535",
+        ),
+        "host-name": (
+            {"guacamole_bind_ip": "localhost", **ADMIN},
+            "guacamole_bind_ip has to be an address of this host",
+        ),
+        "log-size": ({"guacamole_log_max_size": "much"}, "guacamole_log_max_size has to be a size such as 10m"),
+        "upload": ({**PROXY, "guacamole_proxy_client_max_body_size": "1 GB"}, "client_max_body_size has to be a size"),
+        "days": ({**PROXY, "guacamole_proxy_self_signed_days": 0}, "guacamole_proxy_self_signed_days has to be 1 or"),
+        "empty-ca": ({"guacamole_ldap_ca_certificate_file": f"{host.tmp}/empty"}, NO_CERTIFICATE),
+        "key-as-ca": ({"guacamole_ldap_ca_certificate_file": f"{host.tmp}/one.key"}, NO_CERTIFICATE),
+        "web-page-as-ca": ({"guacamole_ldap_ca_certificate_file": f"{host.tmp}/page"}, NO_CERTIFICATE),
+        "other-key": (
+            {**PROXY, **pair_of(f"{host.tmp}/one.crt", f"{host.tmp}/two.key")},
+            "two.key (guacamole_proxy_key_file) are not a certificate and its key. Nothing was changed.",
+        ),
+        "locked-key": (
+            {**PROXY, **pair_of(f"{host.tmp}/one.crt", f"{host.tmp}/locked.key")},
+            "locked.key (guacamole_proxy_key_file) is locked with a password, which nginx cannot give.",
+        ),
         "one-port-twice": ({**PROXY, "guacamole_proxy_port": 8080}, "are two ports, or two addresses."),
         "closed-start": (
             {**ADMIN, **DUO, "guacamole_bind_ip": "127.0.0.2", "guacamole_port": held},
@@ -131,6 +180,33 @@ def test_the_roles_own_stack_is_not_in_its_way(host: Host, held: int) -> None:
 
 
 BROKEN = {**DATA, "guacamole_guacd_image": "nowhere/guacd"}
+
+
+def test_certificates_that_are_links_are_used(host: Host) -> None:
+    """As in certbot's live folder. The CA is one in bytes (DER) here, which Java reads too."""
+    (host.tmp / "archive").mkdir()
+    (host.tmp / "live").mkdir()
+    self_signed_pair(host.tmp / "archive", "one1")
+    openssl("x509", "-in", f"{host.tmp}/archive/one1.crt", "-outform", "DER", "-out", f"{host.tmp}/archive/ca1.der")
+    for link, target in (("full.pem", "one1.crt"), ("key.pem", "one1.key"), ("ca.pem", "ca1.der")):
+        (host.tmp / "live" / link).symlink_to(f"../archive/{target}")
+    pair = pair_of(f"{host.tmp}/live/full.pem", f"{host.tmp}/live/key.pem")
+    host.run("present", **PROXY, **pair, guacamole_ldap_ca_certificate_file=f"{host.tmp}/live/ca.pem")
+    assert host.docker()["running"] == WITH_PROXY
+    copy = host.base / "ssl/guacamole.crt"
+    assert not copy.is_symlink() and copy.read_text() == (host.tmp / "archive/one1.crt").read_text()
+
+
+def test_a_removal_without_docker_says_what_is_left(host: Host) -> None:
+    host.install()
+    before = host.docker(), host.files()
+    (host.tmp / "bin/docker").write_text("#!/bin/sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n")
+    said = failures(host.run("present", fails=True, each=REMOVALS))
+    assert sorted(said) == sorted(REMOVALS)
+    for one in said.values():
+        assert "Docker does not answer on this host (Cannot connect to the Docker daemon)" in one
+        assert f"Still there: {host.base} with its files" in one and "Nothing was changed." in one
+    assert (host.docker(), host.files()) == before
 
 
 def test_a_removal_brings_no_docker(host: Host) -> None:

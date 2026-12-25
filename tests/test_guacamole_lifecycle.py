@@ -113,6 +113,8 @@ if call[0] == "pull":
     state["images"][image] = state["registry"][image]
     json.dump(state, open(os.environ["DOCKER_STATE"], "w"))
     print("Status: " + ("Downloaded newer image" if newer else "Image is up to date"))
+elif call[0] == "version":
+    print("29.1.3")
 elif call[:2] == ["image", "inspect"]:
     print(state["images"][image]["id"])
 elif call[:5] == ["run", "--rm", "--entrypoint", "sh", image] and call[5:] == ["-c", "id -u && id -g"]:
@@ -658,8 +660,8 @@ def newer_images(name: str, guacd: list[int], web: list[int]) -> dict[str, Any]:
 
 def test_what_is_read_from_an_image_comes_from_the_one_that_was_just_pulled(host: Host) -> None:
     """The trust store, and the users that the two folders belong to: newer images may have others."""
-    (host.tmp / "ca.pem").write_text("a private CA")
-    settings = {"guacamole_ldap_ca_certificate_file": f"{host.tmp}/ca.pem", "guacamole_pull_images": True, **DATA}
+    self_signed_pair(host.tmp, "ca")
+    settings = {"guacamole_ldap_ca_certificate_file": f"{host.tmp}/ca.crt", "guacamole_pull_images": True, **DATA}
     host.run("present", **settings)
     assert host.docker()["owners"] == {"drive": ["1000", "1000"], "recordings": ["1000", "1001"]}
     two = newer_images("two", guacd=[2000, 2001], web=[3000, 3001])

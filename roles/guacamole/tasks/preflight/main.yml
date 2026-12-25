@@ -21,3 +21,8 @@
 - name: Check the host
   ansible.builtin.include_tasks: "04_host.yml"
   when: guacamole_state == 'present'
+
+# ── PHASE 5: what a removal needs ─────────────────────────────────────────────
+- name: Check that the stack can be removed
+  ansible.builtin.include_tasks: "05_removal.yml"
+  when: guacamole_state != 'present'

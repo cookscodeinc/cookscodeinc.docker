@@ -40,7 +40,6 @@
       - not guacamole_duo_enabled | bool or guacamole_duo_client_secret | length >= 40
       - not guacamole_duo_enabled | bool or guacamole_duo.redirect_uri | default('') is match('^https://')
       - (guacamole_proxy_certificate_file | length > 0) == (guacamole_proxy_key_file | length > 0)
-      - guacamole_proxy_port | int > 0
       - >-
         not guacamole_proxy_enabled | bool or guacamole_port | int != guacamole_proxy_port | int or
         (guacamole_bind_ip != guacamole_proxy_bind_ip and
@@ -50,5 +49,20 @@
       Check the Guacamole settings: LDAP needs hostname and user_base_dn (a search_bind_dn needs
       guacamole_ldap_search_bind_password); Duo needs api_hostname, client_id, a 40-character
       guacamole_duo_client_secret and an https redirect_uri; a supplied proxy certificate needs its key (both or
-      neither); guacamole_proxy_port and guacamole_log_max_file are 1 or more; guacamole_port and guacamole_proxy_port
+      neither); guacamole_log_max_file is 1 or more; guacamole_port and guacamole_proxy_port
       are two ports, or two addresses.
+
+- name: Require values that Docker, openssl and nginx can read
+  ansible.builtin.assert:
+    that:
+      - guacamole_bad_values | length == 0
+    fail_msg: "{{ guacamole_bad_values | join(' ') }} Nothing was changed."
+    quiet: true
+  vars:
+    guacamole_bad_values: >-
+      {%- set bad = [] -%}
+      {%- for one in guacamole_value_rules if not one.good | bool -%}
+        {%- set value = lookup('vars', one.setting) -%}
+        {%- set _ = bad.append(one.setting ~ ' has to be ' ~ one.rule ~ '; it is "' ~ value ~ '".') -%}
+      {%- endfor -%}
+      {{ bad }}

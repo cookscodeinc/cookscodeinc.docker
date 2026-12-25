@@ -81,6 +81,47 @@ guacamole_named_files:
     path: "{{ guacamole_proxy_certificate_file if guacamole_proxy_enabled | bool else '' }}"
   - setting: "guacamole_proxy_key_file"
     path: "{{ guacamole_proxy_key_file if guacamole_proxy_enabled | bool else '' }}"
+# What files/unusable_certificates.py is asked.
+guacamole_certificate_question:
+  ca: "{{ guacamole_ldap_ca_certificate_file }}"
+  certificate: "{{ guacamole_proxy_certificate_file if guacamole_proxy_enabled | bool else '' }}"
+  key: "{{ guacamole_proxy_key_file if guacamole_proxy_enabled | bool else '' }}"
+# Values that Docker, openssl or nginx would refuse later, each with its setting. on: whether the setting is used.
+guacamole_value_rules:
+  - setting: "guacamole_port"
+    good: "{{ guacamole_port | int in range(1, 65536) }}"
+    rule: "a port from 1 to 65535"
+  - setting: "guacamole_proxy_port"
+    good: "{{ guacamole_proxy_port | int in range(1, 65536) }}"
+    rule: "a port from 1 to 65535"
+  - setting: "guacamole_bind_ip"
+    good: "{{ guacamole_bind_ip is match(guacamole_address_pattern) }}"
+    rule: "an address of this host, not a name"
+  - setting: "guacamole_proxy_bind_ip"
+    good: "{{ guacamole_proxy_bind_ip is match(guacamole_address_pattern) }}"
+    rule: "an address of this host, not a name"
+  - setting: "guacamole_log_max_size"
+    good: "{{ guacamole_log_max_size | string is match('^[1-9][0-9]*[kmgKMG]?$') }}"
+    rule: "a size such as 10m"
+  - setting: "guacamole_proxy_client_max_body_size"
+    good: >-
+      {{ not guacamole_proxy_enabled | bool
+         or guacamole_proxy_client_max_body_size | string is match('^[0-9]+[kmgKMG]?$') }}
+    rule: "a size such as 500m, or 0"
+  - setting: "guacamole_proxy_server_name"
+    good: >-
+      {{ not guacamole_proxy_enabled | bool or (guacamole_proxy_server_name | trim | length > 0
+         and guacamole_proxy_server_name is not search('[;{}/]')
+         and (guacamole_proxy_certificate_file | length > 0
+              or guacamole_proxy_server_name.split()[0] | length <= 64)) }}
+    rule: >-
+      one name or more, without any of ; { } and /, and the first one not longer than 64 characters when the role makes
+      the certificate
+  - setting: "guacamole_proxy_self_signed_days"
+    good: "{{ guacamole_proxy_self_signed_days | int > 0 }}"
+    rule: "1 or more"
+# An empty address is every address, as Docker reads it.
+guacamole_address_pattern: "^$|^[0-9]{1,3}([.][0-9]{1,3}){3}$|^[[]?[0-9A-Fa-f.]*:[0-9A-Fa-f:.]+[]]?$"
 # The host ports that the stack is about to publish, "address:port" as templates/compose.yml.j2 writes them. The first
 # start with a new administrator's password answers 127.0.0.1 alone (state/install.yml).
 guacamole_web_host_ports: >-

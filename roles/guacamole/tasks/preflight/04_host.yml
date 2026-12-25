@@ -41,6 +41,7 @@
 - name: Look for the files that the settings name
   ansible.builtin.stat:
     path: "{{ guacamole_named_file.path }}"
+    follow: true  # certbot's live folder holds nothing but links
     get_checksum: false
   loop: "{{ guacamole_named_files | selectattr('path') | list }}"
   loop_control:
@@ -64,6 +65,24 @@
         {%- set _ = missing.append('the file ' ~ file.path ~ ' (' ~ file.setting ~ ')') -%}
       {%- endfor -%}
       {{ missing }}
+
+# Java's keytool and nginx refuse these files only when Docker, the folder and the images are there. The program says
+# what is wrong and never what is in a file.
+- name: Look into the certificates that the settings name
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-", "{{ guacamole_certificate_question | to_json }}"]
+    stdin: "{{ lookup('ansible.builtin.file', 'unusable_certificates.py') }}"
+  register: guacamole_unusable_certificates
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: Require certificates that can be used
+  ansible.builtin.assert:
+    that:
+      - guacamole_unusable_certificates.stdout | from_json | length == 0
+    fail_msg: "{{ guacamole_unusable_certificates.stdout | from_json | join(' ') }} Nothing was changed."
+    quiet: true
 
 - name: Look for openssl, which makes the self-signed certificate
   ansible.builtin.command:
