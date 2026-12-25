@@ -111,7 +111,30 @@ def test_every_condition_stops_the_run_before_docker(host: Host, held: int) -> N
         ),
         "log-size": ({"guacamole_log_max_size": "much"}, "guacamole_log_max_size has to be a size such as 10m"),
         "upload": ({**PROXY, "guacamole_proxy_client_max_body_size": "1 GB"}, "client_max_body_size has to be a size"),
-        "days": ({**PROXY, "guacamole_proxy_self_signed_days": 0}, "guacamole_proxy_self_signed_days has to be 1 or"),
+        "days": (
+            {**PROXY, "guacamole_proxy_self_signed_days": 0},
+            "guacamole_proxy_self_signed_days has to be from 1 to",
+        ),
+        "many-days": (
+            {**PROXY, "guacamole_proxy_self_signed_days": 3000000},
+            'guacamole_proxy_self_signed_days has to be from 1 to 2900000; it is "3000000".',
+        ),
+        "no-image": ({"guacamole_docker_image": ""}, "guacamole_docker_image has to be the name of an image"),
+        "no-tag": ({"guacamole_docker_tag": ""}, "guacamole_docker_tag has to be the tag of an image"),
+        "no-guacd": ({"guacamole_guacd_image": "a guacd"}, "guacamole_guacd_image has to be the name of an image"),
+        "no-db-image": ({"guacamole_db_image": ""}, "guacamole_db_image has to be the name of an image"),
+        "no-nginx": ({**PROXY, "guacamole_proxy_image": ""}, "guacamole_proxy_image has to be the name of an image"),
+        "no-database": ({"guacamole_db_name": ""}, "guacamole_db_name has to be the name of a database"),
+        "no-db-user": ({"guacamole_db_user": " "}, "guacamole_db_user has to be the name of a user of the database"),
+        "ldap-port": (
+            {
+                "guacamole_auth_type": "ldap",
+                "guacamole_ldap": {"hostname": "ldap.example.com", "user_base_dn": "dc=example", "port": "ldaps"},
+            },
+            'guacamole_ldap.port has to be a port from 1 to 65535; it is "ldaps".',
+        ),
+        "no-ipv4": ({"guacamole_bind_ip": "999.1.1.1", **ADMIN}, "guacamole_bind_ip has to be an address of this host"),
+        "no-ipv6": ({"guacamole_bind_ip": "1::2::3", **ADMIN}, "guacamole_bind_ip has to be an address of this host"),
         "empty-ca": ({"guacamole_ldap_ca_certificate_file": f"{host.tmp}/empty"}, NO_CERTIFICATE),
         "key-as-ca": ({"guacamole_ldap_ca_certificate_file": f"{host.tmp}/one.key"}, NO_CERTIFICATE),
         "web-page-as-ca": ({"guacamole_ldap_ca_certificate_file": f"{host.tmp}/page"}, NO_CERTIFICATE),
@@ -195,6 +218,23 @@ def test_certificates_that_are_links_are_used(host: Host) -> None:
     assert host.docker()["running"] == WITH_PROXY
     copy = host.base / "ssl/guacamole.crt"
     assert not copy.is_symlink() and copy.read_text() == (host.tmp / "archive/one1.crt").read_text()
+
+
+def test_values_that_docker_reads_are_taken(host: Host) -> None:
+    """Every spelling of a size that Docker has, and settings of a proxy that is switched off, which nobody reads."""
+    off = {"guacamole_proxy_port": 0, "guacamole_proxy_bind_ip": "x", "guacamole_proxy_image": ""}
+    each = {
+        "short": {"guacamole_log_max_size": "10m", "guacamole_docker_tag": f"1.6.0@sha256:{'0a' * 32}"},
+        "long": {"guacamole_log_max_size": "10MB", "guacamole_bind_ip": "::1"},
+        "binary": {
+            "guacamole_log_max_size": "1.5 GiB",
+            "guacamole_db_image": "registry.example.com:5000/a/postgres:16",
+        },
+        "bytes": {"guacamole_log_max_size": 1000000, **off},
+    }
+    hosts = {name: machine(host, name) for name in each}
+    host.run("present", each={name: one.as_machine(**each[name]) for name, one in hosts.items()})
+    assert all(one.docker()["running"] == ["guacamole", "guacd", "postgres"] for one in hosts.values())
 
 
 def test_a_removal_without_docker_says_what_is_left(host: Host) -> None:

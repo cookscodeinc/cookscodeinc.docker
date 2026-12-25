@@ -257,6 +257,7 @@ What nobody can know before it happens, and what the host looks like when the ru
 | `cookscodeinc.pkgs.docker_ce` cannot fetch or start Docker | see that role; nothing of Guacamole |
 | an image cannot be fetched, or the disk is full | Docker, and `<base_dir>` with the files made so far; no container on the first run, the old stack on a later one |
 | Docker Compose cannot start a container, for example because a port was taken a moment ago | the same, and the containers that did start |
+| the database volume of an earlier installation has another `guacamole_db_password` | a stack that runs and lets nobody in. Without `guacamole_admin_password` the run ends well |
 | Guacamole does not answer, or its administrator's password cannot be set | a new database answers this host alone; the message says so |
 
 When the cause is gone, the next run of the role finishes it in each case. The run does not notice a directory that does

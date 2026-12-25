@@ -61,8 +61,8 @@
   vars:
     guacamole_bad_values: >-
       {%- set bad = [] -%}
-      {%- for one in guacamole_value_rules if not one.good | bool -%}
-        {%- set value = lookup('vars', one.setting) -%}
+      {%- for one in guacamole_value_rules if one.used | default(true) | bool and not one.good | bool -%}
+        {%- set value = one.value if one.value is defined else lookup('vars', one.setting) -%}
         {%- set _ = bad.append(one.setting ~ ' has to be ' ~ one.rule ~ '; it is "' ~ value ~ '".') -%}
       {%- endfor -%}
       {{ bad }}
