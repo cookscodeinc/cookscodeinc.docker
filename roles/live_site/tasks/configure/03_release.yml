@@ -88,25 +88,54 @@
 # Built sites of other repositories (live_site_extra_artifacts), put into the release before the prepare services
 # and the image build. Each run fetches the newest run's artifact again when it changed; the source revision may
 # stay the same.
-- name: "Put each extra artifact into the release"
-  ansible.builtin.script:
-    cmd: >-
-      extra_artifact.py
-      --forgejo {{ live_site_forgejo_api | regex_replace('/api/v1/repos/.*$', '') | quote }}
-      --user {{ live_site_forgejo_user | quote }}
-      --password-file {{ live_site_forgejo_password_file | quote }}
-      --repository {{ live_site_extra.repository | quote }}
-      --branch {{ live_site_extra.branch | quote }}
-      --artifact {{ live_site_extra.artifact | quote }}
-      --dest {{ (_live_site_release ~ '/' ~ live_site_extra.path) | quote }}
-      --owner {{ _live_site_account.uid }}:{{ _live_site_account.group }}
-    executable: "/usr/bin/python3"
-  loop: "{{ live_site_extra_artifacts }}"
-  loop_control:
-    loop_var: "live_site_extra"
-    label: "{{ live_site_extra.repository }} {{ live_site_extra.artifact }} -> {{ live_site_extra.path }}"
-  register: _live_site_extra
-  changed_when: (_live_site_extra.stdout | from_json).changed
+- name: "Put the extra artifacts into the release"
+  when: live_site_extra_artifacts | length > 0
+  block:
+    - name: "Make a private folder for the program"
+      ansible.builtin.tempfile:
+        state: "directory"
+        suffix: "-live-site"
+      register: _live_site_program
+      changed_when: false
+
+    # The search for the run is the publisher's own (role forgejo), not a second copy of it.
+    - name: "Copy the program and the search it loads"
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ _live_site_program.path }}/{{ item | basename }}"
+        mode: "0600"
+      loop:
+        - "{{ role_path }}/../forgejo/files/pages_client.py"
+        - "extra_artifact.py"
+      changed_when: false
+
+    - name: "Put each extra artifact into the release"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-I"
+          - "{{ _live_site_program.path }}/extra_artifact.py"
+          - "--forgejo={{ live_site_forgejo_api | regex_replace('/api/v1/repos/.*$', '') }}"
+          - "--user={{ live_site_forgejo_user }}"
+          - "--password-file={{ live_site_forgejo_password_file }}"
+          - "--repository={{ live_site_extra.repository }}"
+          - "--branch={{ live_site_extra.branch }}"
+          - "--artifact={{ live_site_extra.artifact }}"
+          - "--dest={{ _live_site_release }}/{{ live_site_extra.path }}"
+          - "--owner={{ _live_site_account.uid }}:{{ _live_site_account.group }}"
+      loop: "{{ live_site_extra_artifacts }}"
+      loop_control:
+        loop_var: "live_site_extra"
+        label: "{{ live_site_extra.repository }} {{ live_site_extra.artifact }} -> {{ live_site_extra.path }}"
+      register: _live_site_extra
+      changed_when: _live_site_extra.rc == 0 and (_live_site_extra.stdout | from_json).changed
+  always:
+    - name: "Remove the program again"
+      ansible.builtin.file:
+        path: "{{ _live_site_program.path }}"
+        state: "absent"
+      when: _live_site_program.path is defined
+      changed_when: false
 
 - name: "Report extra artifacts that are not there yet"
   ansible.builtin.debug:
