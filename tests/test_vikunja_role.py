@@ -290,7 +290,7 @@ def test_application_is_replaced_only_when_the_saved_client_does_not_match() -> 
 def test_loopback_forgejo_requires_host_network() -> None:
     check = next(
         t
-        for t in tasks_of("configure/02_forgejo_login.yml")
+        for t in tasks_of("preflight/02_inputs.yml")
         if t["name"] == "Require a Forgejo address Vikunja can reach"
     )
     joined = " ".join(check["ansible.builtin.assert"]["that"])

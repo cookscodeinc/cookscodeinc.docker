@@ -114,7 +114,7 @@
 - name: Install protected mirror configuration
   ansible.builtin.copy:
     content: >-
-      {{ {'base': forgejo_external_url, 'username': forgejo_flatpak_repo_username,
+      {{ {'base': forgejo_local_url, 'username': forgejo_flatpak_repo_username,
           'state': '/var/lib/cookscodeinc-forgejo-flatpak', 'gpg_home': '/var/lib/cookscodeinc-forgejo-flatpak/gnupg',
           'key': (forgejo_flatpak_repo_key.stdout | from_json).fingerprint, 'flatpak': '/usr/bin/flatpak',
           'ostree': '/usr/bin/ostree',

@@ -78,3 +78,13 @@
     mode: "0600"
   become: true
   no_log: true
+
+- name: Write the addition that sends browsers on
+  ansible.builtin.template:
+    src: "send-browsers-on.tmpl.j2"
+    dest: "{{ forgejo_file.send_browsers_on }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  when: __forgejo_sends_browsers_on | bool

@@ -282,7 +282,7 @@ def host(tmp_path: Path) -> Iterator[Any]:
         forgejo_backup_dir=str(made.backups),
         forgejo_backup_min_free_gib=0,
         forgejo_base_dir=str(made.deployment),
-        forgejo_external_url=made.url,
+        forgejo_local_url=made.url,
         forgejo_package_reader_credential_dir=str(made.helper),
         **PRESENT,
     )

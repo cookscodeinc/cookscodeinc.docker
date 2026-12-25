@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require the Forgejo administrator session
+  ansible.builtin.assert:
+    that:
+      - vikunja_forgejo_admin_username | length > 0
+      - vikunja_forgejo_admin_password | length > 0
+    fail_msg: >-
+      Forgejo sign-in needs the administrator session the caller opened (vikunja_forgejo_admin_username and
+      vikunja_forgejo_admin_password).
+    quiet: true
+  no_log: true
+
+- name: Require a Forgejo address Vikunja can reach
+  ansible.builtin.assert:
+    that:
+      - vikunja_forgejo_url is match('^https?://[^/]+/$') or vikunja_forgejo_url is match('^https?://[^/]+/.+/$')
+      - __vikunja_issuer is match('^https?://[^/]+(/.*)?$')
+      - >-
+        (vikunja_host_network | bool)
+        or (__vikunja_issuer | urlsplit('hostname')) not in ['127.0.0.1', 'localhost', '::1']
+    fail_msg: >-
+      vikunja_forgejo_url is where this role calls Forgejo and ends in a slash. Vikunja itself reads Forgejo's sign-in
+      settings at its issuer, {{ __vikunja_issuer }}. A Forgejo that has the host's loopback address there needs
+      vikunja_host_network: true, or the container cannot reach it.
+    quiet: true
+  vars:
+    __vikunja_issuer: "{{ vikunja_forgejo_issuer_url | trim }}"
+
+# Vikunja signs nobody in while the two addresses differ, and it knows its people by the issuer. So when Forgejo does
+# not have the wanted address yet, nothing may change here.
+- name: Ask Forgejo which address it has
+  ansible.builtin.uri:
+    url: "{{ vikunja_forgejo_url }}.well-known/openid-configuration"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+    return_content: true
+  register: __vikunja_forgejo_says
+  changed_when: false
+
+- name: Require Forgejo to have the address Vikunja is given
+  ansible.builtin.assert:
+    that: __vikunja_forgejo_says.json.issuer | default('') == vikunja_forgejo_issuer_url | trim
+    fail_msg: >-
+      Forgejo says that its address is {{ __vikunja_forgejo_says.json.issuer | default('not known') }}, and Vikunja
+      would be told {{ vikunja_forgejo_issuer_url | trim }}. Run Forgejo's own play first when its address is being
+      changed, or correct vikunja_forgejo_issuer. Nothing was changed.
+    quiet: true
+
+- name: Look at the certificate authority for Forgejo's address
+  ansible.builtin.slurp:
+    src: "{{ vikunja_forgejo_ca_file }}"
+  register: __vikunja_ca
+  become: true
+  no_log: true
+  when: vikunja_forgejo_ca_file | length > 0
+
+- name: Require a certificate and never a private key
+  ansible.builtin.assert:
+    that:
+      - "'-----BEGIN CERTIFICATE-----' in __vikunja_ca.content | b64decode"
+      - "'PRIVATE KEY-----' not in __vikunja_ca.content | b64decode"
+    fail_msg: >-
+      vikunja_forgejo_ca_file ({{ vikunja_forgejo_ca_file }}) must hold certificates in PEM form and no private key.
+    quiet: true
+  when: vikunja_forgejo_ca_file | length > 0

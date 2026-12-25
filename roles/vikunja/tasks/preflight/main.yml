@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preflight: tasks/main.yml includes this before any state, so nothing changes when the inputs are wrong.
+- name: "Check the lifecycle state"
+  ansible.builtin.include_tasks: "01_state.yml"
+
+- name: "Check the sign-in settings"
+  ansible.builtin.include_tasks: "02_inputs.yml"
+  when: vikunja_state == "present" and vikunja_forgejo_login_enabled | bool

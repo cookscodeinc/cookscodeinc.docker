@@ -15,6 +15,8 @@ vikunja_file:
   config: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/config.yml' }}"
   # Root-only record of the Forgejo OAuth2 application this role registered (id, client id and secret).
   forgejo_client: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-client.json' }}"
+  # The certificate authority of Forgejo's address (vikunja_forgejo_ca_file), mounted read-only.
+  forgejo_ca: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-ca.pem' }}"
   # Root-only records of the service accounts' API tokens (id, token, expiry), one file per account.
   service_tokens: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/service-tokens' }}"
   # Where the same records were kept before 2026-12-12; a record found there is taken over once and removed.

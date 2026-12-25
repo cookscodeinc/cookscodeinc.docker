@@ -1,0 +1,24 @@
+---
+minor_changes:
+  - >-
+    forgejo - ``forgejo_local_url`` is the address for programs on the host. ``forgejo_external_url`` is now only the
+    address for people (``ROOT_URL``) and may be an https name; before, one setting was both and only the loopback
+    address was accepted. The defaults keep both on the loopback address.
+  - >-
+    forgejo - after a start the role asks Forgejo for its address and looks at its cookies, and fails when a file on the
+    host overrode the settings.
+  - >-
+    forgejo - new settings ``forgejo_ssh_hostname``, ``forgejo_noreply_address``, ``forgejo_cookie_secure`` and
+    ``forgejo_send_browsers_on`` (off by default; sends browsers from the local address on to the name).
+  - >-
+    vikunja - when Forgejo's address changes, the accounts of the people who sign in with it move along, with a copy
+    of the database first, instead of being made a second time. New settings ``vikunja_forgejo_former_issuers`` and
+    ``vikunja_forgejo_ca_file``.
+  - >-
+    open_webui - the role asks Open WebUI which address it works with when ``open_webui_url`` is set, and can replace the
+    one stored in its database (``open_webui_replace_saved_url``). New settings ``open_webui_allowed_origins`` and
+    ``open_webui_cookie_secure``.
+bugfixes:
+  - >-
+    vikunja - the last check compares the sign-in provider with Forgejo's own address and no longer with the address the
+    role calls, so the two may differ. A run for an address Forgejo does not have yet stops before anything changes.

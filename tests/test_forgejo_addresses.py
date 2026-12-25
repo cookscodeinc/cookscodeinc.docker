@@ -1,0 +1,316 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Forgejo's two addresses: the one for people (ROOT_URL) and the one for programs on the host.
+
+address_helper.py runs the real role. The stand-in for Forgejo reads the Compose files the role and the site left, as
+the container does, and answers as Forgejo 15.0.12 and 17.0.4 did when they were asked on 25 December 2026.
+"""
+
+import json
+import shutil
+import subprocess
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from address_helper import ROOT, Answer, Machine
+
+ROLE = ROOT / "roles/forgejo"
+NAME = "https://forgejo.example.com/"
+HEADER = "/var/lib/gitea/custom/templates/custom/header.tmpl"
+
+
+class Forgejo(Machine):
+    refuses_additions = False
+
+    def __init__(self, top: Path) -> None:
+        super().__init__(top, "forgejo", self.answer)
+        self.base = top / "opt/forgejo"
+        self.base.parent.mkdir()
+        self.local = f"http://127.0.0.1:{self.port}/"
+
+    def compose(self) -> tuple[dict[str, str], list[str]]:
+        """Environment and mounts as Docker Compose merges them."""
+        environment, volumes = {}, []
+        for name in ("compose.yml", "compose.override.yml"):
+            if (self.base / name).exists():
+                web = yaml.safe_load((self.base / name).read_text())["services"]["web"]
+                environment.update(web.get("environment", {}))
+                volumes += web.get("volumes", [])
+        return environment, volumes
+
+    def answer(self, _method: str, path: str, _body: bytes) -> Answer:
+        environment, volumes = self.compose()
+        if path == "/.well-known/openid-configuration":
+            return (
+                200,
+                {},
+                json.dumps(
+                    {"issuer": environment["FORGEJO__server__ROOT_URL"].rstrip("/")}
+                ),
+            )
+        if path == "/user/login":
+            mark = (
+                "; Secure"
+                if environment["FORGEJO__session__COOKIE_SECURE"] == "true"
+                else ""
+            )
+            mounts = [v.split(":")[0] for v in volumes if v.endswith(f":{HEADER}:ro")]
+            addition = Path(mounts[0]).read_text() if mounts else ""
+            page = f"<html><head>{addition}</head><body>Sign in</body></html>\n"
+            if self.refuses_additions and addition:
+                page = "<html><head>"
+            headers = {
+                "Set-Cookie": f"persistent=; Path=/{mark}; SameSite=Lax",
+                "Content-Type": "text/html",
+            }
+            return 200, headers, page
+        return 200, {}, "{}"
+
+    def run(self, *words: str, **variables: Any) -> tuple[int, str]:
+        return self.play(
+            "server",
+            *words,
+            forgejo_base_dir=str(self.base),
+            forgejo_http_port=self.port,
+            **variables,
+        )
+
+
+@pytest.fixture
+def forgejo(tmp_path: Path) -> Iterator[Forgejo]:
+    machine = Forgejo(tmp_path)
+    yield machine
+    machine.close()
+
+
+def test_there_by_name_again_and_back(forgejo: Forgejo) -> None:
+    code, said = forgejo.run()
+    assert code == 0 and f"its address is {forgejo.local}" in said, said
+    before, mounts = forgejo.compose()
+    assert before["FORGEJO__server__ROOT_URL"] == forgejo.local
+    assert (
+        before["FORGEJO__server__DOMAIN"]
+        == before["FORGEJO__server__SSH_DOMAIN"]
+        == "127.0.0.1"
+    )
+    assert before["FORGEJO__service__NO_REPLY_ADDRESS"] == "noreply.127.0.0.1"
+    assert before["FORGEJO__session__COOKIE_SECURE"] == "false" and mounts == [
+        "data:/var/lib/gitea"
+    ]
+
+    code, said = forgejo.run(
+        forgejo_external_url=NAME, forgejo_noreply_address="noreply.127.0.0.1"
+    )
+    assert code == 0 and f"its address is {NAME}" in said, said
+    named, _ = forgejo.compose()
+    changed = {key: value for key, value in named.items() if before[key] != value}
+    assert changed == {
+        "FORGEJO__server__ROOT_URL": NAME,
+        "FORGEJO__server__DOMAIN": "forgejo.example.com",
+        "FORGEJO__session__COOKIE_SECURE": "true",
+    }
+    written = (forgejo.base / "compose.yml").read_bytes()
+    assert (
+        forgejo.run(
+            forgejo_external_url=NAME, forgejo_noreply_address="noreply.127.0.0.1"
+        )[0]
+        == 0
+    )
+    assert (forgejo.base / "compose.yml").read_bytes() == written
+
+    # The way back is the same run with the one old value.
+    assert (
+        forgejo.run(
+            forgejo_external_url=forgejo.local,
+            forgejo_noreply_address="noreply.127.0.0.1",
+        )[0]
+        == 0
+    )
+    assert forgejo.compose()[0] == before
+
+
+def test_a_hand_made_compose_file_cannot_hide_the_old_address(forgejo: Forgejo) -> None:
+    override = forgejo.base / "compose.override.yml"
+    code, said = forgejo.run()
+    assert code == 0, said
+    # One that only moves Forgejo to a socket, beside the role's own setting for it, does no harm.
+    override.write_text(
+        'services: {web: {environment: {FORGEJO__server__PROTOCOL: "http+unix"}}}\n'
+    )
+    code, said = forgejo.run(forgejo_external_url=NAME)
+    assert code == 0, said
+    override.write_text(
+        json.dumps(
+            {
+                "services": {
+                    "web": {"environment": {"FORGEJO__server__ROOT_URL": forgejo.local}}
+                }
+            }
+        )
+    )
+    code, said = forgejo.run(forgejo_external_url=NAME)
+    assert code != 0 and "Forgejo runs, but not as wanted" in said
+    assert (
+        f"should be {NAME}" in said and "compose.override.yml exists and wins" in said
+    )
+
+
+def test_the_cookie_is_a_setting_and_is_checked(forgejo: Forgejo) -> None:
+    code, said = forgejo.run(forgejo_external_url=NAME, forgejo_cookie_secure=False)
+    assert (
+        code == 0 and forgejo.compose()[0]["FORGEJO__session__COOKIE_SECURE"] == "false"
+    ), said
+    override = {
+        "services": {
+            "web": {"environment": {"FORGEJO__session__COOKIE_SECURE": "false"}}
+        }
+    }
+    (forgejo.base / "compose.override.yml").write_text(json.dumps(override))
+    code, said = forgejo.run(forgejo_external_url=NAME)
+    assert code != 0 and "Its cookies are not marked Secure and should be" in said
+
+
+WRONG: list[dict[str, Any]] = [
+    {
+        "forgejo_external_url": "http://forgejo.example.com/"
+    },  # a sign-in without encryption
+    {"forgejo_external_url": "https://forgejo.example.com"},
+    {
+        "forgejo_external_url": "https://forgejo.example.com:443/"
+    },  # Forgejo leaves the port out
+    {"forgejo_external_url": "https://forgejo.example.com/git/"},
+    {"forgejo_external_url": "https://Forgejo.example.com/"},
+    {"forgejo_external_url": "https://user:word@forgejo.example.com/"},
+    {
+        "forgejo_local_url": "http://192.0.2.7:3300/"
+    },  # the role's password would leave the host
+    {"forgejo_local_url": NAME},
+    {"forgejo_external_url": NAME, "forgejo_hostname": "other.example.com"},
+    {"forgejo_cookie_secure": True},
+    {"forgejo_bind_ip": "0.0.0.0"},
+]
+
+
+def test_an_address_that_cannot_be_right_stops_before_anything_is_written(
+    forgejo: Forgejo,
+) -> None:
+    settings = {
+        "forgejo_base_dir": str(forgejo.base),
+        "forgejo_http_port": forgejo.port,
+    }
+    assert forgejo.accepted("server", WRONG, **settings) == []
+    assert forgejo.docker() == [] and not forgejo.base.exists()
+
+
+def test_browsers_are_sent_on_only_when_asked(forgejo: Forgejo) -> None:
+    file = forgejo.base / "send-browsers-on.tmpl"
+    assert forgejo.run(forgejo_external_url=NAME)[0] == 0 and not file.exists()
+    code, said = forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)
+    assert code == 0 and f"{file}:{HEADER}:ro" in forgejo.compose()[1], said
+    # On the way back both addresses are the same: nothing to send on, and nothing is left.
+    code, said = forgejo.run(forgejo_send_browsers_on=True)
+    assert (
+        code == 0
+        and forgejo.compose()[1] == ["data:/var/lib/gitea"]
+        and not file.exists()
+    ), said
+
+
+def test_an_addition_that_forgejo_refuses_is_taken_away_again(forgejo: Forgejo) -> None:
+    forgejo.refuses_additions = True
+    code, said = forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)
+    assert code != 0 and "only the sending-on is missing" in said
+    assert forgejo.docker() == ["present", "compose restart web"]
+    assert forgejo.answer("GET", "/user/login", b"")[2].endswith("</html>\n")
+
+
+def test_an_addition_of_the_sites_own_is_never_hidden(forgejo: Forgejo) -> None:
+    assert forgejo.run()[0] == 0 and forgejo.docker() == ["present"]
+    own = forgejo.top / "volume/custom/templates/custom/header.tmpl"
+    own.parent.mkdir(parents=True)
+    own.write_text("<link href=own.css>")
+    code, said = forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)
+    assert code != 0 and "would hide it" in said and forgejo.docker() == []
+    own.write_text("")  # what Docker leaves there
+    assert forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)[0] == 0
+
+
+NODE = """
+const [script, page, answers] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const at = new URL(page);
+let gone = null;
+global.window = {location: {origin: at.origin, pathname: at.pathname, search: at.search, hash: at.hash,
+                            replace: (to) => { gone = to; }}};
+global.fetch = () => answers ? Promise.resolve({}) : Promise.reject(new Error("no answer"));
+new Function(script)();
+setTimeout(() => console.log(JSON.stringify(gone)), 5);
+"""
+
+
+PLACES: list[tuple[str, str, bool, str | None]] = [
+    ("/owner/one/pulls/7?a=b#c", "", True, "owner/one/pulls/7?a=b#c"),
+    ("/user/login", "/owner/one/pulls/7", True, "owner/one/pulls/7"),
+    ("/user/login", "", True, "user/login"),
+    ("/owner", "/other", True, "owner"),
+    (
+        "/owner",
+        "",
+        False,
+        None,
+    ),  # the proxy in front is down: the old address stays usable
+    ("/user/login", "//elsewhere.example.net/x", True, None),
+    ("https://forgejo.example.com/owner", "", True, None),
+    ("http://192.0.2.7:13300/owner", "", True, None),  # a guest network's relay
+]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's script")
+def test_where_a_browser_goes(forgejo: Forgejo) -> None:
+    assert forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)[0] == 0
+    text = (forgejo.base / "send-browsers-on.tmpl").read_text()
+    expression = '{{$.Context.GetSiteCookie "redirect_to"}}'
+    assert text.count("{{") == 1 and expression in text
+    for page, asked, answers, goes in PLACES:
+        script = (
+            text.replace(expression, json.dumps(asked))
+            .split(">", 1)[1]
+            .removesuffix("</script>\n")
+        )
+        address = forgejo.local.rstrip("/") + page if page.startswith("/") else page
+        given = json.dumps([script, address, answers])
+        done = subprocess.run(
+            ["node", "-e", NODE],
+            input=given,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert json.loads(done.stdout) == (goes if goes is None else NAME + goes), page
+
+
+def test_programs_on_the_host_never_get_the_address_for_people() -> None:
+    allowed = {"tasks/server.yml", "tasks/own_address.yml", "templates/compose.yml.j2", "vars/main.yml",
+               "templates/send-browsers-on.tmpl.j2"}  # fmt: skip
+    files = [
+        *(ROLE / "tasks").rglob("*.yml"),
+        *(ROLE / "templates").rglob("*.j2"),
+        ROLE / "vars/main.yml",
+    ]
+    found = {
+        str(path.relative_to(ROLE))
+        for path in files
+        if "forgejo_external_url" in path.read_text("utf-8")
+    }
+    assert found == allowed
+
+
+def test_a_dry_run_asks_nothing(forgejo: Forgejo) -> None:
+    assert forgejo.run()[0] == 0
+    code, said = forgejo.run("--check", forgejo_external_url=NAME)
+    assert (
+        code == 0 and forgejo.compose()[0]["FORGEJO__server__ROOT_URL"] == forgejo.local
+    ), said

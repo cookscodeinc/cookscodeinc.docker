@@ -48,10 +48,20 @@ vikunja_host_network: false
 # session the caller opened (cookscodeinc.docker.forgejo admin_session), keeps the client secret root-only on the
 # host, and adds a "Log in with <name>" button. Accounts are made on first sign-in; registration stays off.
 vikunja_forgejo_login_enabled: false
+# Where this role calls Forgejo, ending in a slash: Forgejo's loopback address when both run on one host. With
+# vikunja_forgejo_issuer empty it is Forgejo's own address (its ROOT_URL) too.
 vikunja_forgejo_url: "http://127.0.0.1:3300/"
 # The OpenID Connect issuer, exactly as Forgejo's /.well-known/openid-configuration reports it. Empty uses
 # vikunja_forgejo_url without its trailing slash, which is what Forgejo reports (manual run 2026-12-09).
+# Set it to the name people use, for example "https://forgejo.example.com", when Forgejo has one; Vikunja itself reads
+# Forgejo there. When it changes, the accounts of the people who signed in before move with it (README.md, "When
+# Forgejo's address changes").
 vikunja_forgejo_issuer: ""
+# More addresses Forgejo had before, whose accounts are moved as well. The one of the last run needs no entry.
+vikunja_forgejo_former_issuers: []
+# A PEM file on the host with a certificate authority the container trusts besides the public ones, for a Forgejo
+# address whose certificate no public authority signed. Empty: the public ones only.
+vikunja_forgejo_ca_file: ""
 vikunja_forgejo_admin_username: ""
 vikunja_forgejo_admin_password: ""
 vikunja_forgejo_login_name: "Forgejo"

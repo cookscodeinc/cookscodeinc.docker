@@ -18,7 +18,6 @@ n8n: no tasks/preflight
 nginx: no tasks/preflight
 nvidia: no tasks/preflight
 ollama: no tasks/preflight
-open_webui: no tasks/preflight
 openhab: no tasks/preflight
 paperclip: no tasks/preflight
 px4: no tasks/preflight
@@ -28,4 +27,3 @@ skillspector: no tasks/preflight
 solidinvoice: no tasks/preflight
 timesketch: no tasks/preflight
 unifi_os_server: no tasks/preflight
-vikunja: no tasks/preflight
