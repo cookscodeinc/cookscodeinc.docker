@@ -4,6 +4,17 @@
 - name: Execute Nginx configuration tasks
   ansible.builtin.include_tasks: "configure/main.yml"
 
+# The shared role makes the container new whenever it is called, which stops Nginx for a moment. So Compose is asked
+# first; it changes nothing here. With an image that is pulled at every run the container is made new at every run.
+- name: Ask Compose whether the container has to be made new
+  community.docker.docker_compose_v2:
+    project_src: "{{ nginx_directory.base }}"
+    state: "present"
+    recreate: "auto"
+  check_mode: true
+  register: __nginx_container
+  become: true
+
 - name: Trigger Nginx container engine stack deployment
   ansible.builtin.import_role:
     name: cookscodeinc.utils.container_engine
@@ -11,8 +22,12 @@
     container_engine_project_src: "{{ nginx_directory.base | default('/opt/nginx') }}"
     container_engine_platform_type: "{{ nginx_container_engine | default('docker') }}"
     container_engine_desired_state: "present"
-    container_engine_trigger_condition: true
+    container_engine_trigger_condition: "{{ nginx_container_is_due }}"
     container_engine_pull_images: "{{ nginx_pull_images | default(false) | bool }}"
 
 - name: Keep this host's names for the loopback listener
   ansible.builtin.include_tasks: "configure/03_host_entries.yml"
+
+- name: Load what is new and open every name
+  ansible.builtin.include_tasks: "configure/05_loaded.yml"
+  when: not ansible_check_mode

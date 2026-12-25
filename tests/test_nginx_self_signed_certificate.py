@@ -190,8 +190,6 @@ def rest(network: str = "proxy") -> list[Any]:
         ["file", {"path": "/opt/nginx/certs/server.key", "state": "file", **owner, "mode": "0600"}],
         ["file", {"path": "/opt/nginx/certs/server.crt", "state": "file", **owner, "mode": "0644"}],
         ["docker_network", {"name": network, "driver": "bridge", "state": "present"}],
-        ["template", {"src": "nginx.conf.j2", "dest": "/opt/nginx/config/nginx.conf", **owner, "mode": "0644"}],
-        ["template", {"src": "compose.yml.j2", "dest": "/opt/nginx/compose.yml", **owner, "mode": "0644"}],
     ]
 
 

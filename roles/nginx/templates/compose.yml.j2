@@ -37,6 +37,10 @@ services:
     security_opt:
       - "no-new-privileges:true"
     init: true
+{% if upstream_socket.dirs | length > 0 %}
+    labels:
+      cookscodeinc.nginx.socket-groups: {{ nginx_upstream_socket_group_numbers | default('') | to_json }}
+{% endif %}
     ports:
       - {{ ((nginx_host_bind_ip | default('0.0.0.0')) ~ ':' ~
           (nginx_http_external_port | default(8080) | string) ~ ':' ~
@@ -64,8 +68,10 @@ services:
           (nginx_public_internal_port | default(9443) | string)) | to_json }}
 {% endif %}
     volumes:
-      - {{ ((nginx_file.config | default('/opt/nginx/config/nginx.conf')) ~
+      - {{ ((nginx_file.main_config | default('/opt/nginx/nginx.conf')) ~
           ':/etc/nginx/nginx.conf:ro') | to_json }}
+      - {{ ((nginx_directory.config | default('/opt/nginx/config')) ~
+          ':/etc/nginx/managed:ro') | to_json }}
       - {{ ((nginx_directory.certs | default('/opt/nginx/certs')) ~
           ':/etc/nginx/tls:ro') | to_json }}
 {% for socket_dir in upstream_socket.dirs | sort %}
@@ -80,6 +86,9 @@ services:
           ':/etc/nginx/public-tls:ro') | to_json }}
       - {{ ((nginx_public_directory.logs | default('/opt/nginx/logs')) ~
           ':/var/log/nginx-public:rw') | to_json }}
+{% endif %}
+{% if nginx_temp_dir | default('') | length > 0 %}
+      - {{ (nginx_temp_dir ~ ':/nginx-temp:rw') | to_json }}
 {% endif %}
     tmpfs:
       - "/tmp:rw,nosuid,nodev,size=64m,mode=1777"

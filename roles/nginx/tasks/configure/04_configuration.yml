@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Create the folder for requests that have to be stored
+  ansible.builtin.file:
+    path: "{{ nginx_temp_dir }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+  when: nginx_temp_dir | default('') | length > 0
+
+# A file that nginx refuses never takes the old one's place.
+- name: Deploy Nginx application configuration
+  ansible.builtin.template:
+    src: "nginx.conf.j2"
+    dest: "{{ nginx_file.config | default('/opt/nginx/config/nginx.conf') }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    validate: "{{ nginx_config_check }}"
+  become: true
+
+- name: Deploy the file that includes it in the container
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (cookscodeinc.docker.nginx). The configuration is config/nginx.conf.
+      include /etc/nginx/managed/nginx.conf;
+    dest: "{{ nginx_file.main_config }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+
+- name: Deploy Nginx Compose configuration
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ nginx_file.compose | default('/opt/nginx/compose.yml') }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+
+- name: Install the program that loads a renewed certificate and opens every name
+  ansible.builtin.copy:
+    src: "served_names.py"
+    dest: "{{ nginx_file.served_names }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: Deploy its settings
+  ansible.builtin.template:
+    src: "served-names.json.j2"
+    dest: "{{ nginx_file.served_names_settings }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true

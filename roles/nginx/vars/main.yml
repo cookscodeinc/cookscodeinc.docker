@@ -14,9 +14,19 @@ nginx_directory:
 # ---------------------------------------------------------------------------
 nginx_file:
   compose: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/compose.yml' }}"
+  # The container's own nginx.conf. It never changes: one line that includes the configuration from its folder, because
+  # a running container sees a new file in a mounted folder, but not a new file in place of a mounted one.
+  main_config: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/nginx.conf' }}"
   config: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config/nginx.conf' }}"
   certificate: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.crt' }}"
   private_key: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.key' }}"
+  # The copy of nginx_tls_certificate_file and nginx_tls_key_file
+  supplied_certificate: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/supplied.crt' }}"
+  supplied_key: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/supplied.key' }}"
+  # The program that loads a renewed certificate and opens every name, its settings, and what Nginx loaded last
+  served_names: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/served-names' }}"
+  served_names_settings: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/served-names.json' }}"
+  loaded: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/loaded' }}"
   upstream_socket_group: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config/upstream-socket-group' }}"
   hosts: "/etc/hosts"
 
@@ -28,6 +38,62 @@ nginx_enabled_sites: >-
      | selectattr('value.enabled', 'defined')
      | selectattr('value.enabled', 'truthy', convert_bool=true) | list }}
 
+nginx_enabled_public_sites: >-
+  {{ (nginx_public_sites | default({})) | dict2items
+     | selectattr('value.enabled', 'defined')
+     | selectattr('value.enabled', 'truthy', convert_bool=true) | list
+     if nginx_public_enabled | default(false) | bool else [] }}
+
+# ---------------------------------------------------------------------------
+# Served Names and their Certificate
+# ---------------------------------------------------------------------------
+nginx_address_pattern: "^([0-9]{1,3}([.][0-9]{1,3}){3}|\\[[0-9A-Fa-f.]*:[0-9A-Fa-f:.]+\\])$"
+nginx_plain_name_pattern: "^([A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?[.])*[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?$"
+# Every name, address and leading wildcard of the enabled routes. nginx's ".example.com" is example.com and
+# *.example.com. What no certificate can hold ("_", "mail.*", a regular expression) is left out.
+nginx_served_names: >-
+  {{ (nginx_enabled_sites | map(attribute='value.server_name') | join(' ')).split()
+     | map('regex_replace', '^[.](.+)$', '\\1 *.\\1') | join(' ') | split
+     | select('match', nginx_address_pattern ~ '|' ~ (nginx_plain_name_pattern | replace('^(', '^([*][.])?(', 1)))
+     | unique | list }}
+# The alternative names of the self-made certificate: the served names, and the site's own additions.
+nginx_tls_bootstrap_all_names: >-
+  {{ ((nginx_served_names | select('match', nginx_address_pattern) | map('regex_replace', '[][]', '')
+       | map('regex_replace', '^', 'IP:') | list)
+      + (nginx_served_names | reject('match', nginx_address_pattern) | map('regex_replace', '^', 'DNS:') | list)
+      + nginx_tls_bootstrap_subject_alt_names | default([])) | unique | list }}
+# The pair that Nginx shows: a copy of the given files, or the one in the folder.
+nginx_tls_pair:
+  certificate: >-
+    {{ nginx_file.supplied_certificate if nginx_tls_certificate_file | default('') | length > 0
+       else nginx_file.certificate }}
+  key: >-
+    {{ nginx_file.supplied_key if nginx_tls_certificate_file | default('') | length > 0 else nginx_file.private_key }}
+# Only a certificate that this role made is ever made again (preflight/05_certificate.yml reads who made it).
+nginx_tls_certificate_is_own: >-
+  {{ (__nginx_certificate_maker.stdout_lines | default([]) | map('trim') | list)
+     == ['subject=CN=localhost', 'issuer=CN=localhost'] }}
+
+# ---------------------------------------------------------------------------
+# Whether this run makes the container new (state/install.yml has asked Compose)
+# ---------------------------------------------------------------------------
+nginx_container_is_due: >-
+  {{ __nginx_container is changed or nginx_pull_images | default(false) | bool
+     or nginx_pull_policy | default('missing') == 'always' }}
+
+# ---------------------------------------------------------------------------
+# Configuration Check (template task: %s is the new file, before it takes the old one's place)
+# ---------------------------------------------------------------------------
+nginx_config_check: >-
+  docker run --rm --pull {{ nginx_pull_policy | default('missing') }} --network none --read-only --cap-drop ALL
+  --cap-add CHOWN --cap-add SETGID --cap-add SETUID --security-opt no-new-privileges:true
+  --tmpfs /tmp --tmpfs /nginx-temp --tmpfs /var/log/nginx-public
+  --volume {{ (nginx_directory.certs ~ ':/etc/nginx/tls:ro') | quote }}
+  {{ ('--volume ' ~ ((nginx_public_directory.certs ~ ':/etc/nginx/public-tls:ro') | quote))
+     if nginx_public_enabled | default(false) | bool else '' }}
+  --volume %s:/etc/nginx/nginx.conf:ro --entrypoint nginx
+  {{ nginx_image | default('docker.io/library/nginx:1.30.7-alpine3.24') | quote }} -t -q
+
 # ---------------------------------------------------------------------------
 # Socket Routes (enabled nginx_proxy_sites entries that set upstream_socket)
 # ---------------------------------------------------------------------------
@@ -36,6 +102,11 @@ nginx_upstream_socket_sites: >-
 nginx_upstream_socket_groups: >-
   {{ nginx_upstream_socket_sites | map(attribute='value.upstream_socket_group', default='')
      | unique | sort | list }}
+# In the Compose file as a label: the container has to be made new when a group gets another number.
+nginx_upstream_socket_group_numbers: >-
+  {%- for group_name in nginx_upstream_socket_groups -%}
+  {{ group_name ~ ':' ~ (getent_group | default({})).get(group_name, ['', ''])[1] ~ ' ' }}
+  {%- endfor -%}
 
 # ---------------------------------------------------------------------------
 # Published Host Ports ("address:port", from the Compose file this run would write)

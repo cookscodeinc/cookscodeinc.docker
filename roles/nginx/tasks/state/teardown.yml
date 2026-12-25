@@ -14,3 +14,10 @@
     path: "{{ nginx_directory.base | default('/opt/nginx') }}"
     state: "absent"
   become: true
+
+- name: Purge the stored requests, but not the folder that was given for them
+  ansible.builtin.file:
+    path: "{{ nginx_temp_dir }}/client_temp"
+    state: "absent"
+  become: true
+  when: nginx_temp_dir | default('') | length > 0

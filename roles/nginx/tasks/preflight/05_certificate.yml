@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require the certificate and its key together
+  ansible.builtin.assert:
+    that:
+      - (nginx_tls_certificate_file | length > 0) == (nginx_tls_key_file | length > 0)
+      - nginx_tls_certificate_file == '' or nginx_tls_certificate_file is match('^/')
+      - nginx_tls_key_file == '' or nginx_tls_key_file is match('^/')
+    fail_msg: "Set nginx_tls_certificate_file and nginx_tls_key_file to absolute paths, or leave both empty."
+    quiet: true
+
+- name: Look for a certificate in the Nginx folder
+  ansible.builtin.stat:
+    path: "{{ nginx_file.certificate }}"
+  register: __nginx_certificate_there
+  become: true
+
+- name: Read who made the certificate in the Nginx folder
+  ansible.builtin.command:
+    argv: ["openssl", "x509", "-in", "{{ nginx_file.certificate }}", "-noout", "-subject", "-issuer", "-nameopt",
+           "RFC2253"]
+  register: __nginx_certificate_maker
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  when: __nginx_certificate_there.stat.exists
+
+# The role's own certificate needs no check: configure/01_seed.yml makes it, and makes it again when a name is missing.
+- name: Check that the certificate is valid for every served name
+  when: >-
+    nginx_tls_certificate_file | length > 0
+    or not nginx_tls_bootstrap_self_signed | bool
+    or (__nginx_certificate_there.stat.exists and not nginx_tls_certificate_is_own | bool)
+  block:
+    - name: Ask as a browser does, with every name
+      ansible.builtin.command:
+        argv: ["/usr/bin/python3", "-I", "-", "certificate", "{{ __nginx_asked | to_json }}"]
+        stdin: "{{ lookup('ansible.builtin.file', 'served_names.py') }}"
+      vars:
+        __nginx_asked:
+          certificate: "{{ nginx_tls_certificate_file | default(nginx_file.certificate, true) }}"
+          key: "{{ nginx_tls_key_file | default(nginx_file.private_key, true) }}"
+          names: "{{ nginx_served_names }}"
+      register: __nginx_certificate_check
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      become: true
+
+    - name: Stop where the certificate does not fit
+      ansible.builtin.assert:
+        that:
+          - __nginx_certificate_check.rc == 0
+        fail_msg: >-
+          {{ __nginx_certificate_check.stdout | default('', true) | trim
+             | default(__nginx_certificate_check.stderr | default(__nginx_certificate_check.msg), true) }}
+          Nothing of Nginx was changed.
+        quiet: true

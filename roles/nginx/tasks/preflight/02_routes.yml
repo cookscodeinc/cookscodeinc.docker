@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require sizes and a place that Nginx can use
+  ansible.builtin.assert:
+    that:
+      - nginx_client_max_body_size | string is match('^[0-9]+[kKmMgG]?$')
+      - nginx_public_client_max_body_size | string is match('^[0-9]+[kKmMgG]?$')
+      - nginx_temp_dir == '' or nginx_temp_dir is match('^(/[A-Za-z0-9_][A-Za-z0-9._-]*){2,}$')
+    fail_msg: >-
+      nginx_client_max_body_size and nginx_public_client_max_body_size are sizes as nginx writes them (500k, 100m, 1g;
+      0 is no limit), and nginx_temp_dir is empty or an absolute path at least two levels deep.
+    quiet: true
+
+- name: Require a name and a size for every enabled route
+  ansible.builtin.assert:
+    that:
+      - site.value.server_name | default('') is string
+      - site.value.server_name | default('') | trim | length > 0
+      - site.value.client_max_body_size | default('0') | string is match('^[0-9]+[kKmMgG]?$')
+      - not site.value.proxy_request_buffering | default(false) | bool or nginx_temp_dir | length > 0
+    fail_msg: >-
+      Route {{ site.key }} needs a server_name; client_max_body_size is a size as nginx writes it (500k, 100m, 1g; 0 is
+      no limit); and proxy_request_buffering needs nginx_temp_dir, a folder with room for the requests. Nothing of
+      Nginx was changed.
+    quiet: true
+  loop: "{{ nginx_enabled_sites }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"
+
+# The public listener is the only port forwarded from the internet, so every site must name what it serves.
+- name: Require safe public sites
+  ansible.builtin.assert:
+    that:
+      - site.key is match('^[a-z0-9][a-z0-9-]*$')
+      - site.value.server_name is match('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')
+      - site.value.upstream_host is match('^[A-Za-z0-9._-]+$')
+      - site.value.upstream_port | int > 0
+      - site.value.upstream_scheme | default('http') in ['http', 'https']
+      - ((site.value.exact_paths | default([])) + (site.value.prefix_paths | default([]))) | length > 0
+      - >-
+        ((site.value.exact_paths | default([])) + (site.value.prefix_paths | default([])))
+        | reject('match', '^/[A-Za-z0-9._/-]+$') | list | length == 0
+      - "'/' not in (site.value.prefix_paths | default([]))"
+    fail_msg: >-
+      Public site {{ site.key }} needs one exact server_name (no wildcards), an upstream, and a list of allowed paths
+      (exact_paths and/or prefix_paths). The whole site ("/") cannot be published.
+    quiet: true
+  loop: "{{ nginx_public_sites | default({}) | dict2items }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"
+  when: nginx_public_enabled | bool
+
+- name: Require every enabled route to say how its application's own address is seen from outside
+  ansible.builtin.assert:
+    that:
+      - __nginx_text is string
+      - __nginx_none is string
+      - (__nginx_text | trim | length > 0) != (__nginx_none | trim | length > 0)
+      - __nginx_text == '' or site.value.own_address_path is defined
+      - site.value.own_address_path | default('/') is match('^/[!-~]*$')
+      - >-
+        __nginx_text == ''
+        or site.value.server_name.split() | map('regex_replace', '^([*]?[.])', '')
+           | select('in', __nginx_text) | list | length > 0
+    fail_msg: >-
+      Route {{ site.key }} ({{ site.value.server_name }}) does not say how its application's own address is seen from
+      outside. Set own_address_path and own_address_text (a page, and the address that has to be in it, with a name of
+      this route), or own_address_none (the reason why there is nothing to see). The role's README has the questions to
+      answer first, under "Before a Name Is Switched On". Nothing of Nginx was changed.
+    quiet: true
+  vars:
+    __nginx_text: "{{ site.value.own_address_text | default('') }}"
+    __nginx_none: "{{ site.value.own_address_none | default('') }}"
+  loop: "{{ nginx_enabled_sites + nginx_enabled_public_sites }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"
+
+- name: Require a published path for the look at a public route
+  ansible.builtin.assert:
+    that:
+      - site.value.own_address_path is defined
+      - >-
+        site.value.own_address_path | regex_replace('[?].*$', '') in site.value.exact_paths | default([])
+        or site.value.prefix_paths | default([]) | select('in', site.value.own_address_path) | list | length > 0
+    fail_msg: >-
+      Public route {{ site.key }}: own_address_path must be one of its exact_paths or begin with one of its
+      prefix_paths, because Nginx answers nothing else there. Nothing of Nginx was changed.
+    quiet: true
+  loop: "{{ nginx_enabled_public_sites }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"

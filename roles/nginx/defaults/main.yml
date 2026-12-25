@@ -35,10 +35,17 @@ nginx_proxy_network_name: "proxy"
 # ---------------------------------------------------------------------------
 # TLS Configuration
 # ---------------------------------------------------------------------------
-# Generate a bootstrap certificate only when no certificate/key files exist.
-# For trusted HTTPS, replace the pair and disable bootstrap generation.
+# A certificate (with its chain) and its key, files on this host such as those of a certificate role. The role checks
+# that they are valid for every served name and copies them. Empty: the role makes a self-signed certificate.
+# A renewed pair is loaded without a stop by <nginx_base_dir>/served-names load (README, "A Renewed Certificate").
+nginx_tls_certificate_file: ""
+nginx_tls_key_file: ""
+
+# The self-signed certificate holds every name of the enabled routes, and the entries listed here ("DNS:..." and
+# "IP:..."). It is made again when a name is missing or when it ends within nginx_tls_bootstrap_renew_days.
 nginx_tls_bootstrap_self_signed: true
 nginx_tls_bootstrap_days: 365
+nginx_tls_bootstrap_renew_days: 30
 nginx_tls_bootstrap_subject_alt_names: []
 
 # Entry point tasks_from: self_signed_certificate, for a role that needs a self-signed pair of its own. It makes
@@ -60,10 +67,17 @@ nginx_self_signed_renew_days: 0
 # ---------------------------------------------------------------------------
 # Sites default to disabled until explicitly listed in this mapping.
 # Each site supports enabled, server_name, upstream_host, upstream_port,
-# upstream_scheme, websocket, proxy_ssl_verify, allowed_clients, and proxy_buffering.
+# upstream_scheme, websocket, proxy_ssl_verify, allowed_clients, proxy_buffering, client_max_body_size and
+# proxy_request_buffering.
+# Every enabled site also says how its application's own address is seen from outside, or it is refused:
+# own_address_path and own_address_text (a page, and the address that has to be in it), or own_address_none (the
+# reason why there is nothing to see). README, "Before a Name Is Switched On".
 # A site may set upstream_socket and upstream_socket_group in place of upstream_host and upstream_port
 # to reach an application that listens on a Unix socket on this host (README, "Socket Routes").
 nginx_proxy_sites: {}
+
+# After the start the role opens every name through Nginx. Seconds in which each one has to give its right answer.
+nginx_own_address_timeout: 60
 
 # Separate UniFi device inform traffic from virtual-host proxy settings.
 # Enable only after UniFi joins the proxy network and releases host port 8080.
@@ -89,7 +103,11 @@ nginx_loopback_manage_host_entries: false
 # ---------------------------------------------------------------------------
 # Proxy Connection Handling
 # ---------------------------------------------------------------------------
+# Largest request, for every site that does not set client_max_body_size itself ("0" is no limit).
 nginx_client_max_body_size: "100m"
+# Requests and answers are passed on as they come and never stored. A folder on this host with room for the requests
+# of the sites that set proxy_request_buffering: true; such a site is refused without it.
+nginx_temp_dir: ""
 nginx_proxy_connect_timeout: "10s"
 nginx_proxy_read_timeout: "3600s"
 nginx_proxy_send_timeout: "3600s"
@@ -107,9 +125,11 @@ nginx_public_internal_port: 9443
 nginx_public_rate: "10r/s"
 nginx_public_burst: 20
 nginx_public_connections_per_client: 20
+# The public listener stores a request before it passes it on, in nginx_temp_dir or else in 64 MB of memory.
 nginx_public_client_max_body_size: "1m"
 # name -> {enabled, server_name, upstream_host, upstream_port, upstream_scheme (http),
-#          exact_paths: ["/key"], prefix_paths: ["/machine/"], websocket: false}
+#          exact_paths: ["/key"], prefix_paths: ["/machine/"], websocket: false,
+#          own_address_path (one of those paths), and own_address_text or own_address_none}
 # Each site reads its certificate from <base>/public-certs/<name>/fullchain.pem and privkey.pem. A self-signed
 # placeholder is made when they are missing so nginx can start; a certificate role replaces them.
 nginx_public_sites: {}

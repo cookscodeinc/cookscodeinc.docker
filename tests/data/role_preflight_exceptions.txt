@@ -15,7 +15,6 @@ llama_cpp: no tasks/preflight
 longmemory: no tasks/preflight
 mcp_inspector: no tasks/preflight
 n8n: no tasks/preflight
-nginx: no tasks/preflight
 nvidia: no tasks/preflight
 ollama: no tasks/preflight
 open_webui: no tasks/preflight
