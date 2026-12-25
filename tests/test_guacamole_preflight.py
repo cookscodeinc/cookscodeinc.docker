@@ -206,7 +206,7 @@ BROKEN = {**DATA, "guacamole_guacd_image": "nowhere/guacd"}
 
 
 def test_certificates_that_are_links_are_used(host: Host) -> None:
-    """As in certbot's live folder. The CA is one in bytes (DER) here, which Java reads too."""
+    """As in certbot's live folder. The CA is one in bytes (DER) first and then one as text; Java reads both."""
     (host.tmp / "archive").mkdir()
     (host.tmp / "live").mkdir()
     self_signed_pair(host.tmp / "archive", "one1")
@@ -214,8 +214,9 @@ def test_certificates_that_are_links_are_used(host: Host) -> None:
     for link, target in (("full.pem", "one1.crt"), ("key.pem", "one1.key"), ("ca.pem", "ca1.der")):
         (host.tmp / "live" / link).symlink_to(f"../archive/{target}")
     pair = pair_of(f"{host.tmp}/live/full.pem", f"{host.tmp}/live/key.pem")
-    host.run("present", **PROXY, **pair, guacamole_ldap_ca_certificate_file=f"{host.tmp}/live/ca.pem")
-    assert host.docker()["running"] == WITH_PROXY
+    for authority in (f"{host.tmp}/live/ca.pem", f"{host.tmp}/live/full.pem"):
+        host.run("present", **PROXY, **pair, guacamole_ldap_ca_certificate_file=authority)
+        assert host.docker()["running"] == WITH_PROXY
     copy = host.base / "ssl/guacamole.crt"
     assert not copy.is_symlink() and copy.read_text() == (host.tmp / "archive/one1.crt").read_text()
 
@@ -256,6 +257,8 @@ def test_a_removal_brings_no_docker(host: Host) -> None:
         host.run(state)
     assert host.docker_runs() == before
     assert (host.docker()["running"], host.docker()["volumes"]) == ([], [])
+    (host.tmp / "bin/docker").write_text("#!/bin/sh\nexit 1\n")  # nothing there any more, and no Docker: nothing to say
+    host.run("present", each=REMOVALS)
 
 
 def test_docker_is_no_dependency_of_the_role() -> None:
