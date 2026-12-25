@@ -47,7 +47,11 @@ class OpenWebui(Machine):
         if path != "/opensearch.xml":
             return 200, {}, '{"status": true}'
         if self.address is not None:
-            return 200, {}, f"<moz:SearchForm>{self.address}</moz:SearchForm>"
+            return (
+                200,
+                {},
+                f"<Search><moz:SearchForm>{self.address}</moz:SearchForm></Search>",
+            )
         if not self.database.exists():
             self.sql(
                 "CREATE TABLE config (key TEXT PRIMARY KEY, value JSON NOT NULL, updated_at BIGINT)"
@@ -59,7 +63,7 @@ class OpenWebui(Machine):
             self.sql("INSERT INTO config VALUES ('openai.api_keys', '[\"word\"]', 1)")
         ((value,),) = self.sql("SELECT value FROM config WHERE key = 'webui.url'")
         address = json.loads(value)
-        page = f'<Url template="{address}/?q={{searchTerms}}"/><moz:SearchForm>{address}</moz:SearchForm>'
+        page = f'<Search><Url template="{address}/?q={{searchTerms}}"/><moz:SearchForm>{address}</moz:SearchForm></Search>'
         return 200, {"Content-Type": "application/xml"}, page
 
     def run(self, *words: str, **variables: Any) -> Run:

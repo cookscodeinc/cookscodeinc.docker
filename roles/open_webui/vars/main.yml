@@ -13,7 +13,8 @@ open_webui_local_url: >-
      ~ ':' ~ open_webui_external_port ~ '/' }}
 
 # How the wanted address stands in the search description that Open WebUI serves.
-__open_webui_wanted: "SearchForm>{{ open_webui_url }}<"
+# Both tags: with an empty address, the end tag and the next one would look like it otherwise.
+__open_webui_wanted: "<moz:SearchForm>{{ open_webui_url }}</moz:SearchForm>"
 
 # Infrastructure File Locations
 open_webui_file:
