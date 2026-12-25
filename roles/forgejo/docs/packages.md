@@ -61,7 +61,7 @@ each is installed, proven, operated and removed the same way:
 | Source | Releases (not drafts or pre-releases) of listed repositories only, read by a dedicated **restricted read-only** account enrolled once through `admin_session` | account `forgejo-flatpak` |
 | Integrity | `.sha256` per file; refuse anything that is not the listed package; import each release once (a ledger such as `imported.json`); a failed check leaves the published repository as it was | checksum and app ID checks |
 | Signing | Key made on the host, never copied; replacing it is remove-with-data and reinstall, and clients add the repository again | GPG key in `/var/lib/cookscodeinc-forgejo-flatpak/gnupg` |
-| Programs | `files/<format>_publish.py`, `files/<format>_serve.py`, optional `files/<format>_key.py`; reuse the shared helpers, never copy them | `flatpak_publish.py` loads `pages_publish.py` |
+| Programs | `files/<format>_publish.py`, `files/<format>_serve.py`, optional `files/<format>_key.py`; reuse the shared helpers, never copy them | `flatpak_publish.py` loads `pages_publish.py` (which loads `pages_client.py`) |
 | Units | publish service + timer as the dedicated user, `ReadWritePaths` on its state only; serve service with `DynamicUser`; `daemon-reload` only when a unit changed | `cookscodeinc-forgejo-flatpak-{publish,serve}` |
 | Layout | `/opt/cookscodeinc-forgejo-<format>`, `/etc/cookscodeinc-forgejo-<format>` (config and password, root only), `/var/lib/cookscodeinc-forgejo-<format>` (state and `public/`) | same |
 | Network | Loopback by default; `_bind`, `_port`, `_allowed_networks` (systemd `IPAddressAllow`) and the URL clients use; the port registered in the host's port list | 4300 |

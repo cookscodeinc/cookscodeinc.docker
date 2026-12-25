@@ -76,20 +76,20 @@ class PagesTest(unittest.TestCase):
             }
             with (
                 patch.object(PAGES, "session"),
+                patch.dict(PAGES.CLIENT, newest_pages_run=lambda *_: run),
                 patch.object(
                     PAGES,
                     "read",
                     side_effect=[
                         json.dumps({"commit": {"id": head}}).encode(),
-                        json.dumps({"workflow_runs": [run]}).encode(),
                         artifact([("index.html", b"hello")]),
                         json.dumps({"commit": {"id": head}}).encode(),
                     ],
                 ) as reader,
             ):
-                PAGES.publish(config, "synthetic")
+                self.assertEqual(PAGES.publish(config, "synthetic"), [])
                 self.assertEqual(
-                    reader.call_args_list[2].args[3],
+                    reader.call_args_list[1].args[3],
                     "/owner/repo/actions/runs/1083/artifacts/pages",
                 )
             self.assertEqual(
