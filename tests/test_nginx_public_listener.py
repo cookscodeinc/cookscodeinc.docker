@@ -103,10 +103,11 @@ def test_compose_publishes_only_the_public_port_on_the_bind_address() -> None:
 
 
 def test_sites_must_list_paths_and_cannot_publish_everything() -> None:
-    tasks = yaml.safe_load((ROLE / "tasks/configure/02_public.yml").read_text("utf-8"))
-    check = next(t for t in tasks if t["name"] == "Require safe public sites")
+    checks = yaml.safe_load((ROLE / "tasks/preflight/02_routes.yml").read_text("utf-8"))
+    check = next(t for t in checks if t["name"] == "Require safe public sites")
     rules = " ".join(check["ansible.builtin.assert"]["that"])
     assert "length > 0" in rules
     assert "'/' not in (site.value.prefix_paths | default([]))" in rules
+    tasks = yaml.safe_load((ROLE / "tasks/configure/02_public.yml").read_text("utf-8"))
     keys = next(t for t in tasks if t["name"] == "Keep the public private keys root-only")
     assert keys["ansible.builtin.file"]["mode"] == "0600"

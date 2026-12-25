@@ -1,0 +1,29 @@
+---
+breaking_changes:
+  - >-
+    nginx - every enabled entry of ``nginx_proxy_sites`` and ``nginx_public_sites`` has to say how its application's
+    own address is seen from outside: ``own_address_path`` and ``own_address_text``, or ``own_address_none`` with the
+    reason why there is nothing to see. A run without it is refused before anything of Nginx changes. After the start
+    the role opens every name through Nginx and ends red when an answer is wrong, also when an application is down.
+  - >-
+    nginx - a certificate that somebody put into the role's folder by hand has to be valid for every served name; the
+    run stops when it is not.
+minor_changes:
+  - >-
+    nginx - ``nginx_tls_certificate_file`` and ``nginx_tls_key_file`` take a certificate from files on the host. The
+    program ``served-names load`` in ``nginx_base_dir`` loads a renewed one without a stop, for the hook of a
+    certificate role.
+  - >-
+    nginx - ``client_max_body_size`` of a route is its own limit for uploads.
+  - >-
+    nginx - a run with nothing to change no longer makes the container new. A changed configuration is tested with
+    ``nginx -t`` before it takes the old one's place, and is loaded without a stop. The configuration is mounted as a
+    folder, so the first run of this version makes the container new once.
+bugfixes:
+  - >-
+    nginx - the self-signed certificate holds every name of the enabled routes. It is made again when a name is
+    missing or when it ends within ``nginx_tls_bootstrap_renew_days``; before, it was made once and never changed.
+  - >-
+    nginx - big uploads and downloads no longer fail for want of room in the container's 64 MB of ``/tmp``. Requests
+    and answers are passed on as they come; a route that has to store requests sets ``proxy_request_buffering`` and
+    ``nginx_temp_dir``.

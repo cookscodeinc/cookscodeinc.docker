@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preflight: tasks/main.yml includes this before any state, so nothing of Nginx is changed when something is wrong.
+
+- name: Check the lifecycle state
+  ansible.builtin.include_tasks: "01_state.yml"
+
+- name: Check the routes
+  ansible.builtin.include_tasks: "02_routes.yml"
+  when: nginx_state == "present"
+
+- name: Check the Nginx listeners
+  ansible.builtin.include_tasks: "03_listeners.yml"
+  when: nginx_state == "present"
+
+- name: Check the Nginx socket routes
+  ansible.builtin.include_tasks: "04_upstream_sockets.yml"
+  when:
+    - nginx_state == "present"
+    - nginx_upstream_socket_sites | length > 0
+
+- name: Check the certificate
+  ansible.builtin.include_tasks: "05_certificate.yml"
+  when: nginx_state == "present"
