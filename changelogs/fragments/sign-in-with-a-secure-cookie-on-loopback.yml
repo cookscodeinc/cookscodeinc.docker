@@ -1,0 +1,9 @@
+---
+bugfixes:
+  - >-
+    forgejo, live_site, application_preview - the static preview publisher, the Flatpak mirror, the live site's
+    extra artifacts and the preview's staging program send a session cookie that Forgejo marks ``Secure`` back over
+    the unencrypted loopback address they sign in at. Python did not, so the sign-in was lost without a word. It
+    goes to the configured server on the loopback address only. Forgejo marks the cookie so when its own address
+    (``ROOT_URL``) is https. This is needed before such an address can be used and is not enough for it, because the
+    role ``forgejo`` still accepts a loopback address only.

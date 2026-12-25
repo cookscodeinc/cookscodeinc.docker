@@ -1,0 +1,15 @@
+---
+bugfixes:
+  - >-
+    live_site - an extra artifact is found in a repository with many check runs. The role read the repository's whole
+    list of runs, which carries the full event of every run and grows with every check, cut it at 8 MiB without
+    noticing and ended with an unreadable JSON error. It now asks only for the successful push runs of ``pages.yml``
+    on the branch, a small page at a time, and a failure is one plain line.
+  - >-
+    forgejo - the static preview publisher no longer reads every site's whole list of runs at each run of its timer,
+    and no longer stops when such a list is larger than 64 MiB. It asks only for the successful push runs of
+    ``pages.yml`` at the branch's current revision.
+minor_changes:
+  - >-
+    forgejo - a static preview that cannot be refreshed no longer keeps the sites listed after it from being
+    refreshed. The publisher names each site that failed and still ends as failed.

@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# These checks print the rule that failed and the message, never a value.
+- name: Validate the database password
+  ansible.builtin.assert:
+    that:
+      - guacamole_db_password | string | length >= 16
+    fail_msg: "guacamole_db_password is missing or too short. Set it to at least 16 characters (keep it in the Vault)."
+
+- name: Validate the length of the administrator's password
+  ansible.builtin.assert:
+    that:
+      - guacamole_admin_password | string | length >= 16
+    fail_msg: "guacamole_admin_password is too short. Set it to at least 16 characters (keep it in the Vault)."
+  when: guacamole_admin_password | string | length > 0
+
+- name: Refuse the standard administrator password where other machines reach Guacamole
+  ansible.builtin.assert:
+    that:
+      - guacamole_admin_password | string | length > 0 or guacamole_open_settings | length == 0
+    fail_msg: >-
+      Set guacamole_admin_password to at least 16 characters (keep it in the Vault), or set
+      {{ guacamole_open_settings | join(' and ') }} to 127.0.0.1: other machines would reach Guacamole there while its
+      administrator guacadmin still has the standard password.
+
+- name: Validate Apache Guacamole deployment settings
+  ansible.builtin.assert:
+    that:
+      - guacamole_auth_type != 'ldap' or guacamole_ldap.hostname | default('') | length > 0
+      - guacamole_auth_type != 'ldap' or guacamole_ldap.user_base_dn | default('') | length > 0
+      - >-
+        guacamole_auth_type != 'ldap' or
+        guacamole_ldap.encryption_method | default('ssl') in ['ssl', 'starttls', 'none']
+      - >-
+        guacamole_auth_type != 'ldap' or guacamole_ldap.search_bind_dn | default('') | length == 0 or
+        guacamole_ldap_search_bind_password | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo.api_hostname | default('') | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo.client_id | default('') | length > 0
+      - not guacamole_duo_enabled | bool or guacamole_duo_client_secret | length >= 40
+      - not guacamole_duo_enabled | bool or guacamole_duo.redirect_uri | default('') is match('^https://')
+      - (guacamole_proxy_certificate_file | length > 0) == (guacamole_proxy_key_file | length > 0)
+      - >-
+        not guacamole_proxy_enabled | bool or guacamole_port | int != guacamole_proxy_port | int or
+        (guacamole_bind_ip != guacamole_proxy_bind_ip and
+        ['', '0.0.0.0', '::', '[::]'] | intersect([guacamole_bind_ip, guacamole_proxy_bind_ip]) | length == 0)
+      - guacamole_log_max_file | int >= 1
+    fail_msg: >-
+      Check the Guacamole settings: LDAP needs hostname and user_base_dn (a search_bind_dn needs
+      guacamole_ldap_search_bind_password); Duo needs api_hostname, client_id, a 40-character
+      guacamole_duo_client_secret and an https redirect_uri; a supplied proxy certificate needs its key (both or
+      neither); guacamole_log_max_file is 1 or more; guacamole_port and guacamole_proxy_port
+      are two ports, or two addresses.
+
+- name: Require values that Docker, openssl and nginx can read
+  ansible.builtin.assert:
+    that:
+      - guacamole_bad_values | length == 0
+    fail_msg: "{{ guacamole_bad_values | join(' ') }} Nothing was changed."
+    quiet: true
+  vars:
+    guacamole_bad_values: >-
+      {%- set bad = [] -%}
+      {%- for one in guacamole_value_rules if one.used | default(true) | bool and not one.good | bool -%}
+        {%- set value = one.value if one.value is defined else lookup('vars', one.setting) -%}
+        {%- set _ = bad.append(one.setting ~ ' has to be ' ~ one.rule ~ '; it is "' ~ value ~ '".') -%}
+      {%- endfor -%}
+      {{ bad }}

@@ -72,9 +72,8 @@ class FakeVikunja:
         self.add_views(project["id"])
         return project
 
-    def listing(self) -> list[dict[str, Any]]:
-        filters = [{"id": -fid - 1, "title": f["title"], "parent_project_id": 0} for fid, f in self.filters.items()]
-        return list(self.projects.values()) + filters
+    def saved_filters(self) -> list[dict[str, Any]]:
+        return [{"id": -fid - 1, "title": f["title"], "parent_project_id": 0} for fid, f in self.filters.items()]
 
     def request(self, method: str, path: str, payload: Any = None) -> Any:  # noqa: PLR0911, PLR0912
         assert method in {"GET", "PUT", "POST"}
@@ -91,7 +90,7 @@ class FakeVikunja:
             if route == "/teams":
                 rows = self.teams
             elif route == "/projects":
-                rows = self.listing()
+                rows = list(self.projects.values())
             else:
                 project = int(route.split("/")[2])
                 if method == "PUT":
@@ -100,7 +99,9 @@ class FakeVikunja:
                     return payload
                 rows = self.shares[project]
             page = int(re.search(r"page=(\d+)", query).group(1))
-            return rows[(page - 1) * 50 : page * 50]
+            part = rows[(page - 1) * 50 : page * 50]
+            # As Vikunja 2.8.0 does: every page of the projects ends with all saved filters.
+            return part + (self.saved_filters() if route == "/projects" else [])
         if route == "/projects" and method == "PUT":
             return self.add_project(payload["title"], payload["parent_project_id"])
         if route == "/filters" and method == "PUT":
@@ -259,6 +260,9 @@ def test_lists_are_read_page_by_page() -> None:
     fake.add_project("Ansible")
     run(fake)
     assert [p["title"] for p in fake.projects.values()].count("Ansible") == 1
+    fake.writes.clear()
+    run(fake)  # the main board is on both pages now
+    assert fake.writes == []
 
 
 def test_refuses_an_archived_board_a_missing_team_and_bad_settings() -> None:

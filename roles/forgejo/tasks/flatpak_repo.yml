@@ -81,6 +81,7 @@
     group: "root"
     mode: "0755"
   loop:
+    - "pages_client.py"
     - "flatpak_publish.py"
     - "flatpak_serve.py"
     - "flatpak_key.py"

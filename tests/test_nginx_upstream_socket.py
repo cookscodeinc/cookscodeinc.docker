@@ -50,7 +50,11 @@ def volumes(compose: str) -> list[str]:
 
 def test_nothing_changes_without_a_socket_route() -> None:
     compose = render("compose.yml.j2", nginx_proxy_sites=HOST_SITE)
-    assert volumes(compose) == ["/opt/nginx/config/nginx.conf:/etc/nginx/nginx.conf:ro", "/opt/nginx/certs:/etc/nginx/tls:ro"]
+    assert volumes(compose) == [
+        "/opt/nginx/nginx.conf:/etc/nginx/nginx.conf:ro",
+        "/opt/nginx/config:/etc/nginx/managed:ro",
+        "/opt/nginx/certs:/etc/nginx/tls:ro",
+    ]
     config = render("nginx.conf.j2", nginx_proxy_sites=HOST_SITE)
     assert "unix:" not in config
     assert 'set $proxy_target "http://web:8080";' in config
@@ -74,7 +78,7 @@ def test_socket_directory_is_mounted_read_only_with_the_group_file() -> None:
 
 def test_disabled_socket_route_mounts_nothing() -> None:
     site = {"app": {**SOCKET_SITE["app"], "enabled": False}}
-    assert len(volumes(render("compose.yml.j2", nginx_proxy_sites=site))) == 2
+    assert len(volumes(render("compose.yml.j2", nginx_proxy_sites=site))) == 3
     assert "unix:" not in render("nginx.conf.j2", nginx_proxy_sites=site)
 
 
@@ -97,11 +101,10 @@ def test_group_file_gives_the_socket_group_to_the_nginx_user() -> None:
 
 
 def test_checks_run_before_anything_is_written_and_refuse_unsafe_paths() -> None:
-    main = yaml.safe_load((ROLE / "tasks/configure/main.yml").read_text("utf-8"))
-    steps = [task["ansible.builtin.include_tasks"] for task in main]
-    assert steps[:3] == ["00_listeners.yml", "00_upstream_sockets.yml", "01_seed.yml"]
-    assert main[1]["when"] == "nginx_upstream_socket_sites | length > 0"
-    tasks = yaml.safe_load((ROLE / "tasks/configure/00_upstream_sockets.yml").read_text("utf-8"))
+    main = yaml.safe_load((ROLE / "tasks/preflight/main.yml").read_text("utf-8"))
+    (step,) = [task for task in main if task["ansible.builtin.include_tasks"] == "04_upstream_sockets.yml"]
+    assert "nginx_upstream_socket_sites | length > 0" in step["when"]
+    tasks = yaml.safe_load((ROLE / "tasks/preflight/04_upstream_sockets.yml").read_text("utf-8"))
     assert "ansible.builtin.assert" in tasks[0]
     rules = "\n".join(tasks[0]["ansible.builtin.assert"]["that"])
     pattern = re.search(r"upstream_socket is match\('([^']+)'\)", rules).group(1)
@@ -115,8 +118,14 @@ def test_checks_run_before_anything_is_written_and_refuse_unsafe_paths() -> None
         "ansible.builtin.assert",
         "ansible.builtin.getent",
         "ansible.builtin.stat",
-        "ansible.builtin.file",
-        "ansible.builtin.template",
     }
-    file_task = next(task for task in tasks if "ansible.builtin.file" in task)
+    writes = yaml.safe_load((ROLE / "tasks/configure/00_upstream_sockets.yml").read_text("utf-8"))
+    file_task = next(task for task in writes if "ansible.builtin.file" in task)
     assert "upstream_socket" not in json.dumps(file_task)
+
+
+def test_another_group_number_makes_the_container_new() -> None:
+    """The group file is mounted as one file, so a running container does not see a new one."""
+    compose = render("compose.yml.j2", nginx_proxy_sites=SOCKET_SITE, nginx_upstream_socket_group_numbers="app:987")
+    assert yaml.safe_load(compose)["services"]["nginx"]["labels"] == {"cookscodeinc.nginx.socket-groups": "app:987"}
+    assert "labels" not in yaml.safe_load(render("compose.yml.j2", nginx_proxy_sites=HOST_SITE))["services"]["nginx"]

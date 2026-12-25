@@ -63,16 +63,16 @@ class Api:
 
 
 def every(api: Any, path: str) -> list:
-    """All pages of a list."""
-    found: list = []
+    """All pages of a list. Vikunja puts every saved filter on each page of the projects: it counts once."""
+    found: dict = {}
     joiner = "&" if "?" in path else "?"
     for page in range(1, 2000):
         part = api.request("GET", f"{path}{joiner}page={page}&per_page={PAGE}") or []
-        found.extend(part)
+        found.update((item["id"], item) for item in part)
         if len(part) < PAGE:
-            return found
+            return list(found.values())
     refuse(f"{path} has too many pages")
-    return found
+    return []
 
 
 def same(left: str, right: str) -> bool:

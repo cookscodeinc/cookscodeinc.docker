@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Socket routes: a route may name a Unix socket on the host (upstream_socket) in place of upstream_host and
+# upstream_port. The socket's directory is mounted read-only into the Nginx container, and the group that the host
+# shares the socket with (upstream_socket_group) is given to Nginx's worker processes. Nothing new listens on any
+# network. Runs before anything is written, so a wrong route stops the play with the old configuration in place.
+---
+- name: Check Nginx socket routes
+  ansible.builtin.assert:
+    that:
+      - site.value.upstream_socket is string
+      - site.value.upstream_socket is match('^(/[A-Za-z0-9_][A-Za-z0-9._-]*){3,}$')
+      - site.value.upstream_socket_group | default('') is match('^[a-z_][a-z0-9_-]{0,31}$')
+      - site.value.upstream_socket_group | default('') not in ['root', 'nginx', 'nogroup', 'nobody']
+      - site.value.upstream_host is not defined
+      - site.value.upstream_port is not defined
+      - (site.value.upstream_scheme | default('http')) == 'http'
+    fail_msg: >-
+      Route {{ site.key }}: upstream_socket must be an absolute path at least three levels deep (such as
+      /run/app/http.sock), upstream_socket_group must name the host group the socket is shared with, and
+      upstream_host, upstream_port and an https upstream_scheme cannot be combined with it.
+    quiet: true
+  loop: "{{ nginx_upstream_socket_sites }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"
+
+- name: Read the host's groups
+  ansible.builtin.getent:
+    database: "group"
+
+- name: Check the socket groups exist on the host
+  ansible.builtin.assert:
+    that:
+      - group_name in getent_group
+      - (getent_group[group_name][1] | int) not in [0, 101, 65533, 65534]
+    fail_msg: >-
+      Group {{ group_name }} must already exist on this host (the application that owns the socket creates it) and
+      cannot use a group id the Nginx image keeps for itself (0, 101, 65533, 65534).
+    quiet: true
+  loop: "{{ nginx_upstream_socket_groups }}"
+  loop_control:
+    loop_var: group_name
+
+- name: Look up the socket directories
+  ansible.builtin.stat:
+    path: "{{ site.value.upstream_socket | dirname }}"
+  loop: "{{ nginx_upstream_socket_sites }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"
+  register: __nginx_upstream_socket_dirs
+  become: true
+
+- name: Check the socket directories exist
+  ansible.builtin.assert:
+    that:
+      - result.stat.exists
+      - result.stat.isdir
+    fail_msg: >-
+      Route {{ result.site.key }}: {{ result.site.value.upstream_socket | dirname }} is not a directory on this
+      host. Deploy the application that owns the socket first.
+    quiet: true
+  loop: "{{ __nginx_upstream_socket_dirs.results }}"
+  loop_control:
+    loop_var: result
+    label: "{{ result.site.key }}"

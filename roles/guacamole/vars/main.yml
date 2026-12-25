@@ -73,3 +73,120 @@ guacamole_proxy_certificate: >-
      else guacamole_file.self_signed_certificate }}
 guacamole_proxy_key: >-
   {{ guacamole_file.supplied_key if guacamole_proxy_key_file | length > 0 else guacamole_file.self_signed_key }}
+# The files of the host that the settings name; an empty path is a setting that is not used.
+guacamole_named_files:
+  - setting: "guacamole_ldap_ca_certificate_file"
+    path: "{{ guacamole_ldap_ca_certificate_file }}"
+  - setting: "guacamole_proxy_certificate_file"
+    path: "{{ guacamole_proxy_certificate_file if guacamole_proxy_enabled | bool else '' }}"
+  - setting: "guacamole_proxy_key_file"
+    path: "{{ guacamole_proxy_key_file if guacamole_proxy_enabled | bool else '' }}"
+# What files/unusable_certificates.py is asked.
+guacamole_certificate_question:
+  ca: "{{ guacamole_ldap_ca_certificate_file }}"
+  certificate: "{{ guacamole_proxy_certificate_file if guacamole_proxy_enabled | bool else '' }}"
+  key: "{{ guacamole_proxy_key_file if guacamole_proxy_enabled | bool else '' }}"
+# Values that Docker, openssl, nginx or Guacamole would stumble over later, each with its setting. used: whether the
+# setting has a part in this installation (left out: always). value: what the message shows (left out: the setting).
+guacamole_value_rules:
+  - setting: "guacamole_docker_image"
+    good: "{{ guacamole_docker_image is match(guacamole_image_pattern) }}"
+    rule: "the name of an image"
+  - setting: "guacamole_docker_tag"
+    good: "{{ guacamole_docker_tag | string is match('^[0-9A-Za-z_][0-9A-Za-z_.-]{0,127}(@sha256:[0-9a-f]{64})?$') }}"
+    rule: "the tag of an image, such as 1.6.0"
+  - setting: "guacamole_guacd_image"
+    good: "{{ guacamole_guacd_image is match(guacamole_image_pattern) }}"
+    rule: "the name of an image"
+  - setting: "guacamole_db_image"
+    good: "{{ guacamole_db_image is match(guacamole_image_pattern) }}"
+    rule: "the name of an image"
+  - setting: "guacamole_proxy_image"
+    used: "{{ guacamole_proxy_enabled | bool }}"
+    good: "{{ guacamole_proxy_image is match(guacamole_image_pattern) }}"
+    rule: "the name of an image"
+  - setting: "guacamole_db_name"
+    good: "{{ guacamole_db_name | trim | length > 0 }}"
+    rule: "the name of a database"
+  - setting: "guacamole_db_user"
+    good: "{{ guacamole_db_user | trim | length > 0 }}"
+    rule: "the name of a user of the database"
+  - setting: "guacamole_ldap.port"
+    used: "{{ guacamole_auth_type == 'ldap' }}"
+    value: "{{ guacamole_ldap.port | default(636) }}"
+    good: "{{ guacamole_ldap.port | default(636) | int in range(1, 65536) }}"
+    rule: "a port from 1 to 65535"
+  - setting: "guacamole_port"
+    good: "{{ guacamole_port | int in range(1, 65536) }}"
+    rule: "a port from 1 to 65535"
+  - setting: "guacamole_proxy_port"
+    used: "{{ guacamole_proxy_enabled | bool }}"
+    good: "{{ guacamole_proxy_port | int in range(1, 65536) }}"
+    rule: "a port from 1 to 65535"
+  - setting: "guacamole_bind_ip"
+    good: "{{ guacamole_bind_ip is match(guacamole_address_pattern) }}"
+    rule: "an address of this host, not a name"
+  - setting: "guacamole_proxy_bind_ip"
+    used: "{{ guacamole_proxy_enabled | bool }}"
+    good: "{{ guacamole_proxy_bind_ip is match(guacamole_address_pattern) }}"
+    rule: "an address of this host, not a name"
+  # As Docker reads it: 10m, 10MB and 10 MiB are the same.
+  - setting: "guacamole_log_max_size"
+    good: >-
+      {{ guacamole_log_max_size | string
+         is match('^(?=.*[1-9])[0-9]+([.][0-9]+)? ?([kmgtp](i?b)?|b)?$', ignorecase=true) }}
+    rule: "a size such as 10m"
+  - setting: "guacamole_proxy_client_max_body_size"
+    used: "{{ guacamole_proxy_enabled | bool }}"
+    good: "{{ guacamole_proxy_client_max_body_size | string is match('^[0-9]+[kmgKMG]?$') }}"
+    rule: "a size such as 500m, or 0"
+  - setting: "guacamole_proxy_server_name"
+    used: "{{ guacamole_proxy_enabled | bool }}"
+    good: >-
+      {{ guacamole_proxy_server_name | trim | length > 0 and guacamole_proxy_server_name is not search('[;{}/]')
+         and (guacamole_proxy_certificate_file | length > 0
+              or guacamole_proxy_server_name.split()[0] | length <= 64) }}
+    rule: >-
+      one name or more, without any of ; { } and /, and the first one not longer than 64 characters when the role makes
+      the certificate
+  # A certificate cannot end after the year 9999.
+  - setting: "guacamole_proxy_self_signed_days"
+    used: "{{ guacamole_proxy_enabled | bool and guacamole_proxy_certificate_file | length == 0 }}"
+    good: "{{ guacamole_proxy_self_signed_days | int in range(1, 2900001) }}"
+    rule: "from 1 to 2900000"
+guacamole_image_pattern: "^[0-9A-Za-z][0-9A-Za-z_.:/@-]*$"
+# An empty address is every address, as Docker reads it.
+guacamole_address_pattern: "^$|^{{ guacamole_ipv4_pattern }}$|^{{ guacamole_ipv6_pattern }}$"
+guacamole_ipv4_pattern: "(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])([.](25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}"
+guacamole_ipv6_pattern: "[[]?(?!.*::.*::)([0-9A-Fa-f]{0,4}:){2,7}([0-9A-Fa-f]{0,4}|[0-9.]+)[]]?"
+# The host ports that the stack is about to publish, "address:port" as templates/compose.yml.j2 writes them. The first
+# start with a new administrator's password answers 127.0.0.1 alone (state/install.yml).
+guacamole_web_host_ports: >-
+  {{ ([(guacamole_bind_ip | default('0.0.0.0', true)) ~ ':' ~ guacamole_port]
+      + (['127.0.0.1:' ~ guacamole_port]
+         if guacamole_admin_password | string | length > 0 and not guacamole_admin_password_note.stat.exists
+         and (guacamole_open_settings | length > 0 or guacamole_duo_enabled | bool) else [])) | unique }}
+guacamole_proxy_host_ports: >-
+  {{ [(guacamole_proxy_bind_ip | default('0.0.0.0', true)) ~ ':' ~ guacamole_proxy_port]
+     if guacamole_proxy_enabled | bool else [] }}
+# One line of JSON for each container: the Compose project it belongs to, and its ports as Docker keeps them.
+guacamole_ports_format: >-
+  {{ '{"project": {{json (index .Config.Labels "com.docker.compose.project")}},'
+     ~ ' "ports": {{json .NetworkSettings.Ports}}}' }}
+# What roles/nginx/files/taken_ports.py is asked, with the entries as Docker's interface lists them.
+guacamole_port_question:
+  wanted: "{{ guacamole_web_host_ports + guacamole_proxy_host_ports }}"
+  own: "{{ guacamole_published_ports | selectattr('own') | list }}"
+  others: "{{ guacamole_published_ports | rejectattr('own') | list }}"
+guacamole_published_ports: >-
+  {%- set entries = [] -%}
+  {%- for line in guacamole_container_ports.stdout_lines | default([]) -%}
+    {%- set container = line | from_json -%}
+    {%- for port, places in (container.ports or {}).items() -%}
+      {%- for place in places or [] -%}
+        {%- set _ = entries.append({'IP': place.HostIp, 'PublicPort': place.HostPort | int, 'Type': port.split('/')[1],
+                                    'own': container.project == guacamole_compose_project}) -%}
+      {%- endfor -%}
+    {%- endfor -%}
+  {%- endfor -%}
+  {{ entries }}
