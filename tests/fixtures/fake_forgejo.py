@@ -11,7 +11,9 @@ tasks ask for, on the loopback interface, with synthetic data:
   (``{"tag_name", "draft", "prerelease", "assets": {name: base64 content}}``, newest last);
 - the API routes ``/api/v1/user``, ``/api/v1/users/<name>``, ``/api/v1/admin/users``,
   ``/api/v1/repos/<owner>/<repo>`` (with the caller's permissions), ``.../collaborators/<name>``,
-  ``.../branches/<branch>`` and ``.../actions/runs``;
+  ``.../branches/<branch>`` and ``.../actions/runs`` (listed as Forgejo 15 does, see ``listed_runs``; a repository's
+  optional ``checks`` is a number of check runs of pull requests around its pages run, each with a large event; its
+  optional ``built`` is the revision of that pages run while the branch is already ahead of it);
 - a command line (``cli``) that behaves like ``forgejo admin user list|create|change-password|delete`` for
   the administrator session role, and ``rename`` to rename a repository the way the Forgejo web UI does
   (the old name stops answering; collaborators move with the repository).
@@ -26,6 +28,7 @@ All state is one JSON file, so the server, the command line and a test can share
 
 import argparse
 import base64
+import contextlib
 import hashlib
 import http.server
 import io
@@ -37,7 +40,7 @@ import threading
 import zipfile
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote_plus
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 BRANCH = "develop"
 
@@ -63,6 +66,84 @@ def make_repo(name: str, run_id: int, revision: int = 1) -> dict[str, Any]:
 def head_of(name: str, repo: dict[str, Any]) -> str:
     """A stable 40-hex head per repository content (not per name, so a rename keeps the head)."""
     return hashlib.sha1(f"{repo['run_id']}:{repo['revision']}".encode()).hexdigest()
+
+
+# The filters of Forgejo's list of runs, and the field of a run that each one compares.
+RUN_FILTERS = {
+    "workflow_id": "workflow_id",
+    "event": "event",
+    "status": "status",
+    "ref": "ref",
+    "head_sha": "commit_sha",
+}
+
+
+def listed_runs(
+    runs: list[dict[str, Any]],
+    path: str,
+    ignores: tuple[str, ...] = (),
+    oldest_first: bool = False,
+) -> dict[str, Any]:
+    """The answer of Forgejo 15 to .../actions/runs, as measured on 15.0.12.
+
+    The newest run comes first. Without "page" every run is listed, whatever "limit" says; a page holds 30 runs
+    unless "limit" asks for another number, and never more than 50. "ref" takes the full name only. A parameter
+    the server does not know (here also: `ignores`) changes nothing.
+    """
+    query = parse_qsl(urlsplit(path).query)
+    asked = {key: value for key, value in query if key not in ignores}
+    found = [
+        run
+        for run in sorted(
+            runs, key=lambda run: run["index_in_repo"], reverse=not oldest_first
+        )
+        if all(
+            ({"ref": "refs/heads/" + run["prettyref"]} | run)[field] == asked[name]
+            for name, field in RUN_FILTERS.items()
+            if name in asked
+        )
+    ]
+    total = len(found)
+    if "page" in asked:
+        size = min(int(asked.get("limit", 30)), 50)
+        start = (int(asked["page"]) - 1) * size
+        found = found[start : start + size]
+    return {
+        "workflow_runs": [
+            {key: value for key, value in run.items() if key != "ref"} for run in found
+        ],
+        "total_count": total,
+    }
+
+
+def runs_of(repo: dict[str, Any], head: str) -> list[dict[str, Any]]:
+    """The successful pages run of a revision, and `checks` runs of pull requests, half of them newer."""
+    index = repo["run_id"] - 900
+    pages = {
+        "id": repo["run_id"],
+        "index_in_repo": index,
+        "workflow_id": "pages.yml",
+        "event": "push",
+        "prettyref": BRANCH,
+        "commit_sha": head,
+        "status": "success",
+    }
+    checks = repo.get("checks", 0)
+    first = max(1, index - checks // 2)
+    return [pages] + [
+        pages
+        | {
+            "id": 500000 + number,
+            "index_in_repo": number,
+            "workflow_id": "native-quality.yml",
+            "event": "pull_request",
+            "prettyref": "#3",
+            "ref": "refs/pull/3/head",
+            "event_payload": "x" * (128 * 1024),
+        }
+        for number in range(first, first + checks + 1)
+        if number != index
+    ]
 
 
 def artifact(repo: dict[str, Any]) -> bytes:
@@ -295,16 +376,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if tail != f"branches/{BRANCH}":
                 return self.json(404, {})
             return self.json(200, {"commit": {"id": head}})
-        run = {
-            "id": repo["run_id"],
-            "index_in_repo": repo["run_id"] - 900,
-            "workflow_id": "pages.yml",
-            "event": "push",
-            "prettyref": BRANCH,
-            "commit_sha": head,
-            "status": "success",
-        }
-        return self.json(200, {"workflow_runs": [run]})
+        with contextlib.suppress(ConnectionError):  # a program stops reading at its limit
+            built = head_of(name, repo | {"revision": repo.get("built", repo["revision"])})
+            self.json(200, listed_runs(runs_of(repo, built), self.path))
 
     def do_POST(self) -> None:
         with self.lock:

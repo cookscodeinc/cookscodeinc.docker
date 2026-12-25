@@ -336,7 +336,7 @@ def test_units_keep_the_publisher_on_loopback_and_the_key_from_the_server() -> N
 
 def test_role_files_are_listed_and_executable() -> None:
     tasks = (ROOT / "roles/forgejo/tasks/flatpak_repo.yml").read_text()
-    for program in ("flatpak_publish.py", "flatpak_serve.py", "flatpak_key.py", "pages_publish.py"):
+    for program in ("flatpak_publish.py", "flatpak_serve.py", "flatpak_key.py", "pages_publish.py", "pages_client.py"):
         assert f'"{program}"' in tasks
         assert (FILES / program).is_file()
     assert stat.S_IMODE((FILES / "flatpak_publish.py").stat().st_mode) & 0o444

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Put one built site of another repository (a Forgejo Actions artifact) into a live_site release.
 
-Run by the live_site role (ansible.builtin.script) as root:
+Run by the live_site role as root, from a folder that also holds pages_client.py of the role forgejo (the search
+for the run):
 
   extra_artifact.py --forgejo URL --user NAME --password-file FILE --repository OWNER/REPO --branch BRANCH
                     --artifact NAME --dest DIRECTORY --owner UID:GID
@@ -21,6 +22,7 @@ import http.cookiejar
 import io
 import json
 import os
+import runpy
 import shutil
 import stat
 import sys
@@ -33,6 +35,8 @@ from typing import Any
 
 MAX_SITE = 64 * 1024 * 1024
 MAX_SITE_FILES = 10000
+
+CLIENT = runpy.run_path(str(Path(__file__).with_name("pages_client.py")))
 
 
 def require(condition: bool, message: str) -> None:
@@ -58,14 +62,16 @@ class Forgejo:
             urllib.request.HTTPCookieProcessor(self.jar),
         )
 
-    def api(self, path: str) -> Any:
+    def newest_pages_run(self, branch: str) -> int | None:
+        """The run id of the newest successful push run of pages.yml on the branch, or None."""
         token = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
-        request = urllib.request.Request(
-            f"{self.base}/api/v1/repos/{self.repository}{path}",
-            headers={"Authorization": "Basic " + token},
+        run = CLIENT["newest_pages_run"](
+            self.opener,
+            f"{self.base}/api/v1/repos/{self.repository}",
+            "Basic " + token,
+            branch,
         )
-        with self.opener.open(request, timeout=60) as response:
-            return json.loads(response.read(8 * 1024 * 1024))
+        return None if run is None else int(run["id"])
 
     def sign_in(self) -> None:
         with self.opener.open(self.base + "/user/login", timeout=30) as response:
@@ -100,22 +106,6 @@ class Forgejo:
             data: bytes = response.read(MAX_SITE + 1)
         require(len(data) <= MAX_SITE, "Forgejo artifact too large")
         return data
-
-
-def newest_pages_run(forgejo: Forgejo, branch: str) -> int | None:
-    """The run id of the newest successful push run of pages.yml on the branch, or None."""
-    runs = forgejo.api("/actions/runs").get("workflow_runs") or []
-    candidates = [
-        run
-        for run in runs
-        if run.get("workflow_id") == "pages.yml"
-        and run.get("event") == "push"
-        and run.get("prettyref") == branch
-        and run.get("status") == "success"
-    ]
-    if not candidates:
-        return None
-    return int(max(candidates, key=lambda item: int(item["index_in_repo"]))["id"])
 
 
 def extract_site(data: bytes, destination: Path) -> None:
@@ -213,7 +203,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     uid, gid = (int(part) for part in arguments.owner.split(":"))
     password = Path(arguments.password_file).read_text(encoding="utf-8").strip()
     forgejo = Forgejo(arguments.forgejo, arguments.user, password, arguments.repository)
-    run_id = newest_pages_run(forgejo, arguments.branch)
+    run_id = forgejo.newest_pages_run(arguments.branch)
     if run_id is None:
         return {
             "changed": False,
@@ -249,4 +239,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    print(json.dumps(main(sys.argv[1:])))
+    try:
+        print(json.dumps(main(sys.argv[1:])))
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+        sys.exit(f"extra artifact: {error}")

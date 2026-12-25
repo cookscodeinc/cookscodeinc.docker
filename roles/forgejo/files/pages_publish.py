@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import runpy
 import shutil
 import stat
 import sys
@@ -23,6 +24,8 @@ LIMIT = 64 * 1024 * 1024
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 SHA = re.compile(r"[0-9a-f]{40}")
+
+CLIENT = runpy.run_path(str(Path(__file__).with_name("pages_client.py")))
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -122,8 +125,11 @@ def session(base: str, username: str, password: str) -> urllib.request.OpenerDir
     return opener
 
 
-def publish(config: dict[str, Any], password: str) -> None:
-    """Refresh configured sites; retain last verified version on failure."""
+def publish(config: dict[str, Any], password: str) -> list[str]:
+    """Refresh configured sites; retain last verified version on failure.
+
+    A site that fails does not stop the others. Returns one line for each that failed.
+    """
     base = config["base"].rstrip("/")
     if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", base):
         raise ValueError("Forgejo must be loopback")
@@ -146,63 +152,70 @@ def publish(config: dict[str, Any], password: str) -> None:
         ):
             raise ValueError("Invalid or duplicate site alias")
         aliases.add(alias)
+    failed = []
     for site in config["sites"]:
-        repo, alias = site["repository"], site["alias"]
-        root = "/api/v1/repos/" + repo
-        branch = site.get("branch", "main")
-        head = json.loads(read(opener, base, auth, root + "/branches/" + branch))[
-            "commit"
-        ]["id"]
-        if not SHA.fullmatch(head):
-            raise ValueError("Invalid branch head")
-        runs = json.loads(read(opener, base, auth, root + "/actions/runs"))[
-            "workflow_runs"
-        ]
-        candidates = [
-            r
-            for r in runs
-            if r["workflow_id"] == "pages.yml"
-            and r["event"] == "push"
-            and r["prettyref"] == branch
-            and r["commit_sha"] == head
-            and r["status"] == "success"
-        ]
-        if not candidates:
-            continue
-        run = max(candidates, key=lambda r: r["index_in_repo"])
-        index = int(run["index_in_repo"])
-        # Forgejo 15 artifact handlers resolve the global action run ID,
-        # unlike the human-facing run page which resolves its repository index.
-        run_id = int(run["id"])
-        link = state / alias
-        version = state / f"{alias}-{head}-{index}"
-        if link.is_symlink() and link.resolve() == version:
-            continue
-        data = read(web, base, "", f"/{repo}/actions/runs/{run_id}/artifacts/pages")
-        with tempfile.TemporaryDirectory(dir=state) as scratch:
-            stage = Path(scratch) / "site"
-            stage.mkdir(mode=0o755)
-            unpack(data, stage)
-            if (
-                json.loads(read(opener, base, auth, root + "/branches/" + branch))[
-                    "commit"
-                ]["id"]
-                != head
-            ):
-                continue
-            if not version.exists():
-                stage.rename(version)
-            pending = Path(scratch) / "current"
-            pending.symlink_to(version.name)
-            os.replace(pending, link)
-        for old in state.glob(f"{alias}-*"):
-            if old != version and re.fullmatch(
-                rf"{re.escape(alias)}-[0-9a-f]{{40}}-[0-9]+", old.name
-            ):
-                shutil.rmtree(old)
+        try:
+            publish_site(site, opener, web, base, auth, state)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+            failed.append(f"{site['alias']} ({site['repository']}): failed: {error}")
+    return failed
+
+
+def publish_site(  # noqa: PLR0913, PLR0917
+    site: dict[str, Any],
+    opener: urllib.request.OpenerDirector,
+    web: urllib.request.OpenerDirector,
+    base: str,
+    auth: str,
+    state: Path,
+) -> None:
+    """Publish the site that the branch's current revision built, when it is not published yet."""
+    repo, alias = site["repository"], site["alias"]
+    root = "/api/v1/repos/" + repo
+    branch = site.get("branch", "main")
+    head = json.loads(read(opener, base, auth, root + "/branches/" + branch))["commit"][
+        "id"
+    ]
+    if not SHA.fullmatch(head):
+        raise ValueError("Invalid branch head")
+    run = CLIENT["newest_pages_run"](opener, base + root, auth, branch, head)
+    if run is None:
+        return
+    index = int(run["index_in_repo"])
+    # Forgejo 15 artifact handlers resolve the global action run ID,
+    # unlike the human-facing run page which resolves its repository index.
+    run_id = int(run["id"])
+    link = state / alias
+    version = state / f"{alias}-{head}-{index}"
+    if link.is_symlink() and link.resolve() == version:
+        return
+    data = read(web, base, "", f"/{repo}/actions/runs/{run_id}/artifacts/pages")
+    with tempfile.TemporaryDirectory(dir=state) as scratch:
+        stage = Path(scratch) / "site"
+        stage.mkdir(mode=0o755)
+        unpack(data, stage)
+        if (
+            json.loads(read(opener, base, auth, root + "/branches/" + branch))[
+                "commit"
+            ]["id"]
+            != head
+        ):
+            return
+        if not version.exists():
+            stage.rename(version)
+        pending = Path(scratch) / "current"
+        pending.symlink_to(version.name)
+        os.replace(pending, link)
+    for old in state.glob(f"{alias}-*"):
+        if old != version and re.fullmatch(
+            rf"{re.escape(alias)}-[0-9a-f]{{40}}-[0-9]+", old.name
+        ):
+            shutil.rmtree(old)
 
 
 if __name__ == "__main__":
-    publish(
+    failures = publish(
         json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2]).read_text().strip()
     )
+    if failures:
+        sys.exit("\n".join(failures))

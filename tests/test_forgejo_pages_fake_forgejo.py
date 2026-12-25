@@ -7,8 +7,13 @@ route, extraction, atomic symlink switch, old-version cleanup) and the host-name
 when a listed repository is renamed in Forgejo before the site list is updated.
 """
 
+import base64
 import http.server
 import importlib.util
+import json
+import shutil
+import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -17,6 +22,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -81,7 +87,7 @@ def test_publish_serves_every_site_and_repeats_without_change(
         [("owner/website", "site"), ("owner/hq", "hq"), ("personal/home", "home")],
     )
     published = Path(cfg["state"])
-    PUBLISH.publish(cfg, PASSWORD)
+    assert PUBLISH.publish(cfg, PASSWORD) == []
     for alias, repo in (
         ("site", "owner/website"),
         ("hq", "owner/hq"),
@@ -111,26 +117,39 @@ def test_new_revision_replaces_the_old_version(forgejo: Any, tmp_path: Path) -> 
     assert not (published / first).exists()
 
 
+def test_a_revision_that_is_not_built_yet_keeps_the_last_version(
+    forgejo: Any, tmp_path: Path
+) -> None:
+    cfg = config(forgejo, tmp_path, [("owner/website", "site")])
+    published = Path(cfg["state"])
+    assert PUBLISH.publish(cfg, PASSWORD) == []
+    first = (published / "site").resolve()
+    state = FAKE.load(forgejo.state_path)
+    state["repos"]["owner/website"] |= {"revision": 2, "built": 1}
+    FAKE.save(forgejo.state_path, state)
+    assert PUBLISH.publish(cfg, PASSWORD) == []
+    assert (published / "site").resolve() == first and first.is_dir()
+
+
 def test_reader_without_access_publishes_nothing(forgejo: Any, tmp_path: Path) -> None:
     state = FAKE.load(forgejo.state_path)
     state["repos"]["owner/website"]["collaborators"].remove(READER)
     FAKE.save(forgejo.state_path, state)
     cfg = config(forgejo, tmp_path, [("owner/website", "site")])
-    with pytest.raises(urllib.error.HTTPError) as error:
-        PUBLISH.publish(cfg, PASSWORD)
-    assert error.value.code == 404
+    assert PUBLISH.publish(cfg, PASSWORD) == [
+        "site (owner/website): failed: HTTP Error 404: Not Found"
+    ]
     assert not (Path(cfg["state"]) / "site").exists()
 
 
 def test_renamed_repository_fails_until_the_site_list_names_the_new_name(
     forgejo: Any, tmp_path: Path
 ) -> None:
-    """The window between the Forgejo rename and the Ansible run: the first site aborts the whole run."""
+    """The window between the Forgejo rename and the Ansible run: only that site stops refreshing."""
     old = [("owner/website", "site"), ("owner/hq", "hq")]
     cfg = config(forgejo, tmp_path, old)
     published = Path(cfg["state"])
     PUBLISH.publish(cfg, PASSWORD)
-    old_hq = served(published, "hq")
 
     state = FAKE.load(forgejo.state_path)
     FAKE.rename(state, "owner/website", "owner/renamed")
@@ -139,12 +158,12 @@ def test_renamed_repository_fails_until_the_site_list_names_the_new_name(
     state["repos"]["owner/hq"]["site"]["index.html"] = "<html>hq two</html>"
     FAKE.save(forgejo.state_path, state)
 
-    with pytest.raises(urllib.error.HTTPError) as error:
-        PUBLISH.publish(cfg, PASSWORD)
-    assert error.value.code == 404
-    # Nothing is lost, but the sites after the failing one stop refreshing, and published content stays served.
+    assert PUBLISH.publish(cfg, PASSWORD) == [
+        "site (owner/website): failed: HTTP Error 404: Not Found"
+    ]
+    # Nothing is lost: its published content stays served, and the sites after it are refreshed.
     assert served(published, "site") == "<html>owner/website revision 1</html>"
-    assert served(published, "hq") == old_hq
+    assert served(published, "hq") == "<html>hq two</html>"
 
     new = config(forgejo, tmp_path, [("owner/renamed", "renamed"), ("owner/hq", "hq")])
     PUBLISH.publish(new, PASSWORD)
@@ -152,6 +171,75 @@ def test_renamed_repository_fails_until_the_site_list_names_the_new_name(
     assert served(published, "hq") == "<html>hq two</html>"
     # The old alias stays on disk until the role prunes it (tasks/pages.yml, forgejo_pages_prune_stale).
     assert (published / "site").is_symlink()
+
+
+@pytest.fixture
+def busy(forgejo: Any) -> Any:
+    """The first repository has 600 check runs, each with an event of 128 KiB: over 64 MiB as one list."""
+    state = FAKE.load(forgejo.state_path)
+    state["repos"]["owner/website"]["checks"] = 600
+    FAKE.save(forgejo.state_path, state)
+    return forgejo
+
+
+def as_installed(
+    tmp_path: Path, cfg: dict[str, Any]
+) -> subprocess.CompletedProcess[str]:
+    """Run the publisher as its unit does, from a folder that holds only the files the role installs."""
+    tasks = yaml.safe_load((ROOT / "roles/forgejo/tasks/pages.yml").read_text())
+    (install,) = [task for task in tasks if task["name"] == "Install preview programs"]
+    assert install["loop"].index("pages_client.py") < install["loop"].index(
+        "pages_publish.py"
+    )
+    programs = tmp_path / "programs"
+    programs.mkdir()
+    for name in install["loop"]:
+        shutil.copy(ROOT / "roles/forgejo/files" / name, programs)
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    (tmp_path / "password").write_text(PASSWORD + "\n")
+    return subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(programs / "pages_publish.py"),
+            str(tmp_path / "config.json"),
+            str(tmp_path / "password"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_whole_list_of_a_busy_repository_is_more_than_the_publisher_accepts(
+    busy: Any,
+) -> None:
+    base = f"http://127.0.0.1:{busy.port}"
+    auth = "Basic " + base64.b64encode(f"{READER}:{PASSWORD}".encode()).decode()
+    path = "/api/v1/repos/owner/website/actions/runs"
+    with pytest.raises(ValueError, match="Response exceeds size limit"):
+        PUBLISH.read(urllib.request.build_opener(), base, auth, path)
+
+
+def test_a_busy_repository_is_published_and_so_are_the_sites_after_it(
+    busy: Any, tmp_path: Path
+) -> None:
+    cfg = config(busy, tmp_path, [("owner/website", "site"), ("owner/hq", "hq")])
+    result = as_installed(tmp_path, cfg)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+    published = Path(cfg["state"])
+    assert served(published, "site") == "<html>owner/website revision 1</html>"
+    assert served(published, "hq") == "<html>owner/hq revision 1</html>"
+
+
+def test_a_failed_site_ends_the_run_as_failed_and_is_named(
+    forgejo: Any, tmp_path: Path
+) -> None:
+    cfg = config(forgejo, tmp_path, [("owner/gone", "gone"), ("owner/hq", "hq")])
+    result = as_installed(tmp_path, cfg)
+    assert result.returncode == 1
+    assert result.stderr == "gone (owner/gone): failed: HTTP Error 404: Not Found\n"
+    assert served(Path(cfg["state"]), "hq") == "<html>owner/hq revision 1</html>"
 
 
 def test_server_answers_only_configured_host_names(
