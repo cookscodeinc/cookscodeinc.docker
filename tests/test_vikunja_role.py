@@ -35,8 +35,9 @@ def context(**overrides: Any) -> dict[str, Any]:
             for k, v in values.items()
         }
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
-    # The backup's values build on each other, which one pass cannot render; test_vikunja_backup.py has real Ansible.
-    role_vars = {k: v for k, v in role_vars.items() if not k.startswith("__vikunja_backup")}
+    # These values build on each other, which one pass cannot render; test_vikunja_backup.py and
+    # test_vikunja_forgejo_accounts.py have real Ansible.
+    role_vars = {k: v for k, v in role_vars.items() if not k.startswith(("__vikunja_backup", "__vikunja_accounts"))}
     rendered = env.from_string(json.dumps(role_vars)).render(values)
     values.update(json.loads(rendered))
     values["inventory_hostname"] = "host.example.invalid"
@@ -299,16 +300,16 @@ def test_loopback_forgejo_requires_host_network() -> None:
 
 
 def test_every_run_proves_vikunja_answers_with_the_asked_sign_in() -> None:
-    install = tasks_of("state/install.yml")
+    install = flatten(tasks_of("state/install.yml"))
     names = [t.get("ansible.builtin.include_tasks") for t in install]
-    assert names[0] == "configure/01_seed.yml"
+    assert names[:2] == [None, "configure/01_seed.yml"]
     assert names[-1] == "configure/03_verify.yml"
     login = next(
         t
         for t in install
         if t.get("ansible.builtin.include_tasks") == "configure/02_forgejo_login.yml"
     )
-    assert login["when"] == "vikunja_forgejo_login_enabled | bool"
+    assert login["when"] == "vikunja_forgejo_login_enabled | bool and not ansible_check_mode"
     verify = tasks_of("configure/03_verify.yml")
     assert (
         verify[0]["ansible.builtin.uri"]["url"]

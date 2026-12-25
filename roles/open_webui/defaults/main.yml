@@ -41,6 +41,8 @@ open_webui_url: ""
 # then on. After a start the role asks for the address and fails when it is another one. true: the role replaces the
 # stored address, and only that one (an empty open_webui_url too).
 open_webui_replace_saved_url: false
+# How many copies of the database that replacement keeps in <open_webui_base_dir>/database-copies (at least one).
+open_webui_database_copies_keep: 3
 # The addresses whose pages may call Open WebUI and open its WebSocket: every address people open it by, such as
 # ["https://ai.example.com"]. Empty: Open WebUI's own default, which is every page.
 open_webui_allowed_origins: []

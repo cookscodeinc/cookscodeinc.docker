@@ -83,6 +83,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Replace the address stored in Open WebUI's database, which wins over open_webui_url."
+      open_webui_database_copies_keep:
+        type: "int"
+        default: 3
+        description: "How many copies of the database that replacement keeps (at least one)."
       open_webui_allowed_origins:
         type: "list"
         elements: "str"

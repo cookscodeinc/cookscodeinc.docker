@@ -51,10 +51,13 @@ vikunja_forgejo_issuer: "https://forgejo.example.com"    # what people open
    touched. When this fails, Vikunja is started again as it was.
 3. A person whom both addresses already know has two accounts. The role names both and stops before any change, because
    only you can say which one stays.
+4. Accounts of an address that is neither Forgejo's nor a known former one stop the run too, before any change: a restore
+   into a new folder or a sign-in that was switched off leaves no trace of the former address. Name it in
+   `vikunja_forgejo_former_issuers` and the accounts are moved, or in `vikunja_forgejo_ignored_issuers` and they stay.
 
 A second run changes nothing. **The way back** is the same run with the old address, after Forgejo's own way back; it moves
-the accounts made in the meantime too. The copies are kept; remove them when you no longer need them. A former address
-that no run of this role wrote down goes into `vikunja_forgejo_former_issuers`.
+the accounts made in the meantime too. The newest `vikunja_database_copies_keep` copies stay; each is as large as the
+database, and the daily backup holds them too. A dry run (`--check`) says how many entries a real one would move.
 
 The container trusts the public certificate authorities. When Forgejo's certificate comes from another one, name its PEM
 file on the host in `vikunja_forgejo_ca_file`.
@@ -415,6 +418,8 @@ dedicated to this role.
 | `vikunja_forgejo_url` | str | Where this role calls Forgejo's API, ending in a slash. | `http://127.0.0.1:3300/` |
 | `vikunja_forgejo_issuer` | str | Forgejo's own address exactly as it reports it (the OpenID Connect issuer). Empty uses `vikunja_forgejo_url` without its trailing slash. | `""` |
 | `vikunja_forgejo_former_issuers` | list | More addresses Forgejo had before, whose accounts are moved to its present one. | `[]` |
+| `vikunja_forgejo_ignored_issuers` | list | Addresses of other sign-in servers used before, whose accounts stay as they are. An address in neither list stops the run. | `[]` |
+| `vikunja_database_copies_keep` | int | How many copies of the database the move of the accounts keeps (at least one). | `3` |
 | `vikunja_forgejo_ca_file` | str | PEM file on the host with a certificate authority the container trusts besides the public ones. | `""` |
 | `vikunja_forgejo_admin_username` | str | Administrator from the caller's Forgejo `admin_session`; owns the OAuth2 application. | `""` |
 | `vikunja_forgejo_admin_password` | str | That session's one-run password. Never logged. | `""` |

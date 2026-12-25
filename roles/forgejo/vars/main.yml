@@ -11,6 +11,8 @@ forgejo_file:
   send_browsers_on: "{{ forgejo_directory.base }}/send-browsers-on.tmpl"
 # The Compose project's data volume (project cookscodeinc-forgejo, volume data).
 __forgejo_data_volume: "cookscodeinc-forgejo_data"
+# Where the entry points pages and flatpak_repo install the programs that sign in to Forgejo's pages.
+__forgejo_publisher_folders: ["/opt/cookscodeinc-forgejo-pages", "/opt/cookscodeinc-forgejo-flatpak"]
 __forgejo_sends_browsers_on: "{{ forgejo_send_browsers_on | bool and forgejo_external_url != forgejo_local_url }}"
 __forgejo_version_pattern: "[0-9]+[.][0-9]+[.][0-9]+"
 # True while a run replaces the deployed version (tasks/state/version_change.yml; never on a first deployment).

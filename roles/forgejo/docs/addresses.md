@@ -25,7 +25,10 @@ address and looks at the cookies a browser gets. It ends with an error when they
 What changes with the name:
 
 - **Cookies** are marked `Secure` (`forgejo_cookie_secure`). A program that signs in to the web pages at the local address
-  has to send such a cookie over the loopback address; this collection's own programs do.
+  has to send such a cookie over the loopback address. This collection's own programs do since they have the class
+  `LocalCookies`. The run stops before any change while an older publisher of the previews or the Flatpak mirror is
+  installed: run `pages` and `flatpak_repo` first. The role cannot see programs on other machines, such as the staging
+  program of an application preview; bring those up to date first as well.
 - **Programs that sign people in with Forgejo** know them by this address. The `vikunja` role moves its accounts
   (`vikunja_forgejo_issuer`); do the same for others, or people get a second account there. Run Forgejo first.
 - **The container registry** sends every client to this address for its sign-in, also a client that asked at the local

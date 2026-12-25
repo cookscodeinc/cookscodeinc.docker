@@ -32,6 +32,7 @@ module.exit_json(changed=False, exists=os.path.isdir(folder), volume={"Mountpoin
 ENGINE = """
 - name: Note that the containers were made anew, with their volume
   ansible.builtin.shell: >-
+    test ! -e {{ lookup('env', 'MACHINE') }}/broken &&
     mkdir -p {{ lookup('env', 'MACHINE') }}/volume &&
     echo {{ container_engine_desired_state }} >> {{ lookup('env', 'MACHINE') }}/docker.log
 """

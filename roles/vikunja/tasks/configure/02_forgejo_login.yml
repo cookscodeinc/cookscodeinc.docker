@@ -142,17 +142,7 @@
 # finds it again.
 - name: Keep everybody's account when Forgejo's address changes
   ansible.builtin.include_tasks: "configure/forgejo_accounts.yml"
-  vars:
-    __vikunja_database: "{{ vikunja_directory.db }}/vikunja.db"
-    __vikunja_issuer_now: "{{ vikunja_forgejo_issuer_url | trim }}"
-    __vikunja_config: "{{ (__vikunja_config_before.content | default('') | b64decode | from_yaml) or {} }}"
-    __vikunja_issuer_in_config: >-
-      {{ __vikunja_config.get('auth', {}).get('openid', {}).get('providers', {})
-         .get(vikunja_forgejo_provider_key, {}).get('authurl', '') }}
-    __vikunja_issuers_before: >-
-      {{ ([__vikunja_issuer_in_config] + vikunja_forgejo_former_issuers) | select | unique
-         | reject('equalto', __vikunja_issuer_now) | list }}
-    __vikunja_look: "{{ (__vikunja_accounts | default({})).stdout | default('{}', true) | from_json }}"
+  when: __vikunja_accounts_look.found | default(0) > 0
 
 - name: Write Vikunja's sign-in provider config
   ansible.builtin.template:

@@ -61,8 +61,10 @@ class Forgejo(Machine):
             mounts = [v.split(":")[0] for v in volumes if v.endswith(f":{HEADER}:ro")]
             addition = Path(mounts[0]).read_text() if mounts else ""
             page = f"<html><head>{addition}</head><body>Sign in</body></html>\n"
-            if self.refuses_additions and addition:
-                page = "<html><head>"
+            if (
+                self.refuses_additions and addition
+            ):  # as Forgejo does: the page ends where the template fails
+                page = "<html><head>" + addition.split("{{")[0]
             headers = {
                 "Set-Cookie": f"persistent=; Path=/{mark}; SameSite=Lax",
                 "Content-Type": "text/html",
@@ -212,12 +214,16 @@ def test_browsers_are_sent_on_only_when_asked(forgejo: Forgejo) -> None:
     code, said = forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)
     assert code == 0 and f"{file}:{HEADER}:ro" in forgejo.compose()[1], said
     # On the way back both addresses are the same: nothing to send on, and nothing is left.
+    place = forgejo.top / "volume/custom/templates/custom/header.tmpl"
+    place.parent.mkdir(parents=True)
+    place.touch()  # what Docker makes to mount the addition on
     code, said = forgejo.run(forgejo_send_browsers_on=True)
     assert (
         code == 0
         and forgejo.compose()[1] == ["data:/var/lib/gitea"]
         and not file.exists()
     ), said
+    assert list((forgejo.top / "volume/custom").iterdir()) == []
 
 
 def test_an_addition_that_forgejo_refuses_is_taken_away_again(forgejo: Forgejo) -> None:
@@ -226,6 +232,36 @@ def test_an_addition_that_forgejo_refuses_is_taken_away_again(forgejo: Forgejo) 
     assert code != 0 and "only the sending-on is missing" in said
     assert forgejo.docker() == ["present", "compose restart web"]
     assert forgejo.answer("GET", "/user/login", b"")[2].endswith("</html>\n")
+
+
+def test_an_old_publisher_stops_an_https_address_before_anything_changes(
+    forgejo: Forgejo,
+) -> None:
+    folders = [forgejo.top / name for name in ("previews", "mirror")]
+    given = {"__forgejo_publisher_folders": [str(folder) for folder in folders]}
+    for folder, program in zip(
+        folders,
+        ("jar = CookieJar()\n", "jar = CookieJar(LocalCookies(base))\n"),
+        strict=True,
+    ):
+        folder.mkdir()
+        (folder / "pages_publish.py").write_text("import http\n" + program)
+    assert forgejo.run(**given)[0] == 0  # the local address needs nothing of them
+    before = (forgejo.base / "compose.yml").read_bytes()
+    forgejo.docker()
+    code, said = forgejo.run(forgejo_external_url=NAME, **given)
+    assert (
+        code != 0
+        and f"yet: {folders[0]}/pages_publish.py. Run the entry points" in said
+    ), said
+    assert (
+        forgejo.docker() == [] and (forgejo.base / "compose.yml").read_bytes() == before
+    )
+    (folders[0] / "pages_publish.py").write_text(
+        "jar = CookieJar(LocalCookies(base))\n"
+    )
+    code, said = forgejo.run(forgejo_external_url=NAME, **given)
+    assert code == 0, said
 
 
 def test_an_addition_of_the_sites_own_is_never_hidden(forgejo: Forgejo) -> None:
@@ -310,7 +346,12 @@ def test_programs_on_the_host_never_get_the_address_for_people() -> None:
 
 def test_a_dry_run_asks_nothing(forgejo: Forgejo) -> None:
     assert forgejo.run()[0] == 0
-    code, said = forgejo.run("--check", forgejo_external_url=NAME)
+    newer = "codeberg.org/forgejo/forgejo:17.0.4-rootless"
+    code, said = forgejo.run("--check", forgejo_external_url=NAME, forgejo_image=newer)
     assert (
         code == 0 and forgejo.compose()[0]["FORGEJO__server__ROOT_URL"] == forgejo.local
     ), said
+    assert (
+        "THIS RUN CHANGES FORGEJO'S VERSION: 15.0.12 is deployed and forgejo_image names 17.0.4"
+        in said
+    )

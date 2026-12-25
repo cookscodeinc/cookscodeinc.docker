@@ -40,6 +40,7 @@
     return_content: true
   register: __vikunja_forgejo_says
   changed_when: false
+  check_mode: false
 
 - name: Require Forgejo to have the address Vikunja is given
   ansible.builtin.assert:
@@ -49,6 +50,18 @@
       would be told {{ vikunja_forgejo_issuer_url | trim }}. Run Forgejo's own play first when its address is being
       changed, or correct vikunja_forgejo_issuer. Nothing was changed.
     quiet: true
+  when: not ansible_check_mode
+
+# In a dry run of the whole line Forgejo has not changed its address either, so that is said and is no error.
+- name: Say what a dry run cannot look at
+  ansible.builtin.debug:
+    msg: >-
+      Forgejo says that its address is {{ __vikunja_forgejo_says.json.issuer | default('not known') }}, and Vikunja
+      would be told {{ vikunja_forgejo_issuer_url | trim }}.
+      {{ 'They agree.' if __vikunja_forgejo_says.json.issuer | default('') == vikunja_forgejo_issuer_url | trim
+         else 'A real run stops here unless the play of Forgejo has changed its address before.' }}
+      The OAuth2 application in Forgejo and the sign-in are not looked at in a dry run.
+  when: ansible_check_mode
 
 - name: Look at the certificate authority for Forgejo's address
   ansible.builtin.slurp:

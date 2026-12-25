@@ -21,8 +21,9 @@ open_webui_bind_ip: "127.0.0.1"   # other machines come in through the proxy onl
 
 Open WebUI stores its settings in its database at its first start, and from then on the stored address wins over
 `open_webui_url`. So after a start the role asks the application for its address (`/opensearch.xml`, no sign-in) and ends
-with an error when it is another one. With `open_webui_replace_saved_url: true` it replaces that one stored setting, the
-way Open WebUI's documentation changes one; an older version with another table is never written to. The way back is the
+with an error when it is another one. With `open_webui_replace_saved_url: true` it stops Open WebUI, copies the database to
+`<open_webui_base_dir>/database-copies/`, replaces that one stored setting the way Open WebUI's documentation does, and
+starts it again. An older version with another table is never written to. The way back is the
 same run with the old values: with `open_webui_replace_saved_url` still true an empty `open_webui_url` is stored too.
 
 List every address people open it by in `open_webui_allowed_origins`; pages from others lose their WebSocket.
@@ -58,6 +59,7 @@ dedicated to this role. Data stored outside it is retained.
 | `open_webui_name` | str | Display name for the web interface. | `Open WebUI` |
 | `open_webui_url` | str | Address people use, without a slash at the end. Empty: not managed. | `""` |
 | `open_webui_replace_saved_url` | bool | Replace the address stored in Open WebUI's database, which wins over `open_webui_url`. | `false` |
+| `open_webui_database_copies_keep` | int | How many copies of the database that replacement keeps (at least one). | `3` |
 | `open_webui_allowed_origins` | list | Addresses whose pages may call Open WebUI. Empty: its own default, every page. | `[]` |
 | `open_webui_cookie_secure` | bool | Mark Open WebUI's cookies `Secure`. Needs an https `open_webui_url`. | `false` |
 | `open_webui_ready_retries` | int | How many times a run looks whether it answers before it asks for its address. | `60` |

@@ -1,46 +1,9 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Vikunja finds the person who signs in with Forgejo by two values: Forgejo's address (the issuer) and the number of
-# the account there. When Forgejo gets another address, Vikunja would make a second account without the boards. So the
-# stored address moves with it, in the three tables that hold it (files/forgejo_accounts.py), and moves back the same
-# way. The former address is the one in Vikunja's config file on this host, which is only written after this.
-- name: Read the config file of the last run
-  ansible.builtin.slurp:
-    src: "{{ vikunja_file.config }}"
-  register: __vikunja_config_before
-  failed_when: false
-  no_log: true
-  become: true
-
-- name: Look for Vikunja's database
-  ansible.builtin.stat:
-    path: "{{ __vikunja_database }}"
-  register: __vikunja_database_stat
-  become: true
-
-- name: Look for accounts with a former address
-  ansible.builtin.command:
-    argv: >-
-      {{ ['/usr/bin/python3', '-I', '-', 'look', __vikunja_database, __vikunja_issuer_now]
-         + __vikunja_issuers_before }}
-    # Not as an argument: a failed look would then print the whole program before the reason.
-    stdin: "{{ lookup('ansible.builtin.file', 'forgejo_accounts.py') }}"
-  register: __vikunja_accounts
-  changed_when: false
-  become: true
-  when: __vikunja_database_stat.stat.exists
-
-- name: Say which accounts belong to other addresses
-  ansible.builtin.debug:
-    msg: >-
-      {{ __vikunja_look.others }} accounts in Vikunja belong to sign-in addresses that are neither Forgejo's nor a
-      former one; nobody can sign in to them now. When one of them was Forgejo's, name it in
-      vikunja_forgejo_former_issuers.
-  when: __vikunja_look.others | default(0) > 0
-
+# Forgejo has another address than at the last run, and accounts have the former one (tasks/preflight/03_accounts.yml).
+# It is changed in the three tables that hold it (files/forgejo_accounts.py), and changed back the same way.
 - name: Move the accounts to Forgejo's new address
-  when: __vikunja_look.found | default(0) > 0
   become: true
   block:
     - name: Stop Vikunja
@@ -52,30 +15,18 @@
     - name: Copy the database and move the accounts
       ansible.builtin.command:
         argv: >-
-          {{ ['/usr/bin/python3', '-I', '-', 'move', __vikunja_database, __vikunja_issuer_now]
-             + __vikunja_issuers_before }}
+          {{ ['/usr/bin/python3', '-I', '-', 'move', __vikunja_accounts_database, __vikunja_accounts_now]
+             + __vikunja_accounts_before }}
         stdin: "{{ lookup('ansible.builtin.file', 'forgejo_accounts.py') }}"
       environment:
         COPIES: "{{ vikunja_directory.base }}/database-copies"
+        KEEP: "{{ vikunja_database_copies_keep }}"
       register: __vikunja_moved
       changed_when: true
 
     - name: Say what was moved
       ansible.builtin.debug:
         msg: >-
-          Forgejo's address in Vikunja: {{ __vikunja_issuers_before | join(', ') }} -> {{ __vikunja_issuer_now }}
+          Forgejo's address in Vikunja: {{ __vikunja_accounts_before | join(', ') }} -> {{ __vikunja_accounts_now }}
           ({{ (__vikunja_moved.stdout | from_json).moved }} entries). The database from before is
-          {{ (__vikunja_moved.stdout | from_json).copy }}.
-  rescue:
-    - name: Start Vikunja again
-      ansible.builtin.command:
-        argv: ["docker", "compose", "start", "vikunja"]
-        chdir: "{{ vikunja_directory.base }}"
-      changed_when: true
-
-    - name: Stop here
-      ansible.builtin.fail:
-        msg: >-
-          The accounts were not moved to {{ __vikunja_issuer_now }} and Vikunja was started again as it was. The reason:
-          {{ ansible_failed_result.stderr | default('', true)
-             | default(ansible_failed_result.msg | default(''), true) }}
+          {{ (__vikunja_moved.stdout | from_json)['copy'] }}.

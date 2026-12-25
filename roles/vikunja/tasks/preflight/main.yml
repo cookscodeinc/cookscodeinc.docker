@@ -8,3 +8,7 @@
 - name: "Check the sign-in settings"
   ansible.builtin.include_tasks: "02_inputs.yml"
   when: vikunja_state == "present" and vikunja_forgejo_login_enabled | bool
+
+- name: "Check that everybody keeps their account"
+  ansible.builtin.include_tasks: "03_accounts.yml"
+  when: vikunja_state == "present" and vikunja_forgejo_login_enabled | bool

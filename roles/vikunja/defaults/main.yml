@@ -59,6 +59,11 @@ vikunja_forgejo_url: "http://127.0.0.1:3300/"
 vikunja_forgejo_issuer: ""
 # More addresses Forgejo had before, whose accounts are moved as well. The one of the last run needs no entry.
 vikunja_forgejo_former_issuers: []
+# Addresses of other sign-in servers used before Forgejo. Accounts from there stay as they are and nobody can open them.
+# An address that is in neither list stops the run, because its people would get a second, empty account.
+vikunja_forgejo_ignored_issuers: []
+# How many copies of the database the move of the accounts keeps in <vikunja_base_dir>/database-copies (at least one).
+vikunja_database_copies_keep: 3
 # A PEM file on the host with a certificate authority the container trusts besides the public ones, for a Forgejo
 # address whose certificate no public authority signed. Empty: the public ones only.
 vikunja_forgejo_ca_file: ""

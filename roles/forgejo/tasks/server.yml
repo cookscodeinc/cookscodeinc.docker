@@ -39,13 +39,16 @@
     apply:
       become: true
 
+- name: "Require the installed programs that sign in to Forgejo's website to be ready for a Secure cookie"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/state/publishers_ready.yml"
+  when: forgejo_cookie_secure | bool
+
 - name: "Look for an addition of the site's own before one is made"
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/send_browsers_on.yml"
   when: __forgejo_sends_browsers_on | bool
 
 - name: "Keep a copy of the database before another Forgejo version replaces the deployed one"
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/state/version_change.yml"
-  when: not ansible_check_mode
 
 - name: Configure Forgejo
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/main.yml"
@@ -88,7 +91,7 @@
   register: __forgejo_running_version
   changed_when: false
   become: true
-  when: __forgejo_version_changes | bool
+  when: __forgejo_version_changes | bool and not ansible_check_mode
 
 - name: "Require the wanted version to be the one that runs"
   ansible.builtin.assert:
@@ -97,7 +100,7 @@
       Forgejo {{ __forgejo_wanted_version }} was deployed, but the container runs: {{ __forgejo_running_version.stdout }}
       (does {{ forgejo_directory.base }}/compose.override.yml name another image?)
     quiet: true
-  when: __forgejo_version_changes | bool
+  when: __forgejo_version_changes | bool and not ansible_check_mode
 
 - name: "Ask Forgejo which address it has"
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/own_address.yml"

@@ -115,7 +115,7 @@ def test_the_same_accounts_are_found_after_the_move_and_after_the_way_back(
     assert everything(kept) == before and kept.stat().st_mode & 0o777 == 0o600
     assert copies.stat().st_mode & 0o777 == 0o700 and list(copies.iterdir()) == [kept]
     connection = sqlite3.connect(path)
-    assert PROGRAM["look"](connection, NEW, [OLD]) == {"found": 0, "others": 1}
+    assert PROGRAM["look"](connection, NEW, [OLD]) == {"found": 0, "others": [OTHER]}
     connection.close()
     PROGRAM["move"](path, OLD, [NEW], copies)
     assert everything(path) == before
@@ -201,6 +201,7 @@ def test_what_is_not_right_changes_nothing(
         )
     before = path.read_bytes() if path.exists() else None
     monkeypatch.setenv("COPIES", str(tmp_path / "copies"))
+    monkeypatch.setenv("KEEP", "3")
     assert PROGRAM["main"](["move", str(path), NEW, OLD]) == 1
     assert "Nothing was changed" in capsys.readouterr().err
     assert (path.read_bytes() if path.exists() else None) == before
@@ -260,8 +261,10 @@ class Boards(Machine):
             ),
         )
 
-    def run(self, issuer: str, **variables: Any) -> tuple[int, str]:
+    def run(self, issuer: str, *words: str, **variables: Any) -> tuple[int, str]:
         return self.play(
+            "main",
+            *words,
             vikunja_base_dir=str(self.base),
             vikunja_runtime_uid=os.getuid(),
             vikunja_external_port=self.port,
@@ -273,7 +276,7 @@ class Boards(Machine):
             vikunja_forgejo_issuer=issuer,
             vikunja_forgejo_admin_username="admin",
             vikunja_forgejo_admin_password="one-run",
-            **variables,
+            **{"vikunja_forgejo_ignored_issuers": [OTHER], **variables},
         )
 
 
@@ -300,6 +303,7 @@ def test_the_role_moves_the_accounts_once_and_back_again(boards: Boards) -> None
     )
     copies = list((boards.base / "database-copies").iterdir())
     assert len(copies) == 1 and everything(copies[0]) == before
+    assert f"The database from before is {copies[0]}." in said, said
 
     after = everything(boards.database)
     code, said = boards.run(NEW)
@@ -360,22 +364,95 @@ def test_a_move_that_fails_starts_vikunja_again(boards: Boards) -> None:
     (boards.base / "database-copies").write_text("in the way")
     boards.forgejo_is = NEW
     code, said = boards.run(NEW)
-    assert code != 0 and "Vikunja was started again as it was" in said, said
+    assert (
+        code != 0 and "It was started again, and the accounts are as they were" in said
+    ), said
     assert boards.docker() == ["compose stop vikunja", "compose start vikunja"]
     assert account(boards.database, OLD, "1") == 1
 
 
-def test_an_address_from_before_the_last_run_is_named_and_can_be_given(
+def test_accounts_of_an_unknown_address_stop_it_before_any_change(
     boards: Boards,
 ) -> None:
+    """No config file of an earlier run (a restore, or a sign-in that was off): the role cannot know what OLD was."""
     boards.forgejo_is = NEW
+    before = everything(boards.database)
+    code, said = boards.run(NEW)
+    assert (
+        code != 0
+        and f"people who signed in at {OLD}. That is not" in said
+        and "Nothing was changed" in said
+    ), said
+    assert (
+        everything(boards.database) == before
+        and boards.docker() == []
+        and boards.applications == []
+    )
+    assert (
+        not (boards.base / "compose.yml").exists()
+        and not (boards.base / "config.yml").exists()
+    )
+    code, said = boards.run(NEW, vikunja_forgejo_ignored_issuers=[OTHER, OLD])
+    assert code == 0 and everything(boards.database) == before, said
     code, said = boards.run(
-        NEW
-    )  # no config file of an earlier run: the role cannot know that OLD was Forgejo
-    assert code == 0 and "name it in vikunja_forgejo_former_issuers" in said, said
-    assert account(boards.database, NEW, "1") is None
+        NEW, vikunja_forgejo_former_issuers=[OLD], vikunja_forgejo_ignored_issuers=[]
+    )
+    assert code != 0 and f"signed in at {OTHER}." in said, said
     code, said = boards.run(NEW, vikunja_forgejo_former_issuers=[OLD])
     assert code == 0 and account(boards.database, NEW, "1") == 1, said
+
+
+def test_vikunja_is_started_again_when_something_fails_after_the_move(
+    boards: Boards,
+) -> None:
+    assert boards.run(OLD)[0] == 0
+    boards.docker()
+    (boards.top / "broken").touch()  # the container cannot be made anew
+    boards.forgejo_is = NEW
+    code, said = boards.run(NEW, vikunja_forgejo_former_issuers=[OLD])
+    assert code != 0 and "are moved to the new address; run this again" in said, said
+    assert boards.docker() == ["compose stop vikunja", "compose start vikunja"]
+    (boards.top / "broken").unlink()
+    assert boards.run(NEW)[0] == 0 and account(boards.database, NEW, "1") == 1
+
+
+def test_a_dry_run_says_what_it_would_move_and_changes_nothing(boards: Boards) -> None:
+    assert boards.run(OLD)[0] == 0
+    boards.docker()
+    before, written = (
+        everything(boards.database),
+        (boards.base / "config.yml").read_bytes(),
+    )
+    code, said = boards.run(
+        NEW, "--check"
+    )  # Forgejo has not changed in a dry run either
+    assert (
+        code == 0
+        and "A real run stops here unless the play of Forgejo has changed" in said
+    ), said
+    assert (
+        "move 3 entries" in said
+        and everything(boards.database) == before
+        and boards.docker() == []
+    )
+    assert (boards.base / "config.yml").read_bytes() == written
+
+
+def test_only_the_newest_copies_stay(tmp_path: Path) -> None:
+    path, copies = make(tmp_path / "db/vikunja.db"), tmp_path / "copies"
+    copies.mkdir(mode=0o700)
+    for name in (
+        "before-new-address-20260101T000000Z.db",
+        "before-new-address-20260102T000000Z.db",
+        "own.db",
+    ):
+        (copies / name).write_text("")
+    kept = Path(PROGRAM["move"](path, NEW, [OLD], copies, 2)["copy"])
+    assert {p.name for p in copies.iterdir()} == {
+        "before-new-address-20260102T000000Z.db",
+        "own.db",
+        kept.name,
+    }
 
 
 def test_a_certificate_authority_reaches_the_container_and_goes_again(

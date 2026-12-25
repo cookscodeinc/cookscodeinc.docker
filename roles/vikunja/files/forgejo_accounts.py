@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Move the accounts of the people who sign in with Forgejo to Forgejo's new address (tasks/configure/forgejo_accounts.yml).
 
-  look DATABASE NEW [FORMER...]   count what belongs to a former address; changes nothing
-  move DATABASE NEW [FORMER...]   copy the database into the folder COPIES, then change FORMER to NEW. Vikunja is stopped.
+  look DATABASE NEW [FORMER...]   count what belongs to a former address, and name the addresses that are neither;
+                                  changes nothing
+  move DATABASE NEW [FORMER...]   copy the database into the folder COPIES (the newest KEEP stay there), then change
+                                  FORMER to NEW. Vikunja is stopped.
 
 Vikunja 2.8.0 keeps the address (the issuer) beside the person's number at Forgejo (the subject) in the table users, in
 user_identities for a local account that was linked to one at Forgejo, and in teams for teams that come from there. A
@@ -51,7 +53,9 @@ def tables(connection: sqlite3.Connection) -> list[str]:
     return found
 
 
-def look(connection: sqlite3.Connection, new: str, former: list[str]) -> dict[str, int]:
+def look(
+    connection: sqlite3.Connection, new: str, former: list[str]
+) -> dict[str, object]:
     held = tables(connection)
     rows = connection.execute(PEOPLE).fetchall()
     if "user_identities" in held:
@@ -75,10 +79,12 @@ def look(connection: sqlite3.Connection, new: str, former: list[str]) -> dict[st
         connection.execute(count.format(table, marks), former).fetchone()[0]
         for table in held
     )
-    others = sum(
-        1
-        for _, issuer, _ in rows
-        if "://" in (issuer or "") and issuer not in (new, *former)
+    others = sorted(
+        {
+            issuer
+            for _, issuer, _ in rows
+            if "://" in (issuer or "") and issuer not in (new, *former)
+        }
     )
     return {"found": found, "others": others}
 
@@ -121,10 +127,17 @@ def copy(database: Path, copies: Path) -> Path:
     return target
 
 
+def thin_out(copies: Path, keep: int) -> None:
+    """Only the copies made here, the oldest first; never the one just made."""
+    for path in sorted(copies.glob("before-new-address-*Z.db"))[: -max(keep, 1)]:
+        path.unlink()
+
+
 def move(
-    database: Path, new: str, former: list[str], copies: Path
+    database: Path, new: str, former: list[str], copies: Path, keep: int = 3
 ) -> dict[str, object]:
     kept = copy(database, copies)
+    thin_out(copies, keep)
     become_owner(database)
     connection = sqlite3.connect(database, isolation_level=None)
     try:
@@ -155,7 +168,13 @@ def main(argv: list[str]) -> int:
         action, name, new, *former = argv
         database = Path(name)
         if action == "move":
-            result = move(database, new, former, Path(os.environ["COPIES"]))
+            result = move(
+                database,
+                new,
+                former,
+                Path(os.environ["COPIES"]),
+                int(os.environ["KEEP"]),
+            )
         else:
             become_owner(database)
             connection = sqlite3.connect(
@@ -167,7 +186,7 @@ def main(argv: list[str]) -> int:
                 connection.close()
         print(json.dumps(result))
         return 0
-    except (AccountsError, OSError, sqlite3.Error) as error:
+    except (AccountsError, OSError, ValueError, sqlite3.Error) as error:
         print(f"Vikunja's accounts: {error}. Nothing was changed.", file=sys.stderr)
         return 1
 

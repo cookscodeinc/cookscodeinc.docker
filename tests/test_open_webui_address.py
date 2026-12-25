@@ -110,6 +110,7 @@ def test_a_stored_address_is_found_out_replaced_when_asked_and_put_back(
 ) -> None:
     assert webui.run()[0] == 0
     webui.answer("GET", "/opensearch.xml", b"")  # it has run before, without an address
+    webui.docker()
     code, said = webui.run(open_webui_url=NAME)
     assert (
         code != 0 and "wins over open_webui_url" in said and "it uses none" in said
@@ -118,6 +119,18 @@ def test_a_stored_address_is_found_out_replaced_when_asked_and_put_back(
 
     code, said = webui.run(open_webui_url=NAME, open_webui_replace_saved_url=True)
     assert code == 0 and f"its address is {NAME}" in said, said
+    assert webui.docker() == [
+        "present",
+        "present",
+        "compose stop open-webui",
+        "compose start open-webui",
+    ]
+    (kept,) = (webui.base / "database-copies").iterdir()
+    assert (
+        kept.stat().st_mode & 0o777 == 0o600
+        and b'""' in kept.read_bytes()
+        and NAME.encode() not in kept.read_bytes()
+    )
     stored = webui.sql("SELECT key, value FROM config ORDER BY key")
     assert stored == [("openai.api_keys", '["word"]'), ("webui.url", f'"{NAME}"')]
     assert webui.run(open_webui_url=NAME)[0] == 0  # and it stays, without the setting
@@ -138,7 +151,23 @@ def test_an_older_version_is_never_written_to(webui: OpenWebui) -> None:
     webui.address = "http://localhost:3000"
     code, said = webui.run(open_webui_url=NAME, open_webui_replace_saved_url=True)
     assert code != 0 and "set the address in its admin settings" in said, said
-    assert webui.database.read_bytes() == before
+    assert (
+        webui.database.read_bytes() == before
+        and not (webui.base / "database-copies").exists()
+    )
+    assert webui.docker()[-1] == "compose start open-webui"
+
+
+def test_a_dry_run_ends_well(webui: OpenWebui) -> None:
+    assert webui.run()[0] == 0
+    code, said = webui.play(
+        "main",
+        "--check",
+        open_webui_base_dir=str(webui.base),
+        open_webui_external_port=webui.port,
+        open_webui_url=NAME,
+    )
+    assert code == 0 and webui.environment()["WEBUI_URL"] == "", said
 
 
 WRONG: list[dict[str, Any]] = [
