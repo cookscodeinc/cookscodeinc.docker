@@ -187,10 +187,6 @@ WRONG: list[dict[str, Any]] = [
     {"forgejo_external_url": "https://forgejo.example.com/git/"},
     {"forgejo_external_url": "https://Forgejo.example.com/"},
     {"forgejo_external_url": "https://user:word@forgejo.example.com/"},
-    {
-        "forgejo_local_url": "http://192.0.2.7:3300/"
-    },  # the role's password would leave the host
-    {"forgejo_local_url": NAME},
     {"forgejo_external_url": NAME, "forgejo_hostname": "other.example.com"},
     {"forgejo_cookie_secure": True},
     {"forgejo_bind_ip": "0.0.0.0"},
@@ -200,11 +196,31 @@ WRONG: list[dict[str, Any]] = [
 def an_address_that_cannot_be_right_stops_before_anything_is_written(
     forgejo: Forgejo,
 ) -> Scenario:
-    ends = yield [forgejo.run(**case) for case in WRONG]
+    # First a local address that answers: without the rule for it that run ends at once. The others would be waited for.
+    code, said = yield forgejo.run(
+        forgejo_local_url=f"http://localhost:{forgejo.port}/"
+    )
+    assert code != 0 and "forgejo_local_url must be http://127.0.0.1:" in said, said
+    away = [{"forgejo_local_url": url} for url in ("http://192.0.2.7:3300/", NAME)]
+    cases = [
+        *away,
+        *WRONG,
+    ]  # with the first one the role's password would leave the host
+    ends = yield [forgejo.run(**case) for case in cases]
     assert [
-        case for case, (code, _) in zip(WRONG, ends, strict=True) if code == 0
+        case for case, (code, _) in zip(cases, ends, strict=True) if code == 0
     ] == []
     assert forgejo.docker() == [] and not forgejo.base.exists()
+
+
+def addition(local: str) -> str:
+    """The addition to Forgejo's pages, rendered as Ansible does."""
+    ansible = jinja2.Environment(keep_trailing_newline=True, trim_blocks=True)
+    ansible.filters["to_json"] = json.dumps
+    template = (ROLE / "templates/send-browsers-on.tmpl.j2").read_text("utf-8")
+    return ansible.from_string(template).render(
+        forgejo_external_url=NAME, forgejo_local_url=local
+    )
 
 
 def browsers_are_sent_on_only_when_asked(forgejo: Forgejo) -> Scenario:
@@ -214,6 +230,9 @@ def browsers_are_sent_on_only_when_asked(forgejo: Forgejo) -> Scenario:
         forgejo_external_url=NAME, forgejo_send_browsers_on=True
     )
     assert code == 0 and f"{file}:{HEADER}:ro" in forgejo.compose()[1], said
+    assert file.read_text() == addition(
+        forgejo.local
+    )  # what test_where_a_browser_goes tries
     # On the way back both addresses are the same: nothing to send on, and nothing is left.
     place = forgejo.top / "volume/custom/templates/custom/header.tmpl"
     place.parent.mkdir(parents=True)
@@ -272,9 +291,10 @@ def an_old_program_stops_an_https_address_before_anything_changes(
     named = said.partition("https address yet: ")[2].partition(
         ". Bring them up to date"
     )[0]
-    assert code != 0 and named.split(", ") == [
-        str(program) for program in programs[1:]
-    ], said
+    # In any order: Ansible's difference of two lists keeps none.
+    assert code != 0 and sorted(named.split(", ")) == sorted(
+        map(str, programs[1:])
+    ), said
     assert (
         forgejo.docker() == [] and (forgejo.base / "compose.yml").read_bytes() == before
     )
@@ -288,18 +308,45 @@ def an_old_program_stops_an_https_address_before_anything_changes(
     assert code == 0, said
 
 
+def role_vars() -> dict[str, Any]:
+    return dict(yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8")))
+
+
 def test_the_list_of_programs_that_sign_in_is_whole() -> None:
-    """A new program that signs in to Forgejo's pages has to be added to tasks/state/publishers_ready.yml."""
-    found = {
-        path.name
-        for path in (ROOT / "roles").glob("*/files/**/*.py")
-        if "/user/login" in path.read_text("utf-8")
+    """A new program that signs in to Forgejo's pages has to be added to the check (tasks/state/publishers_ready.yml)."""
+    files = (ROOT / "roles").glob("*/files/**/*.py")
+    found = {path.name for path in files if "/user/login" in path.read_text("utf-8")}
+    given = role_vars()
+    checked = {
+        *given["__forgejo_program_names"],
+        Path(given["__forgejo_live_site_program"]).name,
     }
-    checked = (ROLE / "tasks/state/publishers_ready.yml").read_text("utf-8")
-    assert (
-        found
-        and [name for name in sorted(found) if f"#   {name} " not in checked] == []
-    )
+    assert found and found == checked
+
+
+def test_the_check_looks_where_the_programs_are_installed() -> None:
+    """The scenarios replace these paths; a slip in one would switch its part of the check off without a word."""
+    given = role_vars()
+    for entry, folder in zip(
+        ("pages", "flatpak_repo"), given["__forgejo_publisher_folders"], strict=True
+    ):
+        assert f'dest: "{folder}/{{{{' in (ROLE / f"tasks/{entry}.yml").read_text(
+            "utf-8"
+        )
+    preview = ROOT / "roles/application_preview/tasks/vm/host_services.yml"
+    units = {
+        task["ansible.builtin.template"]["dest"].replace("{{ app_preview_unit }}", unit)
+        for task in yaml.safe_load(preview.read_text("utf-8"))
+        if "ansible.builtin.template" in task
+        for unit in task["loop"]
+    }
+    assert given["__forgejo_stage_service"] in units
+
+
+def test_live_sites_program_is_where_the_check_reads_it() -> None:
+    assert Path(
+        role_vars()["__forgejo_live_site_program"].replace("{{ role_path }}", str(ROLE))
+    ).is_file()
 
 
 def an_addition_of_the_sites_own_is_never_hidden(forgejo: Forgejo) -> Scenario:
@@ -349,14 +396,7 @@ PLACES: list[tuple[str, str, bool, str | None]] = [
 @pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's script")
 def test_where_a_browser_goes() -> None:
     local = "http://127.0.0.1:3300/"
-    ansible = jinja2.Environment(
-        keep_trailing_newline=True, trim_blocks=True
-    )  # as Ansible renders it
-    ansible.filters["to_json"] = json.dumps
-    template = ansible.from_string(
-        (ROLE / "templates/send-browsers-on.tmpl.j2").read_text("utf-8")
-    )
-    text = template.render(forgejo_external_url=NAME, forgejo_local_url=local)
+    text = addition(local)
     expression = '{{$.Context.GetSiteCookie "redirect_to"}}'
     assert text.count("{{") == 1 and expression in text
     for page, asked, answers, goes in PLACES:
