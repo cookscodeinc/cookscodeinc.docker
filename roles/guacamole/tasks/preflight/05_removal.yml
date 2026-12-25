@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Docker is not installed for a removal. When it is gone or stopped, only Docker itself could still remove the stack.
+- name: Look whether there is something to remove
+  ansible.builtin.stat:
+    path: "{{ guacamole_file.marker }}"
+    follow: false
+  register: guacamole_marker_stat
+  become: true
+
+- name: Ask Docker whether it runs
+  ansible.builtin.command:
+    argv: ["docker", "version", "--format", "{{ '{{' }}.Server.Version{{ '}}' }}"]
+  register: guacamole_docker_answer
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  when: guacamole_marker_stat.stat.isreg | default(false)
+
+- name: Require Docker for the removal of a stack
+  ansible.builtin.assert:
+    that:
+      - guacamole_docker_answer.rc == 0
+    fail_msg: >-
+      Docker does not answer on this host ({{ guacamole_docker_reason }}), so the stack cannot be removed. Still there:
+      {{ guacamole_directory.base }} with its files, and in Docker's own folder the containers and the database volume
+      of the project {{ guacamole_compose_project }}. Nothing was changed. Start Docker, or install it again, and run
+      this once more.
+    quiet: true
+  vars:
+    guacamole_docker_reason: >-
+      {{ (guacamole_docker_answer.stderr | default('', true)
+          or guacamole_docker_answer.msg | default('no reason given')) | trim }}
+  when: guacamole_docker_answer is not skipped

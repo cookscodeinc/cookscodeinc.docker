@@ -6,7 +6,6 @@ docker_mcp_gateway: no tasks/preflight
 forgejo: no tasks/preflight
 freellmapi: no tasks/preflight
 gitlab: no tasks/preflight
-guacamole: no tasks/preflight
 headroom: no tasks/preflight
 headscale: no tasks/preflight
 hello_world: no tasks/preflight

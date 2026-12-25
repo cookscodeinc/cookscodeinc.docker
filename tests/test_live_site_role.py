@@ -99,13 +99,40 @@ import io  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import runpy  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+import sys  # noqa: E402
 import zipfile  # noqa: E402
+from collections.abc import Iterator  # noqa: E402
+from typing import Any  # noqa: E402
 
 import pytest  # noqa: E402
 
-EXTRA = runpy.run_path(
-    str(ROLE / "files" / "extra_artifact.py"), run_name="extra_artifact"
-)
+from runs_helper import FAKE  # noqa: E402
+
+RELEASE = "tasks/configure/03_release.yml"
+
+
+def extra_tasks() -> dict[str, dict[str, Any]]:
+    """The role's tasks that put the extra artifacts into the release, by name."""
+    tasks = load(RELEASE)
+    assert isinstance(tasks, list)
+    (block,) = [
+        task
+        for task in tasks
+        if task["name"] == "Put the extra artifacts into the release"
+    ]
+    return {task["name"]: task for task in [block, *block["block"], *block["always"]]}
+
+
+@pytest.fixture(scope="module")
+def extra(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    """The program, loaded from a folder that holds only the files the role copies there."""
+    folder = tmp_path_factory.mktemp("program")
+    for item in extra_tasks()["Copy the program and the search it loads"]["loop"]:
+        source = item.replace("{{ role_path }}", str(ROLE))
+        shutil.copy(source if source != item else ROLE / "files" / item, folder)
+    return runpy.run_path(str(folder / "extra_artifact.py"), run_name="extra_artifact")
 
 
 def zipped(
@@ -146,18 +173,16 @@ def test_extra_artifacts_default_to_none_and_are_specified() -> None:
 
 
 def test_extra_artifacts_go_in_before_the_build_and_never_carry_the_password() -> None:
-    tasks = load("tasks/configure/03_release.yml")
-    assert isinstance(tasks, list)
-    (task,) = [task for task in tasks if "ansible.builtin.script" in task]
-    command = task["ansible.builtin.script"]["cmd"]
-    assert command.startswith("extra_artifact.py")
-    assert "--password-file {{ live_site_forgejo_password_file | quote }}" in command
-    assert "_live_site_forgejo_secret" not in command
+    task = extra_tasks()["Put each extra artifact into the release"]
+    command = task["ansible.builtin.command"]["argv"]
+    assert command[2] == "{{ _live_site_program.path }}/extra_artifact.py"
+    assert "--password-file={{ live_site_forgejo_password_file }}" in command
+    assert "_live_site_forgejo_secret" not in str(command)
     assert task["loop"] == "{{ live_site_extra_artifacts }}"
 
 
-def test_extract_site_unpacks_owner_only(tmp_path: Path) -> None:
-    EXTRA["extract_site"](SITE, tmp_path / "site")
+def test_extract_site_unpacks_owner_only(extra: dict[str, Any], tmp_path: Path) -> None:
+    extra["extract_site"](SITE, tmp_path / "site")
     assert (tmp_path / "site/about/index.html").read_bytes() == b"a"
     assert (tmp_path / "site/.well-known/security.txt").is_file()
     assert (tmp_path / "site/index.html").stat().st_mode & 0o777 == 0o600
@@ -174,13 +199,15 @@ def test_extract_site_unpacks_owner_only(tmp_path: Path) -> None:
         zipped({"index.html": b"x"}, outer_name="other.zip"),
     ],
 )
-def test_extract_site_refuses_unsafe_artifacts(tmp_path: Path, data: bytes) -> None:
+def test_extract_site_refuses_unsafe_artifacts(
+    extra: dict[str, Any], tmp_path: Path, data: bytes
+) -> None:
     with pytest.raises(ValueError):
-        EXTRA["extract_site"](data, tmp_path / "site")
+        extra["extract_site"](data, tmp_path / "site")
 
 
 def test_a_newer_run_replaces_the_site_and_the_same_run_is_not_fetched_again(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    extra: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     runs = {"id": 41}
     fetched: list[str] = []
@@ -192,28 +219,9 @@ def test_a_newer_run_replaces_the_site_and_the_same_run_is_not_fetched_again(
         ) -> None:
             assert password == "synthetic-password"
 
-        def api(self, path: str) -> dict:
-            assert path == "/actions/runs"
-            return {
-                "workflow_runs": [
-                    {
-                        "id": runs["id"],
-                        "index_in_repo": 5,
-                        "workflow_id": "pages.yml",
-                        "event": "push",
-                        "prettyref": "develop",
-                        "status": "success",
-                    },
-                    {
-                        "id": 999,
-                        "index_in_repo": 9,
-                        "workflow_id": "pages.yml",
-                        "event": "push",
-                        "prettyref": "main",
-                        "status": "success",
-                    },
-                ]
-            }
+        def newest_pages_run(self, branch: str) -> int:
+            assert branch == "develop"
+            return runs["id"]
 
         def sign_in(self) -> None:
             pass
@@ -222,7 +230,7 @@ def test_a_newer_run_replaces_the_site_and_the_same_run_is_not_fetched_again(
             fetched.append(path)
             return artifacts[int(path.split("/")[-3])]
 
-    monkeypatch.setitem(EXTRA["main"].__globals__, "Forgejo", Forgejo)
+    monkeypatch.setitem(extra["main"].__globals__, "Forgejo", Forgejo)
     secret = tmp_path / "password"
     secret.write_text("synthetic-password\n")
     dest = tmp_path / "release" / "_clients" / "example-site"
@@ -244,14 +252,14 @@ def test_a_newer_run_replaces_the_site_and_the_same_run_is_not_fetched_again(
         "--owner",
         f"{os.getuid()}:{os.getgid()}",
     ]
-    assert EXTRA["main"](argv) == {"changed": True, "run": 41, "reason": "unpacked"}
+    assert extra["main"](argv) == {"changed": True, "run": 41, "reason": "unpacked"}
     assert fetched == [
         "/example-org/example-site/actions/runs/41/artifacts/client-preview"
     ]
     assert (dest / "about/index.html").is_file()
-    assert EXTRA["main"](argv)["changed"] is False and len(fetched) == 1
+    assert extra["main"](argv)["changed"] is False and len(fetched) == 1
     runs["id"] = 42
-    assert EXTRA["main"](argv)["changed"] is True
+    assert extra["main"](argv)["changed"] is True
     assert (dest / "index.html").read_bytes() == b"newer" and not (
         dest / "about"
     ).exists()
@@ -259,4 +267,173 @@ def test_a_newer_run_replaces_the_site_and_the_same_run_is_not_fetched_again(
         not dest.with_name("example-site.new").exists()
         and not dest.with_name("example-site.old").exists()
     )
-    assert "synthetic-password" not in json.dumps(EXTRA["main"](argv))
+    assert "synthetic-password" not in json.dumps(extra["main"](argv))
+
+
+# The role's own tasks, run by Ansible against a fake Forgejo whose repositories have many check runs.
+@pytest.fixture
+def forgejo(tmp_path: Path) -> Iterator[Any]:
+    state = FAKE["new_state"](
+        ["example-org/example-portal", "example-org/example-site"],
+        admin="reader",
+        password="synthetic-password",
+    )
+    # 80 runs with an event of 128 KiB: the whole list is over 10 MiB, and the program read 8 of it.
+    state["repos"]["example-org/example-site"]["checks"] = 80
+    path = tmp_path / "forgejo.json"
+    FAKE["save"](path, state)
+    (tmp_path / "password").write_text("synthetic-password\n")
+    with FAKE["FakeForgejo"](path) as server:
+        server.state = state
+        yield server
+
+
+def release(
+    tmp_path: Path, forgejo: Any, extras: list[str]
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Run tasks/configure/03_release.yml of the real role; the release of the revision is unpacked already."""
+    portal = forgejo.state["repos"]["example-org/example-portal"]
+    head = FAKE["head_of"]("example-org/example-portal", portal)
+    folder = tmp_path / "state" / f"release-{head}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "compose.live.yml").touch()
+    (tmp_path / "tmp").mkdir(exist_ok=True)
+    play = {
+        "hosts": "localhost",
+        "gather_facts": False,
+        "tasks": [
+            {
+                "ansible.builtin.include_role": {
+                    "name": "live_site",
+                    "tasks_from": "configure/03_release.yml",
+                }
+            }
+        ],
+        "vars": {
+            "live_site_name": "example",
+            "live_site_state_dir": str(tmp_path / "state"),
+            "live_site_forgejo_api": f"http://127.0.0.1:{forgejo.port}/api/v1/repos/example-org/example-portal",
+            "live_site_forgejo_user": "reader",
+            "live_site_forgejo_password_file": str(tmp_path / "password"),
+            "live_site_branch": "develop",
+            "live_site_extra_artifacts": [
+                {
+                    "repository": repository,
+                    "branch": "develop",
+                    "artifact": "pages",
+                    "path": f"_clients/{repository.split('/')[1]}",
+                }
+                for repository in extras
+            ],
+            "_live_site_account": {"uid": os.getuid(), "group": os.getgid()},
+        },
+    }
+    (tmp_path / "play.yml").write_text(yaml.safe_dump([play]), encoding="utf-8")
+    path = os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]])
+    playbook = shutil.which("ansible-playbook", path=path)
+    assert playbook, "ansible-playbook is not on PATH; this test never skips"
+    result = subprocess.run(
+        [
+            playbook,
+            "--connection=local",
+            "--inventory=localhost,",
+            f"--extra-vars=ansible_python_interpreter={sys.executable}",
+            str(tmp_path / "play.yml"),
+        ],
+        cwd=tmp_path,
+        env=dict(
+            os.environ,
+            PATH=path,
+            TMPDIR=str(tmp_path / "tmp"),
+            ANSIBLE_NOCOLOR="1",
+            ANSIBLE_ROLES_PATH=str(ROLE.parent),
+            ANSIBLE_LOCAL_TEMP=str(tmp_path / "local"),
+            ANSIBLE_REMOTE_TEMP=str(tmp_path / "remote"),
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # Nothing of the program stays behind, whatever happened.
+    assert list((tmp_path / "tmp").glob("*-live-site")) == []
+    return result, folder
+
+
+@pytest.mark.parametrize("secure", [False, True])
+def test_the_sign_in_holds_when_forgejo_marks_its_cookies_secure(
+    extra: dict[str, Any], tmp_path: Path, forgejo: Any, secure: bool
+) -> None:
+    FAKE["save"](tmp_path / "forgejo.json", forgejo.state | {"secure_cookies": secure})
+    result = extra["main"](
+        [
+            f"--forgejo=http://127.0.0.1:{forgejo.port}",
+            "--user=reader",
+            f"--password-file={tmp_path / 'password'}",
+            "--repository=example-org/example-site",
+            "--branch=develop",
+            "--artifact=pages",
+            f"--dest={tmp_path / 'site'}",
+            f"--owner={os.getuid()}:{os.getgid()}",
+        ]
+    )
+    assert result == {"changed": True, "run": 1001, "reason": "unpacked"}
+
+
+def test_an_answer_that_breaks_off_is_one_plain_line(
+    extra: dict[str, Any], tmp_path: Path, forgejo: Any
+) -> None:
+    forgejo.state["repos"]["example-org/example-site"]["breaks_off"] = True
+    FAKE["save"](tmp_path / "forgejo.json", forgejo.state)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            extra["__file__"],
+            f"--forgejo=http://127.0.0.1:{forgejo.port}",
+            "--user=reader",
+            f"--password-file={tmp_path / 'password'}",
+            "--repository=example-org/example-site",
+            "--branch=develop",
+            "--artifact=pages",
+            f"--dest={tmp_path / 'site'}",
+            f"--owner={os.getuid()}:{os.getgid()}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1 and result.stdout == ""
+    assert result.stderr.startswith("extra artifact: IncompleteRead(")
+    assert not (tmp_path / "site").exists()
+
+
+def test_the_role_puts_the_site_of_a_busy_repository_into_the_release(
+    tmp_path: Path, forgejo: Any
+) -> None:
+    result, folder = release(tmp_path, forgejo, ["example-org/example-site"])
+    assert result.returncode == 0, result.stdout + result.stderr
+    page = folder / "_clients/example-site/index.html"
+    assert page.read_text() == "<html>example-org/example-site revision 1</html>"
+    assert page.stat().st_mode & 0o777 == 0o600
+    assert "changed=1 " in result.stdout
+    result, _ = release(tmp_path, forgejo, ["example-org/example-site"])
+    assert result.returncode == 0 and "changed=0 " in result.stdout, result.stdout
+    assert "synthetic-password" not in result.stdout + result.stderr
+
+
+def test_the_role_says_why_an_extra_artifact_failed(
+    tmp_path: Path, forgejo: Any
+) -> None:
+    result, folder = release(tmp_path, forgejo, ["example-org/not-there"])
+    assert result.returncode != 0
+    assert "extra artifact: HTTP Error 404: Not Found" in result.stdout + result.stderr
+    assert not (folder / "_clients").exists()
+
+
+def test_a_site_without_extra_artifacts_copies_no_program(
+    tmp_path: Path, forgejo: Any
+) -> None:
+    result, folder = release(tmp_path, forgejo, [])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "changed=0 " in result.stdout
+    assert [entry.name for entry in folder.iterdir()] == ["compose.live.yml"]

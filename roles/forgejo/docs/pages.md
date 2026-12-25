@@ -11,7 +11,8 @@ Static sites built in Forgejo CI (Jekyll, Sphinx and similar) served on this hos
 2. **The publish timer** (`cookscodeinc-forgejo-pages-publish.timer`, every 60 seconds) uses the restricted
    read-only account `forgejo_pages_username` to find, for each listed site, the successful `pages.yml` push run of
    the branch's current revision. It downloads the `pages` artifact, validates and extracts it, and switches the
-   site to the new version atomically. Only listed repositories are ever read or served.
+   site to the new version atomically. Only listed repositories are ever read or served. A site that fails is
+   named in the journal and keeps its last version; the others are still refreshed, and the service ends as failed.
 3. **The server** (`cookscodeinc-forgejo-pages-serve`) serves each site on its own host name on loopback; unknown
    and retired host names get 404.
 
@@ -21,6 +22,15 @@ pattern: each `{alias, port}` in `forgejo_pages_apps` makes the server forward r
 application keeps its own access control, and the server answers 502 while it is not running.
 
 Pages never publishes to GitHub and never listens beyond loopback. Confidential builds must not be listed.
+
+## How the run is found
+
+Forgejo's list of a repository's runs carries the whole event of every run and grows with every check; asked without a
+page it comes as one answer. The publisher never reads that list. `files/pages_client.py` asks only for the successful
+push runs of `pages.yml` at the branch's current revision, eight at a time and the newest first, and checks each run
+again when it arrives, so a Forgejo that ignores one of the filters cannot lead to a wrong run. When the newest run
+cannot be told from what Forgejo lists, the site fails with a line that says so. The role
+[live_site](../../live_site/README.md) finds the runs of its extra artifacts with the same file.
 
 ## Entry points
 
@@ -36,7 +46,7 @@ Pages never publishes to GitHub and never listens beyond loopback. Confidential 
 | --- | --- |
 | Add a site | Add `{repository, alias, branch}` to `forgejo_pages_sites`, give the repository a `pages.yml` that uploads the `pages` artifact, run `pages` then `pages_accept`. |
 | Show an application preview | Add `{alias, port}` to `forgejo_pages_apps` (the loopback port it already listens on), run `pages` then `pages_accept`. |
-| Rename a repository | Change `repository` (and the alias) in the list in the same change, run `pages` then `pages_accept`; the old alias is pruned (`forgejo_pages_prune_stale`) and, if listed as retired, proven refused. Until the list is updated, the publisher fails on that site on every run and stops refreshing the sites listed after it; published content keeps being served. |
+| Rename a repository | Change `repository` (and the alias) in the list in the same change, run `pages` then `pages_accept`; the old alias is pruned (`forgejo_pages_prune_stale`) and, if listed as retired, proven refused. Until the list is updated, the publisher fails on that site on every run and still refreshes the others; published content keeps being served. |
 | See why a site did not update | `journalctl -u cookscodeinc-forgejo-pages-publish.service`; check the branch's newest push run of `pages.yml` succeeded and uploaded `pages`. |
 
 Files: `/opt/cookscodeinc-forgejo-pages` (programs), `/etc/cookscodeinc-forgejo-pages` (config and password, root
