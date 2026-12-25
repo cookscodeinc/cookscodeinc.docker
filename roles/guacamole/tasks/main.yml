@@ -1,33 +1,9 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Validate Apache Guacamole lifecycle inputs
-  ansible.builtin.assert:
-    that:
-      - guacamole_state in ['present', 'absent', 'teardown']
-      - guacamole_container_engine == 'docker'
-
-- name: Validate the deployment folder
-  ansible.builtin.assert:
-    that:
-      - guacamole_base_dir is match('^/[^/]+/.+')
-      - guacamole_base_dir not in ['/etc', '/usr', '/var', '/opt', '/home']
-      - guacamole_base_dir == guacamole_base_dir | normpath
-    fail_msg: >-
-      guacamole_base_dir must be an absolute path below a top-level folder, written without "//", "/./", "/../" and
-      without a slash at the end, such as /opt/guacamole. It is "{{ guacamole_base_dir }}".
-
-# A removal under another name would take somebody else's stack. "-e" is stronger than every variable of a role, so
-# the name is compared with the role's own file before anything is changed.
-- name: Validate the name of the Compose project
-  ansible.builtin.assert:
-    that:
-      - >-
-        guacamole_compose_project ==
-        (lookup('ansible.builtin.file', role_path ~ '/vars/main.yml') | from_yaml).guacamole_compose_project
-    fail_msg: >-
-      guacamole_compose_project is not a setting: this role manages the Compose project that its vars/main.yml names,
-      and would remove another stack under another name. Do not set it. It is "{{ guacamole_compose_project }}".
+# Everything the role can find out before it changes something, Docker included.
+- name: Run the Guacamole preflight checks
+  ansible.builtin.include_tasks: "preflight/main.yml"
 
 - name: Display Apache Guacamole configuration
   ansible.builtin.debug:
@@ -35,6 +11,14 @@
       state: "{{ guacamole_state }}"
       directory: "{{ guacamole_directory.base }}"
   when: guacamole_debug | bool
+
+# Here and not as a dependency of the role: a dependency runs before the first check.
+- name: Install Docker
+  ansible.builtin.include_role:
+    name: "cookscodeinc.pkgs.docker_ce"
+    apply:
+      become: true
+  when: guacamole_state == 'present'
 
 - name: Install Apache Guacamole
   ansible.builtin.include_tasks: "state/install.yml"
