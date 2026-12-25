@@ -28,7 +28,9 @@ def pair_problem(certificate, key):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     asked = []
     try:
-        context.load_cert_chain(certificate, key, password=lambda: asked.append(True) or "")
+        context.load_cert_chain(
+            certificate, key, password=lambda: asked.append(True) or ""
+        )
     except (ssl.SSLError, ValueError):
         names = f"{certificate} (guacamole_proxy_certificate_file) and {key} (guacamole_proxy_key_file)"
         if asked:
