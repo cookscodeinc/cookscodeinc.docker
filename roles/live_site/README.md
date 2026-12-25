@@ -35,7 +35,15 @@ artifact (one `site.zip`, like `pages`) of the newest successful `pages.yml` pus
 read-only account (which must be able to read that repository), and unpacks it into `path` of the release
 (`files/extra_artifact.py`: no absolute or parent paths, no links, bounded size). A newer run is fetched on the next
 run of the role even when the source revision is the same; a repository with no such artifact yet is reported and
-left out. At most 10. Example, a portal that serves client websites from `_clients/<name>/`:
+left out. At most 10.
+
+The run is found with the search of the Forgejo pages publisher (`roles/forgejo/files/pages_client.py`): only the
+successful push runs of `pages.yml` on that branch, eight at a time and the newest first, never the repository's
+whole list of runs, which grows with every check. When the newest run cannot be told, the role stops and says so.
+Both files are on the host only while they run, in a private folder. Forgejo's session cookie goes back to the server of
+the API address only; one that is marked `Secure` goes over http only when that is a loopback address.
+
+Example, a portal that serves client websites from `_clients/<name>/`:
 
 ```yaml
 live_site_extra_artifacts:
