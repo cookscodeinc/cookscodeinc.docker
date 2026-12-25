@@ -379,6 +379,34 @@ def test_the_sign_in_holds_when_forgejo_marks_its_cookies_secure(
     assert result == {"changed": True, "run": 1001, "reason": "unpacked"}
 
 
+def test_an_answer_that_breaks_off_is_one_plain_line(
+    extra: dict[str, Any], tmp_path: Path, forgejo: Any
+) -> None:
+    forgejo.state["repos"]["example-org/example-site"]["breaks_off"] = True
+    FAKE["save"](tmp_path / "forgejo.json", forgejo.state)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            extra["__file__"],
+            f"--forgejo=http://127.0.0.1:{forgejo.port}",
+            "--user=reader",
+            f"--password-file={tmp_path / 'password'}",
+            "--repository=example-org/example-site",
+            "--branch=develop",
+            "--artifact=pages",
+            f"--dest={tmp_path / 'site'}",
+            f"--owner={os.getuid()}:{os.getgid()}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1 and result.stdout == ""
+    assert result.stderr.startswith("extra artifact: IncompleteRead(")
+    assert not (tmp_path / "site").exists()
+
+
 def test_the_role_puts_the_site_of_a_busy_repository_into_the_release(
     tmp_path: Path, forgejo: Any
 ) -> None:

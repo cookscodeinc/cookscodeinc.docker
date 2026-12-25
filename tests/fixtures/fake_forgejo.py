@@ -14,7 +14,8 @@ tasks ask for, on the loopback interface, with synthetic data:
   ``/api/v1/repos/<owner>/<repo>`` (with the caller's permissions), ``.../collaborators/<name>``,
   ``.../branches/<branch>`` and ``.../actions/runs`` (listed as Forgejo 15 does, see ``listed_runs``; a repository's
   optional ``checks`` is a number of check runs of pull requests around its pages run, each with a large event; its
-  optional ``built`` is the revision of that pages run while the branch is already ahead of it);
+  optional ``built`` is the revision of that pages run while the branch is already ahead of it; with ``breaks_off``
+  the artifact's answer ends in the middle);
 - a command line (``cli``) that behaves like ``forgejo admin user list|create|change-password|delete`` for
   the administrator session role, and ``rename`` to rename a repository the way the Forgejo web UI does
   (the old name stops answering; collaborators move with the repository).
@@ -326,6 +327,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(404)
         if int(match[3]) != repo["run_id"]:
             return self.send(404)
+        if repo.get("breaks_off"):  # stopped in the middle of an answer in pieces
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"ff\r\nonly the beginning")
+            return None
         return self.send(200, artifact(repo), "application/zip")
 
     def api_get(  # noqa: PLR0911

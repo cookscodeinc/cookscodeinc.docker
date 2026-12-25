@@ -18,6 +18,7 @@ Prints one JSON line: {"changed": bool, "run": id or null, "reason": text}.
 
 import argparse
 import base64
+import http.client
 import http.cookiejar
 import io
 import json
@@ -241,5 +242,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
 if __name__ == "__main__":
     try:
         print(json.dumps(main(sys.argv[1:])))
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        zipfile.BadZipFile,
+        http.client.HTTPException,
+    ) as error:
         sys.exit(f"extra artifact: {error}")

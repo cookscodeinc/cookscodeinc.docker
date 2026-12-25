@@ -254,6 +254,20 @@ def test_a_failed_site_ends_the_run_as_failed_and_is_named(
     assert served(Path(cfg["state"]), "hq") == "<html>owner/hq revision 1</html>"
 
 
+def test_an_answer_that_breaks_off_does_not_stop_the_sites_after_it(
+    forgejo: Any, tmp_path: Path
+) -> None:
+    state = FAKE.load(forgejo.state_path)
+    state["repos"]["owner/website"]["breaks_off"] = True
+    FAKE.save(forgejo.state_path, state)
+    cfg = config(forgejo, tmp_path, [("owner/website", "site"), ("owner/hq", "hq")])
+    (line,) = PUBLISH.publish(cfg, PASSWORD)
+    assert line.startswith("site (owner/website): failed: IncompleteRead(")
+    published = Path(cfg["state"])
+    assert served(published, "hq") == "<html>owner/hq revision 1</html>"
+    assert not (published / "site").exists()
+
+
 def test_server_answers_only_configured_host_names(
     forgejo: Any, tmp_path: Path
 ) -> None:

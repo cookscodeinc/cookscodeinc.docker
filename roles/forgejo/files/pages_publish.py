@@ -3,6 +3,7 @@
 """Publish only successful protected-branch static artifacts to local sites."""
 
 import base64
+import http.client
 import http.cookiejar
 import io
 import json
@@ -156,7 +157,13 @@ def publish(config: dict[str, Any], password: str) -> list[str]:
     for site in config["sites"]:
         try:
             publish_site(site, opener, web, base, auth, state)
-        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            zipfile.BadZipFile,
+            http.client.HTTPException,
+        ) as error:
             failed.append(f"{site['alias']} ({site['repository']}): failed: {error}")
     return failed
 
