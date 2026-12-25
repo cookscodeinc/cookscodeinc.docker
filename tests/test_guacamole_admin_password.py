@@ -77,6 +77,8 @@ class Guacamole(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Answer)
         folder.mkdir()
         self.host = Host(folder, {})
+        # This server is what the stack would publish, so its port is the stack's own.
+        self.host.change_docker(published=[[lifecycle.PROJECT, "127.0.0.1", self.server_port]])
         self.passwords: dict[int, str] = {}
         self.standard_accepted: list[list[str]] = []
         self.failing = self.no_duo = self.no_change = self.guard_after_change = False

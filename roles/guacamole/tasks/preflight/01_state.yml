@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate Apache Guacamole lifecycle inputs
+  ansible.builtin.assert:
+    that:
+      - guacamole_state in ['present', 'absent', 'teardown']
+      - guacamole_container_engine == 'docker'
