@@ -36,7 +36,10 @@ def context(**overrides: Any) -> dict[str, Any]:
         }
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
     # The backup's values build on each other, which one pass cannot render; test_vikunja_backup.py has real Ansible.
-    role_vars = {k: v for k, v in role_vars.items() if not k.startswith("__vikunja_backup")}
+    # So do the addresses; tests/test_vikunja_by_name.py runs the role.
+    role_vars = {
+        k: v for k, v in role_vars.items() if not k.startswith(("__vikunja_backup", "__vikunja_urls", "__vikunja_return"))
+    }
     rendered = env.from_string(json.dumps(role_vars)).render(values)
     values.update(json.loads(rendered))
     values["inventory_hostname"] = "host.example.invalid"
@@ -314,7 +317,8 @@ def test_every_run_proves_vikunja_answers_with_the_asked_sign_in() -> None:
         verify[0]["ansible.builtin.uri"]["url"]
         == "{{ vikunja_local_url | trim }}api/v1/info"
     )
-    that = " ".join(verify[1]["ansible.builtin.assert"]["that"])
+    assert "frontend_url" in verify[1]["ansible.builtin.assert"]["that"]
+    that = " ".join(verify[2]["ansible.builtin.assert"]["that"])
     assert "openid_connect" in that and "auth_url" in that
 
 

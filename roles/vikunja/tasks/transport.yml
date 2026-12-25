@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A socket for a proxy on this host (vikunja_transport_state: present). systemd listens on <directory>/http.sock and
+# starts a systemd-socket-proxyd that can only reach Vikunja's own port. Vikunja's container and its port stay as they
+# are. systemd is reloaded only when a unit file changed.
+- name: "Transport: require usable settings"
+  ansible.builtin.assert:
+    that:
+      - __vikunja_transport_wanted in ["present", "absent"]
+      - vikunja_transport_backend_dir is match("^/run/[A-Za-z0-9][A-Za-z0-9._-]*$")
+      - vikunja_transport_group is match("^[a-z_][a-z0-9_-]{0,31}$")
+      - vikunja_transport_unit is match("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+    fail_msg: >-
+      vikunja_transport_state is present or absent; the directory is one level under /run; the group and unit names are
+      plain names.
+    quiet: true
+
+- name: "Transport: keep the socket"
+  when: __vikunja_transport_wanted == "present"
+  become: true
+  block:
+    - name: "Transport: the group that may open the socket"
+      ansible.builtin.group:
+        name: "{{ vikunja_transport_group }}"
+        system: true
+
+    - name: "Transport: make the directory again at every boot"
+      ansible.builtin.template:
+        src: "transport/directory.tmpfiles.conf.j2"
+        dest: "/etc/tmpfiles.d/{{ vikunja_transport_backend_dir | basename }}.conf"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      register: __vikunja_transport_tmpfiles
+
+    - name: "Transport: look for the directory"
+      ansible.builtin.stat:
+        path: "{{ vikunja_transport_backend_dir }}"
+      register: __vikunja_transport_directory
+
+    - name: "Transport: make the directory now"
+      ansible.builtin.command:
+        argv: ["systemd-tmpfiles", "--create", "/etc/tmpfiles.d/{{ vikunja_transport_backend_dir | basename }}.conf"]
+      changed_when: true
+      when: __vikunja_transport_tmpfiles is changed or not __vikunja_transport_directory.stat.exists
+
+    - name: "Transport: the socket and proxy units"
+      ansible.builtin.template:
+        src: "transport/{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ vikunja_transport_unit }}.{{ item }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      loop: ["socket", "service"]
+      register: __vikunja_transport_units
+
+    - name: "Transport: end a proxy that runs with the old settings"
+      ansible.builtin.systemd_service:
+        name: "{{ vikunja_transport_unit }}.service"
+        daemon_reload: true
+        state: "stopped"
+      when: __vikunja_transport_units is changed and not ansible_check_mode
+
+    - name: "Transport: listen now and at boot"
+      ansible.builtin.systemd_service:
+        name: "{{ vikunja_transport_unit }}.socket"
+        enabled: true
+        state: "{{ 'restarted' if __vikunja_transport_units is changed else 'started' }}"
+      when: not (ansible_check_mode and __vikunja_transport_units is changed)
+
+    - name: "Transport: accept: Vikunja answers through the socket"
+      ansible.builtin.uri:
+        url: "http://localhost/api/v1/info"
+        unix_socket: "{{ vikunja_transport_backend_dir }}/http.sock"
+        status_code: 200
+        timeout: 10
+      register: __vikunja_transport_answer
+      until: __vikunja_transport_answer.status | default(0) == 200
+      retries: "{{ vikunja_ready_retries }}"
+      delay: "{{ vikunja_ready_delay }}"
+      changed_when: false
+      when: not ansible_check_mode
+
+- name: "Transport: remove the socket"
+  when: __vikunja_transport_wanted == "absent"
+  become: true
+  block:
+    - name: "Transport: look for the units"
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ vikunja_transport_unit }}.socket"
+      register: __vikunja_transport_installed
+
+    - name: "Transport: stop listening"
+      ansible.builtin.systemd_service:
+        name: "{{ vikunja_transport_unit }}.{{ item }}"
+        state: "stopped"
+        enabled: false
+      loop: ["socket", "service"]
+      when: __vikunja_transport_installed.stat.exists
+
+    - name: "Transport: remove the unit files, the boot entry and the directory"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "absent"
+      loop:
+        - "/etc/systemd/system/{{ vikunja_transport_unit }}.socket"
+        - "/etc/systemd/system/{{ vikunja_transport_unit }}.service"
+        - "/etc/tmpfiles.d/{{ vikunja_transport_backend_dir | basename }}.conf"
+        - "{{ vikunja_transport_backend_dir }}"
+      register: __vikunja_transport_removed
+
+    - name: "Transport: reload systemd after the removal"  # noqa: no-handler
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: __vikunja_transport_removed is changed

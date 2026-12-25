@@ -11,6 +11,34 @@ The default address is `http://127.0.0.1:3456/`, local to the host like Forgejo.
 bind address. Data is SQLite plus uploaded files, both inside `vikunja_base_dir`; the role can back that directory up
 every day ([Daily backup](#daily-backup-entry-points-backup-and-backup_accept)).
 
+## Opened by a name, behind a proxy
+
+```yaml
+vikunja_public_url: "https://vikunja.example.com/"
+vikunja_other_urls: ["http://127.0.0.1:3456/"] # as long as the old address is wanted
+vikunja_transport_state: "present"
+```
+
+**The way in.** A proxy in a container cannot reach Vikunja on the host's loopback address. `vikunja_transport_state:
+present` keeps a socket for it, `/run/cookscodeinc-vikunja/http.sock`: systemd listens there and passes connections on to
+Vikunja's own port. Only root and the group `cookscodeinc-vikunja-proxy` may open it. In the `nginx` role of this
+collection that is a socket route (`upstream_socket`, `upstream_socket_group`) with `websocket: true`. Vikunja's port, its
+container and every other way to it stay as they are. `transport` is also an entry point of its own.
+
+Run this role before the proxy's. After the socket was off and is on again, run the proxy's role once more: a container
+keeps the old directory until it starts anew.
+
+**The sign-in.** Vikunja sends a person back to the address they opened. Forgejo accepts only return addresses it knows, so
+list every other address in `vikunja_other_urls`. When the list changes, the role makes the application in Forgejo anew,
+and each person confirms the sign-in once more.
+
+**Two addresses at once.** Vikunja's page talks to one address, `vikunja_public_url`. A browser that used the other address
+before keeps using that one alone. A browser that opens the other address for the first time talks to the public address
+from there: it has to reach it and trust its certificate, and it is asked to sign in again about every ten minutes. So give
+people the name, and keep the other address for programs and for old links.
+
+After each start the role asks Vikunja which address it has and fails when it is not the wanted one.
+
 ## Accounts: sign in with Forgejo
 
 Nobody signs up in the browser; registration stays off. With `vikunja_forgejo_login_enabled: true` the login page
@@ -20,7 +48,8 @@ time they use it. Setup needs no manual step:
 1. The caller opens a Forgejo administrator session (`cookscodeinc.docker.forgejo`, `tasks_from: admin_session`)
    and passes `vikunja_forgejo_admin_username` and `vikunja_forgejo_admin_password`. This role never opens one.
 2. The role keeps one OAuth2 application in Forgejo, owned by that administrator and named
-   `vikunja_forgejo_oauth_app_name`, with the redirect address `<vikunja_url>auth/openid/forgejo`. Forgejo shows a
+   `vikunja_forgejo_oauth_app_name`, with a return address `<address>auth/openid/forgejo` for every address the boards
+   are opened by (`vikunja_public_url` and `vikunja_other_urls`). Forgejo shows a
    client secret only when an application is created, so when the host's record (`forgejo-client.json`, root, 0600)
    is missing or no longer matches, the application is deleted and created again.
 3. The provider goes into Vikunja's own `config.yml` (owner uid 1000, 0400), mounted read-only at
@@ -356,7 +385,7 @@ rewritten, so re-running the role does not sign anyone out. It is not in the Com
 ## Lifecycle
 
 - `present` configures and starts the stack.
-- `absent` removes the Compose stack, preserving boards, files and the secret.
+- `absent` removes the Compose stack and the socket for a proxy, preserving boards, files and the secret.
 - `teardown` also removes the Compose file. Image and data removal require explicit flags.
 
 The data removal flag removes the entire role deployment directory, including every board. Keep this directory
@@ -382,6 +411,11 @@ dedicated to this role.
 | `vikunja_files_dir` | path | Uploaded attachments and avatars. | `/opt/vikunja/files` |
 | `vikunja_db_dir` | path | SQLite database directory (boards, tasks, users and API tokens). | `/opt/vikunja/db` |
 | `vikunja_public_url` | str | Address people and tools use. Empty uses http://<bind address>:<external port>/. | `""` |
+| `vikunja_other_urls` | list | Further addresses the boards are opened by, each with a slash at the end. Forgejo gets a return address for each. | `[]` |
+| `vikunja_transport_state` | str | `present` keeps a socket for a proxy on this host. Choices: `present`, `absent`. | `absent` |
+| `vikunja_transport_backend_dir` | str | Directory of that socket (`http.sock`), one level under `/run`. | `/run/cookscodeinc-vikunja` |
+| `vikunja_transport_group` | str | System group that may open it, besides root. | `cookscodeinc-vikunja-proxy` |
+| `vikunja_transport_unit` | str | Name of the systemd units. | `cookscodeinc-vikunja-http` |
 | `vikunja_timezone` | str | Timezone for due dates and reminders. | `UTC` |
 | `vikunja_enable_registration` | bool | Let anyone who can reach the page sign up with a local password. Off; accounts come from Forgejo sign-in. | `false` |
 | `vikunja_local_login_enabled` | bool | Allow local username and password sign-in (accounts made by an administrator, for example agents). | `true` |

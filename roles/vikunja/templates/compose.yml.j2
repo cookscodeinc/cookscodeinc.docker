@@ -22,6 +22,13 @@
 {%- set host_ip = '[' ~ vikunja_bind_ip ~ ']' if ':' in vikunja_bind_ip else vikunja_bind_ip -%}
 {%- set public_url = vikunja_url | trim -%}
 {%- set host_network = vikunja_host_network | bool -%}
+{#- A page opened by another address calls the public one. Vikunja allows that for its own address and, unless told
+    otherwise, for the loopback ones. Vikunja reads this list with spaces between its entries, not commas. -#}
+{%- set loopback_origins = ["http://127.0.0.1:*", "http://localhost:*"] -%}
+{%- set other_origins = namespace(list=[]) -%}
+{%- for url in vikunja_other_urls if not url.startswith(("http://127.0.0.1:", "http://localhost:")) -%}
+{%- set other_origins.list = other_origins.list + [url.rstrip("/")] -%}
+{%- endfor -%}
 {%- set forgejo_login = vikunja_forgejo_login_enabled | bool -%}
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -60,6 +67,9 @@ services:
       VIKUNJA_SERVICE_PUBLICURL: {{ public_url | replace("$", "$$") | to_json }}
       VIKUNJA_SERVICE_INTERFACE: {{ ((host_ip ~ ":" ~ vikunja_external_port) if host_network
                                     else (":" ~ vikunja_internal_port)) | to_json }}
+{% if other_origins.list | length > 0 %}
+      VIKUNJA_CORS_ORIGINS: {{ (loopback_origins + other_origins.list) | join(" ") | replace("$", "$$") | to_json }}
+{% endif %}
       VIKUNJA_AUTH_LOCAL_ENABLED: {{ (vikunja_local_login_enabled | bool | lower) | string | to_json }}
       VIKUNJA_SERVICE_TIMEZONE: {{ vikunja_timezone | string | replace("$", "$$") | to_json }}
       VIKUNJA_SERVICE_ENABLEREGISTRATION: {{ (vikunja_enable_registration | bool | lower) | string | to_json }}
