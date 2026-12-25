@@ -1,33 +1,46 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Forgejo marks its cookies Secure when its address is https. These programs call it on the loopback address without
-# encryption, and they keep such a cookie only since they know LocalCookies. Older ones sign in without an error and
-# then get nothing, so the published sites and apps would stand still without a word.
-- name: "Find the installed publishers that sign in to Forgejo's pages"
+# Forgejo marks its cookies Secure when its address is https. Four programs of this collection sign in to its web pages
+# on the loopback address without encryption, and they keep such a cookie only since they know LocalCookies. Older ones
+# sign in without an error and then get nothing, so sites, apps and previews would stand still without a word.
+#   pages_publish.py    installed by this role for the published sites and for the Flatpak mirror
+#   stage_host.py       installed by application_preview in a folder of the site's choice; its service names the folder
+#   extra_artifact.py   never installed: live_site sends it from this collection in each run
+- name: "Read where the staging program of the application previews is"
+  ansible.builtin.slurp:
+    src: "{{ __forgejo_stage_service }}"
+  register: __forgejo_stage
+  failed_when: false
+  become: true
+
+- name: "Find the installed programs that sign in to Forgejo's pages"
   ansible.builtin.find:
-    paths: "{{ __forgejo_publisher_folders }}"
-    patterns: "pages_publish.py"
-  register: __forgejo_publishers
+    paths: "{{ __forgejo_program_folders }}"
+    patterns: "{{ __forgejo_program_names }}"
+  register: __forgejo_programs
   become: true
 
 - name: "Find those that keep a Secure cookie on the loopback address"
   ansible.builtin.find:
-    paths: "{{ __forgejo_publisher_folders }}"
-    patterns: "pages_publish.py"
+    paths: "{{ __forgejo_program_folders }}"
+    patterns: "{{ __forgejo_program_names }}"
     contains: ".*LocalCookies"
-  register: __forgejo_publishers_ready
+  register: __forgejo_programs_ready
   become: true
 
 - name: "Require them to be ready before Forgejo's cookies are marked Secure"
   ansible.builtin.assert:
-    that: __forgejo_publishers_old | length == 0
+    that: __forgejo_programs_old | length == 0
     fail_msg: >-
-      These programs on this host cannot sign in to a Forgejo with an https address yet:
-      {{ __forgejo_publishers_old | join(', ') }}. Run the entry points of this role that install them first; they put
-      the present programs there. Nothing was changed.
+      These programs cannot sign in to a Forgejo with an https address yet: {{ __forgejo_programs_old | join(', ') }}.
+      Bring them up to date first: the entry points pages and flatpak_repo of this role and the play of the application
+      previews install the present ones; the one of live_site comes with this collection. Nothing was changed.
     quiet: true
   vars:
-    __forgejo_publishers_old: >-
-      {{ __forgejo_publishers.files | map(attribute='path')
-         | difference(__forgejo_publishers_ready.files | map(attribute='path')) }}
+    __forgejo_programs_old: >-
+      {{ __forgejo_programs.files | map(attribute='path')
+         | difference(__forgejo_programs_ready.files | map(attribute='path'))
+         + ([__forgejo_live_site_program | realpath]
+            if __forgejo_live_site_program is file
+            and 'LocalCookies' not in lookup('ansible.builtin.file', __forgejo_live_site_program) else []) }}

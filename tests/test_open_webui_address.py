@@ -7,23 +7,22 @@ The stand-in stores its address at the first start, as Open WebUI does, and answ
 
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from address_helper import Answer, Machine
+from address_helper import Answer, Machine, Run, Scenario, together
 
 NAME = "https://ai.example.com"
 
 
 class OpenWebui(Machine):
     def __init__(self, top: Path) -> None:
-        super().__init__(top, "open_webui", self.answer)
+        super().__init__(top)
         self.base = top / "opt/open-webui"
-        self.base.parent.mkdir()
         self.database = self.base / "data/webui.db"
         self.address: str | None = (
             None  # an older version: what it read from its database at the start
@@ -44,7 +43,7 @@ class OpenWebui(Machine):
         finally:
             connection.close()
 
-    def answer(self, _method: str, path: str, _body: bytes) -> Answer:
+    def answer(self, method: str, path: str, body: bytes) -> Answer:
         if path != "/opensearch.xml":
             return 200, {}, '{"status": true}'
         if self.address is not None:
@@ -63,25 +62,18 @@ class OpenWebui(Machine):
         page = f'<Url template="{address}/?q={{searchTerms}}"/><moz:SearchForm>{address}</moz:SearchForm>'
         return 200, {"Content-Type": "application/xml"}, page
 
-    def run(self, **variables: Any) -> tuple[int, str]:
-        return self.play(
-            open_webui_base_dir=str(self.base),
-            open_webui_external_port=self.port,
-            open_webui_ready_retries=2,
-            open_webui_ready_delay=0,
-            **variables,
-        )
+    def run(self, *words: str, **variables: Any) -> Run:
+        given = {
+            "open_webui_base_dir": str(self.base),
+            "open_webui_external_port": self.port,
+            "open_webui_ready_retries": 2,
+            "open_webui_ready_delay": 0,
+        }
+        return Run(self, words, given | variables)
 
 
-@pytest.fixture
-def webui(tmp_path: Path) -> Iterator[OpenWebui]:
-    machine = OpenWebui(tmp_path)
-    yield machine
-    machine.close()
-
-
-def test_a_new_one_takes_the_address_and_every_setting(webui: OpenWebui) -> None:
-    code, said = webui.run(
+def a_new_one_takes_the_address_and_every_setting(webui: OpenWebui) -> Scenario:
+    code, said = yield webui.run(
         open_webui_url=NAME,
         open_webui_allowed_origins=[NAME, "https://192.0.2.10"],
         open_webui_cookie_secure=True,
@@ -96,28 +88,28 @@ def test_a_new_one_takes_the_address_and_every_setting(webui: OpenWebui) -> None
     )
 
 
-def test_the_defaults_ask_nothing_and_leave_the_applications_own(
+def the_defaults_ask_nothing_and_leave_the_applications_own(
     webui: OpenWebui,
-) -> None:
-    assert webui.run()[0] == 0
+) -> Scenario:
+    assert (yield webui.run())[0] == 0
     environment = webui.environment()
     assert environment["WEBUI_URL"] == "" and not webui.database.exists()
     assert not [name for name in environment if "CORS" in name or "COOKIE" in name]
 
 
-def test_a_stored_address_is_found_out_replaced_when_asked_and_put_back(
+def a_stored_address_is_found_out_replaced_when_asked_and_put_back(
     webui: OpenWebui,
-) -> None:
-    assert webui.run()[0] == 0
+) -> Scenario:
+    assert (yield webui.run())[0] == 0
     webui.answer("GET", "/opensearch.xml", b"")  # it has run before, without an address
     webui.docker()
-    code, said = webui.run(open_webui_url=NAME)
+    code, said = yield webui.run(open_webui_url=NAME)
     assert (
         code != 0 and "wins over open_webui_url" in said and "it uses none" in said
     ), said
     assert webui.sql("SELECT value FROM config WHERE key = 'webui.url'") == [('""',)]
 
-    code, said = webui.run(open_webui_url=NAME, open_webui_replace_saved_url=True)
+    code, said = yield webui.run(open_webui_url=NAME, open_webui_replace_saved_url=True)
     assert code == 0 and f"its address is {NAME}" in said, said
     assert webui.docker() == [
         "present",
@@ -133,9 +125,11 @@ def test_a_stored_address_is_found_out_replaced_when_asked_and_put_back(
     )
     stored = webui.sql("SELECT key, value FROM config ORDER BY key")
     assert stored == [("openai.api_keys", '["word"]'), ("webui.url", f'"{NAME}"')]
-    assert webui.run(open_webui_url=NAME)[0] == 0  # and it stays, without the setting
+    assert (yield webui.run(open_webui_url=NAME))[
+        0
+    ] == 0  # and it stays, without the setting
 
-    code, said = webui.run(
+    code, said = yield webui.run(
         open_webui_replace_saved_url=True
     )  # the way back: no address, as before
     assert code == 0 and webui.sql(
@@ -143,13 +137,13 @@ def test_a_stored_address_is_found_out_replaced_when_asked_and_put_back(
     ) == [('""',)], said
 
 
-def test_an_older_version_is_never_written_to(webui: OpenWebui) -> None:
-    assert webui.run()[0] == 0
+def an_older_version_is_never_written_to(webui: OpenWebui) -> Scenario:
+    assert (yield webui.run())[0] == 0
     webui.answer("GET", "/opensearch.xml", b"")
     webui.sql("ALTER TABLE config RENAME COLUMN value TO data")
     before = webui.database.read_bytes()
     webui.address = "http://localhost:3000"
-    code, said = webui.run(open_webui_url=NAME, open_webui_replace_saved_url=True)
+    code, said = yield webui.run(open_webui_url=NAME, open_webui_replace_saved_url=True)
     assert code != 0 and "set the address in its admin settings" in said, said
     assert (
         webui.database.read_bytes() == before
@@ -158,15 +152,9 @@ def test_an_older_version_is_never_written_to(webui: OpenWebui) -> None:
     assert webui.docker()[-1] == "compose start open-webui"
 
 
-def test_a_dry_run_ends_well(webui: OpenWebui) -> None:
-    assert webui.run()[0] == 0
-    code, said = webui.play(
-        "main",
-        "--check",
-        open_webui_base_dir=str(webui.base),
-        open_webui_external_port=webui.port,
-        open_webui_url=NAME,
-    )
+def a_dry_run_ends_well(webui: OpenWebui) -> Scenario:
+    assert (yield webui.run())[0] == 0
+    code, said = yield webui.run("--check", open_webui_url=NAME)
     assert code == 0 and webui.environment()["WEBUI_URL"] == "", said
 
 
@@ -184,12 +172,36 @@ WRONG: list[dict[str, Any]] = [
 ]
 
 
-def test_what_cannot_be_right_stops_before_anything_is_written(
-    webui: OpenWebui,
-) -> None:
-    settings = {
-        "open_webui_base_dir": str(webui.base),
-        "open_webui_external_port": webui.port,
-    }
-    assert webui.accepted("main", WRONG, **settings) == []
+def what_cannot_be_right_stops_before_anything_is_written(webui: OpenWebui) -> Scenario:
+    ends = yield [webui.run(**case) for case in WRONG]
+    assert [
+        case for case, (code, _) in zip(WRONG, ends, strict=True) if code == 0
+    ] == []
     assert webui.docker() == [] and not webui.base.exists()
+
+
+SCENARIOS: list[Callable[[OpenWebui], Scenario]] = [
+    a_new_one_takes_the_address_and_every_setting,
+    the_defaults_ask_nothing_and_leave_the_applications_own,
+    a_stored_address_is_found_out_replaced_when_asked_and_put_back,
+    an_older_version_is_never_written_to,
+    a_dry_run_ends_well,
+    what_cannot_be_right_stops_before_anything_is_written,
+]
+
+
+@pytest.fixture(scope="module")
+def ended(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Exception | None]:
+    top = tmp_path_factory.mktemp("machines")
+    return together(
+        top,
+        "open_webui",
+        "main",
+        [(scenario, OpenWebui(top / scenario.__name__)) for scenario in SCENARIOS],
+    )
+
+
+@pytest.mark.parametrize("scenario", [scenario.__name__ for scenario in SCENARIOS])
+def test_the_role(ended: dict[str, Exception | None], scenario: str) -> None:
+    if problem := ended[scenario]:
+        raise problem

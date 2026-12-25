@@ -26,9 +26,10 @@ What changes with the name:
 
 - **Cookies** are marked `Secure` (`forgejo_cookie_secure`). A program that signs in to the web pages at the local address
   has to send such a cookie over the loopback address. This collection's own programs do since they have the class
-  `LocalCookies`. The run stops before any change while an older publisher of the previews or the Flatpak mirror is
-  installed: run `pages` and `flatpak_repo` first. The role cannot see programs on other machines, such as the staging
-  program of an application preview; bring those up to date first as well.
+  `LocalCookies`. The run stops before any change while an older one is on this host and names it: the publishers of the
+  sites and of the Flatpak mirror (run `pages` and `flatpak_repo` first) and the staging program of the application
+  previews (run their play first). The program of `live_site` comes with the collection. Programs of the site's own are
+  not looked at.
 - **Programs that sign people in with Forgejo** know them by this address. The `vikunja` role moves its accounts
   (`vikunja_forgejo_issuer`); do the same for others, or people get a second account there. Run Forgejo first.
 - **The container registry** sends every client to this address for its sign-in, also a client that asked at the local
@@ -45,6 +46,9 @@ What changes with the name:
 With `forgejo_send_browsers_on: true` a browser that opens a page at the local address goes on to the same page at the
 name, also when it is not signed in there. It goes only when the name answers with a certificate it trusts, so the local
 address stays usable while the proxy is down. Programs, guest networks and other addresses notice nothing.
+
+Off, the local address shows Forgejo itself. That the proxy answers at the local address in Forgejo's place cannot be
+chosen: the programs on the host need Forgejo there.
 
 It is an addition to Forgejo's page templates (`custom/header.tmpl`, mounted from
 `<forgejo_base_dir>/send-browsers-on.tmpl`), and Forgejo says that such additions can break with a new version. A refused

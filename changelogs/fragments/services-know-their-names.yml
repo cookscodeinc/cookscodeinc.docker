@@ -20,8 +20,9 @@ minor_changes:
     the one stored in its database, after a copy (``open_webui_replace_saved_url``). New settings
     ``open_webui_allowed_origins``, ``open_webui_cookie_secure`` and ``open_webui_database_copies_keep``.
   - >-
-    forgejo - an https address is refused, before anything changes, while an older publisher of the previews or the
-    Flatpak mirror is installed that cannot keep a ``Secure`` cookie on the loopback address (``LocalCookies``).
+    forgejo - an https address is refused, before anything changes, while an older program of this collection is on the
+    host that signs in to Forgejo's pages and cannot keep a ``Secure`` cookie on the loopback address
+    (``LocalCookies``) - the publishers, the staging program of the application previews and that of ``live_site``.
   - >-
     forgejo - a run that changes Forgejo's version says so before it does, also in a dry run.
 bugfixes:

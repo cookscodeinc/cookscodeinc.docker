@@ -9,14 +9,15 @@ the container does, and answers as Forgejo 15.0.12 and 17.0.4 did when they were
 import json
 import shutil
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
+import jinja2
 import pytest
 import yaml
 
-from address_helper import ROOT, Answer, Machine
+from address_helper import ROOT, Answer, Machine, Run, Scenario, together
 
 ROLE = ROOT / "roles/forgejo"
 NAME = "https://forgejo.example.com/"
@@ -26,10 +27,18 @@ HEADER = "/var/lib/gitea/custom/templates/custom/header.tmpl"
 class Forgejo(Machine):
     refuses_additions = False
 
+    replaced: ClassVar[dict[str, Any]] = {
+        "__forgejo_stage_service": "{{ machine }}/stage.service",
+        "__forgejo_publisher_folders": [
+            "{{ machine }}/previews",
+            "{{ machine }}/mirror",
+        ],
+        "__forgejo_live_site_program": "{{ machine }}/extra_artifact.py",
+    }
+
     def __init__(self, top: Path) -> None:
-        super().__init__(top, "forgejo", self.answer)
+        super().__init__(top)
         self.base = top / "opt/forgejo"
-        self.base.parent.mkdir()
         self.local = f"http://127.0.0.1:{self.port}/"
 
     def compose(self) -> tuple[dict[str, str], list[str]]:
@@ -42,7 +51,7 @@ class Forgejo(Machine):
                 volumes += web.get("volumes", [])
         return environment, volumes
 
-    def answer(self, _method: str, path: str, _body: bytes) -> Answer:
+    def answer(self, method: str, path: str, body: bytes) -> Answer:
         environment, volumes = self.compose()
         if path == "/.well-known/openid-configuration":
             return (
@@ -72,25 +81,16 @@ class Forgejo(Machine):
             return 200, headers, page
         return 200, {}, "{}"
 
-    def run(self, *words: str, **variables: Any) -> tuple[int, str]:
-        return self.play(
-            "server",
-            *words,
-            forgejo_base_dir=str(self.base),
-            forgejo_http_port=self.port,
-            **variables,
-        )
+    def run(self, *words: str, **variables: Any) -> Run:
+        given = {
+            "forgejo_base_dir": str(self.base),
+            "forgejo_http_port": self.port,
+        }
+        return Run(self, words, given | variables)
 
 
-@pytest.fixture
-def forgejo(tmp_path: Path) -> Iterator[Forgejo]:
-    machine = Forgejo(tmp_path)
-    yield machine
-    machine.close()
-
-
-def test_there_by_name_again_and_back(forgejo: Forgejo) -> None:
-    code, said = forgejo.run()
+def there_by_name_again_and_back(forgejo: Forgejo) -> Scenario:
+    code, said = yield forgejo.run()
     assert code == 0 and f"its address is {forgejo.local}" in said, said
     before, mounts = forgejo.compose()
     assert before["FORGEJO__server__ROOT_URL"] == forgejo.local
@@ -104,7 +104,7 @@ def test_there_by_name_again_and_back(forgejo: Forgejo) -> None:
         "data:/var/lib/gitea"
     ]
 
-    code, said = forgejo.run(
+    code, said = yield forgejo.run(
         forgejo_external_url=NAME, forgejo_noreply_address="noreply.127.0.0.1"
     )
     assert code == 0 and f"its address is {NAME}" in said, said
@@ -117,33 +117,31 @@ def test_there_by_name_again_and_back(forgejo: Forgejo) -> None:
     }
     written = (forgejo.base / "compose.yml").read_bytes()
     assert (
-        forgejo.run(
+        yield forgejo.run(
             forgejo_external_url=NAME, forgejo_noreply_address="noreply.127.0.0.1"
-        )[0]
-        == 0
-    )
+        )
+    )[0] == 0
     assert (forgejo.base / "compose.yml").read_bytes() == written
 
     # The way back is the same run with the one old value.
     assert (
-        forgejo.run(
+        yield forgejo.run(
             forgejo_external_url=forgejo.local,
             forgejo_noreply_address="noreply.127.0.0.1",
-        )[0]
-        == 0
-    )
+        )
+    )[0] == 0
     assert forgejo.compose()[0] == before
 
 
-def test_a_hand_made_compose_file_cannot_hide_the_old_address(forgejo: Forgejo) -> None:
+def a_hand_made_compose_file_cannot_hide_the_old_address(forgejo: Forgejo) -> Scenario:
     override = forgejo.base / "compose.override.yml"
-    code, said = forgejo.run()
+    code, said = yield forgejo.run()
     assert code == 0, said
     # One that only moves Forgejo to a socket, beside the role's own setting for it, does no harm.
     override.write_text(
         'services: {web: {environment: {FORGEJO__server__PROTOCOL: "http+unix"}}}\n'
     )
-    code, said = forgejo.run(forgejo_external_url=NAME)
+    code, said = yield forgejo.run(forgejo_external_url=NAME)
     assert code == 0, said
     override.write_text(
         json.dumps(
@@ -154,15 +152,17 @@ def test_a_hand_made_compose_file_cannot_hide_the_old_address(forgejo: Forgejo) 
             }
         )
     )
-    code, said = forgejo.run(forgejo_external_url=NAME)
+    code, said = yield forgejo.run(forgejo_external_url=NAME)
     assert code != 0 and "Forgejo runs, but not as wanted" in said
     assert (
         f"should be {NAME}" in said and "compose.override.yml exists and wins" in said
     )
 
 
-def test_the_cookie_is_a_setting_and_is_checked(forgejo: Forgejo) -> None:
-    code, said = forgejo.run(forgejo_external_url=NAME, forgejo_cookie_secure=False)
+def the_cookie_is_a_setting_and_is_checked(forgejo: Forgejo) -> Scenario:
+    code, said = yield forgejo.run(
+        forgejo_external_url=NAME, forgejo_cookie_secure=False
+    )
     assert (
         code == 0 and forgejo.compose()[0]["FORGEJO__session__COOKIE_SECURE"] == "false"
     ), said
@@ -172,7 +172,7 @@ def test_the_cookie_is_a_setting_and_is_checked(forgejo: Forgejo) -> None:
         }
     }
     (forgejo.base / "compose.override.yml").write_text(json.dumps(override))
-    code, said = forgejo.run(forgejo_external_url=NAME)
+    code, said = yield forgejo.run(forgejo_external_url=NAME)
     assert code != 0 and "Its cookies are not marked Secure and should be" in said
 
 
@@ -197,27 +197,28 @@ WRONG: list[dict[str, Any]] = [
 ]
 
 
-def test_an_address_that_cannot_be_right_stops_before_anything_is_written(
+def an_address_that_cannot_be_right_stops_before_anything_is_written(
     forgejo: Forgejo,
-) -> None:
-    settings = {
-        "forgejo_base_dir": str(forgejo.base),
-        "forgejo_http_port": forgejo.port,
-    }
-    assert forgejo.accepted("server", WRONG, **settings) == []
+) -> Scenario:
+    ends = yield [forgejo.run(**case) for case in WRONG]
+    assert [
+        case for case, (code, _) in zip(WRONG, ends, strict=True) if code == 0
+    ] == []
     assert forgejo.docker() == [] and not forgejo.base.exists()
 
 
-def test_browsers_are_sent_on_only_when_asked(forgejo: Forgejo) -> None:
+def browsers_are_sent_on_only_when_asked(forgejo: Forgejo) -> Scenario:
     file = forgejo.base / "send-browsers-on.tmpl"
-    assert forgejo.run(forgejo_external_url=NAME)[0] == 0 and not file.exists()
-    code, said = forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)
+    assert (yield forgejo.run(forgejo_external_url=NAME))[0] == 0 and not file.exists()
+    code, said = yield forgejo.run(
+        forgejo_external_url=NAME, forgejo_send_browsers_on=True
+    )
     assert code == 0 and f"{file}:{HEADER}:ro" in forgejo.compose()[1], said
     # On the way back both addresses are the same: nothing to send on, and nothing is left.
     place = forgejo.top / "volume/custom/templates/custom/header.tmpl"
     place.parent.mkdir(parents=True)
     place.touch()  # what Docker makes to mount the addition on
-    code, said = forgejo.run(forgejo_send_browsers_on=True)
+    code, said = yield forgejo.run(forgejo_send_browsers_on=True)
     assert (
         code == 0
         and forgejo.compose()[1] == ["data:/var/lib/gitea"]
@@ -226,53 +227,94 @@ def test_browsers_are_sent_on_only_when_asked(forgejo: Forgejo) -> None:
     assert list((forgejo.top / "volume/custom").iterdir()) == []
 
 
-def test_an_addition_that_forgejo_refuses_is_taken_away_again(forgejo: Forgejo) -> None:
+def an_addition_that_forgejo_refuses_is_taken_away_again(forgejo: Forgejo) -> Scenario:
     forgejo.refuses_additions = True
-    code, said = forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)
+    code, said = yield forgejo.run(
+        forgejo_external_url=NAME, forgejo_send_browsers_on=True
+    )
     assert code != 0 and "only the sending-on is missing" in said
     assert forgejo.docker() == ["present", "compose restart web"]
     assert forgejo.answer("GET", "/user/login", b"")[2].endswith("</html>\n")
 
 
-def test_an_old_publisher_stops_an_https_address_before_anything_changes(
+def an_old_program_stops_an_https_address_before_anything_changes(
     forgejo: Forgejo,
-) -> None:
-    folders = [forgejo.top / name for name in ("previews", "mirror")]
-    given = {"__forgejo_publisher_folders": [str(folder) for folder in folders]}
-    for folder, program in zip(
-        folders,
-        ("jar = CookieJar()\n", "jar = CookieJar(LocalCookies(base))\n"),
-        strict=True,
-    ):
-        folder.mkdir()
-        (folder / "pages_publish.py").write_text("import http\n" + program)
-    assert forgejo.run(**given)[0] == 0  # the local address needs nothing of them
+) -> Scenario:
+    """The four places from which a program of this collection signs in to Forgejo's pages on this host."""
+    programs = [
+        forgejo.top / name
+        for name in (
+            "previews/pages_publish.py",
+            "mirror/pages_publish.py",
+            "staging/stage_host.py",
+            "extra_artifact.py",
+        )
+    ]
+    for program in programs:
+        program.parent.mkdir(exist_ok=True)
+        program.write_text("import http\njar = CookieJar(LocalCookies(base))\n")
+    template = (
+        ROOT
+        / "roles/application_preview/templates/app_preview/cookscodeinc-app-preview-stage.service.j2"
+    )
+    service = template.read_text().replace(
+        "{{ app_preview_opt }}", str(programs[2].parent)
+    )
+    (forgejo.top / "stage.service").write_text(service)
+    code, said = yield forgejo.run()
+    assert code == 0, said
     before = (forgejo.base / "compose.yml").read_bytes()
     forgejo.docker()
-    code, said = forgejo.run(forgejo_external_url=NAME, **given)
-    assert (
-        code != 0
-        and f"yet: {folders[0]}/pages_publish.py. Run the entry points" in said
-    ), said
+
+    for program in programs[1:]:
+        program.write_text("import http\njar = CookieJar()\n")
+    code, said = yield forgejo.run(forgejo_external_url=NAME)
+    named = said.partition("https address yet: ")[2].partition(
+        ". Bring them up to date"
+    )[0]
+    assert code != 0 and named.split(", ") == [
+        str(program) for program in programs[1:]
+    ], said
     assert (
         forgejo.docker() == [] and (forgejo.base / "compose.yml").read_bytes() == before
     )
-    (folders[0] / "pages_publish.py").write_text(
-        "jar = CookieJar(LocalCookies(base))\n"
-    )
-    code, said = forgejo.run(forgejo_external_url=NAME, **given)
+    # The local address needs nothing of them.
+    code, said = yield forgejo.run()
+    assert code == 0, said
+
+    for program in programs[1:]:
+        program.write_text("jar = CookieJar(LocalCookies(base))\n")
+    code, said = yield forgejo.run(forgejo_external_url=NAME)
     assert code == 0, said
 
 
-def test_an_addition_of_the_sites_own_is_never_hidden(forgejo: Forgejo) -> None:
-    assert forgejo.run()[0] == 0 and forgejo.docker() == ["present"]
+def test_the_list_of_programs_that_sign_in_is_whole() -> None:
+    """A new program that signs in to Forgejo's pages has to be added to tasks/state/publishers_ready.yml."""
+    found = {
+        path.name
+        for path in (ROOT / "roles").glob("*/files/**/*.py")
+        if "/user/login" in path.read_text("utf-8")
+    }
+    checked = (ROLE / "tasks/state/publishers_ready.yml").read_text("utf-8")
+    assert (
+        found
+        and [name for name in sorted(found) if f"#   {name} " not in checked] == []
+    )
+
+
+def an_addition_of_the_sites_own_is_never_hidden(forgejo: Forgejo) -> Scenario:
+    assert (yield forgejo.run())[0] == 0 and forgejo.docker() == ["present"]
     own = forgejo.top / "volume/custom/templates/custom/header.tmpl"
     own.parent.mkdir(parents=True)
     own.write_text("<link href=own.css>")
-    code, said = forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)
+    code, said = yield forgejo.run(
+        forgejo_external_url=NAME, forgejo_send_browsers_on=True
+    )
     assert code != 0 and "would hide it" in said and forgejo.docker() == []
     own.write_text("")  # what Docker leaves there
-    assert forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)[0] == 0
+    assert (
+        yield forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)
+    )[0] == 0
 
 
 NODE = """
@@ -305,9 +347,16 @@ PLACES: list[tuple[str, str, bool, str | None]] = [
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's script")
-def test_where_a_browser_goes(forgejo: Forgejo) -> None:
-    assert forgejo.run(forgejo_external_url=NAME, forgejo_send_browsers_on=True)[0] == 0
-    text = (forgejo.base / "send-browsers-on.tmpl").read_text()
+def test_where_a_browser_goes() -> None:
+    local = "http://127.0.0.1:3300/"
+    ansible = jinja2.Environment(
+        keep_trailing_newline=True, trim_blocks=True
+    )  # as Ansible renders it
+    ansible.filters["to_json"] = json.dumps
+    template = ansible.from_string(
+        (ROLE / "templates/send-browsers-on.tmpl.j2").read_text("utf-8")
+    )
+    text = template.render(forgejo_external_url=NAME, forgejo_local_url=local)
     expression = '{{$.Context.GetSiteCookie "redirect_to"}}'
     assert text.count("{{") == 1 and expression in text
     for page, asked, answers, goes in PLACES:
@@ -316,7 +365,7 @@ def test_where_a_browser_goes(forgejo: Forgejo) -> None:
             .split(">", 1)[1]
             .removesuffix("</script>\n")
         )
-        address = forgejo.local.rstrip("/") + page if page.startswith("/") else page
+        address = local.rstrip("/") + page if page.startswith("/") else page
         given = json.dumps([script, address, answers])
         done = subprocess.run(
             ["node", "-e", NODE],
@@ -344,10 +393,12 @@ def test_programs_on_the_host_never_get_the_address_for_people() -> None:
     assert found == allowed
 
 
-def test_a_dry_run_asks_nothing(forgejo: Forgejo) -> None:
-    assert forgejo.run()[0] == 0
+def a_dry_run_asks_nothing(forgejo: Forgejo) -> Scenario:
+    assert (yield forgejo.run())[0] == 0
     newer = "codeberg.org/forgejo/forgejo:17.0.4-rootless"
-    code, said = forgejo.run("--check", forgejo_external_url=NAME, forgejo_image=newer)
+    code, said = yield forgejo.run(
+        "--check", forgejo_external_url=NAME, forgejo_image=newer
+    )
     assert (
         code == 0 and forgejo.compose()[0]["FORGEJO__server__ROOT_URL"] == forgejo.local
     ), said
@@ -355,3 +406,33 @@ def test_a_dry_run_asks_nothing(forgejo: Forgejo) -> None:
         "THIS RUN CHANGES FORGEJO'S VERSION: 15.0.12 is deployed and forgejo_image names 17.0.4"
         in said
     )
+
+
+SCENARIOS: list[Callable[[Forgejo], Scenario]] = [
+    there_by_name_again_and_back,
+    a_hand_made_compose_file_cannot_hide_the_old_address,
+    the_cookie_is_a_setting_and_is_checked,
+    an_address_that_cannot_be_right_stops_before_anything_is_written,
+    browsers_are_sent_on_only_when_asked,
+    an_addition_that_forgejo_refuses_is_taken_away_again,
+    an_old_program_stops_an_https_address_before_anything_changes,
+    an_addition_of_the_sites_own_is_never_hidden,
+    a_dry_run_asks_nothing,
+]
+
+
+@pytest.fixture(scope="module")
+def ended(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Exception | None]:
+    top = tmp_path_factory.mktemp("machines")
+    return together(
+        top,
+        "forgejo",
+        "server",
+        [(scenario, Forgejo(top / scenario.__name__)) for scenario in SCENARIOS],
+    )
+
+
+@pytest.mark.parametrize("scenario", [scenario.__name__ for scenario in SCENARIOS])
+def test_the_role(ended: dict[str, Exception | None], scenario: str) -> None:
+    if problem := ended[scenario]:
+        raise problem

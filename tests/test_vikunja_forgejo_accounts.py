@@ -10,14 +10,14 @@ import json
 import os
 import runpy
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 import yaml
 
-from address_helper import ROOT, Answer, Machine
+from address_helper import ROOT, Answer, Machine, Run, Scenario, together
 
 ROLE = ROOT / "roles/vikunja"
 PROGRAM = runpy.run_path(str(ROLE / "files/forgejo_accounts.py"))
@@ -214,10 +214,11 @@ def test_what_is_not_right_changes_nothing(
 class Boards(Machine):
     """Forgejo and Vikunja behind one port. Vikunja names a provider only when Forgejo has the address it was given."""
 
+    replaced: ClassVar[dict[str, Any]] = {"vikunja_runtime_uid": os.getuid()}
+
     def __init__(self, top: Path) -> None:
-        super().__init__(top, "vikunja", self.answer)
+        super().__init__(top)
         self.base = top / "opt/vikunja"
-        self.base.parent.mkdir()
         self.database = make(self.base / "db/vikunja.db")
         self.local = f"http://127.0.0.1:{self.port}/"
         self.forgejo_is = OLD
@@ -261,40 +262,31 @@ class Boards(Machine):
             ),
         )
 
-    def run(self, issuer: str, *words: str, **variables: Any) -> tuple[int, str]:
-        return self.play(
-            "main",
-            *words,
-            vikunja_base_dir=str(self.base),
-            vikunja_runtime_uid=os.getuid(),
-            vikunja_external_port=self.port,
-            vikunja_ready_retries=2,
-            vikunja_ready_delay=0,
-            vikunja_forgejo_login_enabled=True,
-            vikunja_host_network=True,
-            vikunja_forgejo_url=self.local,
-            vikunja_forgejo_issuer=issuer,
-            vikunja_forgejo_admin_username="admin",
-            vikunja_forgejo_admin_password="one-run",
-            **{"vikunja_forgejo_ignored_issuers": [OTHER], **variables},
-        )
+    def run(self, issuer: str, *words: str, **variables: Any) -> Run:
+        given = {
+            "vikunja_base_dir": str(self.base),
+            "vikunja_external_port": self.port,
+            "vikunja_ready_retries": 2,
+            "vikunja_ready_delay": 0,
+            "vikunja_forgejo_login_enabled": True,
+            "vikunja_host_network": True,
+            "vikunja_forgejo_url": self.local,
+            "vikunja_forgejo_issuer": issuer,
+            "vikunja_forgejo_admin_username": "admin",
+            "vikunja_forgejo_admin_password": "one-run",
+            "vikunja_forgejo_ignored_issuers": [OTHER],
+        }
+        return Run(self, words, given | variables)
 
 
-@pytest.fixture
-def boards(tmp_path: Path) -> Iterator[Boards]:
-    machine = Boards(tmp_path)
-    yield machine
-    machine.close()
-
-
-def test_the_role_moves_the_accounts_once_and_back_again(boards: Boards) -> None:
-    code, said = boards.run(OLD)
+def the_role_moves_the_accounts_once_and_back_again(boards: Boards) -> Scenario:
+    code, said = yield boards.run(OLD)
     assert code == 0, said
     assert boards.docker() == ["present"]
     before = everything(boards.database)
 
     boards.forgejo_is = NEW
-    code, said = boards.run(NEW)
+    code, said = yield boards.run(NEW)
     assert code == 0 and f"{OLD} -> {NEW} (3 entries)" in said, said
     assert boards.docker() == ["compose stop vikunja", "present"]
     assert (account(boards.database, NEW, "1"), account(boards.database, NEW, "9")) == (
@@ -306,7 +298,7 @@ def test_the_role_moves_the_accounts_once_and_back_again(boards: Boards) -> None
     assert f"The database from before is {copies[0]}." in said, said
 
     after = everything(boards.database)
-    code, said = boards.run(NEW)
+    code, said = yield boards.run(NEW)
     assert code == 0 and boards.docker() == ["present"], said
     assert (
         everything(boards.database) == after
@@ -314,36 +306,32 @@ def test_the_role_moves_the_accounts_once_and_back_again(boards: Boards) -> None
     )
 
     boards.forgejo_is = OLD
-    assert boards.run(OLD)[0] == 0
+    assert (yield boards.run(OLD))[0] == 0
     assert everything(boards.database) == before
 
 
-@pytest.mark.parametrize(
-    ("forgejo", "wanted"), [(OLD, NEW), (NEW, OLD)], ids=["there", "back"]
-)
-def test_a_run_before_forgejos_own_changes_nothing(
-    boards: Boards, forgejo: str, wanted: str
-) -> None:
-    boards.forgejo_is = forgejo
+def a_run_before_forgejos_own_changes_nothing(boards: Boards) -> Scenario:
     before = everything(boards.database)
-    code, said = boards.run(wanted)
-    assert (
-        code != 0
-        and f"Forgejo says that its address is {forgejo}" in said
-        and "Nothing was changed" in said
-    )
-    assert (
-        everything(boards.database) == before
-        and boards.docker() == []
-        and boards.applications == []
-    )
-    assert not (boards.base / "compose.yml").exists()
+    for forgejo, wanted in ((OLD, NEW), (NEW, OLD)):
+        boards.forgejo_is = forgejo
+        code, said = yield boards.run(wanted)
+        assert (
+            code != 0
+            and f"Forgejo says that its address is {forgejo}" in said
+            and "Nothing was changed" in said
+        )
+        assert (
+            everything(boards.database) == before
+            and boards.docker() == []
+            and boards.applications == []
+        )
+        assert not (boards.base / "compose.yml").exists()
 
 
-def test_two_accounts_of_one_person_leave_vikunja_running_as_it_was(
+def two_accounts_of_one_person_leave_vikunja_running_as_it_was(
     boards: Boards,
-) -> None:
-    assert boards.run(OLD)[0] == 0
+) -> Scenario:
+    assert (yield boards.run(OLD))[0] == 0
     config = (boards.base / "config.yml").read_bytes()
     connection = sqlite3.connect(boards.database)
     connection.execute("INSERT INTO users VALUES (5, 'second', ?, '1')", (NEW,))
@@ -351,19 +339,19 @@ def test_two_accounts_of_one_person_leave_vikunja_running_as_it_was(
     connection.close()
     boards.docker()
     boards.forgejo_is = NEW
-    code, said = boards.run(NEW)
+    code, said = yield boards.run(NEW)
     assert (
         code != 0 and "has two accounts here" in said and "import sqlite3" not in said
     )
     assert boards.docker() == [] and (boards.base / "config.yml").read_bytes() == config
 
 
-def test_a_move_that_fails_starts_vikunja_again(boards: Boards) -> None:
-    assert boards.run(OLD)[0] == 0
+def a_move_that_fails_starts_vikunja_again(boards: Boards) -> Scenario:
+    assert (yield boards.run(OLD))[0] == 0
     boards.docker()
     (boards.base / "database-copies").write_text("in the way")
     boards.forgejo_is = NEW
-    code, said = boards.run(NEW)
+    code, said = yield boards.run(NEW)
     assert (
         code != 0 and "It was started again, and the accounts are as they were" in said
     ), said
@@ -371,13 +359,13 @@ def test_a_move_that_fails_starts_vikunja_again(boards: Boards) -> None:
     assert account(boards.database, OLD, "1") == 1
 
 
-def test_accounts_of_an_unknown_address_stop_it_before_any_change(
+def accounts_of_an_unknown_address_stop_it_before_any_change(
     boards: Boards,
-) -> None:
+) -> Scenario:
     """No config file of an earlier run (a restore, or a sign-in that was off): the role cannot know what OLD was."""
     boards.forgejo_is = NEW
     before = everything(boards.database)
-    code, said = boards.run(NEW)
+    code, said = yield boards.run(NEW)
     assert (
         code != 0
         and f"people who signed in at {OLD}. That is not" in said
@@ -392,38 +380,38 @@ def test_accounts_of_an_unknown_address_stop_it_before_any_change(
         not (boards.base / "compose.yml").exists()
         and not (boards.base / "config.yml").exists()
     )
-    code, said = boards.run(NEW, vikunja_forgejo_ignored_issuers=[OTHER, OLD])
+    code, said = yield boards.run(NEW, vikunja_forgejo_ignored_issuers=[OTHER, OLD])
     assert code == 0 and everything(boards.database) == before, said
-    code, said = boards.run(
+    code, said = yield boards.run(
         NEW, vikunja_forgejo_former_issuers=[OLD], vikunja_forgejo_ignored_issuers=[]
     )
     assert code != 0 and f"signed in at {OTHER}." in said, said
-    code, said = boards.run(NEW, vikunja_forgejo_former_issuers=[OLD])
+    code, said = yield boards.run(NEW, vikunja_forgejo_former_issuers=[OLD])
     assert code == 0 and account(boards.database, NEW, "1") == 1, said
 
 
-def test_vikunja_is_started_again_when_something_fails_after_the_move(
+def vikunja_is_started_again_when_something_fails_after_the_move(
     boards: Boards,
-) -> None:
-    assert boards.run(OLD)[0] == 0
+) -> Scenario:
+    assert (yield boards.run(OLD))[0] == 0
     boards.docker()
     (boards.top / "broken").touch()  # the container cannot be made anew
     boards.forgejo_is = NEW
-    code, said = boards.run(NEW, vikunja_forgejo_former_issuers=[OLD])
+    code, said = yield boards.run(NEW, vikunja_forgejo_former_issuers=[OLD])
     assert code != 0 and "are moved to the new address; run this again" in said, said
     assert boards.docker() == ["compose stop vikunja", "compose start vikunja"]
     (boards.top / "broken").unlink()
-    assert boards.run(NEW)[0] == 0 and account(boards.database, NEW, "1") == 1
+    assert (yield boards.run(NEW))[0] == 0 and account(boards.database, NEW, "1") == 1
 
 
-def test_a_dry_run_says_what_it_would_move_and_changes_nothing(boards: Boards) -> None:
-    assert boards.run(OLD)[0] == 0
+def a_dry_run_says_what_it_would_move_and_changes_nothing(boards: Boards) -> Scenario:
+    assert (yield boards.run(OLD))[0] == 0
     boards.docker()
     before, written = (
         everything(boards.database),
         (boards.base / "config.yml").read_bytes(),
     )
-    code, said = boards.run(
+    code, said = yield boards.run(
         NEW, "--check"
     )  # Forgejo has not changed in a dry run either
     assert (
@@ -455,14 +443,14 @@ def test_only_the_newest_copies_stay(tmp_path: Path) -> None:
     }
 
 
-def test_a_certificate_authority_reaches_the_container_and_goes_again(
+def a_certificate_authority_reaches_the_container_and_goes_again(
     boards: Boards,
-) -> None:
+) -> Scenario:
     given = boards.top / "ca.pem"
     given.write_text(
         "-----BEGIN CERTIFICATE-----\nexample\n-----END CERTIFICATE-----\n"
     )
-    assert boards.run(OLD, vikunja_forgejo_ca_file=str(given))[0] == 0
+    assert (yield boards.run(OLD, vikunja_forgejo_ca_file=str(given)))[0] == 0
     kept = boards.base / "forgejo-ca.pem"
     service = yaml.safe_load((boards.base / "compose.yml").read_text())["services"][
         "vikunja"
@@ -472,11 +460,40 @@ def test_a_certificate_authority_reaches_the_container_and_goes_again(
         service["environment"]["SSL_CERT_DIR"] == "/etc/vikunja/ca"
         and kept.read_text() == given.read_text()
     )
-    assert boards.run(OLD)[0] == 0
+    assert (yield boards.run(OLD))[0] == 0
     service = yaml.safe_load((boards.base / "compose.yml").read_text())["services"][
         "vikunja"
     ]
     assert "SSL_CERT_DIR" not in service["environment"] and not kept.exists()
     given.write_text(given.read_text() + "-----BEGIN PRIVATE KEY-----\nword\n")
-    code, said = boards.run(OLD, vikunja_forgejo_ca_file=str(given))
+    code, said = yield boards.run(OLD, vikunja_forgejo_ca_file=str(given))
     assert code != 0 and "no private key" in said and "word" not in said
+
+
+SCENARIOS: list[Callable[[Boards], Scenario]] = [
+    the_role_moves_the_accounts_once_and_back_again,
+    a_run_before_forgejos_own_changes_nothing,
+    two_accounts_of_one_person_leave_vikunja_running_as_it_was,
+    a_move_that_fails_starts_vikunja_again,
+    accounts_of_an_unknown_address_stop_it_before_any_change,
+    vikunja_is_started_again_when_something_fails_after_the_move,
+    a_dry_run_says_what_it_would_move_and_changes_nothing,
+    a_certificate_authority_reaches_the_container_and_goes_again,
+]
+
+
+@pytest.fixture(scope="module")
+def ended(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Exception | None]:
+    top = tmp_path_factory.mktemp("machines")
+    return together(
+        top,
+        "vikunja",
+        "main",
+        [(scenario, Boards(top / scenario.__name__)) for scenario in SCENARIOS],
+    )
+
+
+@pytest.mark.parametrize("scenario", [scenario.__name__ for scenario in SCENARIOS])
+def test_the_role(ended: dict[str, Exception | None], scenario: str) -> None:
+    if problem := ended[scenario]:
+        raise problem
