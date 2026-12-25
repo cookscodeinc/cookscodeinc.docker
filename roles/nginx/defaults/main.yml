@@ -105,8 +105,8 @@ nginx_loopback_manage_host_entries: false
 # ---------------------------------------------------------------------------
 # Largest request, for every site that does not set client_max_body_size itself ("0" is no limit).
 nginx_client_max_body_size: "100m"
-# Requests and answers are passed on as they come and never stored. A folder on this host with room for the requests
-# of the sites that set proxy_request_buffering: true; such a site is refused without it.
+# Requests and answers are passed on as they come and never stored. An existing folder on this host with room for the
+# requests of the sites that set proxy_request_buffering: true; such a site is refused without it.
 nginx_temp_dir: ""
 nginx_proxy_connect_timeout: "10s"
 nginx_proxy_read_timeout: "3600s"

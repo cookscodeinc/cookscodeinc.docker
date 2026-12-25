@@ -39,8 +39,19 @@ def plain(name):
     return "any-name" + name[1:] if name.startswith("*.") else name
 
 
+def first_certificate(path):
+    """The certificate itself, as bytes: the first one of a file that goes on with those of its authority."""
+    with open(path, encoding="utf-8") as file:
+        found = re.search(
+            "-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----",
+            file.read(),
+            re.DOTALL,
+        )
+    return ssl.PEM_cert_to_DER_cert(found.group()) if found else b""
+
+
 def client(certificate):
-    """A TLS client that trusts exactly this certificate and, like a browser, looks at its alternative names only."""
+    """A TLS client that trusts what is in this file and, like a browser, looks at the alternative names only."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.hostname_checks_common_name = False
     context.verify_flags |= PARTIAL_CHAIN
@@ -192,23 +203,28 @@ def load(settings, started=False):
         return "Nginx has just started with these files."
     if read(settings["loaded"]) == now:
         return "Nothing new to load."
+    reload = ("docker", "exec", settings["container"], "nginx", "-s", "reload")
+    asked = False
     try:
         run("docker", "exec", settings["container"], "nginx", "-t", "-q")
+        asked = True
+        run(*reload)
+        # The old workers may answer for a moment longer.
+        patience = min(settings["timeout"], 15)
+        open_names({**settings, "timeout": patience}, certificate_only=True)
     except NamesError as error:
         for path, (old, mode) in before.items():
             write(path, old, mode)
-        raise NamesError(
-            f"Nginx goes on as it was, because it refuses the new files. {error}"
-        ) from error
-    run("docker", "exec", settings["container"], "nginx", "-s", "reload")
-    # The old workers may answer for a moment longer.
-    open_names({**settings, "timeout": 15}, certificate_only=True)
+        if asked and before:
+            run(*reload)
+        kept = "The certificate of before is in place again. " if before else ""
+        raise NamesError(f"Nginx did not take the new files. {kept}{error}") from error
     write(settings["loaded"], now, 0o600)
     return "Loaded without a stop."
 
 
 def look_for(page, answer, end):
-    """The reason when neither the page nor its Location header has the text that has to be there."""
+    """The reason when neither the page nor its Location header has the text, if one has to be there."""
     wanted = page["text"].encode()
     seen = (answer.getheader("Location") or "").encode() + b"\n"
     while wanted not in seen:
@@ -231,6 +247,11 @@ def ask(page, name, certificate_only):
     try:
         with socket.create_connection(("127.0.0.1", page["port"]), 10) as raw:
             with context.wrap_socket(raw, server_hostname=plain(name)) as secure:
+                shown = secure.getpeercert(binary_form=True)
+                if page["certificate"] and shown != first_certificate(
+                    page["certificate"]
+                ):
+                    return f"Nginx shows another certificate for it than {page['certificate']}"
                 if certificate_only:
                     return ""
                 connection = http.client.HTTPConnection(name)
@@ -243,8 +264,6 @@ def ask(page, name, certificate_only):
                 answer = connection.getresponse()
                 if answer.status >= (400 if page["text"] else 500):
                     return f"it answers {answer.status} for {page['path']}"
-                if not page["text"]:
-                    return ""
                 return look_for(page, answer, end)
     except ssl.SSLCertVerificationError as error:
         return f"Nginx does not show the certificate {page['certificate']} for it ({error.verify_message})"

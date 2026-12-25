@@ -16,6 +16,12 @@
   register: __nginx_certificate_there
   become: true
 
+- name: Look whether the role has run here before
+  ansible.builtin.stat:
+    path: "{{ nginx_file.compose }}"
+  register: __nginx_compose_there
+  become: true
+
 - name: Read who made the certificate in the Nginx folder
   ansible.builtin.command:
     argv: ["openssl", "x509", "-in", "{{ nginx_file.certificate }}", "-noout", "-subject", "-issuer", "-nameopt",

@@ -356,7 +356,7 @@ argument_specs:
         required: false
         default: ""
         description:
-          - "Folder on the host in which requests are stored that cannot be passed on as they come."
+          - "Existing folder on the host. The role makes a folder of its own in it for requests that have to be stored."
           - "Needed by sites with proxy_request_buffering true."
       nginx_proxy_connect_timeout:
         type: "str"

@@ -49,7 +49,9 @@
     group: "root"
     mode: "0644"
   become: true
-  when: nginx_tls_certificate_file | default('') | length > 0
+  when:
+    - nginx_tls_certificate_file | default('') | length > 0
+    - not nginx_is_dry_first_run | bool
 
 - name: Put its private key in place
   ansible.builtin.copy:
@@ -61,25 +63,33 @@
     mode: "0600"
   no_log: true
   become: true
-  when: nginx_tls_certificate_file | default('') | length > 0
+  when:
+    - nginx_tls_certificate_file | default('') | length > 0
+    - not nginx_is_dry_first_run | bool
 
 - name: Restrict Nginx TLS private key permissions
   ansible.builtin.file:
-    path: "{{ nginx_tls_pair.key }}"
+    path: "{{ nginx_file.private_key }}"
     state: "file"
     owner: "root"
     group: "root"
     mode: "0600"
   become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length == 0
+    - not nginx_is_dry_without_own | bool
 
 - name: Set Nginx certificate file permissions
   ansible.builtin.file:
-    path: "{{ nginx_tls_pair.certificate }}"
+    path: "{{ nginx_file.certificate }}"
     state: "file"
     owner: "root"
     group: "root"
     mode: "0644"
   become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length == 0
+    - not nginx_is_dry_without_own | bool
 
 - name: Create shared Nginx proxy network
   community.docker.docker_network:

@@ -71,7 +71,7 @@ inform forwarding are enabled by default.**
 | `nginx_loopback_manage_host_entries` | `bool` | Point the enabled sites' names at that listener in this host's `/etc/hosts`. | `false` |
 | **Proxy Connection Handling** | | | |
 | `nginx_client_max_body_size` | `str` | Largest request for routes without `client_max_body_size`; `0` is no limit. | `100m` |
-| `nginx_temp_dir` | `str` | Folder on the host for the requests of routes with `proxy_request_buffering: true`. | `""` |
+| `nginx_temp_dir` | `str` | Existing folder on the host; the role makes its own folder in it for the requests of routes with `proxy_request_buffering: true`. | `""` |
 | `nginx_proxy_connect_timeout` | `str` | Timeout while connecting to backend services. | `10s` |
 | `nginx_proxy_read_timeout` | `str` | Timeout while reading from backend services. | `3600s` |
 | `nginx_proxy_send_timeout` | `str` | Timeout while sending requests to backend services. | `3600s` |
@@ -110,7 +110,7 @@ have: the run stops with the address, the port and the setting that moves it,
 and the running Nginx stays up. The ports of this role's own container do not
 count; it is known by the Compose folder it was started from, `nginx_base_dir`.
 The role does not install or configure a host-level Nginx service.
-OpenSSL must be installed on the managed host for bootstrap certificate generation.
+The managed host needs OpenSSL, `/usr/bin/python3` (3.8 or newer), `nsenter` (util-linux) and the `docker` command.
 
 ### HTTPS Certificates
 
@@ -143,8 +143,9 @@ never replaced, and it is checked in the same way.
 
 The role installs a small program. Run as root after a renewal, it checks the new
 files, puts them in place, tests the configuration (`nginx -t`), loads them
-**without a stop** and looks whether Nginx now shows them. When something is wrong
-the old certificate stays in use, the program says why and ends with exit code 1.
+**without a stop** and looks whether Nginx now shows exactly this certificate, not
+another one of the same authority. When something is wrong the certificate of before
+goes back in place and stays in use, the program says why and ends with exit code 1.
 
 ```shell
 /opt/nginx/served-names load   # take a renewed certificate and load it
@@ -313,6 +314,8 @@ nginx_proxy_sites:
     server_name: "app.example.com"
     upstream_socket: "/run/example-app/http.sock"
     upstream_socket_group: "example-app-proxy"
+    own_address_path: "/"
+    own_address_text: "https://app.example.com/"
     allowed_clients:
       - "192.0.2.0/24"
 ```

@@ -12,6 +12,21 @@
       0 is no limit), and nginx_temp_dir is empty or an absolute path at least two levels deep.
     quiet: true
 
+- name: Look for the folder for stored requests
+  ansible.builtin.stat:
+    path: "{{ nginx_temp_dir }}"
+  register: __nginx_temp_dir
+  become: true
+  when: nginx_temp_dir | length > 0
+
+- name: Require that folder to exist
+  ansible.builtin.assert:
+    that:
+      - __nginx_temp_dir.stat.isdir | default(false)
+    fail_msg: "nginx_temp_dir: there is no folder {{ nginx_temp_dir }} on this host. Nothing of Nginx was changed."
+    quiet: true
+  when: nginx_temp_dir | length > 0
+
 - name: Require a name and a size for every enabled route
   ansible.builtin.assert:
     that:
@@ -85,7 +100,8 @@
       - site.value.own_address_path is defined
       - >-
         site.value.own_address_path | regex_replace('[?].*$', '') in site.value.exact_paths | default([])
-        or site.value.prefix_paths | default([]) | select('in', site.value.own_address_path) | list | length > 0
+        or (site.value.prefix_paths | default([]) | length > 0 and site.value.own_address_path is match(
+            '(' ~ (site.value.prefix_paths | default([]) | map('regex_escape') | join('|')) ~ ')'))
     fail_msg: >-
       Public route {{ site.key }}: own_address_path must be one of its exact_paths or begin with one of its
       prefix_paths, because Nginx answers nothing else there. Nothing of Nginx was changed.

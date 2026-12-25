@@ -113,7 +113,12 @@ def lay_out(work: Path, engine: str, commands: dict[str, str]) -> Path:
     return role
 
 
-def run_role(work: Path, hosts: dict[str, dict[str, Any]], *options: str) -> str:
+def run_role(
+    work: Path,
+    hosts: dict[str, dict[str, Any]],
+    *options: str,
+    inventory_name: str = "inventory.yml",
+) -> str:
     """Run the role once on every machine; returns what Ansible printed."""
     common = {
         "ansible_connection": "local",
@@ -124,7 +129,7 @@ def run_role(work: Path, hosts: dict[str, dict[str, Any]], *options: str) -> str
         "network_config": [{"Subnet": "198.51.100.0/24", "Gateway": "198.51.100.1"}],
     }
     inventory = {"all": {"hosts": hosts, "vars": common}}
-    (work / "inventory.yml").write_text(
+    (work / inventory_name).write_text(
         yaml.safe_dump(inventory, sort_keys=False), encoding="utf-8"
     )
     path = os.pathsep.join(
@@ -152,7 +157,7 @@ def run_role(work: Path, hosts: dict[str, dict[str, Any]], *options: str) -> str
     command = [
         playbook,
         "-i",
-        str(work / "inventory.yml"),
+        str(work / inventory_name),
         str(work / "play.yml"),
         *options,
     ]

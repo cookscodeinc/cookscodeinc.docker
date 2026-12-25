@@ -7,13 +7,18 @@ place of the container stands a small web server that, like nginx, reads its cer
 told to, and at no other time. Docker's command, Compose's look and the shared container engine are stand-ins.
 """
 
+import contextlib
 import json
 import os
 import re
+import runpy
 import signal
 import socket
+import ssl as tls
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -135,7 +140,8 @@ elif words[2:] == ["nginx", "-t", "-q"]:
     if (work / container / "refuses").exists():
         sys.exit("nginx: [emerg] cannot load certificate")
 elif words[2:] == ["nginx", "-s", "reload"]:
-    os.kill(int(pid.read_text()), signal.SIGHUP)
+    if not (work / container / "deaf").exists():
+        os.kill(int(pid.read_text()), signal.SIGHUP)
 else:
     sys.exit("unexpected: " + " ".join(words))
 """
@@ -172,6 +178,54 @@ def make_pair(folder: Path, names: str, name: str = "/CN=proxy.example.com") -> 
     for link, target in (("privkey.pem", key), ("fullchain.pem", certificate)):
         (folder / link).unlink(missing_ok=True)
         (folder / link).symlink_to(target)
+
+
+def make_leaf(folder: Path, names: str, authority: str = "authority") -> None:
+    """The same, signed by an authority whose certificate follows in the file, as a certificate role leaves it."""
+    signer = folder.parent / authority
+    if not signer.exists():
+        make_pair(signer, "DNS:authority.example.com", name=f"/CN={authority}")
+    make_pair(folder, names)
+    leaf, key = (folder / "fullchain.pem").resolve(), folder / "privkey.pem"
+    request = [
+        "openssl",
+        "req",
+        "-new",
+        "-key",
+        str(key),
+        "-subj",
+        "/CN=proxy.example.com",
+    ]
+    csr = subprocess.run(request, check=True, capture_output=True).stdout
+    (folder / "names").write_text(f"subjectAltName={names}\n", encoding="utf-8")
+    sign = [
+        "openssl",
+        "x509",
+        "-req",
+        "-days",
+        "90",
+        "-extfile",
+        str(folder / "names"),
+        "-set_serial",
+        str(os.urandom(8)[0] + 2),
+    ]
+    issuer = [
+        "-CA",
+        str(signer / "fullchain.pem"),
+        "-CAkey",
+        str(signer / "privkey.pem"),
+    ]
+    signed = subprocess.run(
+        [*sign, *issuer], input=csr, check=True, capture_output=True
+    ).stdout
+    leaf.write_bytes(signed + (signer / "fullchain.pem").read_bytes())
+
+
+def first(path: Path) -> bytes:
+    """The first certificate of a file: the one a server shows as its own."""
+    return re.search(
+        rb"-----BEGIN.*?-----END CERTIFICATE-----\n", path.read_bytes(), re.DOTALL
+    )[0]
 
 
 def put_in_place(machine: Path, name: str) -> None:
@@ -246,6 +300,21 @@ REFUSED: dict[str, tuple[dict[str, Any], str]] = {
         },
         "own_address_path must be one of its exact_paths",
     ),
+    "public-path-holds-a-prefix-later": (
+        {
+            "nginx_public_enabled": True,
+            "nginx_public_sites": {
+                "pub": {
+                    **PUBLIC,
+                    "prefix_paths": ["/key/"],
+                    "own_address_path": "/a/key/b",
+                    **NONE,
+                }
+            },
+        },
+        "own_address_path must be one of its exact_paths",
+    ),
+    "no-such-folder": ({"nginx_temp_dir": "/no/such"}, "there is no folder /no/such"),
     "one-file-of-two": (
         {"nginx_tls_certificate_file": "/etc/ssl/a.pem"},
         "or leave both empty",
@@ -313,12 +382,11 @@ class Bench:
         return machine
 
     def run(self, *names: str) -> str:
-        self.outputs.append(
-            run_role(self.work, {name: self.hosts[name] for name in names})
-        )
+        hosts = {name: self.hosts[name] for name in names}
+        self.outputs.append(run_role(self.work, hosts))
         return self.outputs[-1]
 
-    def load(self, name: str) -> subprocess.CompletedProcess[str]:
+    def load(self, name: str, *settings: str) -> subprocess.CompletedProcess[str]:
         """What the hook of a certificate role does after a renewal."""
         env = {**os.environ, "PATH": f"{self.work}/bin:{os.environ['PATH']}"}
         program = [
@@ -326,6 +394,7 @@ class Bench:
             "-I",
             str(self.work / name / "nginx/served-names"),
             "load",
+            *settings,
         ]
         return subprocess.run(
             program, env=env, capture_output=True, text=True, check=False
@@ -397,7 +466,7 @@ def bench(tmp_path_factory: pytest.TempPathFactory) -> Any:
                 "nginx_tls_key_file": f"{machine}/live/privkey.pem",
             }
             bench.add(name, **files)
-        make_pair(bench.work / "files/live", "DNS:*.example.com,IP:192.0.2.10")
+        make_leaf(bench.work / "files/live", "DNS:*.example.com,IP:192.0.2.10")
         make_pair(bench.work / "files-of-old-names/live", OLD_NAMES)
         make_pair(bench.work / "files-run-out/live", "DNS:*.example.com,IP:192.0.2.10")
         past = bench.work / "files-run-out/live"
@@ -426,6 +495,7 @@ def bench(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
         put_in_place(bench.add("own"), "/CN=localhost")
         bench.add("new")
+        (bench.work / "stored/room").mkdir(parents=True)
         bench.add(
             "stored",
             **site("mcp", proxy_request_buffering=True),
@@ -449,7 +519,26 @@ def bench(tmp_path_factory: pytest.TempPathFactory) -> Any:
         bench.old_certificate = (bench.work / "own/nginx/certs/server.crt").read_bytes()
         bench.old_key = (bench.work / "own/nginx/certs/server.key").read_bytes()
         bench.before = {name: snapshot(bench.work / name) for name in REFUSED}
-        bench.run(*bench.hosts)
+        # Beside the first run a dry run: from the state of before (the role's own certificate with too few names) and from nothing,
+        # with the settings for a certificate from files.
+        given = {
+            key: bench.hosts["files"][key]
+            for key in ("nginx_tls_certificate_file", "nginx_tls_key_file")
+        }
+        put_in_place(bench.add("dry", **given), "/CN=localhost")
+        (bench.work / "dry/nginx/compose.yml").write_text("---\n", encoding="utf-8")
+        bench.add("dry-nothing", **given)
+        bench.add("dry-nothing-own")
+        dry = [name for name in bench.hosts if name.startswith("dry")]
+        seen = {name: snapshot(bench.work / name) for name in dry}
+        with ThreadPoolExecutor(1) as beside:
+            hosts = {name: bench.hosts[name] for name in dry}
+            running = beside.submit(
+                run_role, bench.work, hosts, "--check", inventory_name="dry.yml"
+            )
+            bench.run(*(name for name in bench.hosts if name not in dry))
+            bench.dry = running.result()
+        bench.dry_same = all(snapshot(bench.work / name) == seen[name] for name in dry)
         bench.first_files = (
             bench.shown("files") if (bench.work / "files/pid").exists() else b""
         )
@@ -475,6 +564,15 @@ def test_what_is_wrong_is_refused_before_anything_changes(
         and not (bench.work / name / "starts").exists()
     )
     assert recap(bench.outputs[0])[name]["changed"] == 0
+
+
+def test_a_dry_run_before_the_first_real_one_passes_and_changes_nothing(
+    bench: Bench,
+) -> None:
+    for name in ("dry", "dry-nothing", "dry-nothing-own"):
+        assert failed(bench.dry, name) == ""
+        assert recap(bench.dry)[name]["failed"] == 0
+    assert bench.dry_same
 
 
 def test_the_roles_own_certificate_is_made_again_when_a_served_name_is_missing(
@@ -519,9 +617,7 @@ def test_a_renewal_a_repeat_a_change_and_the_way_back(bench: Bench) -> None:
     assert failed(bench.outputs[0], "files") == ""
     certificate = files / "nginx/certs/supplied.crt"
     assert (
-        bench.first_files
-        == certificate.read_bytes()
-        == (files / "live/fullchain.pem").read_bytes()
+        bench.first_files == first(certificate) == first(files / "live/fullchain.pem")
     )
     assert (files / "nginx/certs/supplied.key").stat().st_mode & 0o777 == 0o600
 
@@ -533,16 +629,14 @@ def test_a_renewal_a_repeat_a_change_and_the_way_back(bench: Bench) -> None:
     assert (bench.count("files", "starts"), bench.count("files", "read")) == (1, 1)
 
     # A renewal: the hook alone, without Ansible.
-    make_pair(files / "live", "DNS:*.example.com,IP:192.0.2.10")
+    make_leaf(files / "live", "DNS:*.example.com,IP:192.0.2.10")
     done = bench.load("files")
     assert (done.returncode, done.stdout) == (
         0,
         "Loaded without a stop.\n",
     ), done.stderr
     assert (
-        bench.shown("files")
-        == (files / "live/fullchain.pem").read_bytes()
-        != bench.first_files
+        bench.shown("files") == first(files / "live/fullchain.pem") != bench.first_files
     )
     assert bench.load("files").stdout == "Nothing new to load.\n"
     assert (bench.count("files", "starts"), bench.count("files", "read")) == (1, 2)
@@ -555,12 +649,29 @@ def test_a_renewal_a_repeat_a_change_and_the_way_back(bench: Bench) -> None:
         done.returncode == 1
         and "is not valid for git.example.com, devices.example.com." in done.stdout
     )
-    make_pair(files / "live", "DNS:*.example.com,IP:192.0.2.10")
+    make_leaf(files / "live", "DNS:*.example.com,IP:192.0.2.10")
     (files / "refuses").touch()
     done = bench.load("files")
-    assert done.returncode == 1 and "Nginx goes on as it was" in done.stdout
-    assert bench.shown("files") == certificate.read_bytes() == good
+    assert done.returncode == 1 and "Nginx did not take the new files." in done.stdout
+    assert (bench.shown("files"), certificate.read_bytes()) == (
+        first(certificate),
+        good,
+    )
     (files / "refuses").unlink()
+
+    # A reload that nginx does not follow is noticed, although the old certificate has the same authority.
+    settings = json.loads(
+        (files / "nginx/served-names.json").read_text(encoding="utf-8")
+    )
+    settings["timeout"] = 1
+    (files / "deaf").touch()
+    done = bench.load("files", json.dumps(settings))
+    assert (
+        done.returncode == 1
+        and "Nginx shows another certificate for it than" in done.stdout
+    )
+    assert "is in place again" in done.stdout and certificate.read_bytes() == good
+    (files / "deaf").unlink()
 
     # A changed setting is loaded without a stop, and the renewal that waited with it. One that nginx refuses stops
     # the run with the old file in place. A run that broke off before the reload is caught up.
@@ -573,7 +684,7 @@ def test_a_renewal_a_repeat_a_change_and_the_way_back(bench: Bench) -> None:
     assert "proxy_send_timeout 99s;" in (files / "nginx/config/nginx.conf").read_text(
         encoding="utf-8"
     )
-    assert bench.shown("files") == (files / "live/fullchain.pem").read_bytes()
+    assert bench.shown("files") == first(files / "live/fullchain.pem")
     assert "invalid value" in failed(output, "own")
     assert (own / "nginx/config/nginx.conf").read_bytes() == config
     assert (bench.count("own", "starts"), bench.count("own", "read")) == (1, 1)
@@ -628,10 +739,10 @@ def test_a_route_that_has_to_be_stored_gets_a_folder_with_room(bench: Bench) -> 
         (bench.work / "stored/nginx/compose.yml").read_text(encoding="utf-8")
     )
     assert (
-        f"{bench.work}/stored/room:/nginx-temp:rw"
+        f"{bench.work}/stored/room/cookscodeinc-nginx:/nginx-temp:rw"
         in compose["services"]["nginx"]["volumes"]
     )
-    assert (bench.work / "stored/room").is_dir()
+    assert (bench.work / "stored/room/cookscodeinc-nginx").is_dir()
 
 
 PROGRAM = [
@@ -671,3 +782,54 @@ def test_a_name_counts_as_a_browser_counts_it(
     )
     assert (done.returncode, done.stderr) == (1 if missing else 0, "")
     assert not missing or f"is not valid for {missing}." in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("shows", "said"),
+    [
+        ("now", ""),
+        (
+            "before",
+            "Nginx shows another certificate for it than",
+        ),  # the same authority, valid, the right names
+        ("stranger", "Nginx does not show the certificate"),  # another authority
+    ],
+)
+def test_only_the_certificate_of_the_file_is_the_right_one(
+    tmp_path: Path, shows: str, said: str
+) -> None:
+    """A file of a certificate role holds the authority too, which signed the certificate of last month as well."""
+    make_leaf(tmp_path / "before", "DNS:git.example.com")
+    make_leaf(tmp_path / "now", "DNS:git.example.com")
+    make_leaf(tmp_path / "stranger", "DNS:git.example.com", authority="another")
+    context = tls.SSLContext(tls.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(
+        tmp_path / shows / "fullchain.pem", tmp_path / shows / "privkey.pem"
+    )
+    page = {
+        "certificate": f"{tmp_path}/now/fullchain.pem",
+        "outside_port": 443,
+        "route": "git",
+        "path": "/",
+        "text": "",
+    }
+    program = runpy.run_path(
+        str(ROOT / "roles/nginx/files/served_names.py"), run_name="under_test"
+    )
+    with socket.create_server(("127.0.0.1", 0)) as server:
+
+        def answer() -> None:
+            raw, _ = server.accept()
+            with (
+                contextlib.suppress(OSError),
+                context.wrap_socket(raw, server_side=True) as visitor,
+            ):
+                visitor.recv(1)
+
+        thread = threading.Thread(target=answer)
+        thread.start()
+        reason = program["ask"](
+            {**page, "port": server.getsockname()[1]}, "git.example.com", True
+        )
+        thread.join(10)
+    assert (said in reason) if said else reason == ""

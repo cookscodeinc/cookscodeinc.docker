@@ -88,7 +88,7 @@ services:
           ':/var/log/nginx-public:rw') | to_json }}
 {% endif %}
 {% if nginx_temp_dir | default('') | length > 0 %}
-      - {{ (nginx_temp_dir ~ ':/nginx-temp:rw') | to_json }}
+      - {{ (nginx_directory.temp ~ ':/nginx-temp:rw') | to_json }}
 {% endif %}
     tmpfs:
       - "/tmp:rw,nosuid,nodev,size=64m,mode=1777"

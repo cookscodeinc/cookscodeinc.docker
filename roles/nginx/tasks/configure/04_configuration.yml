@@ -3,7 +3,7 @@
 ---
 - name: Create the folder for requests that have to be stored
   ansible.builtin.file:
-    path: "{{ nginx_temp_dir }}"
+    path: "{{ nginx_directory.temp }}"
     state: "directory"
     owner: "root"
     group: "root"

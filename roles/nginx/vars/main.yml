@@ -8,6 +8,8 @@ nginx_directory:
   base: "{{ nginx_base_dir | default('/opt/nginx') }}"
   config: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config' }}"
   certs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs' }}"
+  # The role's own folder in the place that the site gives for stored requests
+  temp: "{{ (nginx_temp_dir | default('')) ~ '/cookscodeinc-nginx' }}"
 
 # ---------------------------------------------------------------------------
 # Infrastructure File Locations
@@ -73,6 +75,13 @@ nginx_tls_pair:
 nginx_tls_certificate_is_own: >-
   {{ (__nginx_certificate_maker.stdout_lines | default([]) | map('trim') | list)
      == ['subject=CN=localhost', 'issuer=CN=localhost'] }}
+
+# A dry run writes nothing. Where the role has never run there is no folder and no Compose file to look at, and where it
+# has made no certificate yet there is none whose owner could be compared.
+nginx_is_dry_first_run: >-
+  {{ ansible_check_mode and not (__nginx_compose_there.stat | default({'exists': true})).exists }}
+nginx_is_dry_without_own: >-
+  {{ ansible_check_mode and not (__nginx_certificate_there.stat | default({'exists': true})).exists }}
 
 # ---------------------------------------------------------------------------
 # Whether this run makes the container new (state/install.yml has asked Compose)
