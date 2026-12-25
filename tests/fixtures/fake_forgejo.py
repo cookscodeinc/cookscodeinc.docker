@@ -5,7 +5,8 @@
 It answers only what roles/forgejo/files/pages_identity.py, pages_publish.py and the role's acceptance
 tasks ask for, on the loopback interface, with synthetic data:
 
-- the web login (a CSRF cookie, then a session cookie) and the web artifact download of a pages run;
+- the web login (a CSRF cookie, then a session cookie) and the web artifact download of a pages run; with
+  ``secure_cookies`` in the state both cookies are marked Secure, as Forgejo does when its ROOT_URL is https;
 - for the local Flatpak mirror: ``/api/v1/repos/<owner>/<repo>/releases/latest`` and the web download of a release
   asset (``/<owner>/<repo>/releases/download/<tag>/<name>``), from a repository's optional ``releases`` list
   (``{"tag_name", "draft", "prerelease", "assets": {name: base64 content}}``, newest last);
@@ -249,6 +250,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def body(self) -> bytes:
         return self.rfile.read(int(self.headers.get("Content-Length", "0") or 0))
 
+    @staticmethod
+    def cookie(state: dict[str, Any], value: str) -> str:
+        marks = "; Path=/; HttpOnly; SameSite=Lax"
+        return value + marks + ("; Secure" if state.get("secure_cookies") else "")
+
     def caller(self, state: dict[str, Any]) -> str | None:
         """The signed-in user, from basic authorization or the web session cookie."""
         header = self.headers.get("Authorization", "")
@@ -284,7 +290,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     200,
                     b"<html>login</html>",
                     "text/html",
-                    {"Set-Cookie": "_csrf=fake-csrf; Path=/"},
+                    {"Set-Cookie": self.cookie(state, "_csrf=fake-csrf")},
                 )
             login = self.caller(state)
             if path.startswith("/api/v1/"):
@@ -401,7 +407,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     303,
                     b"",
                     "text/html",
-                    {"Set-Cookie": f"session={name}; Path=/", "Location": "/"},
+                    {
+                        "Set-Cookie": self.cookie(state, f"session={name}"),
+                        "Location": "/",
+                    },
                 )
             login = self.caller(state)
             if (

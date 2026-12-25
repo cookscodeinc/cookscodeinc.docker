@@ -89,7 +89,7 @@ def unpack(data: bytes, destination: Path) -> None:
 
 def session(base: str, username: str, password: str) -> urllib.request.OpenerDirector:
     """Authenticate to the web artifact route using a restricted account."""
-    jar = http.cookiejar.CookieJar()
+    jar = http.cookiejar.CookieJar(CLIENT["LocalCookies"](base))
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({}),
         NoRedirect(),

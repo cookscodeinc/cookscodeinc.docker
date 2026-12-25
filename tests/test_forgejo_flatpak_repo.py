@@ -323,6 +323,11 @@ def test_the_key_directory_must_be_private(tmp_path: Path) -> None:
         KEY.main(home, tmp_path, "Test <t@example.invalid>")
 
 
+def test_the_sign_in_holds_when_forgejo_marks_its_cookies_secure(forgejo: Any, config: dict[str, Any]) -> None:
+    FAKE.save(forgejo.state_path, FAKE.load(forgejo.state_path) | {"secure_cookies": True})
+    assert PUBLISH.publish(config, PASSWORD) == [f"{APP} full v0.1.0", f"{APP} demo v0.1.0"]
+
+
 def test_units_keep_the_publisher_on_loopback_and_the_key_from_the_server() -> None:
     templates = ROOT / "roles/forgejo/templates"
     publish = (templates / "cookscodeinc-forgejo-flatpak-publish.service.j2").read_text()

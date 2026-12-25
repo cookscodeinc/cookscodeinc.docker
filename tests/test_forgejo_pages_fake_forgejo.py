@@ -117,6 +117,18 @@ def test_new_revision_replaces_the_old_version(forgejo: Any, tmp_path: Path) -> 
     assert not (published / first).exists()
 
 
+@pytest.mark.parametrize("secure", [False, True])
+def test_the_sign_in_holds_when_forgejo_marks_its_cookies_secure(
+    forgejo: Any, tmp_path: Path, secure: bool
+) -> None:
+    state = FAKE.load(forgejo.state_path)
+    FAKE.save(forgejo.state_path, state | {"secure_cookies": secure})
+    cfg = config(forgejo, tmp_path, [("owner/website", "site")])
+    result = as_installed(tmp_path, cfg)
+    assert (result.returncode, result.stderr) == (0, "")
+    assert served(Path(cfg["state"]), "site") == "<html>owner/website revision 1</html>"
+
+
 def test_a_revision_that_is_not_built_yet_keeps_the_last_version(
     forgejo: Any, tmp_path: Path
 ) -> None:

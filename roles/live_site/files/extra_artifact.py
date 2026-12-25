@@ -55,7 +55,7 @@ class Forgejo:
     ) -> None:
         self.base = base.rstrip("/")
         self.username, self.password, self.repository = username, password, repository
-        self.jar = http.cookiejar.CookieJar()
+        self.jar = http.cookiejar.CookieJar(CLIENT["LocalCookies"](self.base))
         self.opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}),
             NoRedirect(),

@@ -40,7 +40,8 @@ left out. At most 10.
 The run is found with the search of the Forgejo pages publisher (`roles/forgejo/files/pages_client.py`): only the
 successful push runs of `pages.yml` on that branch, eight at a time and the newest first, never the repository's
 whole list of runs, which grows with every check. When the newest run cannot be told, the role stops and says so.
-Both files are on the host only while they run, in a private folder.
+Both files are on the host only while they run, in a private folder. Forgejo's session cookie goes back to the server of
+the API address only; one that is marked `Secure` goes over http only when that is a loopback address.
 
 Example, a portal that serves client websites from `_clients/<name>/`:
 

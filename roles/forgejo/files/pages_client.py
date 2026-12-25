@@ -9,8 +9,11 @@ newest_pages_run finds the run without reading a repository's whole list of runs
 without "page" with every run a repository ever had, each with its whole event payload (up to 128 KiB): that answer
 grows with every check run, and "limit" alone does not change it. So runs are only ever asked for page by page, and
 only the ones that can be the answer.
+
+LocalCookies keeps the web sign-in, which the artifact's address needs, when Forgejo's own address is https.
 """
 
+import http.cookiejar
 import json
 import urllib.parse
 import urllib.request
@@ -23,6 +26,30 @@ MAX_RUN_PAGE_SIZE = 4 * 1024 * 1024
 
 class TooLargeError(ValueError):
     """A page of runs is larger than the programs accept."""
+
+
+class LocalCookies(http.cookiejar.DefaultCookiePolicy):
+    """Send Forgejo's cookies back to the one server they came from; a Secure one also over the loopback address.
+
+    With an https ROOT_URL Forgejo marks its session cookie Secure. These programs talk to the same Forgejo
+    inside the machine, at http://127.0.0.1:PORT. Python's cookie jar does not send a Secure cookie over http, so
+    the sign-in was lost without a word and an artifact answered as if it did not exist. What goes to the
+    loopback address never leaves the machine; at any other http address a Secure cookie still stays here.
+    """
+
+    def __init__(self, base: str) -> None:
+        server = urllib.parse.urlsplit(base)
+        local = server.hostname in ("127.0.0.1", "::1", "localhost")
+        super().__init__(
+            secure_protocols=("https", "wss", "http") if local else ("https", "wss")
+        )
+        self.server = server.netloc
+
+    def return_ok(
+        self, cookie: http.cookiejar.Cookie, request: urllib.request.Request
+    ) -> bool:
+        # A cookie knows its host but not its port: another service on this machine is not this Forgejo.
+        return request.host == self.server and super().return_ok(cookie, request)
 
 
 def newest_pages_run(
