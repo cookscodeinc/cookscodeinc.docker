@@ -28,8 +28,7 @@ galaxy_info:
     - desktop
     - apps
 
-dependencies:
-  - role: "cookscodeinc.pkgs.docker_ce"
+dependencies: []
 
 collections:
   - community.docker

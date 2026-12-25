@@ -14,3 +14,10 @@
     path: "{{ nginx_directory.base | default('/opt/nginx') }}"
     state: "absent"
   become: true
+
+- name: Purge the role's own folder for stored requests
+  ansible.builtin.file:
+    path: "{{ nginx_directory.temp }}"
+    state: "absent"
+  become: true
+  when: nginx_temp_dir | default('') | length > 0

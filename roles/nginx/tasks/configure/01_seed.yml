@@ -25,7 +25,7 @@
     mode: "0700"
   become: true
 
-# Never renewed here (nginx_self_signed_renew_days: 0): the pair may be a trusted one that replaced the bootstrap one.
+# Made again only when it is the role's own: the pair may be a trusted one that somebody put there.
 - name: Generate Nginx bootstrap key and certificate when requested
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/self_signed_certificate.yml"
   vars:
@@ -33,27 +33,63 @@
     nginx_self_signed_certificate_file: "{{ nginx_file.certificate | default('/opt/nginx/certs/server.crt') }}"
     nginx_self_signed_common_name: "localhost"
     nginx_self_signed_days: "{{ nginx_tls_bootstrap_days | default(365) }}"
-    nginx_self_signed_subject_alt_names: "{{ nginx_tls_bootstrap_subject_alt_names | default([]) }}"
-    nginx_self_signed_renew_days: 0
-  when: nginx_tls_bootstrap_self_signed | default(true) | bool
+    nginx_self_signed_subject_alt_names: "{{ nginx_tls_bootstrap_all_names }}"
+    nginx_self_signed_renew_days: >-
+      {{ [nginx_tls_bootstrap_renew_days | int, 1] | max if nginx_tls_certificate_is_own | bool else 0 }}
+  when:
+    - nginx_tls_bootstrap_self_signed | default(true) | bool
+    - nginx_tls_certificate_file | default('') | length == 0
+
+- name: Put the given certificate in place
+  ansible.builtin.copy:
+    src: "{{ nginx_tls_certificate_file }}"
+    dest: "{{ nginx_file.supplied_certificate }}"
+    remote_src: true
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length > 0
+    - not nginx_is_dry_first_run | bool
+
+- name: Put its private key in place
+  ansible.builtin.copy:
+    src: "{{ nginx_tls_key_file }}"
+    dest: "{{ nginx_file.supplied_key }}"
+    remote_src: true
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  no_log: true
+  become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length > 0
+    - not nginx_is_dry_first_run | bool
 
 - name: Restrict Nginx TLS private key permissions
   ansible.builtin.file:
-    path: "{{ nginx_file.private_key | default('/opt/nginx/certs/server.key') }}"
+    path: "{{ nginx_file.private_key }}"
     state: "file"
     owner: "root"
     group: "root"
     mode: "0600"
   become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length == 0
+    - not nginx_is_dry_without_own | bool
 
 - name: Set Nginx certificate file permissions
   ansible.builtin.file:
-    path: "{{ nginx_file.certificate | default('/opt/nginx/certs/server.crt') }}"
+    path: "{{ nginx_file.certificate }}"
     state: "file"
     owner: "root"
     group: "root"
     mode: "0644"
   become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length == 0
+    - not nginx_is_dry_without_own | bool
 
 - name: Create shared Nginx proxy network
   community.docker.docker_network:
@@ -74,21 +110,3 @@
   when:
     - nginx_loopback_enabled | default(false) | bool
     - not ansible_check_mode
-
-- name: Deploy Nginx application configuration
-  ansible.builtin.template:
-    src: "nginx.conf.j2"
-    dest: "{{ nginx_file.config | default('/opt/nginx/config/nginx.conf') }}"
-    owner: "root"
-    group: "root"
-    mode: "0644"
-  become: true
-
-- name: Deploy Nginx Compose configuration
-  ansible.builtin.template:
-    src: "compose.yml.j2"
-    dest: "{{ nginx_file.compose | default('/opt/nginx/compose.yml') }}"
-    owner: "root"
-    group: "root"
-    mode: "0644"
-  become: true

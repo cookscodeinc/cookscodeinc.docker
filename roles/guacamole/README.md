@@ -235,13 +235,47 @@ changes anything, because it would remove another stack.
 One role-managed stack per host is supported. An existing directory not made by this role is never adopted. Back up
 before changing image tags or running teardown.
 
+## What is checked before anything changes
+
+`tasks/preflight` runs before the role touches the host or its Docker. A run stops there, with the name of the setting,
+when
+
+- a setting cannot work: passwords, the folder, LDAP, Duo, the proxy, ports, addresses, sizes;
+- `<base_dir>` is there and the role did not make it;
+- a file named by `guacamole_ldap_ca_certificate_file`, `guacamole_proxy_certificate_file` or `guacamole_proxy_key_file`
+  is not on the host (a link counts as the file it leads to), the CA file holds no certificate, or the proxy's
+  certificate and key do not belong together;
+- the role has to make the certificate and the host has no `openssl`;
+- another program holds `guacamole_port` or `guacamole_proxy_port` on their addresses, or the host does not have these
+  addresses. The ports of the role's own running stack do not count, and it does not matter whether the host has Docker
+  yet.
+
+What nobody can know before it happens, and what the host looks like when the run stops there:
+
+| The run stops when | Then there is |
+| :--- | :--- |
+| `cookscodeinc.pkgs.docker_ce` cannot fetch or start Docker | see that role; nothing of Guacamole |
+| an image cannot be fetched, or the disk is full | Docker, and `<base_dir>` with the files made so far; no container on the first run, the old stack on a later one |
+| Docker Compose cannot start a container, for example because a port was taken a moment ago | the same, and the containers that did start |
+| the database volume of an earlier installation has another `guacamole_db_password` | a stack that runs and lets nobody in. Without `guacamole_admin_password` the run ends well |
+| Guacamole does not answer, or its administrator's password cannot be set | a new database answers this host alone; the message says so |
+
+When the cause is gone, the next run of the role finishes it in each case. The run does not notice a directory that does
+not answer or refuses the settings: it ends well, and the logins fail. The look at the ports counts running containers,
+so a container that is stopped now can still take a port later. The four images take about 1.3 GB.
+
+`absent` and `teardown` install nothing. When the stack is there and Docker does not answer, they stop and say what is
+left.
+
 ## Requirements
 
-- Docker with the Compose plugin (`cookscodeinc.pkgs.docker_ce`, a role dependency) and `community.docker`.
+- Docker with the Compose plugin and `community.docker`. The role includes `cookscodeinc.pkgs.docker_ce` for `present`,
+  after its own checks; `absent` and `teardown` install nothing.
 - A `cookscodeinc.utils` whose `container_engine` role has the option `container_engine_remove_orphans`. An older one
   ignores it without a message: a bundled proxy that is switched off then keeps running until `absent` or `teardown`, and
   one that runs already keeps running while the stack starts closed.
-- `openssl` on the host when the bundled proxy makes its self-signed certificate.
+- `openssl` on the host when the bundled proxy makes its self-signed certificate; Python's `ssl` module, which every
+  Python has, looks into the certificates.
 - Docker access to the Guacamole image when `guacamole_ldap_ca_certificate_file` is set (the trust store is built
   with the image's own `keytool`).
 - `sh` and `id` in the images, as in the official ones, when `guacamole_drive_enabled` or `guacamole_recording_enabled` is
@@ -264,6 +298,9 @@ before changing image tags or running teardown.
   folders (from the images, also corrected on an installed stack), and what is read from a newly pulled image. Another
   stack on the same machine has to survive every step. The tests are not root, so a stand-in writes down the owner
   that the role gives a folder.
+- `tests/test_guacamole_preflight.py` runs the whole role where it cannot finish, with real listeners on this computer:
+  each condition of `tasks/preflight` stops it before the role of Docker runs, with a message that names the setting, and
+  the role's own running stack is not in its way.
 - `tests/test_guacamole_admin_password.py` runs the whole role on the same scratch machine beside a small web server that
   answers like Guacamole's interface: the closed first start, with the bundled proxy and Duo too, the repeat, a new
   database, the standard password that came back, a password that cannot be set, one that was set by hand, and the

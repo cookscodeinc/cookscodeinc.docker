@@ -1,0 +1,164 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect existing Apache Guacamole deployment directory
+  ansible.builtin.stat:
+    path: "{{ guacamole_directory.base }}"
+    follow: false
+  register: guacamole_base_stat
+  become: true
+
+- name: Inspect the role ownership marker
+  ansible.builtin.stat:
+    path: "{{ guacamole_file.marker }}"
+    follow: false
+  register: guacamole_marker_stat
+  become: true
+
+- name: Refuse to adopt an existing unmanaged deployment directory
+  ansible.builtin.assert:
+    that:
+      - >-
+        not guacamole_base_stat.stat.exists or
+        (guacamole_base_stat.stat.isdir and not guacamole_base_stat.stat.islnk)
+      - not guacamole_base_stat.stat.exists or
+        guacamole_marker_stat.stat.isreg | default(false)
+    fail_msg: "Existing directory is not managed by this role. Migrate or choose a new base directory."
+
+- name: Read the existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ guacamole_file.marker }}"
+  register: guacamole_marker_content
+  become: true
+  when: guacamole_marker_stat.stat.isreg | default(false)
+
+- name: Validate existing ownership marker
+  ansible.builtin.assert:
+    that:
+      - (guacamole_marker_content.content | b64decode | trim) == 'cookscodeinc.docker.guacamole'
+  when: guacamole_marker_stat.stat.isreg | default(false)
+
+- name: Look for the files that the settings name
+  ansible.builtin.stat:
+    path: "{{ guacamole_named_file.path }}"
+    follow: true  # certbot's live folder holds nothing but links
+    get_checksum: false
+  loop: "{{ guacamole_named_files | selectattr('path') | list }}"
+  loop_control:
+    loop_var: "guacamole_named_file"
+    label: "{{ guacamole_named_file.setting }}"
+  register: guacamole_named_file_stats
+  become: true
+
+- name: Require the files that the settings name
+  ansible.builtin.assert:
+    that:
+      - guacamole_missing_files | length == 0
+    fail_msg: >-
+      This host does not have {{ guacamole_missing_files | join(', and not ') }}. Nothing was changed.
+    quiet: true
+  vars:
+    guacamole_missing_files: >-
+      {%- set missing = [] -%}
+      {%- for look in guacamole_named_file_stats.results if not look.stat.isreg | default(false) -%}
+        {%- set file = look.guacamole_named_file -%}
+        {%- set _ = missing.append('the file ' ~ file.path ~ ' (' ~ file.setting ~ ')') -%}
+      {%- endfor -%}
+      {{ missing }}
+
+# Java's keytool and nginx refuse these files only when Docker, the folder and the images are there. The program says
+# what is wrong and never what is in a file.
+- name: Look into the certificates that the settings name
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-", "{{ guacamole_certificate_question | to_json }}"]
+    stdin: "{{ lookup('ansible.builtin.file', 'unusable_certificates.py') }}"
+  register: guacamole_unusable_certificates
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: Require certificates that can be used
+  ansible.builtin.assert:
+    that:
+      - guacamole_unusable_certificates.stdout | from_json | length == 0
+    fail_msg: "{{ guacamole_unusable_certificates.stdout | from_json | join(' ') }} Nothing was changed."
+    quiet: true
+
+- name: Look for openssl, which makes the self-signed certificate
+  ansible.builtin.command:
+    argv: ["openssl", "version"]
+  register: guacamole_openssl
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: guacamole_proxy_enabled | bool and guacamole_proxy_certificate_file | length == 0
+
+- name: Require openssl for the self-signed certificate
+  ansible.builtin.assert:
+    that:
+      - guacamole_openssl.rc == 0
+    fail_msg: >-
+      This host has no openssl, which makes the certificate of the bundled proxy. Install it, or set
+      guacamole_proxy_certificate_file and guacamole_proxy_key_file. Nothing was changed.
+    quiet: true
+  when: guacamole_openssl is not skipped
+
+# A host without Docker, or one whose Docker does not run, has no containers that hold a port.
+- name: List the running containers
+  ansible.builtin.command:
+    argv: ["docker", "container", "ls", "--quiet", "--no-trunc"]
+  register: guacamole_running_containers
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+
+- name: Read which host ports they publish
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'container', 'inspect', '--format', guacamole_ports_format] + guacamole_container_ids }}"
+  vars:
+    guacamole_container_ids: >-
+      {{ guacamole_running_containers.stdout_lines | default([]) if guacamole_running_containers.rc | default(1) == 0
+         else [] }}
+  register: guacamole_container_ports
+  changed_when: false
+  failed_when: false  # one of them may have stopped since the list was made; what the others publish is still printed
+  check_mode: false
+  become: true
+  when: guacamole_container_ids | length > 0
+
+- name: Look whether the role has set the administrator's password here before
+  ansible.builtin.stat:
+    path: "{{ guacamole_file.admin_password_set }}"
+  register: guacamole_admin_password_note
+  become: true
+
+# The program of the nginx role reads the host's own list of listeners and changes nothing. The ports of this role's
+# running stack do not count: every run makes its containers new.
+- name: Look for host ports that Guacamole cannot get
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-", "{{ guacamole_port_question | to_json }}"]
+    stdin: "{{ lookup('ansible.builtin.file', role_path | dirname ~ '/nginx/files/taken_ports.py') }}"
+  register: guacamole_taken_ports
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: Require the host ports
+  ansible.builtin.assert:
+    that:
+      - guacamole_refused_ports | length == 0
+    fail_msg: >-
+      Guacamole could not start: {{ guacamole_refused_ports | join(', and ') }}. Nothing was changed. Free the port, or
+      set another address or port.
+    quiet: true
+  vars:
+    guacamole_refused_ports: >-
+      {%- set refused = [] -%}
+      {%- for port, why in (guacamole_taken_ports.stdout | from_json).items() -%}
+        {%- set setting = 'guacamole_proxy_bind_ip and guacamole_proxy_port' if port in guacamole_proxy_host_ports
+                          else 'guacamole_bind_ip and guacamole_port' -%}
+        {%- set _ = refused.append(port ~ (' is held by another program' if why == 'taken'
+                                           else ' is no address of this host') ~ ' (' ~ setting ~ ')') -%}
+      {%- endfor -%}
+      {{ refused }}
