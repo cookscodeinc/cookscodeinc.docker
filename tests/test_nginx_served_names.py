@@ -364,9 +364,7 @@ class Bench:
         machine.mkdir(exist_ok=True)
         (machine / "hosts").write_text("127.0.0.1 localhost\n", encoding="utf-8")
         (machine / "answers.json").write_text(json.dumps(RIGHT), encoding="utf-8")
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
+        port = self.own_port()
         self.hosts[name] = {
             "machine": str(machine),
             "nginx_base_dir": str(machine / "nginx"),
@@ -380,6 +378,16 @@ class Bench:
             **settings,
         }
         return machine
+
+    def own_port(self) -> int:
+        """A free port that no other machine of this bench has: the system may offer a released one again."""
+        taken = {host["nginx_https_internal_port"] for host in self.hosts.values()}
+        while True:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            if port not in taken:
+                return port
 
     def run(self, *names: str) -> str:
         hosts = {name: self.hosts[name] for name in names}
@@ -833,3 +841,32 @@ def test_only_the_certificate_of_the_file_is_the_right_one(
         )
         thread.join(10)
     assert (said in reason) if said else reason == ""
+
+
+def test_two_machines_never_get_the_same_port(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The system offers the first machine's port a second time: the second machine must not take it."""
+    offered = iter([40001, 40001, 40002])
+
+    class Probe:
+        def __enter__(self) -> "Probe":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def bind(self, _: tuple[str, int]) -> None:
+            return None
+
+        def getsockname(self) -> tuple[str, int]:
+            return ("127.0.0.1", next(offered))
+
+    bench = Bench(tmp_path)
+    monkeypatch.setattr(socket, "socket", Probe)
+    bench.add("one")
+    bench.add("two")
+    assert [host["nginx_https_internal_port"] for host in bench.hosts.values()] == [
+        40001,
+        40002,
+    ]

@@ -23,6 +23,9 @@ paperclip_tool_signing_secret: ""
 # Authenticated private management UI; existing reverse proxy optional
 paperclip_bind_ip: "127.0.0.1"
 paperclip_external_port: 3100
+# Host names that a TLS proxy of yours passes to this role's own front: the front proxy tells the app the request
+# came by https.
+paperclip_server_names: []
 paperclip_public_url: "http://localhost:3100"
 paperclip_allowed_hostnames: []
 paperclip_shared_network: ""

@@ -31,6 +31,13 @@ argument_specs:
         type: "int"
         default: 3200
         description: "IPv4 host loopback port."
+      cubicle_server_names:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Host names a TLS proxy passes to the front;
+          the office server answers for them. Lower case, no port.
       cubicle_image:
         type: "str"
         default: >-
