@@ -15,6 +15,9 @@
         "docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3"
       - solidinvoice_external_port | int >= 1024
       - solidinvoice_external_port | int <= 65535
+      - >-
+          solidinvoice_server_names
+          | reject('match', '^[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)+$') | list | length == 0
       - solidinvoice_memory_limit is match("^[1-9][0-9]*[mMgG]$")
       - solidinvoice_cpu_limit | float > 0
       - solidinvoice_pids_limit | int > 0

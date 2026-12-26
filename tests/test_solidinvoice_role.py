@@ -194,3 +194,15 @@ def test_reject_unmarked_or_unrelated_directory() -> None:
         check_paths(entries)
     with pytest.raises(ValueError):
         check_paths(owned(), b"x" * len(MARKER))
+
+
+def test_a_named_proxy_is_answered_as_https_and_nothing_changes_without_one() -> None:
+    plain = render("nginx.conf.j2")
+    assert "server_name localhost 127.0.0.1;" in plain and "X-Forwarded-Proto http;" in plain
+    assert "$invoice_proto" not in plain and "labels" not in yaml.safe_load(render("compose.yml.j2"))["services"]["ingress"]
+    named = render("nginx.conf.j2", solidinvoice_server_names=["invoice.example.com"])
+    assert "server_name localhost 127.0.0.1 invoice.example.com;" in named
+    assert "invoice.example.com https;" in named and "X-Forwarded-Proto $invoice_proto;" in named
+    assert "return 421;" in named
+    compose = render("compose.yml.j2", solidinvoice_server_names=["invoice.example.com"])
+    assert list(yaml.safe_load(compose)["services"]["ingress"]["labels"].values()) == ["invoice.example.com"]

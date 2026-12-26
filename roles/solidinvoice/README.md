@@ -59,6 +59,7 @@ Stripe is an external processor, not an invoice database.
 | `solidinvoice_ingress_image` | str | See defaults | Reviewed Nginx image digest. |
 | `solidinvoice_pull_images` | bool | `false` | Request explicit image pulls. |
 | `solidinvoice_external_port` | int | `8765` | Loopback ingress port. |
+| `solidinvoice_server_names` | list | `[]` | Names a TLS proxy passes to the front; the front proxy answers for them and tells the app the request came by https. See below. |
 | `solidinvoice_memory_limit` | str | `3g` | Application memory bound. |
 | `solidinvoice_cpu_limit` | str | `2.0` | Application CPU bound. |
 | `solidinvoice_pids_limit` | int | `256` | Application process bound. |
@@ -127,3 +128,16 @@ Review the exact application and image contract before using the role.
 The upstream Compose quick start publishes unrestricted ports and
 allows an empty database password; do not use it as a production
 security configuration.
+
+## Behind a TLS proxy by name
+
+The role's own front stays on this host's loopback address. To open SolidInvoice by a name, a TLS proxy on the same
+host reaches the front over a container network and passes the name on. List the name, and the front proxy answers for
+them and tells the app the request came by https:
+
+```yaml
+solidinvoice_server_names:
+  - "solidinvoice.example.com"
+```
+
+Empty (the default) changes nothing.

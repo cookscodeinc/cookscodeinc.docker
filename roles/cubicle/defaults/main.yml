@@ -7,6 +7,8 @@ cubicle_debug_mode: false
 cubicle_deploy_approved: false
 cubicle_base_dir: "/opt/cubicle"
 cubicle_external_port: 3200
+# Host names that a TLS proxy of yours passes to this role's own front: the office server answers for them.
+cubicle_server_names: []
 cubicle_image: >-
   docker.io/library/python@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
 cubicle_ingress_image: >-

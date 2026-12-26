@@ -85,6 +85,7 @@ and its worker isolation.
 | `paperclip_tool_signing_secret` | str | Independent initial signing secret, generated when empty. | `""` |
 | `paperclip_bind_ip` | str | Host loopback binding. | `127.0.0.1` |
 | `paperclip_external_port` | int | Host port. | `3100` |
+| `paperclip_server_names` | list | `[]` | Names a TLS proxy passes to the front; the front proxy tells the app the request came by https. See below. |
 | `paperclip_public_url` | str | Canonical browser origin. | `http://localhost:3100` |
 | `paperclip_allowed_hostnames` | list | Additional accepted hostnames. | `[]` |
 | `paperclip_shared_network` | str | Optional existing trusted proxy network. | `""` |
@@ -183,3 +184,16 @@ controller user. Do not run the controller as root, change the deployed
 Cubicle status directory ownership, or grant a worker write access.
 Production publication across those separate trust boundaries requires
 a separately reviewed deployment integration.
+
+## Behind a TLS proxy by name
+
+The role's own front stays on this host's loopback address. To open Paperclip by a name, a TLS proxy on the same host
+reaches the front over a container network and passes the name on. List the name, and the front proxy tells the app
+the request came by https:
+
+```yaml
+paperclip_server_names:
+  - "paperclip.example.com"
+```
+
+Empty (the default) changes nothing.

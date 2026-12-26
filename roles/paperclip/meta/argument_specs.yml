@@ -73,6 +73,13 @@ argument_specs:
         type: "int"
         default: 3100
         description: "Host loopback port for the management interface."
+      paperclip_server_names:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Host names a TLS proxy passes to the front;
+          the front proxy tells the app the request came by https. Lower case, no port.
       paperclip_public_url:
         type: "str"
         default: "http://localhost:3100"

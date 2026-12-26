@@ -55,6 +55,10 @@ services:
         max-file: "3"
   ingress:
     image: {{ solidinvoice_ingress_image | to_json }}
+{% if solidinvoice_server_names | default([]) %}
+    labels:
+      org.cookscodeinc.solidinvoice.server-names: {{ solidinvoice_server_names | join(",") | to_json }}
+{% endif %}
     restart: "no"
     user: "101:101"
     entrypoint: ["nginx"]

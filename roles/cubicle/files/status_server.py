@@ -158,7 +158,12 @@ def build_feed(
 
 class OfficeServer(HTTPServer):
     def __init__(
-        self, address: tuple[str, int], assets: Path, status: Path, public_port: int
+        self,
+        address: tuple[str, int],
+        assets: Path,
+        status: Path,
+        public_port: int,
+        allowed_hosts: tuple[str, ...] = (),
     ) -> None:
         self.assets = assets
         self.status = status
@@ -174,6 +179,8 @@ class OfficeServer(HTTPServer):
         if public_port == 0:
             bound_port = self.server_address[1]
             self.hosts = {f"localhost:{bound_port}", f"127.0.0.1:{bound_port}"}
+        # Names a TLS proxy passes on: a browser sends them without the default port.
+        self.hosts |= set(allowed_hosts)
 
     def get_request(self) -> Any:
         conn, address = super().get_request()
@@ -293,6 +300,7 @@ def main() -> None:
     parser.add_argument("--status", type=Path, required=True)
     parser.add_argument("--public-port", type=int, default=3200)
     parser.add_argument("--listen-port", type=int, default=8080)
+    parser.add_argument("--allowed-host", action="append", default=[])
     args = parser.parse_args()
     require(os.getuid() != 0, "Require unprivileged renderer")
     require(
@@ -300,7 +308,11 @@ def main() -> None:
         "Invalid port",
     )
     with OfficeServer(
-        ("0.0.0.0", args.listen_port), args.assets, args.status, args.public_port
+        ("0.0.0.0", args.listen_port),
+        args.assets,
+        args.status,
+        args.public_port,
+        tuple(args.allowed_host),
     ) as server:
         server.serve_forever()
 

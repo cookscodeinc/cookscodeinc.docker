@@ -201,3 +201,14 @@ def test_controller_acceptance_is_independent_and_opt_in() -> None:
     ]
     assert tasks[1]["become"] is False
     assert "controller_acceptance" not in (ROLE / "tasks/main.yml").read_text()
+
+
+def test_a_named_proxy_is_passed_on_as_https() -> None:
+    env = Environment(undefined=StrictUndefined, autoescape=False, trim_blocks=True)
+    template = env.from_string((ROLE / "templates/nginx.conf.j2").read_text())
+    assert "X-Forwarded-Proto $scheme;" in template.render() and "$paperclip_proto" not in template.render()
+    named = template.render(paperclip_server_names=["paperclip.example.com"])
+    assert "paperclip.example.com https;" in named and "X-Forwarded-Proto $paperclip_proto;" in named
+    labels = render(paperclip_server_names=["paperclip.example.com"])["services"]["ingress"]["labels"]
+    assert list(labels.values()) == ["paperclip.example.com"]
+    assert "labels" not in render()["services"]["ingress"]

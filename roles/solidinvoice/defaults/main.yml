@@ -12,6 +12,9 @@ solidinvoice_ingress_image: >-
   docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
 solidinvoice_pull_images: false
 solidinvoice_external_port: 8765
+# Host names that a TLS proxy of yours passes to this role's own front: the front proxy answers for them and tells
+# the app the request came by https.
+solidinvoice_server_names: []
 solidinvoice_memory_limit: "3g"
 solidinvoice_cpu_limit: "2.0"
 solidinvoice_pids_limit: 256

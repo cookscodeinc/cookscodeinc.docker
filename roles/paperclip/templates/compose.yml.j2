@@ -48,6 +48,10 @@ services:
         max-file: "3"
   ingress:
     image: {{ paperclip_ingress_image | to_json }}
+{% if paperclip_server_names | default([]) %}
+    labels:
+      org.cookscodeinc.paperclip.server-names: {{ paperclip_server_names | join(",") | to_json }}
+{% endif %}
     pull_policy: {{ ("always" if paperclip_pull_images | bool else "missing") | to_json }}
     restart: {{ paperclip_restart_policy | to_json }}
     user: "101:101"

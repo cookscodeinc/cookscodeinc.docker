@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    cubicle, paperclip, solidinvoice - new setting ``<role>_server_names`` (default empty): host names that a TLS proxy
+    passes to the role's own front, so the service can be opened by name.
