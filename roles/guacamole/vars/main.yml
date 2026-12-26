@@ -73,6 +73,10 @@ guacamole_proxy_certificate: >-
      else guacamole_file.self_signed_certificate }}
 guacamole_proxy_key: >-
   {{ guacamole_file.supplied_key if guacamole_proxy_key_file | length > 0 else guacamole_file.self_signed_key }}
+# What a dry run would have to make first (tasks/configure/02_options.yml). A real run has made it when it is needed.
+guacamole_not_made: >-
+  {{ guacamole_needed_stats.results | rejectattr('stat.exists') | map(attribute='guacamole_needed') | list
+     if ansible_check_mode else [] }}
 # The files of the host that the settings name; an empty path is a setting that is not used.
 guacamole_named_files:
   - setting: "guacamole_ldap_ca_certificate_file"
