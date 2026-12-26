@@ -12,6 +12,13 @@
   become: true
   no_log: true
 
+# With --check the step before writes nothing, and Docker Compose can say nothing without a file.
+- name: Look whether the Compose file is there
+  ansible.builtin.stat:
+    path: "{{ guacamole_file.compose }}"
+  register: guacamole_compose_stat
+  become: true
+
 - name: Deploy Apache Guacamole with the shared container engine
   ansible.builtin.import_role:
     name: "cookscodeinc.utils.container_engine"
@@ -19,7 +26,7 @@
     container_engine_project_src: "{{ guacamole_directory.base }}"
     container_engine_platform_type: "{{ guacamole_container_engine }}"
     container_engine_desired_state: "present"
-    container_engine_trigger_condition: true
+    container_engine_trigger_condition: "{{ not ansible_check_mode or guacamole_compose_stat.stat.exists }}"
     container_engine_pull_images: "{{ guacamole_pull_images }}"
     # The bundled proxy leaves the Compose file when it is switched off; its container must go too.
     container_engine_remove_orphans: true

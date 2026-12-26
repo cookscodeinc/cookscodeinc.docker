@@ -576,6 +576,49 @@ def test_a_run_in_check_mode_changes_nothing(host: Host) -> None:
     assert (host.docker(), host.files()) == before
 
 
+def what_changes(output: str) -> set[str]:
+    """The steps that changed something, or would in a dry run."""
+    steps = re.findall(r"^TASK \[(?:.+ : )?(.+?)\] \*+\n(?:(?!TASK |PLAY ).*\n)*?changed: ", output, flags=re.MULTILINE)
+    return set(steps)
+
+
+@pytest.mark.parametrize("there", [False, True])
+def test_a_dry_run_goes_to_its_end_before_the_files_are_there(host: Host, there: bool) -> None:
+    """A real run would come through, so --check has to. Nothing is written: no step may need a file or a folder that an
+    earlier one would have made. Also when the proxy or the directory's CA is new to a stack that is there."""
+    if there:
+        host.install()
+    before = host.docker(), files(host.tmp / "opt")
+    pair = self_signed_pair(host.tmp, "own")
+    ca = {"guacamole_ldap_ca_certificate_file": pair["guacamole_proxy_certificate_file"]}
+    machines = {
+        "plain": {},
+        "own-certificate": PROXY,
+        "supplied-certificate": {**PROXY, **pair},
+        "directory-ca": ca,
+        "everything": {**PROXY, **DATA, **ca, "guacamole_admin_password": "made up for this test"},
+    }
+    said = host.run("present", "--check", each=machines)
+    assert (host.docker(), files(host.tmp / "opt")) == before
+    assert ("Stand-in deploy step" in what_changes(said)) is there
+
+
+def test_a_dry_run_over_an_installed_stack_says_what_would_change(host: Host) -> None:
+    pair = self_signed_pair(host.tmp, "own")
+    settings = {**PROXY, **pair, "guacamole_ldap_ca_certificate_file": f"{host.tmp}/own.crt"}
+    host.run("present", **settings)
+    (host.base / "ssl/guacamole.key").chmod(0o644)
+    self_signed_pair(host.tmp, "own")  # renewed under the same names
+    wanted = {
+        "Install the supplied certificate",
+        "Install the supplied private key",
+        "Keep the proxy private key root-only",
+        "Copy the directory's CA certificate",
+        "Stand-in deploy step",
+    }
+    assert what_changes(host.run("present", "--check", **settings)) == wanted
+
+
 @pytest.mark.parametrize("without_docker", [False, True])
 def test_a_removal_where_nothing_is_left(host: Host, without_docker: bool) -> None:
     """A machine that never had it, or where it is gone already."""
