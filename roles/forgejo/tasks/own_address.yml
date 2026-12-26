@@ -1,0 +1,131 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Ask the running Forgejo instead of trusting what was written: a compose.override.yml on the host wins over this role's
+# Compose file, and Forgejo keeps old settings in its own app.ini.
+- name: "Address: read what Forgejo tells sign-in programs about itself"
+  ansible.builtin.uri:
+    url: "{{ forgejo_local_url }}.well-known/openid-configuration"
+    use_proxy: false
+    follow_redirects: "none"
+    status_code: 200
+    return_content: true
+  register: __forgejo_own_address
+  changed_when: false
+
+- name: "Address: read a page as a browser gets it"
+  ansible.builtin.uri:
+    url: "{{ forgejo_local_url }}user/login"
+    use_proxy: false
+    follow_redirects: "none"
+    # 500 as well: an addition that Forgejo refuses is taken away below.
+    status_code: [200, 500]
+    return_content: true
+  register: __forgejo_own_page
+  changed_when: false
+
+- name: "Address: look for a second Compose file"
+  ansible.builtin.stat:
+    path: "{{ forgejo_directory.base }}/compose.override.yml"
+  register: __forgejo_override
+  become: true
+
+- name: "Address: require the wanted address and cookies"
+  ansible.builtin.assert:
+    that:
+      - __forgejo_own_address.json.issuer | default('') ~ '/' == forgejo_external_url
+      - __forgejo_cookies | length == 0 or ('; secure' in __forgejo_cookies) == (forgejo_cookie_secure | bool)
+    fail_msg: >-
+      Forgejo runs, but not as wanted. Its address is
+      {{ __forgejo_own_address.json.issuer | default('not known') }}/ and should be {{ forgejo_external_url }}. Its
+      cookies are {{ '' if '; secure' in __forgejo_cookies else 'not ' }}marked Secure
+      and should {{ '' if forgejo_cookie_secure | bool else 'not ' }}be.
+      {{ (forgejo_directory.base ~ '/compose.override.yml exists and wins over the settings of this role: look there.')
+         if __forgejo_override.stat.exists else '' }}
+    success_msg: "Forgejo says that its address is {{ forgejo_external_url }}"
+  vars:
+    __forgejo_cookies: "{{ __forgejo_own_page.set_cookie | default('') | lower }}"
+
+- name: "Address: require whole pages with the addition that sends browsers on"
+  when: __forgejo_sends_browsers_on | bool
+  block:
+    - name: "Address: look at the page"
+      ansible.builtin.assert:
+        that:
+          - "'<script data-send-browsers-on=' in __forgejo_own_page.content"
+          - __forgejo_own_page.content | trim is search('</html>$')
+        quiet: true
+  rescue:
+    - name: "Address: take the addition away again"
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ forgejo_file.send_browsers_on }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      become: true
+
+    - name: "Address: start Forgejo without it"
+      ansible.builtin.command:
+        argv: ["docker", "compose", "restart", "web"]
+        chdir: "{{ forgejo_directory.base }}"
+      changed_when: true
+      become: true
+
+    - name: "Address: wait for Forgejo"
+      ansible.builtin.uri:
+        url: "{{ forgejo_local_url }}api/healthz"
+        use_proxy: false
+      register: __forgejo_again
+      until: __forgejo_again.status | default(0) == 200
+      retries: 60
+      delay: 3
+
+    - name: "Address: stop here"
+      ansible.builtin.fail:
+        msg: >-
+          This Forgejo version does not accept the addition that sends browsers on ({{ forgejo_image }}). It was taken
+          away again and Forgejo runs with the address {{ forgejo_external_url }}; only the sending-on is missing. Set
+          forgejo_send_browsers_on to false until the role supports this version.
+
+# Docker made an empty file and its folders in Forgejo's data to mount the addition on. rmdir takes empty folders only.
+- name: "Address: clear away an addition that is not wanted any more"
+  when: not __forgejo_sends_browsers_on | bool
+  become: true
+  block:
+    - name: "Address: remove the addition"
+      ansible.builtin.file:
+        path: "{{ forgejo_file.send_browsers_on }}"
+        state: "absent"
+      register: __forgejo_addition_gone
+
+    - name: "Address: clear away what Docker made for it"  # noqa: no-handler
+      when: __forgejo_addition_gone is changed
+      block:
+        - name: "Address: find Forgejo's data volume"
+          community.docker.docker_volume_info:
+            name: "{{ __forgejo_data_volume }}"
+          register: __forgejo_addition_volume
+
+        - name: "Address: look at the file it was mounted on"
+          ansible.builtin.stat:
+            path: "{{ __forgejo_addition_volume.volume.Mountpoint }}/custom/templates/custom/header.tmpl"
+          register: __forgejo_addition_place
+
+        - name: "Address: remove that file when it is empty"
+          ansible.builtin.file:
+            path: "{{ __forgejo_addition_place.stat.path }}"
+            state: "absent"
+          when: __forgejo_addition_place.stat.size | default(1) == 0
+
+        - name: "Address: remove its folders when they are empty"
+          ansible.builtin.command:
+            argv:
+              - "rmdir"
+              - "--ignore-fail-on-non-empty"
+              - "{{ __forgejo_addition_folder }}/custom"
+              - "{{ __forgejo_addition_folder }}"
+          vars:
+            __forgejo_addition_folder: "{{ __forgejo_addition_volume.volume.Mountpoint }}/custom/templates"
+          changed_when: true
+          when: __forgejo_addition_place.stat.size | default(1) == 0

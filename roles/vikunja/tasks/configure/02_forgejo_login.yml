@@ -6,29 +6,6 @@
 # administrator and named vikunja_forgejo_oauth_app_name, and a root-only record of its client on the host. Forgejo
 # shows a client secret only when the application is created, so when the record is missing or no longer matches,
 # the application is deleted and created again, and the new secret is written straight to the record.
-- name: Require the Forgejo administrator session
-  ansible.builtin.assert:
-    that:
-      - vikunja_forgejo_admin_username | length > 0
-      - vikunja_forgejo_admin_password | length > 0
-    fail_msg: >-
-      Forgejo sign-in needs the administrator session the caller opened (vikunja_forgejo_admin_username and
-      vikunja_forgejo_admin_password).
-    quiet: true
-  no_log: true
-
-- name: Require a Forgejo address Vikunja can reach
-  ansible.builtin.assert:
-    that:
-      - vikunja_forgejo_url is match('^https?://[^/]+/$') or vikunja_forgejo_url is match('^https?://[^/]+/.+/$')
-      - >-
-        (vikunja_host_network | bool)
-        or (vikunja_forgejo_url | urlsplit('hostname')) not in ['127.0.0.1', 'localhost', '::1']
-    fail_msg: >-
-      vikunja_forgejo_url must be Forgejo's ROOT_URL ending in a slash. A Forgejo on the host's loopback address
-      needs vikunja_host_network: true, or the container cannot reach it.
-    quiet: true
-
 - name: Read the saved Forgejo client record
   ansible.builtin.slurp:
     src: "{{ vikunja_file.forgejo_client }}"
@@ -141,6 +118,30 @@
           id: "{{ __vikunja_created_app.json.id }}"
           client_id: "{{ __vikunja_created_app.json.client_id }}"
           client_secret: "{{ __vikunja_created_app.json.client_secret }}"
+
+- name: Keep the certificate authority for Forgejo's address
+  ansible.builtin.copy:
+    src: "{{ vikunja_forgejo_ca_file }}"
+    dest: "{{ vikunja_file.forgejo_ca }}"
+    remote_src: true
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  when: vikunja_forgejo_ca_file | length > 0
+
+- name: Remove it when it is no longer given
+  ansible.builtin.file:
+    path: "{{ vikunja_file.forgejo_ca }}"
+    state: "absent"
+  become: true
+  when: vikunja_forgejo_ca_file | length == 0
+
+# Before the config file: that file is where the next run reads the former address, so a run that is cut off here
+# finds it again.
+- name: Keep everybody's account when Forgejo's address changes
+  ansible.builtin.include_tasks: "configure/forgejo_accounts.yml"
+  when: __vikunja_accounts_look.found | default(0) > 0
 
 - name: Write Vikunja's sign-in provider config
   ansible.builtin.template:

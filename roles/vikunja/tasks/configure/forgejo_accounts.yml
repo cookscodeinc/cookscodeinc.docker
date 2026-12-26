@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Forgejo has another address than at the last run, and accounts have the former one (tasks/preflight/04_accounts.yml).
+# It is changed in the three tables that hold it (files/forgejo_accounts.py), and changed back the same way.
+- name: Move the accounts to Forgejo's new address
+  become: true
+  block:
+    - name: Stop Vikunja
+      ansible.builtin.command:
+        argv: ["docker", "compose", "stop", "vikunja"]
+        chdir: "{{ vikunja_directory.base }}"
+      changed_when: true
+
+    - name: Copy the database and move the accounts
+      ansible.builtin.command:
+        argv: >-
+          {{ ['/usr/bin/python3', '-I', '-', 'move', __vikunja_accounts_database, __vikunja_accounts_now]
+             + __vikunja_accounts_before }}
+        stdin: "{{ lookup('ansible.builtin.file', 'forgejo_accounts.py') }}"
+      environment:
+        COPIES: "{{ vikunja_directory.base }}/database-copies"
+        KEEP: "{{ vikunja_database_copies_keep }}"
+      register: __vikunja_moved
+      changed_when: true
+
+    - name: Say what was moved
+      ansible.builtin.debug:
+        msg: >-
+          Forgejo's address in Vikunja: {{ __vikunja_accounts_before | join(', ') }} -> {{ __vikunja_accounts_now }}
+          ({{ (__vikunja_moved.stdout | from_json).moved }} entries). The database from before is
+          {{ (__vikunja_moved.stdout | from_json)['copy'] }}.

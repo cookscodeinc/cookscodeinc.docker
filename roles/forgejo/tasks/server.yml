@@ -8,13 +8,30 @@
   ansible.builtin.assert:
     that:
       - forgejo_bind_ip == '127.0.0.1'
-      - forgejo_hostname == '127.0.0.1'
-      - forgejo_external_url == ('http://127.0.0.1:' ~ (forgejo_http_port | string) ~ '/')
       - forgejo_http_port | int >= 1024 and forgejo_http_port | int <= 65535
       - forgejo_ssh_port | int >= 1024 and forgejo_ssh_port | int <= 65535
       - forgejo_http_port | int != forgejo_ssh_port | int
       - forgejo_image is match('^(codeberg.org|data.forgejo.org)/forgejo/forgejo:[0-9]+[.][0-9]+[.][0-9]+-rootless$')
   no_log: true
+
+# What the first rule keeps: the role's administrator password never leaves this host. The second: nobody signs in
+# over a network without encryption.
+- name: Validate Forgejo's two addresses
+  ansible.builtin.assert:
+    that:
+      - forgejo_local_url == 'http://127.0.0.1:' ~ (forgejo_http_port | string) ~ '/'
+      - >-
+        forgejo_external_url == forgejo_local_url
+        or (forgejo_external_url is match('^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?/$')
+            and not forgejo_external_url.endswith(':443/'))
+      - forgejo_hostname == forgejo_external_url | urlsplit('hostname')
+      - forgejo_external_url is match('https://') or not forgejo_cookie_secure | bool
+    fail_msg: >-
+      forgejo_local_url must be http://127.0.0.1:{{ forgejo_http_port }}/ (it is {{ forgejo_local_url }}).
+      forgejo_external_url must be the same address, or https://NAME/ in lower case, without a path and without :443 (it
+      is {{ forgejo_external_url }}). forgejo_hostname must be the host name in it (it is {{ forgejo_hostname }}), and
+      forgejo_cookie_secure needs https. Nothing was changed.
+    quiet: true
 
 - name: Ensure the Docker runtime for a new or existing deployment
   ansible.builtin.include_role:
@@ -22,9 +39,16 @@
     apply:
       become: true
 
+- name: "Require the installed programs that sign in to Forgejo's website to be ready for a Secure cookie"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/state/publishers_ready.yml"
+  when: forgejo_cookie_secure | bool
+
+- name: "Look for an addition of the site's own before one is made"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/send_browsers_on.yml"
+  when: __forgejo_sends_browsers_on | bool
+
 - name: "Keep a copy of the database before another Forgejo version replaces the deployed one"
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/state/version_change.yml"
-  when: not ansible_check_mode
 
 - name: Configure Forgejo
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/main.yml"
@@ -50,7 +74,7 @@
 
 - name: Wait for local Forgejo health
   ansible.builtin.uri:
-    url: "{{ forgejo_external_url }}api/healthz"
+    url: "{{ forgejo_local_url }}api/healthz"
     status_code: 200
     use_proxy: false
     return_content: false
@@ -67,7 +91,7 @@
   register: __forgejo_running_version
   changed_when: false
   become: true
-  when: __forgejo_version_changes | bool
+  when: __forgejo_version_changes | bool and not ansible_check_mode
 
 - name: "Require the wanted version to be the one that runs"
   ansible.builtin.assert:
@@ -76,4 +100,8 @@
       Forgejo {{ __forgejo_wanted_version }} was deployed, but the container runs: {{ __forgejo_running_version.stdout }}
       (does {{ forgejo_directory.base }}/compose.override.yml name another image?)
     quiet: true
-  when: __forgejo_version_changes | bool
+  when: __forgejo_version_changes | bool and not ansible_check_mode
+
+- name: "Ask Forgejo which address it has"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/own_address.yml"
+  when: not ansible_check_mode

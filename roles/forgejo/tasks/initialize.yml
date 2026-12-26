@@ -5,7 +5,7 @@
   ansible.builtin.assert:
     that:
       - forgejo_initialize is sameas true
-      - forgejo_external_url == ("http://127.0.0.1:" ~ (forgejo_http_port | string) ~ "/")
+      - forgejo_local_url == ("http://127.0.0.1:" ~ (forgejo_http_port | string) ~ "/")
       - not ansible_check_mode
 
 - name: "Initialize only a fresh local instance or verify the existing administrator"
@@ -77,7 +77,7 @@
 
 - name: "Verify configured administrator credentials without exposing them"
   ansible.builtin.uri:
-    url: "{{ forgejo_external_url }}api/v1/user"
+    url: "{{ forgejo_local_url }}api/v1/user"
     url_username: "{{ forgejo_admin_username }}"
     url_password: "{{ forgejo_admin_password }}"
     force_basic_auth: true

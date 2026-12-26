@@ -6,7 +6,7 @@
     that:
       - forgejo_agent_access_approved is sameas true
       - forgejo_integration_approved is sameas true
-      - forgejo_external_url == ("http://127.0.0.1:" ~ (forgejo_http_port | string) ~ "/")
+      - forgejo_local_url == ("http://127.0.0.1:" ~ (forgejo_http_port | string) ~ "/")
       - not ansible_check_mode
 
 - name: "Converge missing local Gitflow protections without replacing existing rules"

@@ -54,7 +54,7 @@ argument_specs:
       open_webui_bind_ip:
         type: "str"
         default: "127.0.0.1"
-        description: "Published host address."
+        description: "Published host address: who may reach the port (127.0.0.1 is this host only)."
       open_webui_external_port:
         type: "int"
         default: 3000
@@ -78,7 +78,32 @@ argument_specs:
       open_webui_url:
         type: "str"
         default: ""
-        description: "Public URL used by Open WebUI integrations."
+        description: "Address people use, without a path. Empty: not managed."
+      open_webui_replace_saved_url:
+        type: "bool"
+        default: false
+        description: "Replace the address stored in Open WebUI's database, which wins over open_webui_url."
+      open_webui_database_copies_keep:
+        type: "int"
+        default: 3
+        description: "How many copies of the database that replacement keeps (at least one)."
+      open_webui_allowed_origins:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Addresses whose pages may call Open WebUI. Empty: Open WebUI's own default, every page."
+      open_webui_cookie_secure:
+        type: "bool"
+        default: false
+        description: "Mark Open WebUI's cookies Secure. Needs an https open_webui_url."
+      open_webui_ready_retries:
+        type: "int"
+        default: 60
+        description: "How many times a run looks whether Open WebUI answers before it asks for its address."
+      open_webui_ready_delay:
+        type: "int"
+        default: 5
+        description: "Seconds between those looks."
       open_webui_ollama_url:
         type: "str"
         default: "http://host.docker.internal:11434"

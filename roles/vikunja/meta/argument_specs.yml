@@ -137,6 +137,25 @@ argument_specs:
         description: >-
           The OpenID Connect issuer exactly as Forgejo's discovery document reports it. Empty uses vikunja_forgejo_url
           without its trailing slash, which is what Forgejo reports.
+      vikunja_forgejo_former_issuers:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "More addresses Forgejo had before, whose accounts are moved to its present one."
+      vikunja_forgejo_ignored_issuers:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Addresses of other sign-in servers used before, whose accounts stay as they are. An address in
+          neither list stops the run."
+      vikunja_database_copies_keep:
+        type: "int"
+        default: 3
+        description: "How many copies of the database the move of the accounts keeps (at least one)."
+      vikunja_forgejo_ca_file:
+        type: "str"
+        default: ""
+        description: "PEM file on the host with a certificate authority the container trusts besides the public ones."
       vikunja_forgejo_admin_username:
         type: "str"
         default: ""

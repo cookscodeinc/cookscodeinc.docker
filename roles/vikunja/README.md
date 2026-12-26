@@ -57,11 +57,39 @@ time they use it. Setup needs no manual step:
 4. Every run then checks `/api/v1/info`: Vikunja lists a provider only after it has read Forgejo's OpenID
    configuration, so a passing run proves the address, the network and the issuer.
 
-Vikunja requires the issuer to match Forgejo's `/.well-known/openid-configuration` exactly. Forgejo reports its
-`ROOT_URL` without the trailing slash (`http://127.0.0.1:3300`), so the role gives Vikunja `vikunja_forgejo_url`
-without it; set `vikunja_forgejo_issuer` only if a Forgejo reports something else. A Forgejo
-on the host's loopback address (the default, `http://127.0.0.1:3300/`) needs `vikunja_host_network: true`: the
-container then shares the host's network and listens only on `vikunja_bind_ip:vikunja_external_port`.
+Two addresses of Forgejo are involved. `vikunja_forgejo_url` is where this role calls its API. `vikunja_forgejo_issuer` is
+the address Forgejo gives itself (its `ROOT_URL` without the trailing slash); Vikunja reads the sign-in settings there and
+requires an exact match. Empty, it is `vikunja_forgejo_url` without the slash. A Forgejo whose own address is the host's
+loopback address (the default, `http://127.0.0.1:3300`) needs `vikunja_host_network: true`: the container then shares the
+host's network and listens only on `vikunja_bind_ip:vikunja_external_port`.
+
+### When Forgejo's address changes
+
+Vikunja knows a person by Forgejo's address and their number there. With a new address it would make a second account,
+without the boards. So give the role the new address and run it right after Forgejo's own run:
+
+```yaml
+vikunja_forgejo_url: "http://127.0.0.1:3300/"            # stays: the role calls Forgejo on the host
+vikunja_forgejo_issuer: "https://forgejo.example.com"    # what people open
+```
+
+1. Before anything changes, the role asks Forgejo for its address and stops when it is another one.
+2. It reads the former address from Vikunja's config file on the host. When accounts have it, Vikunja is stopped, the
+   database is copied to `<vikunja_base_dir>/database-copies/` (root only, checked by SQLite), and the address is changed
+   in the three places that hold it: the accounts, the linked accounts and the teams from Forgejo. Local accounts are not
+   touched. When this fails, Vikunja is started again as it was.
+3. A person whom both addresses already know has two accounts. The role names both and stops before any change, because
+   only you can say which one stays.
+4. Accounts of an address that is neither Forgejo's nor a known former one stop the run too, before any change: a restore
+   into a new folder or a sign-in that was switched off leaves no trace of the former address. Name it in
+   `vikunja_forgejo_former_issuers` and the accounts are moved, or in `vikunja_forgejo_ignored_issuers` and they stay.
+
+A second run changes nothing. **The way back** is the same run with the old address, after Forgejo's own way back; it moves
+the accounts made in the meantime too. The newest `vikunja_database_copies_keep` copies stay; each is as large as the
+database, and the daily backup holds them too. A dry run (`--check`) says how many entries a real one would move.
+
+The container trusts the public certificate authorities. When Forgejo's certificate comes from another one, name its PEM
+file on the host in `vikunja_forgejo_ca_file`.
 
 Service accounts get local accounts and API tokens made by an administrator;
 `vikunja_local_login_enabled` keeps that sign-in available.
@@ -421,8 +449,12 @@ dedicated to this role.
 | `vikunja_local_login_enabled` | bool | Allow local username and password sign-in (accounts made by an administrator, for example agents). | `true` |
 | `vikunja_host_network` | bool | Share the host's network instead of publishing a port, so Vikunja can reach a Forgejo on the host's loopback address. | `false` |
 | `vikunja_forgejo_login_enabled` | bool | Add a Log in with Forgejo button (OAuth2 application registered in Forgejo, OpenID Connect provider in Vikunja). | `false` |
-| `vikunja_forgejo_url` | str | Forgejo's address ending in a slash (its `ROOT_URL`). The role calls Forgejo's API there. | `http://127.0.0.1:3300/` |
-| `vikunja_forgejo_issuer` | str | The OpenID Connect issuer exactly as Forgejo reports it. Empty uses `vikunja_forgejo_url` without its trailing slash. | `""` |
+| `vikunja_forgejo_url` | str | Where this role calls Forgejo's API, ending in a slash. | `http://127.0.0.1:3300/` |
+| `vikunja_forgejo_issuer` | str | Forgejo's own address exactly as it reports it (the OpenID Connect issuer). Empty uses `vikunja_forgejo_url` without its trailing slash. | `""` |
+| `vikunja_forgejo_former_issuers` | list | More addresses Forgejo had before, whose accounts are moved to its present one. | `[]` |
+| `vikunja_forgejo_ignored_issuers` | list | Addresses of other sign-in servers used before, whose accounts stay as they are. An address in neither list stops the run. | `[]` |
+| `vikunja_database_copies_keep` | int | How many copies of the database the move of the accounts keeps (at least one). | `3` |
+| `vikunja_forgejo_ca_file` | str | PEM file on the host with a certificate authority the container trusts besides the public ones. | `""` |
 | `vikunja_forgejo_admin_username` | str | Administrator from the caller's Forgejo `admin_session`; owns the OAuth2 application. | `""` |
 | `vikunja_forgejo_admin_password` | str | That session's one-run password. Never logged. | `""` |
 | `vikunja_forgejo_login_name` | str | Provider name on the login button. | `Forgejo` |

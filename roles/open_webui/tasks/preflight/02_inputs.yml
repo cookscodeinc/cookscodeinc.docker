@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate Open WebUI web search settings
+  ansible.builtin.assert:
+    that:
+      - not (open_webui_enable_web_search | bool) or open_webui_searxng_query_url | length > 0
+    fail_msg: "Set open_webui_searxng_query_url when enabling web search."
+
+- name: Require addresses that a browser sends
+  ansible.builtin.assert:
+    that:
+      - open_webui_url == '' or open_webui_url is match(__open_webui_origin)
+      - open_webui_allowed_origins | reject('match', __open_webui_origin) | list | length == 0
+      - >-
+        open_webui_url == '' or open_webui_allowed_origins | length == 0
+        or open_webui_url in open_webui_allowed_origins
+      - not open_webui_cookie_secure | bool or open_webui_url is match('https://')
+    fail_msg: >-
+      open_webui_url and every entry of open_webui_allowed_origins is http(s)://NAME or http(s)://NAME:PORT, in lower
+      case and without a slash at the end. open_webui_allowed_origins holds open_webui_url too, or its own pages stop
+      working, and open_webui_cookie_secure needs an https open_webui_url. Nothing was changed.
+    quiet: true
+  vars:
+    __open_webui_origin: "^https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$"
