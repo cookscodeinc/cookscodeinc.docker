@@ -33,6 +33,7 @@ NOT_FOR_A_CONTAINER = {
     "headscale_file.client_preauth_key": "for the administrator",
     "mcp_inspector_file.catalog": "written once; the application changes it itself",
     "nginx_file.hosts": "the host's own names",
+    "nginx_file.served_names": "a program of the host and its settings",
     "nginx_public_file.logrotate": "for the host's logrotate",
     "ollama_file.mcp_inspector_catalog": "written once; the application changes it itself",
     "solidinvoice_onboarding_temp.path": "run by the role, then removed",
@@ -40,6 +41,7 @@ NOT_FOR_A_CONTAINER = {
     "vikunja_file.forgejo_client": "a note of the role; its values are in config.yml",
     "__vikunja_service_record": "for the program that uses the account",
 }
+OF_THE_HOST = ("/etc/systemd/", "/etc/tmpfiles.d/")
 # Mounted one by one, under names the template puts together.
 MOUNTED_IN_A_LOOP = {
     "docker_mcp_gateway": (
@@ -109,6 +111,7 @@ def test_every_file_a_role_writes_reaches_its_containers(role: str) -> None:
         assert (
             key.endswith(("_file.compose", "_file.marker"))
             or key in compose
+            or place.startswith(OF_THE_HOST)
             or key in named
             or place.endswith(MOUNTED_IN_A_LOOP.get(role, ()))
             or key in "".join(MOUNTED_IN_A_LOOP.get(role, ()))

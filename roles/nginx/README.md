@@ -166,8 +166,10 @@ A run with nothing to change changes nothing and stops nothing. A changed
 image; when nginx refuses it, the old file and the running Nginx stay as they are.
 A new configuration or certificate is loaded without a stop. The container is made
 new, and Nginx is away for a moment, only when Compose finds a difference (the
-Compose file, the image, a stopped container), or at every run with
-`nginx_pull_images: true` or `nginx_pull_policy: "always"`.
+Compose file, the image, a stopped container). With `nginx_pull_images: true` or
+`nginx_pull_policy: "always"` a changed configuration or certificate makes it new
+too, and a version of `cookscodeinc.utils` before `container_engine_config_paths`
+makes it new at every run.
 
 The role depends on `cookscodeinc.pkgs.docker_ce`, which runs before these checks.
 
