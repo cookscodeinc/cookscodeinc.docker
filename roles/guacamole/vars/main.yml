@@ -190,3 +190,8 @@ guacamole_published_ports: >-
     {%- endfor -%}
   {%- endfor -%}
   {{ entries }}
+
+# What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
+# The bundled proxy's pair; without the proxy the role removes its files.
+guacamole_mounted_configuration: >-
+  {{ [guacamole_proxy_certificate, guacamole_proxy_key] if guacamole_proxy_enabled | bool else [] }}

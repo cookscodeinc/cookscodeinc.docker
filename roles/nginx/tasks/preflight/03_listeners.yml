@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Runs before anything is written. The container is made new on every run, so a host port that two listeners want,
+# Runs before anything is written. The container may be made new in this run, so a host port that two listeners want,
 # or that another program holds, would otherwise show up only when the old container is already gone.
 - name: Check the loopback listener stays on this host
   ansible.builtin.assert:

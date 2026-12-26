@@ -180,8 +180,9 @@ Do not relax ownership or systemd restrictions to troubleshoot the feed.
    accounts or execution permissions.
 3. Verify the dedicated inventory and playbook with syntax and host-list
    checks. Enable lifecycle and independent runtime acceptance only after
-   approving the intended local deployment. A normal rerun may recreate the
-   office containers and retrieve missing pinned assets or images.
+   approving the intended local deployment. A run that changes nothing leaves
+   the office containers alone; a changed setting makes them new. Missing pinned
+   assets or images are retrieved.
 4. Open the configured loopback origin in a browser and inspect the local
    status feed. For the default port:
 

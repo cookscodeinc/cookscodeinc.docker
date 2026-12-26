@@ -72,7 +72,7 @@ services:
       - "{{ forgejo_transport_backend_dir }}:/run/forgejo-backend"
 {% endif %}
 {% if forgejo_send_browsers_on | bool and forgejo_external_url != forgejo_local_url %}
-      - "{{ forgejo_base_dir }}/send-browsers-on.tmpl:/var/lib/gitea/custom/templates/custom/header.tmpl:ro"
+      - "{{ forgejo_file.send_browsers_on }}:/var/lib/gitea/custom/templates/custom/header.tmpl:ro"
 {% endif %}
 volumes:
   data:

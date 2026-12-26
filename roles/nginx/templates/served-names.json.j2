@@ -35,7 +35,7 @@
   'certificate': nginx_tls_pair.certificate,
   'key': nginx_tls_pair.key,
   'names': nginx_served_names,
-  'loads': [nginx_file.config, nginx_tls_pair.certificate, nginx_tls_pair.key],
+  'loads': nginx_mounted_configuration,
   'loaded': nginx_file.loaded,
   'timeout': nginx_own_address_timeout | int,
   'pages': served.pages

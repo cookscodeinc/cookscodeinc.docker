@@ -16,3 +16,7 @@ timesketch_file:
               | default('/opt/timesketch/compose.yml') }}"
   config: "{{ timesketch_directory.conf ~ '/timesketch.conf'
               | default('/opt/timesketch/config/timesketch.conf') }}"
+
+# What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
+timesketch_mounted_configuration:
+  - "{{ timesketch_file.config }}"

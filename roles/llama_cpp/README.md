@@ -53,7 +53,8 @@ The `present` lifecycle deploys the server; `absent` stops the stack;
 `teardown` removes only its Compose configuration. Models, source and images
 are retained. No automatic model downloads or host driver changes occur.
 Do not run the benchmark simultaneously with another model using the same GPU.
-The shared container engine may recreate containers when the role is applied.
+Applying the role makes the container new only when its settings or its image
+changed; that ends a running benchmark.
 
 ## Manual GPU and model preparation
 

@@ -134,7 +134,7 @@
   become: true
 
 # The program of the nginx role reads the host's own list of listeners and changes nothing. The ports of this role's
-# running stack do not count: every run makes its containers new.
+# running stack do not count: its containers keep them or are made new.
 - name: Look for host ports that Guacamole cannot get
   ansible.builtin.command:
     argv: ["/usr/bin/python3", "-I", "-", "{{ guacamole_port_question | to_json }}"]

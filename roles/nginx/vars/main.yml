@@ -71,6 +71,12 @@ nginx_tls_pair:
        else nginx_file.certificate }}
   key: >-
     {{ nginx_file.supplied_key if nginx_tls_certificate_file | default('') | length > 0 else nginx_file.private_key }}
+# What a reload reads (files/served_names.py), and what a container that is made new reads when it starts, from a
+# mounted folder (container_engine).
+nginx_mounted_configuration:
+  - "{{ nginx_file.config }}"
+  - "{{ nginx_tls_pair.certificate }}"
+  - "{{ nginx_tls_pair.key }}"
 # Only a certificate that this role made is ever made again (preflight/05_certificate.yml reads who made it).
 nginx_tls_certificate_is_own: >-
   {{ (__nginx_certificate_maker.stdout_lines | default([]) | map('trim') | list)
@@ -84,7 +90,8 @@ nginx_is_dry_without_own: >-
   {{ ansible_check_mode and not (__nginx_certificate_there.stat | default({'exists': true})).exists }}
 
 # ---------------------------------------------------------------------------
-# Whether this run makes the container new (state/install.yml has asked Compose)
+# Whether the shared role is called: the container has to be made new, or a newer image may be there (state/install.yml
+# has asked Compose)
 # ---------------------------------------------------------------------------
 nginx_container_is_due: >-
   {{ __nginx_container is changed or nginx_pull_images | default(false) | bool
