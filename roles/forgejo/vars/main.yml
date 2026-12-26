@@ -15,7 +15,6 @@ __forgejo_data_volume: "cookscodeinc-forgejo_data"
 __forgejo_publisher_folders: ["/opt/cookscodeinc-forgejo-pages", "/opt/cookscodeinc-forgejo-flatpak"]
 __forgejo_program_names: ["pages_publish.py", "stage_host.py"]
 __forgejo_stage_service: "/etc/systemd/system/cookscodeinc-app-preview-stage.service"
-__forgejo_live_site_program: "{{ role_path }}/../live_site/files/extra_artifact.py"
 __forgejo_program_folders: >-
   {{ __forgejo_publisher_folders
      + (__forgejo_stage.content | default('') | b64decode | regex_findall('(/[^ =]+)/stage_host[.]py')) }}

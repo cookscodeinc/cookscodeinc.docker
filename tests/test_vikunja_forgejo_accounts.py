@@ -249,15 +249,18 @@ class Boards(Machine):
             "enabled": True,
             "providers": [provider] if given["authurl"] == self.forgejo_is else [],
         }
+        compose = yaml.safe_load((self.base / "compose.yml").read_text())
+        environment = compose["services"]["vikunja"]["environment"]
         return (
             200,
             {},
             json.dumps(
                 {
+                    "frontend_url": environment["VIKUNJA_SERVICE_PUBLICURL"],
                     "auth": {
                         "local": {"registration_enabled": False},
                         "openid_connect": connect,
-                    }
+                    },
                 }
             ),
         )

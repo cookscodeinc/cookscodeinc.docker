@@ -28,8 +28,7 @@ What changes with the name:
   has to send such a cookie over the loopback address. This collection's own programs do since they have the class
   `LocalCookies`. The run stops before any change while an older one is on this host and names it: the publishers of the
   sites and of the Flatpak mirror (run `pages` and `flatpak_repo` first) and the staging program of the application
-  previews (run their play first). The program of `live_site` comes with the collection. Programs of the site's own are
-  not looked at.
+  previews (run their play first). Programs of the site's own are not looked at.
 - **Programs that sign people in with Forgejo** know them by this address. The `vikunja` role moves its accounts
   (`vikunja_forgejo_issuer`); do the same for others, or people get a second account there. Run Forgejo first.
 - **The container registry** sends every client to this address for its sign-in, also a client that asked at the local

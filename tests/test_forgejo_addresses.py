@@ -33,7 +33,6 @@ class Forgejo(Machine):
             "{{ machine }}/previews",
             "{{ machine }}/mirror",
         ],
-        "__forgejo_live_site_program": "{{ machine }}/extra_artifact.py",
     }
 
     def __init__(self, top: Path) -> None:
@@ -259,14 +258,13 @@ def an_addition_that_forgejo_refuses_is_taken_away_again(forgejo: Forgejo) -> Sc
 def an_old_program_stops_an_https_address_before_anything_changes(
     forgejo: Forgejo,
 ) -> Scenario:
-    """The four places from which a program of this collection signs in to Forgejo's pages on this host."""
+    """The three places on this host where a program of this collection that signs in to Forgejo's pages is installed."""
     programs = [
         forgejo.top / name
         for name in (
             "previews/pages_publish.py",
             "mirror/pages_publish.py",
             "staging/stage_host.py",
-            "extra_artifact.py",
         )
     ]
     for program in programs:
@@ -312,16 +310,15 @@ def role_vars() -> dict[str, Any]:
     return dict(yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8")))
 
 
-def test_the_list_of_programs_that_sign_in_is_whole() -> None:
-    """A new program that signs in to Forgejo's pages has to be added to the check (tasks/state/publishers_ready.yml)."""
+def test_every_program_that_signs_in_keeps_a_secure_cookie() -> None:
+    """A new program that signs in to Forgejo's pages has to know LocalCookies, and when a role installs it, the check
+    (tasks/state/publishers_ready.yml) has to know its name."""
     files = (ROOT / "roles").glob("*/files/**/*.py")
-    found = {path.name for path in files if "/user/login" in path.read_text("utf-8")}
-    given = role_vars()
-    checked = {
-        *given["__forgejo_program_names"],
-        Path(given["__forgejo_live_site_program"]).name,
-    }
-    assert found and found == checked
+    texts = {path.name: path.read_text("utf-8") for path in files}
+    found = {name for name, text in texts.items() if "/user/login" in text}
+    assert all("LocalCookies" in texts[name] for name in found)
+    # extra_artifact.py is never installed: live_site runs the one of this collection.
+    assert found == {*role_vars()["__forgejo_program_names"], "extra_artifact.py"}
 
 
 def test_the_check_looks_where_the_programs_are_installed() -> None:
@@ -341,12 +338,6 @@ def test_the_check_looks_where_the_programs_are_installed() -> None:
         for unit in task["loop"]
     }
     assert given["__forgejo_stage_service"] in units
-
-
-def test_live_sites_program_is_where_the_check_reads_it() -> None:
-    assert Path(
-        role_vars()["__forgejo_live_site_program"].replace("{{ role_path }}", str(ROLE))
-    ).is_file()
 
 
 def an_addition_of_the_sites_own_is_never_hidden(forgejo: Forgejo) -> Scenario:

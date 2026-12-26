@@ -22,13 +22,10 @@ minor_changes:
   - >-
     forgejo - an https address is refused, before anything changes, while an older program of this collection is on the
     host that signs in to Forgejo's pages and cannot keep a ``Secure`` cookie on the loopback address
-    (``LocalCookies``) - the publishers, the staging program of the application previews and that of ``live_site``.
+    (``LocalCookies``) - the publishers and the staging program of the application previews.
   - >-
     forgejo - a run that changes Forgejo's version says so before it does, also in a dry run.
 bugfixes:
   - >-
     vikunja - the last check compares the sign-in provider with Forgejo's own address and no longer with the address the
     role calls, so the two may differ. A run for an address Forgejo does not have yet stops before anything changes.
-  - >-
-    vikunja - the board layout no longer stops with "more than one saved filter is called ..." when the boards
-    do not fit on one page (50). Vikunja lists every saved filter on each page of the projects.
