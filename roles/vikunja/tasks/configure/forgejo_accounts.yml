@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Forgejo has another address than at the last run, and accounts have the former one (tasks/preflight/03_accounts.yml).
+# Forgejo has another address than at the last run, and accounts have the former one (tasks/preflight/04_accounts.yml).
 # It is changed in the three tables that hold it (files/forgejo_accounts.py), and changed back the same way.
 - name: Move the accounts to Forgejo's new address
   become: true

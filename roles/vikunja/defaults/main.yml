@@ -32,6 +32,9 @@ vikunja_internal_port: 3456
 vikunja_files_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
 vikunja_db_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
 vikunja_public_url: ""
+# Further addresses the boards are opened by, each with its slash at the end, such as the local one beside a name.
+# Forgejo sends a person back only to an address it knows, so each of them gets a return address there.
+vikunja_other_urls: []
 vikunja_timezone: "UTC"
 vikunja_enable_registration: false
 vikunja_local_login_enabled: true
@@ -40,6 +43,17 @@ vikunja_local_login_enabled: true
 # the host's loopback address, such as a local Forgejo for sign-in. Vikunja then listens on
 # vikunja_bind_ip:vikunja_external_port itself.
 vikunja_host_network: false
+
+# ---------------------------------------------------------------------------
+# A Socket for a Proxy on this Host (entry point transport)
+# ---------------------------------------------------------------------------
+# Off by default. present: <vikunja_transport_backend_dir>/http.sock leads to Vikunja's own port, for a proxy that
+# cannot reach the host's loopback address, such as one in a container. Only root and the group may open it. Vikunja
+# still asks everybody to sign in, and its port stays as it is.
+vikunja_transport_state: "absent"
+vikunja_transport_backend_dir: "/run/cookscodeinc-vikunja"
+vikunja_transport_group: "cookscodeinc-vikunja-proxy"
+vikunja_transport_unit: "cookscodeinc-vikunja-http"
 
 # ---------------------------------------------------------------------------
 # Sign in with Forgejo (OpenID Connect)

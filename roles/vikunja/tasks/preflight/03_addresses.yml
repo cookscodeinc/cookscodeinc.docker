@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require whole addresses
+  ansible.builtin.assert:
+    that:
+      - vikunja_other_urls | reject('match', '^https?://[^/@\\s]+/$') | list | length == 0
+      - vikunja_other_urls | unique | length == vikunja_other_urls | length
+    fail_msg: >-
+      vikunja_other_urls holds whole addresses, each once and with a slash at the end, such as http://127.0.0.1:3456/
+      (it is {{ vikunja_other_urls | join(', ') }}). Nothing was changed.
+    quiet: true

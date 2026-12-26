@@ -18,6 +18,14 @@
   delay: "{{ vikunja_ready_delay }}"
   changed_when: false
 
+- name: Require the address Vikunja reports
+  ansible.builtin.assert:
+    that: __vikunja_info.json.frontend_url | default('') == vikunja_url | trim
+    fail_msg: >-
+      Vikunja is up, but it says that its address is {{ __vikunja_info.json.frontend_url | default('not known') }}
+      and not {{ vikunja_url | trim }}. Does a file on the host override the role's Compose file?
+    quiet: true
+
 - name: Require the sign-in settings Vikunja reports
   ansible.builtin.assert:
     that:

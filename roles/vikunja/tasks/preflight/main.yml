@@ -9,6 +9,10 @@
   ansible.builtin.include_tasks: "02_inputs.yml"
   when: vikunja_state == "present" and vikunja_forgejo_login_enabled | bool
 
+- name: "Check the addresses the boards are opened by"
+  ansible.builtin.include_tasks: "03_addresses.yml"
+  when: vikunja_state == "present"
+
 - name: "Check that everybody keeps their account"
-  ansible.builtin.include_tasks: "03_accounts.yml"
+  ansible.builtin.include_tasks: "04_accounts.yml"
   when: vikunja_state == "present" and vikunja_forgejo_login_enabled | bool

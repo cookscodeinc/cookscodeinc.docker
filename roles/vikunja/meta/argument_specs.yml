@@ -75,6 +75,32 @@ argument_specs:
         type: "str"
         default: ""
         description: "Address people and tools use. Empty uses http://<bind address>:<external port>/."
+      vikunja_other_urls:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Further addresses the boards are opened by, each with a slash at the end. Forgejo gets a return address for
+          vikunja_public_url and for each of them.
+      vikunja_transport_state:
+        type: "str"
+        default: "absent"
+        choices: ["present", "absent"]
+        description: >-
+          present keeps a socket for a proxy on this host, <vikunja_transport_backend_dir>/http.sock, that leads to
+          Vikunja's own port. absent removes it.
+      vikunja_transport_backend_dir:
+        type: "str"
+        default: "/run/cookscodeinc-vikunja"
+        description: "Directory of the socket, one level under /run; made again at every boot."
+      vikunja_transport_group:
+        type: "str"
+        default: "cookscodeinc-vikunja-proxy"
+        description: "System group that may open the socket, besides root."
+      vikunja_transport_unit:
+        type: "str"
+        default: "cookscodeinc-vikunja-http"
+        description: "Name of the systemd units (.socket and .service)."
       vikunja_timezone:
         type: "str"
         default: "UTC"
@@ -157,6 +183,44 @@ argument_specs:
         type: "int"
         default: 2
         description: "Seconds between those checks."
+  transport:
+    short_description: "A socket on this host for a proxy that cannot reach Vikunja's loopback port."
+    description:
+      - >-
+        systemd listens on <vikunja_transport_backend_dir>/http.sock and passes connections on to
+        vikunja_bind_ip:vikunja_external_port. Vikunja asks everybody to sign in; the socket adds no sign-in and takes
+        none away. main runs this too.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_transport_state:
+        type: "str"
+        default: "absent"
+        choices: ["present", "absent"]
+        description: >-
+          present keeps a socket for a proxy on this host, <vikunja_transport_backend_dir>/http.sock, that leads to
+          Vikunja's own port. absent removes it.
+      vikunja_transport_backend_dir:
+        type: "str"
+        default: "/run/cookscodeinc-vikunja"
+        description: "Directory of the socket, one level under /run; made again at every boot."
+      vikunja_transport_group:
+        type: "str"
+        default: "cookscodeinc-vikunja-proxy"
+        description: "System group that may open the socket, besides root."
+      vikunja_transport_unit:
+        type: "str"
+        default: "cookscodeinc-vikunja-http"
+        description: "Name of the systemd units (.socket and .service)."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Vikunja's own address on this host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's own port on this host."
+
   service_accounts:
     short_description: "Local Vikunja accounts for services, each with one scoped API token handed to the caller."
     description:

@@ -1,0 +1,10 @@
+[Unit]
+Description=Vikunja for a proxy on this host (application authentication required)
+[Socket]
+ListenStream={{ vikunja_transport_backend_dir }}/http.sock
+SocketUser=root
+SocketGroup={{ vikunja_transport_group }}
+SocketMode=0660
+RemoveOnStop=true
+[Install]
+WantedBy=sockets.target

@@ -35,9 +35,10 @@ def context(**overrides: Any) -> dict[str, Any]:
             for k, v in values.items()
         }
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
-    # These values build on each other, which one pass cannot render; test_vikunja_backup.py and
-    # test_vikunja_forgejo_accounts.py have real Ansible.
-    role_vars = {k: v for k, v in role_vars.items() if not k.startswith(("__vikunja_backup", "__vikunja_accounts"))}
+    # These values build on each other, which one pass cannot render. Real Ansible has them: test_vikunja_backup.py
+    # (the backup), test_vikunja_forgejo_accounts.py (the accounts) and test_vikunja_by_name.py (the addresses).
+    later = ("__vikunja_backup", "__vikunja_accounts", "__vikunja_urls", "__vikunja_return")
+    role_vars = {k: v for k, v in role_vars.items() if not k.startswith(later)}
     rendered = env.from_string(json.dumps(role_vars)).render(values)
     values.update(json.loads(rendered))
     values["inventory_hostname"] = "host.example.invalid"
@@ -315,7 +316,8 @@ def test_every_run_proves_vikunja_answers_with_the_asked_sign_in() -> None:
         verify[0]["ansible.builtin.uri"]["url"]
         == "{{ vikunja_local_url | trim }}api/v1/info"
     )
-    that = " ".join(verify[1]["ansible.builtin.assert"]["that"])
+    assert "frontend_url" in verify[1]["ansible.builtin.assert"]["that"]
+    that = " ".join(verify[2]["ansible.builtin.assert"]["that"])
     assert "openid_connect" in that and "auth_url" in that
 
 

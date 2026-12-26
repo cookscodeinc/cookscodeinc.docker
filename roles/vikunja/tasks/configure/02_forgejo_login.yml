@@ -38,7 +38,7 @@
       {{ (__vikunja_saved.client_secret | default('') | length > 0)
          and (__vikunja_named | selectattr('id', 'equalto', __vikunja_saved.id | default(-1))
               | selectattr('client_id', 'equalto', __vikunja_saved.client_id | default(''))
-              | selectattr('redirect_uris', 'equalto', [__vikunja_redirect]) | list | length == 1)
+              | map(attribute='redirect_uris') | map('sort') | list == [__vikunja_return_addresses | sort])
          and (__vikunja_named | length == 1) }}
   vars:
     __vikunja_saved: >-
@@ -46,7 +46,6 @@
          if (__vikunja_client_file.content | default('') | length > 0) else {} }}
     __vikunja_named: >-
       {{ __vikunja_oauth_apps.json | selectattr('name', 'equalto', vikunja_forgejo_oauth_app_name) | list }}
-    __vikunja_redirect: "{{ vikunja_url | trim }}auth/openid/{{ vikunja_forgejo_provider_key }}"
   no_log: true
 
 - name: Replace the Forgejo OAuth2 application
@@ -86,7 +85,7 @@
         body_format: "json"
         body:
           name: "{{ vikunja_forgejo_oauth_app_name }}"
-          redirect_uris: ["{{ vikunja_url | trim }}auth/openid/{{ vikunja_forgejo_provider_key }}"]
+          redirect_uris: "{{ __vikunja_return_addresses }}"
           confidential_client: true
         status_code: 201
         return_content: true

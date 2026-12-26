@@ -37,7 +37,7 @@ vikunja_forgejo_provider_key: "forgejo"
 vikunja_forgejo_issuer_url: >-
   {{ vikunja_forgejo_issuer if vikunja_forgejo_issuer | length > 0 else vikunja_forgejo_url.rstrip('/') }}
 
-# Forgejo's present address, its former ones, and what the look at the accounts found (tasks/preflight/03_accounts.yml).
+# Forgejo's present address, its former ones, and what the look at the accounts found (tasks/preflight/04_accounts.yml).
 __vikunja_accounts_database: "{{ vikunja_directory.db }}/vikunja.db"
 __vikunja_accounts_now: "{{ vikunja_forgejo_issuer_url | trim }}"
 __vikunja_accounts_config: "{{ (__vikunja_config_before.content | default('') | b64decode | from_yaml) or {} }}"
@@ -61,6 +61,14 @@ vikunja_url: >-
   else 'http://' ~ ('[' ~ vikunja_bind_ip ~ ']' if ':' in vikunja_bind_ip else vikunja_bind_ip)
   ~ ':' ~ vikunja_external_port ~ '/')
   ~ ('' if (vikunja_public_url | length == 0 or vikunja_public_url.endswith('/')) else '/') }}
+
+# The entry point transport takes the setting; main asks for absent when Vikunja itself goes.
+__vikunja_transport_wanted: "{{ __vikunja_transport_state | default(vikunja_transport_state) }}"
+
+# Every address the boards are opened by, the one of vikunja_url first, and where Forgejo may send a person back to.
+__vikunja_urls: "{{ ([vikunja_url | trim] + vikunja_other_urls) | unique }}"
+__vikunja_return_addresses: >-
+  {{ __vikunja_urls | map('regex_replace', '$', 'auth/openid/' ~ vikunja_forgejo_provider_key) | list }}
 
 # Permission groups a service token may only read (vikunja_service_token_read_group_prefixes, plain group names), as one
 # pattern.

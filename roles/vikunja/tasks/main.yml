@@ -15,3 +15,8 @@
 - name: Tear down the Vikunja deployment
   ansible.builtin.include_tasks: "state/teardown.yml"
   when: vikunja_state == "teardown"
+
+- name: Keep or remove the socket for a proxy
+  ansible.builtin.include_tasks: "transport.yml"
+  vars:
+    __vikunja_transport_state: "{{ vikunja_transport_state if vikunja_state == 'present' else 'absent' }}"
