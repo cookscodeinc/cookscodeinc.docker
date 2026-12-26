@@ -208,7 +208,8 @@ def test_the_socket_is_off_and_goes_with_vikunja() -> None:
     gone = next(
         set(task["loop"]) for task in remove["block"] if "ansible.builtin.file" in task
     )
-    assert written < gone and gone - written == {"{{ vikunja_transport_backend_dir }}"}
+    # Not the directory: a proxy's container has it mounted and would not see one that is made anew.
+    assert written == gone
 
 
 def test_the_entry_point_has_the_settings_of_main() -> None:
