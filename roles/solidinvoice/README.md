@@ -59,6 +59,7 @@ Stripe is an external processor, not an invoice database.
 | `solidinvoice_ingress_image` | str | See defaults | Reviewed Nginx image digest. |
 | `solidinvoice_pull_images` | bool | `false` | Request explicit image pulls. |
 | `solidinvoice_external_port` | int | `8765` | Loopback ingress port. |
+| `solidinvoice_ingress_extra_networks` | list | `[]` | Networks besides the project's own two that the ingress alone may be in, such as a TLS proxy's. |
 | `solidinvoice_server_names` | list | `[]` | Names a TLS proxy passes to the front; the front proxy answers for them and tells the app the request came by https. See below. |
 | `solidinvoice_memory_limit` | str | `3g` | Application memory bound. |
 | `solidinvoice_cpu_limit` | str | `2.0` | Application CPU bound. |
@@ -138,6 +139,17 @@ them and tells the app the request came by https:
 ```yaml
 solidinvoice_server_names:
   - "solidinvoice.example.com"
+```
+
+The first name also becomes the application's address (`SOLIDINVOICE_APPLICATION_URL`): SolidInvoice answers pages
+only for that host and loopback, and "not found" for any other.
+
+When the proxy attaches the ingress container to its network, name that network too, or the next run stops at
+onboarding:
+
+```yaml
+solidinvoice_ingress_extra_networks:
+  - "example_proxy"
 ```
 
 Empty (the default) changes nothing.

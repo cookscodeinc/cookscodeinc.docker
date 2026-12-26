@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Offline initialization contract; no real Docker or credential access."""
 
+import json
 import os
 import runpy
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
@@ -217,3 +219,90 @@ def test_bootstrap_does_not_allow_partial_installation(base: Path, kind: str) ->
         (data / "db/solidinvoice.db").write_bytes(b"SQLite format 3\x00fixture")
     with pytest.raises(ValueError):
         local_state(base)
+
+
+def app_command(base: Path, env: dict[str, str]) -> Callable[..., str]:
+    """Docker's answers for one reviewed application container with the given environment."""
+    identity, image = "a" * 64, MODULE["IMAGE"]
+    item = {
+        "Id": identity,
+        "Image": "sha256:image",
+        "Config": {
+            "Image": image,
+            "User": "1000:1000",
+            "Env": [f"{key}={value}" for key, value in env.items()],
+            "Labels": {
+                "com.docker.compose.project": MODULE["PROJECT"],
+                "com.docker.compose.service": "solidinvoice",
+                "com.docker.compose.project.working_dir": str(base),
+                "com.docker.compose.oneoff": "False",
+            },
+        },
+        "State": {"Running": True},
+        "HostConfig": {
+            "ReadonlyRootfs": True,
+            "Privileged": False,
+            "CapDrop": ["ALL"],
+            "CapAdd": None,
+            "SecurityOpt": ["no-new-privileges:true"],
+            "PortBindings": {},
+        },
+        "NetworkSettings": {"Networks": {MODULE["PROJECT"] + "_invoice": {}}},
+        "Mounts": [
+            {
+                "Type": "bind",
+                "Source": str(base / "data"),
+                "Destination": "/etc/solidinvoice",
+                "RW": True,
+            }
+        ],
+    }
+    network = {
+        "Internal": True,
+        "Driver": "bridge",
+        "Labels": {"com.docker.compose.project": MODULE["PROJECT"]},
+    }
+
+    def command(argv: list[str]) -> str:
+        if argv[0] == "ps":
+            return identity + "\n"
+        if argv[0] == "inspect":
+            return json.dumps([item])
+        if argv[0] == "image":
+            return json.dumps([{"Id": "sha256:image", "RepoDigests": [image]}])
+        return json.dumps([network])
+
+    return command
+
+
+@pytest.mark.parametrize(
+    ("written", "running", "accepted"),
+    [
+        (None, None, True),
+        ("https://invoice.example.com", "https://invoice.example.com", True),
+        (None, "https://invoice.example.com", False),
+        ("https://invoice.example.com", "https://other.example.com", False),
+        ("https://invoice.example.com", None, False),
+    ],
+)
+def test_application_address_is_the_one_in_the_compose_file(
+    tmp_path: Path, written: str | None, running: str | None, accepted: bool
+) -> None:
+    if written:
+        line = f'      SOLIDINVOICE_APPLICATION_URL: "{written}"\n'
+        (tmp_path / "compose.yml").write_text("    environment:\n" + line)
+    env = {
+        "HOME": "/etc/solidinvoice",
+        "SOLIDINVOICE_CONFIG_DIR": "/etc/solidinvoice",
+        "SOLIDINVOICE_ENV": "prod",
+        "SOLIDINVOICE_DEBUG": "0",
+    }
+    if running:
+        env["SOLIDINVOICE_APPLICATION_URL"] = running
+    check = MODULE["runtime_id"]
+    with patch.dict(check.__globals__, {"command": app_command(tmp_path, env)}):
+        if accepted:
+            assert check(tmp_path) == "a" * 64
+        else:
+            with pytest.raises(ValueError, match="application environment"):
+                check(tmp_path)

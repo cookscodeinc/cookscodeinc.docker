@@ -17,6 +17,7 @@ role are AGPL-3.0-or-later.
 | `cubicle_deploy_approved` | `false` | Explicit lifecycle approval; check mode never deploys. |
 | `cubicle_base_dir` | `/opt/cubicle` | Dedicated root-owned deployment path. |
 | `cubicle_external_port` | `3200` | Loopback-only host publication. |
+| `cubicle_ingress_extra_networks` | `[]` | Networks besides the project's own two that acceptance lets the ingress be in, such as a TLS proxy's. |
 | `cubicle_server_names` | `[]` | Names a TLS proxy passes to the front; the office server answers for them. See below. |
 | `cubicle_image` | Pinned Python digest | Reviewed runtime. |
 | `cubicle_ingress_image` | Pinned Nginx digest | Private ingress. |

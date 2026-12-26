@@ -31,6 +31,13 @@ argument_specs:
         type: "int"
         default: 3200
         description: "IPv4 host loopback port."
+      cubicle_ingress_extra_networks:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Networks, besides the project's own two, that acceptance lets the ingress container alone also be in, such
+          as the one a TLS proxy reaches it through. Any other network is refused.
       cubicle_server_names:
         type: "list"
         elements: "str"

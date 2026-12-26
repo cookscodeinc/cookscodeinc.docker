@@ -47,6 +47,13 @@ argument_specs:
         type: "int"
         default: 8765
         description: "Host loopback ingress port."
+      solidinvoice_ingress_extra_networks:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Networks, besides the project's own two, that the ingress container alone may also be in, such as the one a
+          TLS proxy reaches it through. Any other network is refused.
       solidinvoice_server_names:
         type: "list"
         elements: "str"
