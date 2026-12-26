@@ -26,4 +26,3 @@ skillspector: no tasks/preflight
 solidinvoice: no tasks/preflight
 timesketch: no tasks/preflight
 unifi_os_server: no tasks/preflight
-vikunja: no tasks/preflight

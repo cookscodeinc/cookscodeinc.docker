@@ -25,9 +25,9 @@ def test_no_variable_task_or_entry_point_is_about_agents() -> None:
         n for n in names if "agent" in n
     )
     assert "agent_accounts" not in load("meta/argument_specs.yml")["argument_specs"]
-    for path in sorted((ROLE / "tasks").rglob("*.yml")) + sorted(
-        (ROLE / "templates").rglob("*")
-    ):
+    templates = [p for p in (ROLE / "templates").rglob("*") if p.is_file()]
+    assert ROLE / "templates/transport/service.j2" in templates
+    for path in sorted((ROLE / "tasks").rglob("*.yml")) + sorted(templates):
         text = path.read_text(encoding="utf-8")
         # Two comments say where an agent's account is made instead, and where older records were kept.
         text = text.replace("an agent's own", "").replace("/agent-tokens", "")
