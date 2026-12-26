@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The file is mounted over custom/header.tmpl in Forgejo's data volume. One that the site made there itself would be
+# hidden by it, so that stops the run. (Docker leaves an empty file there; an empty one changes no page.)
+- name: Find Forgejo's data volume
+  community.docker.docker_volume_info:
+    name: "{{ __forgejo_data_volume }}"
+  register: __forgejo_header_volume
+  become: true
+
+- name: Look for an addition of the site's own
+  ansible.builtin.stat:
+    path: "{{ __forgejo_header_volume.volume.Mountpoint }}/custom/templates/custom/header.tmpl"
+  register: __forgejo_own_header
+  become: true
+  when: __forgejo_header_volume.exists | bool
+
+- name: Refuse to hide it
+  ansible.builtin.assert:
+    that: not (__forgejo_own_header.stat | default({})).exists | default(false) or __forgejo_own_header.stat.size == 0
+    fail_msg: >-
+      Forgejo already has an addition to its pages, custom/templates/custom/header.tmpl in its data volume, and
+      forgejo_send_browsers_on would hide it. Move it away or set forgejo_send_browsers_on to false. The running Forgejo
+      was not touched.
+    quiet: true

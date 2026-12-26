@@ -16,7 +16,6 @@ mcp_inspector: no tasks/preflight
 n8n: no tasks/preflight
 nvidia: no tasks/preflight
 ollama: no tasks/preflight
-open_webui: no tasks/preflight
 openhab: no tasks/preflight
 paperclip: no tasks/preflight
 px4: no tasks/preflight

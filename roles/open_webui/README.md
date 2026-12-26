@@ -8,6 +8,26 @@ Enable web search and supply a reachable SearXNG query URL together to use SearX
 For a migration, stop the bundled WebUI first, point `open_webui_data_dir` to its old data,
 and supply its existing WebUI secret from Vault.
 
+## Its own address
+
+Behind a proxy with a name:
+
+```yaml
+open_webui_url: "https://ai.example.com"
+open_webui_allowed_origins: ["https://ai.example.com"]
+open_webui_cookie_secure: true
+open_webui_bind_ip: "127.0.0.1"   # other machines come in through the proxy only
+```
+
+Open WebUI stores its settings in its database at its first start, and from then on the stored address wins over
+`open_webui_url`. So after a start the role asks the application for its address (`/opensearch.xml`, no sign-in) and ends
+with an error when it is another one. With `open_webui_replace_saved_url: true` it stops Open WebUI, copies the database to
+`<open_webui_base_dir>/database-copies/`, replaces that one stored setting the way Open WebUI's documentation does, and
+starts it again. An older version with another table is never written to. The way back is the
+same run with the old values: with `open_webui_replace_saved_url` still true an empty `open_webui_url` is stored too.
+
+List every address people open it by in `open_webui_allowed_origins`; pages from others lose their WebSocket.
+
 ## Lifecycle
 
 - `present` configures and starts the stack.
@@ -31,13 +51,19 @@ dedicated to this role. Data stored outside it is retained.
 | `open_webui_pull_images` | bool | Ask the shared container engine to force image pulls. | `false` |
 | `open_webui_restart_policy` | str | Container restart policy. Choices: `no`, `always`, `on-failure`, `unless-stopped`. | `unless-stopped` |
 | `open_webui_base_dir` | path | Deployment directory for Compose files and managed state. | `/opt/open-webui` |
-| `open_webui_bind_ip` | str | Published host address. | `127.0.0.1` |
+| `open_webui_bind_ip` | str | Published host address: who may reach the port. `127.0.0.1` is this host only, `0.0.0.0` every machine. | `127.0.0.1` |
 | `open_webui_external_port` | int | Published host port. | `3000` |
 | `open_webui_internal_port` | int | Service port inside the container. | `8080` |
 | `open_webui_shared_network` | str | Optional existing Docker network for private service connections. | `""` |
 | `open_webui_data_dir` | path | Persistent application data directory. | `/opt/open-webui/data` |
 | `open_webui_name` | str | Display name for the web interface. | `Open WebUI` |
-| `open_webui_url` | str | Public URL used by Open WebUI integrations. | `""` |
+| `open_webui_url` | str | Address people use, without a slash at the end. Empty: not managed. | `""` |
+| `open_webui_replace_saved_url` | bool | Replace the address stored in Open WebUI's database, which wins over `open_webui_url`. | `false` |
+| `open_webui_database_copies_keep` | int | How many copies of the database that replacement keeps (at least one). | `3` |
+| `open_webui_allowed_origins` | list | Addresses whose pages may call Open WebUI. Empty: its own default, every page. | `[]` |
+| `open_webui_cookie_secure` | bool | Mark Open WebUI's cookies `Secure`. Needs an https `open_webui_url`. | `false` |
+| `open_webui_ready_retries` | int | How many times a run looks whether it answers before it asks for its address. | `60` |
+| `open_webui_ready_delay` | int | Seconds between those looks. | `5` |
 | `open_webui_ollama_url` | str | Ollama API endpoint reachable from the container. | `http://host.docker.internal:11434` |
 | `open_webui_secret_key` | str | WebUI secret. Empty generates a persistent secret. | `""` |
 | `open_webui_enable_signup` | bool | Allow new users to register. | `false` |

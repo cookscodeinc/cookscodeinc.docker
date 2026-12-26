@@ -42,7 +42,9 @@ Hosts pull an image as
 ```
 
 signed in as the reader. The registry is served over plain HTTP on loopback, so a client has to allow that for
-this address (for example `--tls-verify=false` with Podman and skopeo).
+this address (for example `--tls-verify=false` with Podman and skopeo). When `forgejo_external_url` is a name, the
+registry sends every client there for its sign-in, this entry point's skopeo too: the host has to reach the name and
+trust its certificate ([addresses.md](addresses.md)).
 
 ## Finding the digest
 

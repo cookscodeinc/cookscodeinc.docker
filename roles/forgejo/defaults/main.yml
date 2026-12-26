@@ -9,10 +9,28 @@ forgejo_bind_ip: "127.0.0.1"
 forgejo_pull_images: false
 forgejo_restart_policy: "unless-stopped"
 forgejo_image: "codeberg.org/forgejo/forgejo:15.0.12-rootless"
-forgejo_hostname: "127.0.0.1"
-forgejo_external_url: "http://127.0.0.1:3300/"
 forgejo_http_port: 3300
 forgejo_ssh_port: 2322
+# Forgejo has two addresses (docs/addresses.md). This one is for the programs on this host (the role itself, the
+# previews, the Flatpak mirror, the backup, the GitHub sync). It is always the loopback address, because the role's
+# passwords travel over it unencrypted.
+forgejo_local_url: "http://{{ forgejo_bind_ip }}:{{ forgejo_http_port }}/"
+# And this one is for people: the address Forgejo gives itself (its ROOT_URL) and builds every link, clone address and
+# redirect with. Set it to the name a proxy in front serves, for example "https://forgejo.example.com/".
+forgejo_external_url: "{{ forgejo_local_url }}"
+# The host name in forgejo_external_url (Forgejo's DOMAIN; security keys are bound to it).
+forgejo_hostname: "{{ forgejo_external_url | urlsplit('hostname') }}"
+# The host shown in SSH clone addresses. SSH is published on forgejo_bind_ip only and no web proxy passes it on.
+forgejo_ssh_hostname: "{{ forgejo_bind_ip }}"
+# The domain of the addresses Forgejo writes into commits for people who hide their e-mail address. Forgejo finds the
+# author of a commit by it: keep the old value when forgejo_hostname changes and such commits exist.
+forgejo_noreply_address: "noreply.{{ forgejo_hostname }}"
+# Mark Forgejo's cookies Secure: a browser then never sends them unencrypted. Needs an https forgejo_external_url.
+forgejo_cookie_secure: "{{ forgejo_external_url is match('https://') }}"
+# Send browsers that open forgejo_local_url on to the same page at forgejo_external_url. Programs notice nothing. It is
+# an addition to Forgejo's page templates, which a new Forgejo version may refuse: the role then takes it away again
+# and ends with an error. Does nothing while both addresses are the same.
+forgejo_send_browsers_on: false
 # client entry point: directory to install the Forgejo client (agent_access.py) and the CLA check (integration_cla.py)
 # in, for cookscodeinc.ai's strict merge.
 forgejo_client_dir: ""

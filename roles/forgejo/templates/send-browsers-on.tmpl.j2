@@ -1,0 +1,22 @@
+{#
+# send-browsers-on.tmpl.j2 for cookscodeinc.docker.forgejo: an addition to Forgejo's pages (custom/header.tmpl).
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Forgejo sends a browser that is not signed in to its sign-in page and keeps the page it asked for in a cookie that
+# only the server can read: the one template expression below reads it. A browser goes on only when the other address
+# answers with a certificate it trusts, so this one stays usable while the proxy in front is down.
+#}
+<script data-send-browsers-on="{{ forgejo_external_url }}">
+(function () {
+  const here = window.location;
+  if (here.origin + "/" !== {{ forgejo_local_url | to_json }}) return;
+  const own = {{ forgejo_external_url | to_json }};
+  const asked = {% raw %}{{$.Context.GetSiteCookie "redirect_to"}}{% endraw %};
+  const signIn = here.pathname === "/user/login" && asked.startsWith("/");
+  const target = new URL(signIn ? asked : here.pathname + here.search + here.hash, own);
+  if (target.origin + "/" !== own) return;
+  fetch(own + "api/healthz", {mode: "no-cors", cache: "no-store"}).then(() => here.replace(target.href), () => {});
+})();
+</script>

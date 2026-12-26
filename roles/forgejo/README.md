@@ -14,6 +14,7 @@ and `cookscodeinc.ai`.
 | Guide | What it covers |
 | --- | --- |
 | [Architecture](docs/architecture.md) | The parts, where they run, every entry point, the interface `cookscodeinc.ai` uses, conventions |
+| [The two addresses](docs/addresses.md) | The address for people and the one for programs, giving Forgejo a name, the way back, sending browsers on |
 | [Operations](docs/operations.md) | Running order, services and logs, rules that keep the host healthy, recovery, upgrades |
 | [Daily backup](docs/backup.md) | A full backup every day, the proof that it can be restored, and how to restore it, step by step |
 | [Distributing packages](docs/packages.md) | Forgejo's registry where it supports the format, an own publisher only where it doesn't, the checklist for each |
@@ -37,8 +38,13 @@ and `cookscodeinc.ai`.
 | `forgejo_pull_images` | bool | Pull images before starting the stack. | `false` |
 | `forgejo_restart_policy` | str | Restart policy: no, always, on-failure, unless-stopped. | `"unless-stopped"` |
 | `forgejo_image` | str | Version-pinned rootless container image. | `"codeberg.org/forgejo/forgejo:15.0.12-rootless"` |
-| `forgejo_hostname` | str | Local advertised hostname. | `"127.0.0.1"` |
-| `forgejo_external_url` | str | Local base URL with trailing slash. | `"http://127.0.0.1:3300/"` |
+| `forgejo_local_url` | str | Address for programs on this host, with a trailing slash. Always the loopback address and `forgejo_http_port`. | `"http://<forgejo_bind_ip>:<forgejo_http_port>/"` |
+| `forgejo_external_url` | str | Address for people, with a trailing slash: Forgejo's own address (`ROOT_URL`). `forgejo_local_url`, or an https address that a proxy in front serves. | `forgejo_local_url` |
+| `forgejo_hostname` | str | Host name in `forgejo_external_url` (Forgejo's `DOMAIN`). | from `forgejo_external_url` |
+| `forgejo_ssh_hostname` | str | Host shown in SSH clone addresses. SSH is published on `forgejo_bind_ip` only. | `forgejo_bind_ip` |
+| `forgejo_noreply_address` | str | Domain of the addresses Forgejo writes into commits for people who hide their e-mail address. | `"noreply.<forgejo_hostname>"` |
+| `forgejo_cookie_secure` | bool | Mark Forgejo's cookies `Secure`. Needs an https `forgejo_external_url`. | true when it is https |
+| `forgejo_send_browsers_on` | bool | Send browsers that open `forgejo_local_url` on to the same page at `forgejo_external_url`. | `false` |
 | `forgejo_http_port` | int | Host HTTP port. | `3300` |
 | `forgejo_ssh_port` | int | Host SSH port. | `2322` |
 | `forgejo_actions_enabled` | bool | Native Forgejo Actions (CI); `false` disables CI. | `true` |
