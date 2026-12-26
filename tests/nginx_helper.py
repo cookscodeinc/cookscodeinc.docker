@@ -122,7 +122,7 @@ def run_role(
     """Run the role once on every machine; returns what Ansible printed."""
     common = {
         "ansible_connection": "local",
-        "ansible_python_interpreter": sys.executable,
+        "ansible_python_interpreter": str(ROOT / "tests/lifecycle/bin/module-python"),
         "ansible_become_exe": str(ROOT / "tests/lifecycle/bin/fake-sudo"),
         "ask_kernel": str(work / "every-port-is-free"),
         "running": [],

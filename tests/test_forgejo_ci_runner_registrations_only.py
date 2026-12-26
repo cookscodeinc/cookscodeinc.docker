@@ -143,6 +143,7 @@ class World:
             "ANSIBLE_ROLES_PATH": str(self.tmp / "roles"),
             "ANSIBLE_BECOME_EXE": str(self.tmp / "bin/sudo"),
             "ANSIBLE_NOCOLOR": "1",
+            "ANSIBLE_PIPELINING": "1",
             "FAKE_STATE": str(self.tmp),
             "FAKE_PASSWORD": str(self.api.password),
         }

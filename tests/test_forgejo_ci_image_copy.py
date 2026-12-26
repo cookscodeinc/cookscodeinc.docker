@@ -41,6 +41,7 @@ def play(world: Path, tasks: list, hosts: dict, extra: dict) -> subprocess.Compl
         PATH=os.pathsep.join([str(world / "bin"), str(Path(sys.executable).parent), os.environ["PATH"]]),
         FAKE_STATE=str(world / "state"),
         ANSIBLE_NOCOLOR="1",
+        ANSIBLE_PIPELINING="1",
         ANSIBLE_LOCAL_TEMP=str(world / "atmp"),
         ANSIBLE_REMOTE_TEMP=str(world / "rtmp"),
         LC_ALL="C.UTF-8",
@@ -54,7 +55,7 @@ def play(world: Path, tasks: list, hosts: dict, extra: dict) -> subprocess.Compl
 
 LOCAL = {
     "ansible_connection": "local",
-    "ansible_python_interpreter": sys.executable,
+    "ansible_python_interpreter": str(ROOT / "tests/lifecycle/bin/module-python"),
     "ansible_become_exe": str(ROOT / "tests/lifecycle/bin/fake-sudo"),
 }
 

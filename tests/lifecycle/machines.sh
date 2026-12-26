@@ -24,8 +24,6 @@ ln -s "$REPO" "$T/coll/ansible_collections/cookscodeinc/docker"
 ssh-keygen -q -t ed25519 -N '' -C hostkey -f "$T/hostkey"
 export FAKE_HOST_KEY="$T/hostkey.pub"
 
-# Pipelining saves logins, and only the guests have logins. For the controller's own modules it only costs time (0.35 s
-# instead of 0.24 s each: Python reads a module slowly from standard input), so localhost goes without it.
 cat > "$T/inv.yml" <<EOF
 all:
   vars:
@@ -33,12 +31,11 @@ all:
   hosts:
     localhost:
       ansible_connection: local
-      ansible_python_interpreter: "{{ ansible_playbook_python }}"
-      ansible_pipelining: false
+      ansible_python_interpreter: "$H/bin/module-python"
   children:
     guests:
       vars:
-        ansible_python_interpreter: "$H/bin/guest-python"
+        ansible_python_interpreter: "$H/bin/module-python"
         guest_dir: "$T/guests/{{ ansible_host }}"
         forgejo_ci_guest_identity_dir: "$T/ctl/{{ inventory_hostname }}"
         forgejo_ci_guest_identity_ansible_command: "$(command -v ansible)"

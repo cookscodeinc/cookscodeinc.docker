@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    forgejo - a first installation with ``forgejo_send_browsers_on`` starts. Docker made ``custom/`` in the new data
+    volume as root to mount the page addition, Forgejo could not write its settings there and restarted for ever. The
+    role now keeps that folder Forgejo's own, also after such a failed first installation.

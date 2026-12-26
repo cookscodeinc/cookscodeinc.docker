@@ -87,7 +87,7 @@ class Bench:
         self.record.write_text("")
         values = {
             "ansible_become": False,
-            "ansible_python_interpreter": sys.executable,
+            "ansible_python_interpreter": str(ROLES.parent / "tests/lifecycle/bin/module-python"),
             f"{role}_base_dir": f"{self.opt}/{role}",
             **variables,
         }
@@ -103,7 +103,8 @@ class Bench:
         (self.tmp / "play.yml").write_text(yaml.safe_dump(play))
         env = {
             **os.environ,
-            "PATH": f"{self.tmp}/bin:{os.environ['PATH']}",
+            "PATH": f"{self.tmp}/bin:{Path(sys.executable).parent}:{os.environ['PATH']}",
+            "ANSIBLE_PIPELINING": "1",
             "ANSIBLE_COLLECTIONS_PATH": str(self.tmp / "coll"),
             "ANSIBLE_LIBRARY": str(self.tmp / "library"),
             "ANSIBLE_LOCALHOST_WARNING": "False",

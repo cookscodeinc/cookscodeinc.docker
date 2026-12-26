@@ -78,7 +78,7 @@ class StubHost:
         (self.top / "play.yml").write_text(json.dumps([{"hosts": "localhost", "gather_facts": False, "tasks": tasks}]))
         given = {
             "ansible_connection": "local",
-            "ansible_python_interpreter": sys.executable,
+            "ansible_python_interpreter": str(ROOT / "tests/lifecycle/bin/module-python"),
             "ansible_become_exe": str(ROOT / "tests/lifecycle/bin/fake-sudo"),
             "stub_folder": str(self.top),
             **variables,
@@ -91,11 +91,12 @@ class StubHost:
             cwd=self.top,
             env={
                 **os.environ,
-                "PATH": f"{self.top / 'bin'}:{os.environ['PATH']}",
+                "PATH": f"{self.top / 'bin'}:{Path(sys.executable).parent}:{os.environ['PATH']}",
                 "STUB_FOLDER": str(self.top),
                 "STUB_DOCKER_CODE": str(docker_code),
                 "ANSIBLE_COLLECTIONS_PATH": str(self.top / "collections"),
                 "ANSIBLE_NOCOLOR": "1",
+                "ANSIBLE_PIPELINING": "1",
                 "ANSIBLE_LOCAL_TEMP": str(self.top / "atmp"),
                 "ANSIBLE_REMOTE_TEMP": str(self.top / "rtmp"),
             },

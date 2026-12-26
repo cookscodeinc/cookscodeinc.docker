@@ -11,6 +11,8 @@ forgejo_file:
   send_browsers_on: "{{ forgejo_directory.base }}/send-browsers-on.tmpl"
 # The Compose project's data volume (project cookscodeinc-forgejo, volume data).
 __forgejo_data_volume: "cookscodeinc-forgejo_data"
+# Who runs Forgejo in the container, and so owns its data (compose.yml.j2, user).
+__forgejo_run_user: {uid: "1000", gid: "1000"}
 # Where the entry points pages and flatpak_repo install the programs that sign in to Forgejo's pages.
 __forgejo_publisher_folders: ["/opt/cookscodeinc-forgejo-pages", "/opt/cookscodeinc-forgejo-flatpak"]
 __forgejo_program_names: ["pages_publish.py", "stage_host.py"]

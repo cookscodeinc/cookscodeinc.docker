@@ -60,6 +60,10 @@
     __forgejo_transport_skip_accept: true
   when: forgejo_http_transport == "unix"
 
+- name: Keep the folder writable that holds the addition and Forgejo's settings
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/custom_folder.yml"
+  when: __forgejo_sends_browsers_on | bool and not ansible_check_mode
+
 - name: Deploy Forgejo with the shared container engine
   ansible.builtin.import_role:
     name: "cookscodeinc.utils.container_engine"
