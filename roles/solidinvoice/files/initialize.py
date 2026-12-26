@@ -162,6 +162,19 @@ def command(args: list[str], *, stdin: str | None = None, timeout: int = 30) -> 
     return result.stdout
 
 
+def declared_address(base: Path) -> str | None:
+    """The address by name the role wrote into its compose file; the application answers only that and loopback."""
+    compose = base / "compose.yml"
+    if not compose.is_file():
+        return None
+    found = re.search(
+        r'^ +SOLIDINVOICE_APPLICATION_URL: "(https://[A-Za-z0-9.-]+)"$',
+        compose.read_text(),
+        re.MULTILINE,
+    )
+    return found[1] if found else None
+
+
 def runtime_id(base: Path) -> str:
     ids = command(
         [
@@ -233,7 +246,10 @@ def runtime_id(base: Path) -> str:
                 "SOLIDINVOICE_DEBUG": "0",
             }.items()
         )
-        and not any(key in env for key in INSTALL_KEYS),
+        and env.get("SOLIDINVOICE_APPLICATION_URL") == declared_address(base)
+        and not any(
+            key in env for key in INSTALL_KEYS if key != "SOLIDINVOICE_APPLICATION_URL"
+        ),
         "Unexpected application environment",
     )
     network = json.loads(command(["network", "inspect", PROJECT + "_invoice"]))[0]

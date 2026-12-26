@@ -153,6 +153,7 @@ class Guest:
             "ANSIBLE_BECOME_EXE": str(self.tmp / "bin/sudo"),
             "ANSIBLE_LOCALHOST_WARNING": "False",
             "ANSIBLE_NOCOLOR": "1",
+            "ANSIBLE_PIPELINING": "1",
             "FAKE_STATE": str(self.tmp),
         }
         command = shutil.which("ansible-playbook", path=env["PATH"])

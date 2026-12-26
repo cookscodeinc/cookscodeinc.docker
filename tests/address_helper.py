@@ -37,22 +37,13 @@ ENGINE = """
 - name: Note that the containers were made anew, with their volume
   ansible.builtin.shell: >-
     test ! -e $MACHINE/broken && mkdir -p $MACHINE/volume &&
+    if grep -qs custom/header.tmpl $MACHINE/opt/forgejo/compose.yml && test ! -d $MACHINE/volume/custom;
+    then echo "Docker would make custom/ as root"; exit 1; fi &&
     echo {{ container_engine_desired_state }} >> $MACHINE/docker.log
 """
-DOCKER = '#!/bin/sh\necho "$*" >> "$MACHINE/docker.log"\n'
-# Runs a module with Ansible's own code as it is installed, already compiled. A module brings the same code in an
-# archive, and Python would compile it for every task: two thirds of a task's time.
-PYTHON = f"""#!{sys.executable}
-import sys
-import ansible.module_utils.basic
-import __main__
-if sys.argv[1:]:
-    sys.argv = sys.argv[1:]
-    __main__.__file__ = sys.argv[0]
-    code = open(sys.argv[0], "rb").read()
-else:
-    code = sys.stdin.buffer.read()
-exec(compile(code, "module", "exec"), __main__.__dict__)
+DOCKER = """#!/bin/sh
+echo "$*" >> "$MACHINE/docker.log"
+if [ "$1 $2" = "compose create" ]; then mkdir -p "$MACHINE/volume"; fi
 """
 Answer = tuple[int, dict[str, str], str]
 Ended = tuple[
@@ -146,7 +137,7 @@ def prepare(top: Path, role: str) -> None:
         (base / name).parent.mkdir(parents=True, exist_ok=True)
         (base / name).write_text(text, "utf-8")
     (top / "bin").mkdir()
-    for name, text in {"docker": DOCKER, "module-python": PYTHON}.items():
+    for name, text in {"docker": DOCKER}.items():
         (top / "bin" / name).write_text(text)
         (top / "bin" / name).chmod(0o755)
     (top / "ansible.cfg").write_text("")
@@ -163,7 +154,7 @@ def play(top: Path, role: str, entry: str, runs: Sequence[Run]) -> list[Ended]:
     }
     shared = {
         "ansible_connection": "local",
-        "ansible_python_interpreter": str(top / "bin/module-python"),
+        "ansible_python_interpreter": str(ROOT / "tests/lifecycle/bin/module-python"),
         "ansible_become_exe": str(ROOT / "tests/lifecycle/bin/fake-sudo"),
     }
     hosts = {

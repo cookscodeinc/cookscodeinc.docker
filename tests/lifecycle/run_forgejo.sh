@@ -8,7 +8,6 @@ umask 077
 REPO=${1:?collection checkout}
 H=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d "${TMPDIR:-/tmp}/forgejo.XXXXXX")
-PY=$(command -v python3)
 python3 -I "$H/fake_forgejo.py" "$T/port" & SERVER=$!
 trap 'kill $SERVER 2>/dev/null; rm -rf "$T"' EXIT
 for _ in $(seq 50); do [[ -s $T/port ]] && break; sleep 0.1; done
@@ -16,7 +15,7 @@ URL="http://127.0.0.1:$(cat "$T/port")"
 export FAKE_FORGEJO_URL=$URL NO_PROXY='*' no_proxy='*'
 mkdir -p "$T/coll/ansible_collections/cookscodeinc"
 ln -s "$REPO" "$T/coll/ansible_collections/cookscodeinc/docker"
-export ANSIBLE_COLLECTIONS_PATH="$T/coll" ANSIBLE_NOCOLOR=1 ANSIBLE_RETRY_FILES_ENABLED=0 ANSIBLE_LOCAL_TEMP="$T/atmp"
+export ANSIBLE_COLLECTIONS_PATH="$T/coll" ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ANSIBLE_RETRY_FILES_ENABLED=0 ANSIBLE_LOCAL_TEMP="$T/atmp"
 fail() { echo "FAIL: $*"; grep -B3 -E "^(changed|fatal)" "$T/out.log" | tail -30; exit 1; }
 state() { python3 -I -c "import json,sys,urllib.request as u; s=json.load(u.urlopen('$URL/_state')); print(eval(sys.argv[1]))" "$1"; }
 seed() { python3 -I -c "import sys,urllib.request as u; u.urlopen(u.Request('$URL/_seed', sys.argv[1].encode(), {'Content-Type':'application/json'}))" "$1"; }
@@ -33,7 +32,7 @@ all:
   hosts:
     forgejo-host:
       ansible_connection: local
-      ansible_python_interpreter: $PY
+      ansible_python_interpreter: "$H/bin/module-python"
       ansible_become_exe: "$H/bin/fake-sudo"
   vars:
     __cli: ["$H/bin/fake-forgejo-cli"]

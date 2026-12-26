@@ -103,6 +103,7 @@ def run(tmp: Path, state: str, **variables: object) -> tuple[int, str, list[str]
         "ANSIBLE_BECOME_EXE": str(bindir / "sudo"),
         "ANSIBLE_LOCALHOST_WARNING": "False",
         "ANSIBLE_NOCOLOR": "1",
+        "ANSIBLE_PIPELINING": "1",
         "FAKE_SYSTEMCTL_LOG": str(log),
         "FAKE_SYSTEMD_STATE": str(tmp / "timer"),
     }
