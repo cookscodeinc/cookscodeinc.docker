@@ -38,7 +38,9 @@ def context(**overrides: Any) -> dict[str, Any]:
     # The backup's values build on each other, which one pass cannot render; test_vikunja_backup.py has real Ansible.
     # So do the addresses; tests/test_vikunja_by_name.py runs the role.
     role_vars = {
-        k: v for k, v in role_vars.items() if not k.startswith(("__vikunja_backup", "__vikunja_urls", "__vikunja_return"))
+        k: v
+        for k, v in role_vars.items()
+        if not k.startswith(("__vikunja_backup", "__vikunja_urls", "__vikunja_return"))
     }
     rendered = env.from_string(json.dumps(role_vars)).render(values)
     values.update(json.loads(rendered))
