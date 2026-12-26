@@ -48,10 +48,19 @@ __headscale_cli:
   - "{{ headscale_container_name | default('headscale') }}"
   - "headscale"
 
+# Is an existing config.yaml left as it is? headscale_config_owner says; empty: Headplane owns it when it can edit it.
+__headscale_headplane_edits: >-
+  {{ headscale_manage_headplane | default(false) | bool
+     and headscale_headplane_docker_enabled | default(false) | bool }}
+__headscale_config_kept: >-
+  {{ headscale_config_owner | default('') == 'headplane'
+     or (headscale_config_owner | default('') == '' and __headscale_headplane_edits | bool) }}
+
 # What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
-# With headscale_headplane_docker_enabled Headplane itself changes config.yaml and restarts Headscale.
+# A config.yaml that Headplane owns and edits is left out: Headplane restarts Headscale itself.
 headscale_mounted_configuration: >-
   {{ ([] if headscale_manage_headplane | default(false) | bool
-         and headscale_headplane_docker_enabled | default(false) | bool else [headscale_file.config])
+         and headscale_headplane_docker_enabled | default(false) | bool
+         and headscale_config_owner | default('') != 'role' else [headscale_file.config])
      + ([headscale_file.headplane_config, headscale_file.headplane_cookie_secret, headscale_file.headplane_api_key]
         if headscale_manage_headplane | default(false) | bool else []) }}

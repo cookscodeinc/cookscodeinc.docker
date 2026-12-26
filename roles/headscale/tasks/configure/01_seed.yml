@@ -71,6 +71,9 @@
   when: headscale_manage_headplane | default(false) | bool
   become: true
 
+- name: Name the settings in which the machine's Headscale configuration differs
+  ansible.builtin.include_tasks: config_differences.yml
+
 - name: Deploy Headscale application configuration
   ansible.builtin.template:
     src: headscale-config.yml.j2
@@ -78,10 +81,9 @@
     owner: root
     group: root
     mode: "0600"
-    force: >-
-      {{ not ((headscale_manage_headplane | default(false) | bool)
-        and (headscale_headplane_docker_enabled | default(false) | bool)) }}
+    force: "{{ not (__headscale_config_kept | bool) }}"
   become: true
+  register: headscale_config_written
 
 - name: Inspect existing Headplane API key
   ansible.builtin.stat:

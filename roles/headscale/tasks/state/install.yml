@@ -33,6 +33,26 @@
     container_engine_trigger_condition: true
     container_engine_config_paths: "{{ headscale_mounted_configuration }}"
 
+# Headplane restarts Headscale after it changed config.yaml, so what the containers were last started with can equal
+# what the role just wrote again: the checksum above then sees no change. Headplane mounts the single file.
+- name: Restart Headscale and Headplane after the role replaced a configuration that Headplane can edit
+  community.docker.docker_container:
+    name: "{{ item }}"
+    state: started
+    restart: true
+    comparisons:
+      "*": ignore
+  loop:
+    - "{{ headscale_container_name | default('headscale') }}"
+    - "{{ headscale_headplane_container_name | default('headplane') }}"
+  when:
+    - headscale_manage_headplane | default(false) | bool
+    - headscale_headplane_docker_enabled | default(false) | bool
+    - headscale_config_written is changed
+    - headscale_config_on_machine.stat.exists
+    - headscale_headplane_api_key_status.stat.exists | default(false)
+  become: true
+
 - name: Provision Headplane API key and complete dashboard deployment
   ansible.builtin.include_tasks: "post_processing/01_headplane_api_key.yml"
   when: headscale_manage_headplane | default(false) | bool

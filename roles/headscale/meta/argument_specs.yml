@@ -367,6 +367,14 @@ argument_specs:
         default: false
         description:
           - Enable the optional Headplane agent integration.
+      headscale_config_owner:
+        type: str
+        required: false
+        default: ""
+        choices: ["", "role", "headplane"]
+        description:
+          - Who owns an existing config.yaml. C(role) writes it at every run, C(headplane) only when it is missing.
+          - Empty leaves it to Headplane when Docker integration lets Headplane edit it, else the role writes it.
       headscale_headplane_docker_enabled:
         type: bool
         required: false
