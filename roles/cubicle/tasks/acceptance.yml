@@ -63,7 +63,8 @@
           "office": cubicle_acceptance_office.container,
           "ingress": cubicle_acceptance_ingress.container,
           "network": cubicle_acceptance_network.network,
-          "ingress_network": cubicle_acceptance_ingress_network.network} | to_json }}
+          "ingress_network": cubicle_acceptance_ingress_network.network,
+          "extra_networks": cubicle_ingress_extra_networks} | to_json }}
   register: cubicle_runtime_evidence
   changed_when: false
   check_mode: false

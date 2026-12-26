@@ -197,6 +197,24 @@ def test_reject_boundary_drift(metadata: dict[str, Any], case: str) -> None:
         VERIFY(metadata)
 
 
+def test_ingress_on_a_front_proxy_network_only_when_named(
+    metadata: dict[str, Any],
+) -> None:
+    networks = metadata["ingress"]["NetworkSettings"]["Networks"]
+    networks["front_proxy"] = {}
+    with pytest.raises(ValueError, match="network attachment"):
+        VERIFY(metadata)
+    metadata["extra_networks"] = ["front_proxy"]
+    assert VERIFY(metadata)["privateNetwork"]
+    networks["other"] = {}
+    with pytest.raises(ValueError, match="network attachment"):
+        VERIFY(metadata)
+    del networks["other"]
+    metadata["office"]["NetworkSettings"]["Networks"]["front_proxy"] = {}
+    with pytest.raises(ValueError, match="network attachment"):
+        VERIFY(metadata)
+
+
 def test_read_only_acceptance_is_opt_in() -> None:
     play = yaml.safe_load((ROOT / "playbooks/cubicle_acceptance.yml").read_text())[0]
     assert play["hosts"] == "docker_cubicle_servers"

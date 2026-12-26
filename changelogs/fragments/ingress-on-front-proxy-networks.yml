@@ -1,0 +1,10 @@
+---
+bugfixes:
+  - >-
+    solidinvoice, cubicle - a TLS proxy that attaches the ingress container to its own network no longer makes the
+    next SolidInvoice run, or Cubicle's acceptance, stop: name that network in
+    ``solidinvoice_ingress_extra_networks`` / ``cubicle_ingress_extra_networks`` (both empty by default; any other
+    network is still refused).
+  - >-
+    solidinvoice - its pages answered "not found" when opened by a name: the first of ``solidinvoice_server_names``
+    is now also the application's address (``SOLIDINVOICE_APPLICATION_URL``).

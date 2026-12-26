@@ -3,11 +3,12 @@
 """Offline company onboarding contract; synthetic HTTP and SQLite only."""
 
 import http.server
+import json
 import os
 import runpy
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import cast
@@ -441,3 +442,100 @@ def test_reject_invalid_identifier(db: Path) -> None:
         conn.commit()
     with pytest.raises(ValueError, match="administrator identifier"):
         check(db)
+
+
+def ingress_command(base: Path, networks: set[str]) -> Callable[..., str]:
+    """Docker's answers for one reviewed ingress container attached to the given networks."""
+    app, identity = "a" * 64, "b" * 64
+    project, image = MODULE["PROJECT"], MODULE["INGRESS_IMAGE"]
+    item = {
+        "Id": identity,
+        "Image": "sha256:image",
+        "Config": {
+            "Image": image,
+            "User": "101:101",
+            "Labels": {
+                "com.docker.compose.project": project,
+                "com.docker.compose.service": "ingress",
+                "com.docker.compose.oneoff": "False",
+                "com.docker.compose.project.working_dir": str(base),
+            },
+        },
+        "State": {"Running": True},
+        "HostConfig": {
+            "ReadonlyRootfs": True,
+            "Privileged": False,
+            "CapDrop": ["ALL"],
+            "CapAdd": None,
+            "SecurityOpt": ["no-new-privileges:true"],
+            "PortBindings": {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8765"}]},
+        },
+        "NetworkSettings": {"Networks": {name: {} for name in networks}},
+        "Mounts": [
+            {
+                "Type": "bind",
+                "Source": str(base / "nginx.conf"),
+                "Destination": "/etc/nginx/nginx.conf",
+                "RW": False,
+            }
+        ],
+    }
+
+    def command(argv: list[str]) -> str:
+        if argv[0] == "ps":
+            return identity + "\n"
+        if argv[0] == "inspect":
+            return json.dumps([item])
+        if argv[0] == "image":
+            return json.dumps([{"Id": "sha256:image", "RepoDigests": [image]}])
+        internal = argv[2].endswith("_invoice")
+        return json.dumps(
+            [
+                {
+                    "Driver": "bridge",
+                    "Internal": internal,
+                    "Labels": {"com.docker.compose.project": project},
+                    "Containers": {app: {}, identity: {}}
+                    if internal
+                    else {identity: {}},
+                }
+            ]
+        )
+
+    return command
+
+
+def test_ingress_on_a_front_proxy_network_only_when_named(tmp_path: Path) -> None:
+    check = MODULE["check_ingress"]
+    own = {MODULE["PROJECT"] + "_invoice", MODULE["PROJECT"] + "_ingress"}
+    named = frozenset({"front_proxy"})
+
+    def run(networks: set[str], extra: frozenset[str]) -> str:
+        return check(
+            ingress_command(tmp_path, networks), tmp_path, 8765, "a" * 64, extra
+        )
+
+    # First run, then the proxy attaches the ingress, then the second run.
+    assert run(own, named) == "b" * 64
+    assert run(own | named, named) == "b" * 64
+    for networks, extra in (
+        (own | named, frozenset()),
+        (own | named | {"other"}, named),
+        (named | {MODULE["PROJECT"] + "_ingress"}, named),
+        (named | {MODULE["PROJECT"] + "_invoice"}, named),
+    ):
+        with pytest.raises(ValueError, match="Ingress identity mismatch"):
+            run(networks, extra)
+
+
+def test_role_passes_the_extra_ingress_networks_to_onboarding() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/configure/03_onboard.yml").read_text())
+    argv = [
+        task["ansible.builtin.command"]["argv"]
+        for block in tasks
+        for task in block.get("block", [])
+        if "ansible.builtin.command" in task
+    ]
+    assert argv[0][-1] == "{{ solidinvoice_ingress_extra_networks | join(',') }}"
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    assert defaults["solidinvoice_ingress_extra_networks"] == []

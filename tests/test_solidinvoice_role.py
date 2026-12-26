@@ -220,3 +220,7 @@ def test_a_named_proxy_is_answered_as_https_and_nothing_changes_without_one() ->
     assert list(yaml.safe_load(compose)["services"]["ingress"]["labels"].values()) == [
         "invoice.example.com"
     ]
+    app = yaml.safe_load(compose)["services"]["solidinvoice"]["environment"]
+    assert app["SOLIDINVOICE_APPLICATION_URL"] == "https://invoice.example.com"
+    plain_app = yaml.safe_load(render("compose.yml.j2"))["services"]["solidinvoice"]
+    assert "SOLIDINVOICE_APPLICATION_URL" not in plain_app["environment"]
