@@ -60,10 +60,17 @@ services:
       - {{ (vikunja_directory.db ~ ":/db") | to_json }}
 {% if forgejo_login %}
       - {{ (vikunja_file.config ~ ":/etc/vikunja/config.yml:ro") | to_json }}
+{% if vikunja_forgejo_ca_file | length > 0 %}
+      - {{ (vikunja_file.forgejo_ca ~ ":/etc/vikunja/ca/forgejo-ca.pem:ro") | to_json }}
+{% endif %}
 {% endif %}
     env_file:
       - {{ vikunja_file.secret_env | to_json }}
     environment:
+{% if forgejo_login and vikunja_forgejo_ca_file | length > 0 %}
+      # Read besides the image's own file of public authorities.
+      SSL_CERT_DIR: "/etc/vikunja/ca"
+{% endif %}
       VIKUNJA_SERVICE_PUBLICURL: {{ public_url | replace("$", "$$") | to_json }}
       VIKUNJA_SERVICE_INTERFACE: {{ ((host_ip ~ ":" ~ vikunja_external_port) if host_network
                                     else (":" ~ vikunja_internal_port)) | to_json }}

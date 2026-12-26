@@ -1,30 +1,54 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Configure the Vikunja deployment
-  ansible.builtin.include_tasks: "configure/01_seed.yml"
+- name: Deploy Vikunja, and never leave it stopped
+  block:
+    - name: Configure the Vikunja deployment
+      ansible.builtin.include_tasks: "configure/01_seed.yml"
 
-- name: Configure sign in with Forgejo
-  ansible.builtin.include_tasks: "configure/02_forgejo_login.yml"
-  when: vikunja_forgejo_login_enabled | bool
+    - name: Configure sign in with Forgejo
+      ansible.builtin.include_tasks: "configure/02_forgejo_login.yml"
+      when: vikunja_forgejo_login_enabled | bool and not ansible_check_mode
 
-- name: Remove the sign-in provider config when Forgejo sign-in is off
-  ansible.builtin.file:
-    path: "{{ vikunja_file.config }}"
-    state: "absent"
-  become: true
-  when: not (vikunja_forgejo_login_enabled | bool)
+    - name: Remove the sign-in provider config when Forgejo sign-in is off
+      ansible.builtin.file:
+        path: "{{ vikunja_file.config }}"
+        state: "absent"
+      become: true
+      when: not (vikunja_forgejo_login_enabled | bool)
 
-- name: Deploy Vikunja with the shared container engine
-  ansible.builtin.import_role:
-    name: "cookscodeinc.utils.container_engine"
-  vars:
-    container_engine_project_src: "{{ vikunja_directory.base }}"
-    container_engine_platform_type: "{{ vikunja_container_engine }}"
-    container_engine_desired_state: "present"
-    container_engine_trigger_condition: true
-    container_engine_pull_images: "{{ vikunja_pull_images }}"
-  become: true
+    - name: Deploy Vikunja with the shared container engine
+      ansible.builtin.import_role:
+        name: "cookscodeinc.utils.container_engine"
+      vars:
+        container_engine_project_src: "{{ vikunja_directory.base }}"
+        container_engine_platform_type: "{{ vikunja_container_engine }}"
+        container_engine_desired_state: "present"
+        container_engine_trigger_condition: true
+        container_engine_pull_images: "{{ vikunja_pull_images }}"
+      become: true
+  rescue:
+    # Only the move of the accounts stops Vikunja; everything else leaves it running until the container is made anew.
+    - name: Start Vikunja again when it was stopped for its accounts
+      ansible.builtin.command:
+        argv: ["docker", "compose", "start", "vikunja"]
+        chdir: "{{ vikunja_directory.base }}"
+      changed_when: true
+      failed_when: false
+      become: true
+      when: __vikunja_accounts_look.found | default(0) > 0
+
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: >-
+          Vikunja was not deployed.
+          {{ 'It was started again, and the accounts '
+             ~ ('are moved to the new address; run this again after the cause is gone.'
+                if (__vikunja_moved | default({})).rc | default(1) == 0 else 'are as they were.')
+             if __vikunja_accounts_look.found | default(0) > 0 else '' }}
+          The reason: {{ ansible_failed_result.stderr | default('', true)
+          | default(ansible_failed_result.msg | default('see the task above'), true) }}
 
 - name: Prove Vikunja answers with the asked sign-in settings
   ansible.builtin.include_tasks: "configure/03_verify.yml"
+  when: not ansible_check_mode

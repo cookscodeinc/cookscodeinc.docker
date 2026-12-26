@@ -40,14 +40,36 @@ argument_specs:
         type: "str"
         description: "Version-pinned rootless Forgejo container image."
         default: "codeberg.org/forgejo/forgejo:15.0.12-rootless"
-      forgejo_hostname:
+      forgejo_local_url:
         type: "str"
-        description: "Forgejo container hostname."
-        default: "127.0.0.1"
+        description: "Address for programs on this host, with a trailing slash. Always the loopback address and
+          forgejo_http_port, because the role's passwords travel over it unencrypted."
+        default: "http://{{ forgejo_bind_ip }}:{{ forgejo_http_port }}/"
       forgejo_external_url:
         type: "str"
-        description: "Local base URL with a trailing slash."
-        default: "http://127.0.0.1:3300/"
+        description: "Address for people, with a trailing slash. Forgejo's own address (ROOT_URL). Either
+          forgejo_local_url or an https address that a proxy in front serves."
+        default: "{{ forgejo_local_url }}"
+      forgejo_hostname:
+        type: "str"
+        description: "Host name in forgejo_external_url (Forgejo's DOMAIN)."
+        default: "{{ forgejo_external_url | urlsplit('hostname') }}"
+      forgejo_ssh_hostname:
+        type: "str"
+        description: "Host shown in SSH clone addresses. SSH is published on forgejo_bind_ip only."
+        default: "{{ forgejo_bind_ip }}"
+      forgejo_noreply_address:
+        type: "str"
+        description: "Domain of the addresses Forgejo writes into commits for people who hide their e-mail address."
+        default: "noreply.{{ forgejo_hostname }}"
+      forgejo_cookie_secure:
+        type: "bool"
+        description: "Mark Forgejo's cookies Secure. Needs an https forgejo_external_url."
+        default: "{{ forgejo_external_url is match('https://') }}"
+      forgejo_send_browsers_on:
+        type: "bool"
+        description: "Send browsers that open forgejo_local_url on to the same page at forgejo_external_url."
+        default: false
       forgejo_http_port:
         type: "int"
         description: "HTTP host port (container port 3000)."

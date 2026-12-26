@@ -37,14 +37,16 @@
         or (__vikunja_auth.openid_connect.enabled | default(false)
             and (__vikunja_auth.openid_connect.providers | default([], true)
                  | selectattr('key', 'equalto', vikunja_forgejo_provider_key)
-                 | selectattr('auth_url', 'match', '^' ~ (vikunja_forgejo_url | regex_escape))
+                 | selectattr('auth_url', 'match', '^' ~ (__vikunja_issuer.rstrip('/') ~ '/') | regex_escape)
                  | list | length == 1))
     fail_msg: >-
       Vikunja is up, but its sign-in settings are not what was asked. With Forgejo sign-in on, this means Vikunja
-      could not read Forgejo's OpenID configuration at {{ vikunja_forgejo_url }} (address, network or issuer);
+      could not read Forgejo's OpenID configuration at {{ __vikunja_issuer }} (does the name lead to Forgejo from inside
+      the container, and does the container trust its certificate? See vikunja_forgejo_ca_file);
       see `docker logs {{ vikunja_container_name }}`.
     success_msg: >-
       Vikunja answers at {{ vikunja_url | trim }}{{ ' with "Log in with ' ~ vikunja_forgejo_login_name ~ '"'
       if vikunja_forgejo_login_enabled | bool else '' }}.
   vars:
     __vikunja_auth: "{{ __vikunja_info.json.auth | default({}) }}"
+    __vikunja_issuer: "{{ vikunja_forgejo_issuer_url | trim }}"

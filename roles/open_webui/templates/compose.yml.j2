@@ -43,6 +43,13 @@ services:
       WEBUI_NAME: {{ open_webui_name | string | replace("$", "$$") | to_json }}
       WEBUI_URL: {{ open_webui_url | string | replace("$", "$$") | to_json }}
       WEBUI_AUTH: "true"
+{% if open_webui_allowed_origins | length > 0 %}
+      CORS_ALLOW_ORIGIN: {{ open_webui_allowed_origins | join(";") | replace("$", "$$") | to_json }}
+{% endif %}
+{% if open_webui_cookie_secure | bool %}
+      WEBUI_SESSION_COOKIE_SECURE: "true"
+      WEBUI_AUTH_COOKIE_SECURE: "true"
+{% endif %}
 {% if open_webui_secret_key | length > 0 %}
       WEBUI_SECRET_KEY: {{ open_webui_secret_key | string | replace("$", "$$") | to_json }}
 {% endif %}

@@ -21,7 +21,7 @@
     container_app_backup_container_engine: "{{ forgejo_container_engine }}"
     container_app_backup_project: "{{ forgejo_directory.base }}"
     container_app_backup_service: "web"
-    container_app_backup_answers_url: "{{ forgejo_external_url }}api/healthz"
+    container_app_backup_answers_url: "{{ forgejo_local_url }}api/healthz"
     container_app_backup_sources: "{{ __forgejo_backup.sources }}"
     container_app_backup_host_paths: "{{ __forgejo_backup.host_paths }}"
     container_app_backup_database: "{{ __forgejo_backup.database }}"

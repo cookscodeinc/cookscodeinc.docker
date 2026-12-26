@@ -6,8 +6,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #}
 {
-  "forgejo_api": {{ (forgejo_external_url ~ 'api/v1') | to_json }},
-  "forgejo_git": {{ forgejo_external_url | to_json }},
+  "forgejo_api": {{ (forgejo_local_url ~ 'api/v1') | to_json }},
+  "forgejo_git": {{ forgejo_local_url | to_json }},
   "forgejo_token_file": {{ (forgejo_github_sync_paths.config ~ '/forgejo-token') | to_json }},
   "github_api": "https://api.github.com",
   "github_token_file": {{ (forgejo_github_sync_paths.config ~ '/github-token') | to_json }},

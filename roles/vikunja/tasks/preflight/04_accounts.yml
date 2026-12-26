@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Vikunja finds the person who signs in with Forgejo by two values: Forgejo's address (the issuer) and the number of the
+# account there. An account whose address is not Forgejo's any more is lost to its owner: at the next sign-in Vikunja
+# makes a second, empty one. The former address is the one in Vikunja's config file on this host, when there is one.
+- name: Read the config file of the last run
+  ansible.builtin.slurp:
+    src: "{{ vikunja_file.config }}"
+  register: __vikunja_config_before
+  failed_when: false
+  no_log: true
+  become: true
+
+- name: Look for Vikunja's database
+  ansible.builtin.stat:
+    path: "{{ __vikunja_accounts_database }}"
+  register: __vikunja_database_stat
+  become: true
+
+- name: Look at the addresses the accounts belong to
+  ansible.builtin.command:
+    argv: >-
+      {{ ['/usr/bin/python3', '-I', '-', 'look', __vikunja_accounts_database, __vikunja_accounts_now]
+         + __vikunja_accounts_before }}
+    # Not as an argument: a failed look would then print the whole program before the reason.
+    stdin: "{{ lookup('ansible.builtin.file', 'forgejo_accounts.py') }}"
+  register: __vikunja_accounts
+  changed_when: false
+  check_mode: false
+  become: true
+  when: __vikunja_database_stat.stat.exists
+
+- name: Require every account to keep its owner
+  ansible.builtin.assert:
+    that: __vikunja_accounts_strange | length == 0
+    fail_msg: >-
+      Vikunja holds accounts of people who signed in at {{ __vikunja_accounts_strange | join(', ') }}. That is not
+      Forgejo's address ({{ __vikunja_accounts_now }}) and not known as a former one, so these people would get a
+      second, empty account. When it was Forgejo's, name it in vikunja_forgejo_former_issuers and the accounts are
+      moved. When it was something else, name it in vikunja_forgejo_ignored_issuers and they stay as they are. Nothing
+      was changed.
+    quiet: true
+  vars:
+    __vikunja_accounts_strange: >-
+      {{ __vikunja_accounts_look.others | default([]) | difference(vikunja_forgejo_ignored_issuers) }}
+
+- name: Say what a real run would move
+  ansible.builtin.debug:
+    msg: >-
+      A real run would stop Vikunja, copy its database and move {{ __vikunja_accounts_look.found }} entries from
+      {{ __vikunja_accounts_before | join(', ') }} to {{ __vikunja_accounts_now }}.
+  when: ansible_check_mode and __vikunja_accounts_look.found | default(0) > 0

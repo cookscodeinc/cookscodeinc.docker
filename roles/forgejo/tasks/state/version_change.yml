@@ -27,8 +27,15 @@
           .get('services', {}).get('web', {}).get('image', '') | regex_search(__forgejo_version_pattern)) or '' }}
   no_log: true
 
-- name: "Version: change it with a copy of the database"
+- name: "Version: say that this run changes it"
+  ansible.builtin.debug:
+    msg: >-
+      THIS RUN CHANGES FORGEJO'S VERSION: {{ __forgejo_deployed_version }} is deployed and forgejo_image names
+      {{ __forgejo_wanted_version }}. Going back later loses everything recorded in between.
   when: __forgejo_version_changes | bool
+
+- name: "Version: change it with a copy of the database"
+  when: __forgejo_version_changes | bool and not ansible_check_mode
   block:
     - name: "Version: going back to an older version needs its database copy and an explicit yes"
       ansible.builtin.assert:

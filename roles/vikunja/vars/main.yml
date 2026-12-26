@@ -15,6 +15,8 @@ vikunja_file:
   config: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/config.yml' }}"
   # Root-only record of the Forgejo OAuth2 application this role registered (id, client id and secret).
   forgejo_client: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-client.json' }}"
+  # The certificate authority of Forgejo's address (vikunja_forgejo_ca_file), mounted read-only.
+  forgejo_ca: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-ca.pem' }}"
   # Root-only records of the service accounts' API tokens (id, token, expiry), one file per account.
   service_tokens: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/service-tokens' }}"
   # Where the same records were kept before 2026-12-12; a record found there is taken over once and removed.
@@ -34,6 +36,18 @@ vikunja_forgejo_provider_key: "forgejo"
 # The issuer Vikunja checks against Forgejo's discovery document (exact match, no trailing slash from Forgejo).
 vikunja_forgejo_issuer_url: >-
   {{ vikunja_forgejo_issuer if vikunja_forgejo_issuer | length > 0 else vikunja_forgejo_url.rstrip('/') }}
+
+# Forgejo's present address, its former ones, and what the look at the accounts found (tasks/preflight/04_accounts.yml).
+__vikunja_accounts_database: "{{ vikunja_directory.db }}/vikunja.db"
+__vikunja_accounts_now: "{{ vikunja_forgejo_issuer_url | trim }}"
+__vikunja_accounts_config: "{{ (__vikunja_config_before.content | default('') | b64decode | from_yaml) or {} }}"
+__vikunja_accounts_in_config: >-
+  {{ __vikunja_accounts_config.get('auth', {}).get('openid', {}).get('providers', {})
+     .get(vikunja_forgejo_provider_key, {}).get('authurl', '') }}
+__vikunja_accounts_before: >-
+  {{ ([__vikunja_accounts_in_config] + vikunja_forgejo_former_issuers) | select | unique
+     | reject('equalto', __vikunja_accounts_now) | list }}
+__vikunja_accounts_look: "{{ (__vikunja_accounts | default({})).stdout | default('{}', true) | from_json }}"
 
 # Where the role itself checks that Vikunja answers (the bind address, never the public name).
 # (Folded lines keep the same indentation so YAML joins them with spaces.)

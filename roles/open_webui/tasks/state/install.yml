@@ -14,3 +14,9 @@
     container_engine_trigger_condition: true
     container_engine_pull_images: "{{ open_webui_pull_images }}"
   become: true
+
+- name: Ask Open WebUI which address it has
+  ansible.builtin.include_tasks: "configure/02_own_address.yml"
+  when:
+    - open_webui_url | length > 0 or open_webui_replace_saved_url | bool
+    - not ansible_check_mode

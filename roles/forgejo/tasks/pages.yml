@@ -85,7 +85,7 @@
 - name: Install protected publisher configuration
   ansible.builtin.copy:
     content: >-
-      {{ {'base': forgejo_external_url, 'username': forgejo_pages_username,
+      {{ {'base': forgejo_local_url, 'username': forgejo_pages_username,
           'state': '/var/lib/cookscodeinc-forgejo-pages', 'sites': forgejo_pages_sites} | to_json }}
     dest: "/etc/cookscodeinc-forgejo-pages/config.json"
     owner: "root"

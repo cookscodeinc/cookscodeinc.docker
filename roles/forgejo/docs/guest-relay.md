@@ -62,7 +62,8 @@ with a sign-in.
 
 **The container registry needs one more step.** Forgejo's registry answers every client with "get a token at
 `<Forgejo's ROOT_URL>/v2/token`". With Forgejo on loopback that is `http://127.0.0.1:<forgejo port>/v2/token`, an
-address inside the guest, so a pull through the relay's address fails before the sign-in, whatever the credentials
+address inside the guest (with a name, [addresses.md](addresses.md), it is `https://<name>/v2/token`, which the guest has
+to reach and trust), so a pull through the relay's address fails before the sign-in, whatever the credentials
 (found 2026-12-20 by trying it). The guest therefore has to answer Forgejo's own address itself and forward it to
 the relay, for example with a systemd socket on `127.0.0.1:<forgejo port>` and `systemd-socket-proxyd
 <listen_address>:<port>` (the role `cookscodeinc.ai.agent_test_vm_guest` does this). The guest then uses
