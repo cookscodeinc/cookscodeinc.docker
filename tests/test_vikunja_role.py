@@ -37,7 +37,12 @@ def context(**overrides: Any) -> dict[str, Any]:
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text("utf-8"))
     # These values build on each other, which one pass cannot render. Real Ansible has them: test_vikunja_backup.py
     # (the backup), test_vikunja_forgejo_accounts.py (the accounts) and test_vikunja_by_name.py (the addresses).
-    later = ("__vikunja_backup", "__vikunja_accounts", "__vikunja_urls", "__vikunja_return")
+    later = (
+        "__vikunja_backup",
+        "__vikunja_accounts",
+        "__vikunja_urls",
+        "__vikunja_return",
+    )
     role_vars = {k: v for k, v in role_vars.items() if not k.startswith(later)}
     rendered = env.from_string(json.dumps(role_vars)).render(values)
     values.update(json.loads(rendered))
