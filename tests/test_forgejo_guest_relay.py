@@ -263,6 +263,7 @@ class Host:
             "ANSIBLE_BECOME_EXE": str(bindir / "sudo"),
             "ANSIBLE_LOCALHOST_WARNING": "False",
             "ANSIBLE_NOCOLOR": "1",
+            "ANSIBLE_PIPELINING": "1",
             "ANSIBLE_NOCOWS": "1",
         }
 

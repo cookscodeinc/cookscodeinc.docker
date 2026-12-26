@@ -7,6 +7,7 @@ the container does, and answers as Forgejo 15.0.12 and 17.0.4 did when they were
 """
 
 import json
+import os
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -28,6 +29,7 @@ class Forgejo(Machine):
     refuses_additions = False
 
     replaced: ClassVar[dict[str, Any]] = {
+        "__forgejo_run_user": {"uid": str(os.getuid()), "gid": str(os.getgid())},
         "__forgejo_stage_service": "{{ machine }}/stage.service",
         "__forgejo_publisher_folders": [
             "{{ machine }}/previews",
@@ -245,13 +247,50 @@ def browsers_are_sent_on_only_when_asked(forgejo: Forgejo) -> Scenario:
     assert list((forgejo.top / "volume/custom").iterdir()) == []
 
 
+def a_link_in_place_of_custom_is_not_followed(forgejo: Forgejo) -> Scenario:
+    code, said = yield forgejo.run(
+        forgejo_external_url=NAME, forgejo_send_browsers_on=True
+    )
+    assert code == 0, said
+    # Forgejo's own user replaces the folder by a link to somewhere else.
+    elsewhere = forgejo.top / "elsewhere"
+    elsewhere.mkdir(mode=0o700)
+    (forgejo.top / "volume/custom").rmdir()
+    (forgejo.top / "volume/custom").symlink_to(elsewhere)
+    code, said = yield forgejo.run(
+        forgejo_external_url=NAME, forgejo_send_browsers_on=True
+    )
+    assert code != 0 and "is not a plain folder" in said, said
+    assert elsewhere.stat().st_mode & 0o777 == 0o700
+    assert (forgejo.top / "volume/custom").is_symlink()
+
+
+def a_first_installation_with_the_addition_starts(forgejo: Forgejo) -> Scenario:
+    custom = forgejo.top / "volume/custom"
+    code, said = yield forgejo.run(
+        forgejo_external_url=NAME, forgejo_send_browsers_on=True
+    )
+    assert code == 0 and custom.is_dir(), said
+    assert forgejo.docker() == ["compose create web", "present"]
+    # The volume is there now: Compose is not asked again, and the folder stays as it is.
+    before = custom.stat()
+    code, said = yield forgejo.run(
+        forgejo_external_url=NAME, forgejo_send_browsers_on=True
+    )
+    assert code == 0 and forgejo.docker() == ["present"], said
+    assert (custom.stat().st_mtime_ns, custom.stat().st_mode) == (
+        before.st_mtime_ns,
+        before.st_mode,
+    )
+
+
 def an_addition_that_forgejo_refuses_is_taken_away_again(forgejo: Forgejo) -> Scenario:
     forgejo.refuses_additions = True
     code, said = yield forgejo.run(
         forgejo_external_url=NAME, forgejo_send_browsers_on=True
     )
     assert code != 0 and "only the sending-on is missing" in said
-    assert forgejo.docker() == ["present", "compose restart web"]
+    assert forgejo.docker() == ["compose create web", "present", "compose restart web"]
     assert forgejo.answer("GET", "/user/login", b"")[2].endswith("</html>\n")
 
 
@@ -408,6 +447,12 @@ def test_where_a_browser_goes() -> None:
         assert json.loads(done.stdout) == (goes if goes is None else NAME + goes), page
 
 
+def test_the_data_belongs_to_the_user_forgejo_runs_as() -> None:
+    owner = role_vars()["__forgejo_run_user"]
+    compose = (ROLE / "templates/compose.yml.j2").read_text("utf-8")
+    assert f'user: "{owner["uid"]}:{owner["gid"]}"' in compose
+
+
 def test_programs_on_the_host_never_get_the_address_for_people() -> None:
     allowed = {"tasks/server.yml", "tasks/own_address.yml", "templates/compose.yml.j2", "vars/main.yml",
                "templates/send-browsers-on.tmpl.j2"}  # fmt: skip
@@ -445,6 +490,8 @@ SCENARIOS: list[Callable[[Forgejo], Scenario]] = [
     the_cookie_is_a_setting_and_is_checked,
     an_address_that_cannot_be_right_stops_before_anything_is_written,
     browsers_are_sent_on_only_when_asked,
+    a_link_in_place_of_custom_is_not_followed,
+    a_first_installation_with_the_addition_starts,
     an_addition_that_forgejo_refuses_is_taken_away_again,
     an_old_program_stops_an_https_address_before_anything_changes,
     an_addition_of_the_sites_own_is_never_hidden,

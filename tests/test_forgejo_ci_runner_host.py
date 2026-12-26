@@ -222,6 +222,7 @@ class World:
             FAKE_LOCK_HELD="1" if (self.lock if lock is None else lock) else "0",
             ANSIBLE_COLLECTIONS_PATH=str(self.dir / "collections"),
             ANSIBLE_NOCOLOR="1",
+            ANSIBLE_PIPELINING="1",
             ANSIBLE_RETRY_FILES_ENABLED="0",
             ANSIBLE_LOCAL_TEMP=str(self.dir / "atmp"),
             ANSIBLE_REMOTE_TEMP=str(self.dir / "rtmp"),

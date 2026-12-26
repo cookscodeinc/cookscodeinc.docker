@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Docker makes the folders above a mounted file as root. In a new data volume that would be custom/ too, and Forgejo, an
+# ordinary user, could not write its settings there and would never start. So custom/ is Forgejo's own before the start.
+# In a volume that Forgejo has used it is already, and nothing changes.
+- name: Look for Forgejo's data volume before the start
+  community.docker.docker_volume_info:
+    name: "{{ __forgejo_data_volume }}"
+  register: __forgejo_volume_before
+  become: true
+
+- name: Let Compose make a new data volume from the image, without a start
+  ansible.builtin.command:
+    argv: ["docker", "compose", "create", "web"]
+    chdir: "{{ forgejo_directory.base }}"
+  changed_when: true
+  become: true
+  when: not __forgejo_volume_before.exists
+
+- name: Find where the data volume is
+  community.docker.docker_volume_info:
+    name: "{{ __forgejo_data_volume }}"
+  register: __forgejo_volume_now
+  become: true
+
+# The volume belongs to the user inside the container, who could have put a link there; root must not follow it.
+- name: Look at what is at custom/
+  ansible.builtin.stat:
+    path: "{{ __forgejo_volume_now.volume.Mountpoint }}/custom"
+    follow: false
+    get_checksum: false
+  register: __forgejo_custom_before
+  become: true
+
+- name: Require a plain folder, or nothing, at custom/
+  ansible.builtin.assert:
+    that: not __forgejo_custom_before.stat.exists or __forgejo_custom_before.stat.isdir
+    quiet: true
+    fail_msg: >-
+      {{ __forgejo_volume_now.volume.Mountpoint }}/custom is not a plain folder (a link, or a file). Forgejo's own user
+      could have put it there; look before this role runs again. Nothing at that path was changed.
+
+- name: Keep custom/ Forgejo's own
+  ansible.builtin.file:
+    path: "{{ __forgejo_volume_now.volume.Mountpoint }}/custom"
+    state: "directory"
+    follow: false
+    owner: "{{ __forgejo_run_user.uid }}"
+    group: "{{ __forgejo_run_user.gid }}"
+  become: true
