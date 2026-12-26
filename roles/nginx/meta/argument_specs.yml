@@ -130,25 +130,44 @@ argument_specs:
       # ---------------------------------------------------------------------
       # TLS Configuration
       # ---------------------------------------------------------------------
+      nginx_tls_certificate_file:
+        type: "str"
+        required: false
+        default: ""
+        description:
+          - "Certificate with its chain, a file on the host. It has to be valid for every served name."
+          - "Empty makes a self-signed certificate."
+      nginx_tls_key_file:
+        type: "str"
+        required: false
+        default: ""
+        description:
+          - "Private key of nginx_tls_certificate_file, a file on the host."
       nginx_tls_bootstrap_self_signed:
         type: "bool"
         required: false
         default: true
         description:
-          - "Generate a bootstrap self-signed certificate when absent."
+          - "Make a self-signed certificate when no certificate is given or there."
       nginx_tls_bootstrap_days:
         type: "int"
         required: false
         default: 365
         description:
-          - "Validity in days for newly generated bootstrap certificates."
+          - "Validity of the self-signed certificate, in days."
+      nginx_tls_bootstrap_renew_days:
+        type: "int"
+        required: false
+        default: 30
+        description:
+          - "Make the self-signed certificate again when it ends within this many days; at least 1."
       nginx_tls_bootstrap_subject_alt_names:
         type: "list"
         elements: "str"
         required: false
         default: []
         description:
-          - "Optional DNS: and IP: entries for a newly generated bootstrap certificate."
+          - "DNS: and IP: entries of the self-signed certificate besides the names of the enabled routes."
       nginx_self_signed_key_file:
         type: "path"
         required: false
@@ -208,6 +227,14 @@ argument_specs:
         description:
           - "Mapping of explicitly enabled virtual hosts to upstream targets."
           - "A site sets upstream_host and upstream_port, or upstream_socket and upstream_socket_group."
+          - "client_max_body_size and proxy_request_buffering (needs nginx_temp_dir) are optional."
+          - "Every enabled site sets own_address_path and own_address_text, or own_address_none (the reason)."
+      nginx_own_address_timeout:
+        type: "int"
+        required: false
+        default: 60
+        description:
+          - "Seconds after the start in which every name has to give its right answer."
       nginx_public_enabled:
         type: "bool"
         required: false
@@ -254,7 +281,7 @@ argument_specs:
         required: false
         default: "1m"
         description:
-          - "Largest request body accepted on the public listener."
+          - "Largest request body accepted on the public listener. It is stored before it is passed on."
       nginx_public_sites:
         type: "dict"
         required: false
@@ -262,6 +289,7 @@ argument_specs:
         description:
           - "Public names, each with server_name, upstream_host, upstream_port, exact_paths, prefix_paths, websocket."
           - "Only the listed paths are proxied; everything else is dropped."
+          - "Every enabled one sets own_address_path (a listed path), and own_address_text or own_address_none."
       nginx_unifi_inform_enabled:
         type: "bool"
         required: false
@@ -322,7 +350,14 @@ argument_specs:
         required: false
         default: "100m"
         description:
-          - "Maximum permitted client request body size."
+          - "Largest request for sites without client_max_body_size, as nginx writes sizes; 0 is no limit."
+      nginx_temp_dir:
+        type: "str"
+        required: false
+        default: ""
+        description:
+          - "Existing folder on the host. The role makes a folder of its own in it for requests that have to be stored."
+          - "Needed by sites with proxy_request_buffering true."
       nginx_proxy_connect_timeout:
         type: "str"
         required: false

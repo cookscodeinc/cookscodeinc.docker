@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require a known lifecycle state
+  ansible.builtin.assert:
+    that:
+      - nginx_state in ['present', 'absent', 'teardown']
+    fail_msg: "nginx_state must be present, absent or teardown."
+    quiet: true

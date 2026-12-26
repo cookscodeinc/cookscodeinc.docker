@@ -178,7 +178,7 @@ forgejo_github_sync_repositories:
     deploy_key: "{{ vault_github_sync_keys['cookscodeinc.docker'] }}"
   - forgejo: "example-owner/example-config"
     github: "example-owner/example-config"
-    deploy_key: "{{ vault_github_sync_keys['example_emacs_config'] }}"
+    deploy_key: "{{ vault_github_sync_keys['example-config'] }}"
     publish:
       - "main"
       - "develop"

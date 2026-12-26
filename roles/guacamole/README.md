@@ -250,6 +250,10 @@ when
   addresses. The ports of the role's own running stack do not count, and it does not matter whether the host has Docker
   yet.
 
+A run with `--check` makes the same checks, changes nothing and goes to its end, also where Guacamole is not installed
+yet. It says nothing about the containers then, because Docker Compose needs the file that such a run does not write. On a
+host without Docker it stops in `cookscodeinc.pkgs.docker_ce`.
+
 What nobody can know before it happens, and what the host looks like when the run stops there:
 
 | The run stops when | Then there is |

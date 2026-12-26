@@ -74,6 +74,8 @@
         mode: "2750"
       when: guacamole_recording_enabled | bool
 
+# With --check nothing is written, so the folders and files that a step here needs are not there before the first
+# installation. That is no error then: each such step says so in its failed_when.
 - name: Configure the bundled HTTPS proxy
   when: guacamole_proxy_enabled | bool
   become: true
@@ -106,6 +108,8 @@
         owner: "root"
         group: "root"
         mode: "0644"
+      register: guacamole_certificate_copy
+      failed_when: guacamole_certificate_copy is failed and not ansible_check_mode
       when: guacamole_proxy_certificate_file | length > 0
 
     - name: Install the supplied private key
@@ -116,6 +120,8 @@
         owner: "root"
         group: "root"
         mode: "0600"
+      register: guacamole_key_copy
+      failed_when: guacamole_key_copy is failed and not ansible_check_mode
       when: guacamole_proxy_key_file | length > 0
       no_log: true
 
@@ -143,6 +149,8 @@
         owner: "root"
         group: "root"
         mode: "0600"
+      register: guacamole_key_mode
+      failed_when: guacamole_key_mode is failed and not ansible_check_mode
 
 # Java refuses a directory certificate from a private CA. Copy the JVM's own trust store out of the same Guacamole
 # image and add the CA, so the public CAs (Duo) stay trusted. Rebuilt when the CA changes, when the trust store is
@@ -168,6 +176,7 @@
         group: "root"
         mode: "0644"
       register: guacamole_ldap_ca_copy
+      failed_when: guacamole_ldap_ca_copy is failed and not ansible_check_mode
 
     - name: Inspect the trust store
       ansible.builtin.stat:

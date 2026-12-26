@@ -8,12 +8,8 @@ and /etc/hosts (each machine has a file of its own). The machines named port-...
 ports that the test holds or leaves free; for the others every port is free.
 """
 
-import getpass
-import grp
 import json
-import os
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -22,6 +18,8 @@ from typing import Any
 
 import pytest
 import yaml
+
+from nginx_helper import failed, lay_out, recap, run_role
 
 ROOT = Path(__file__).resolve().parents[1]
 GATEWAY = "198.51.100.1"
@@ -38,6 +36,7 @@ SITES = {
         "upstream_host": "app",
         "upstream_port": 3000,
         "allowed_clients": ["192.0.2.0/24"],
+        "own_address_none": "a stand-in",
     },
     "web": {
         "enabled": True,
@@ -46,6 +45,7 @@ SITES = {
         "upstream_port": 8443,
         "upstream_scheme": "https",
         "websocket": True,
+        "own_address_none": "a stand-in",
     },
     "off": {"enabled": False, "server_name": "off.example.com", "upstream_host": "off", "upstream_port": 80},
 }
@@ -70,21 +70,6 @@ CASES: dict[str, dict[str, Any]] = {
     "public-on-443": {**STANDARD, "nginx_public_enabled": True},
     "no-gateway": {**STANDARD, "network_config": [{"Subnet": "198.51.100.0/24"}]},
 }
-NETWORK_MODULE = """
-from ansible.module_utils.basic import AnsibleModule
-module = AnsibleModule({"name": {}, "driver": {}, "state": {}, "config": {"type": "raw"}})
-module.exit_json(changed=False, network={"Name": module.params["name"], "IPAM": {"Config": module.params["config"]}})
-"""
-HOST_INFO_MODULE = """
-from ansible.module_utils.basic import AnsibleModule
-module = AnsibleModule(
-    {"containers": {"type": "bool"}, "containers_filters": {"type": "dict"}, "running": {"type": "list", "elements": "dict"}},
-    supports_check_mode=True,
-)
-label = (module.params["containers_filters"] or {}).get("label")
-found = [c for c in module.params["running"] if label is None or label == "com.docker.compose.project.working_dir=" + c["folder"]]
-module.exit_json(changed=False, containers=[{"Id": c["Id"], "Ports": c["Ports"]} for c in found])
-"""
 ENGINE = """
 - name: Note what the machine looks like when the container starts or goes
   ansible.builtin.shell: >-
@@ -130,104 +115,35 @@ def port_cases(work: Path) -> tuple[dict[str, dict[str, Any]], list[socket.socke
     return cases, held
 
 
-def swap(path: Path, old: str, new: str, times: int | None = None) -> None:
-    text = path.read_text(encoding="utf-8")
-    assert old in text and times in (None, text.count(old)), f"{path.name}: {old!r}"
-    path.write_text(text.replace(old, new), encoding="utf-8")
-
-
 @pytest.fixture(scope="module")
 def machines(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
     """Run the role once on every machine; returns their folder and what Ansible printed."""
     work = tmp_path_factory.mktemp("nginx")
-    base = work / "collections/ansible_collections"
-    role = base / "cookscodeinc/docker/roles/nginx"
-    shutil.copytree(ROOT / "roles/nginx", role)
-    for name in ("00_upstream_sockets.yml", "01_seed.yml", "02_public.yml"):
-        swap(role / "tasks/configure" / name, 'owner: "root"', f'owner: "{getpass.getuser()}"')
-        swap(role / "tasks/configure" / name, 'group: "root"', f'group: "{grp.getgrgid(os.getgid()).gr_name}"')
-    swap(role / "vars/main.yml", '"/etc/hosts"', '"{{ machine }}/hosts"', times=1)
-    # The stand-in for Docker's network module is told what Docker would answer.
-    swap(
-        role / "tasks/configure/01_seed.yml",
-        'driver: "bridge"',
-        'driver: "bridge"\n    config: "{{ network_config }}"',
-        1,
-    )
-    listeners = role / "tasks/configure/00_listeners.yml"
-    swap(listeners, "    containers: true\n", '    containers: true\n    running: "{{ running }}"\n', 2)
-    swap(listeners, '"/usr/bin/python3"', '"{{ ask_kernel }}"', 1)
-    every_port_is_free = work / "every-port-is-free"
-    every_port_is_free.write_text("#!/bin/sh\ncat > /dev/null\necho '{}'\n", encoding="utf-8")
-    every_port_is_free.chmod(0o755)
-    for path, text in {
-        "community/docker/plugins/modules/docker_network.py": NETWORK_MODULE,
-        "community/docker/plugins/modules/docker_host_info.py": HOST_INFO_MODULE,
-        "cookscodeinc/pkgs/roles/docker_ce/tasks/main.yml": "[]\n",
-        "cookscodeinc/utils/roles/container_engine/tasks/main.yml": ENGINE,
-    }.items():
-        (base / path).parent.mkdir(parents=True, exist_ok=True)
-        (base / path).write_text(text, encoding="utf-8")
-
+    # A container that runs, and names that all answer: tests/test_nginx_served_names.py is about those.
+    docker = "#!/bin/sh\n[ \"$1\" != inspect ] || echo true 1\n"
+    lay_out(work, ENGINE, {"docker": docker, "nsenter": "#!/bin/sh\nexit 0\n"})
     hosts = {}
     asking, held = port_cases(work)
     cases = {**CASES, **asking}
     for name, settings in cases.items():
         machine = work / name
-        (machine / "nginx/certs").mkdir(parents=True)
-        for pair in ("server.key", "server.crt"):
-            (machine / "nginx/certs" / pair).write_text("stand-in\n", encoding="utf-8")
+        machine.mkdir()
         (machine / "hosts").write_text(settings.get("hosts_before", HOSTS_FILE), encoding="utf-8")
         hosts[name] = {
             "machine": str(machine),
             "nginx_base_dir": str(machine / "nginx"),
             "nginx_proxy_sites": SITES,
-            "network_config": [{"Subnet": "198.51.100.0/24", "Gateway": GATEWAY}],
-            "ask_kernel": str(every_port_is_free),
-            "running": [],
+            "nginx_self_signed_key_algorithm": "EC",
+            "nginx_self_signed_key_option": "ec_paramgen_curve:P-256",
             **settings,
         }
-    common = {
-        "ansible_connection": "local",
-        "ansible_python_interpreter": sys.executable,
-        "ansible_become_exe": str(ROOT / "tests/lifecycle/bin/fake-sudo"),
-    }
-    (work / "inventory.yml").write_text(yaml.safe_dump({"all": {"hosts": hosts, "vars": common}}), encoding="utf-8")
-    play = {"hosts": "all", "gather_facts": False, "roles": ["cookscodeinc.docker.nginx"]}
-    (work / "play.yml").write_text(yaml.safe_dump([play]), encoding="utf-8")
-    (work / "ansible.cfg").write_text("", encoding="utf-8")
-    path = os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")])
-    playbook = shutil.which("ansible-playbook", path=path)
-    assert playbook, "ansible-playbook is not on PATH (install the project venv); this test never skips"
-    env = {
-        **os.environ,
-        "PATH": path,
-        "ANSIBLE_CONFIG": str(work / "ansible.cfg"),
-        "ANSIBLE_COLLECTIONS_PATH": str(work / "collections"),
-        "ANSIBLE_LOCAL_TEMP": str(work / "t"),
-        "ANSIBLE_REMOTE_TEMP": str(work / "r"),
-        "ANSIBLE_NOCOLOR": "1",
-        "ANSIBLE_FORKS": str(len(cases)),
-        "ANSIBLE_PIPELINING": "1",
-    }
-    command = [playbook, "-i", str(work / "inventory.yml"), str(work / "play.yml")]
-    result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
-    check = [*command, "--check", "--limit", "port-held"]
-    checked = subprocess.run(check, env=env, capture_output=True, text=True, check=False)
-    (work / "check.txt").write_text(checked.stdout + checked.stderr, encoding="utf-8")
+    output = run_role(work, hosts)
+    (work / "check.txt").write_text(run_role(work, hosts, "--check", "--limit", "port-held"), encoding="utf-8")
     for holder in held:
         holder.close()
-    (work / "output.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
-    recap = dict(re.findall(r"^(\S+)\s+: .*?failed=(\d+)", result.stdout, re.MULTILINE))
-    assert set(recap) == set(cases), (result.stdout + result.stderr)[-3000:]
-    return work, result.stdout + result.stderr
-
-
-def failed(output: str, machine: str) -> str:
-    """The one refusal of a machine, as Ansible prints it ('' when the machine passed)."""
-    found = re.findall(rf"^fatal: \[{re.escape(machine)}\]: FAILED! => (.*?)(?=^\S)", output, re.MULTILINE | re.DOTALL)
-    assert len(found) <= 1
-    return " ".join("".join(found).split())
+    (work / "output.txt").write_text(output, encoding="utf-8")
+    assert set(recap(output)) == set(cases), output[-3000:]
+    return work, output
 
 
 def published(work: Path, machine: str) -> list[str]:
@@ -251,7 +167,7 @@ def site(work: Path, machine: str, port: int, name: str) -> str:
 
 
 def access(block: str) -> list[str]:
-    return re.findall(r"^ +((?:allow|deny) \S+);$", block, re.MULTILINE)
+    return re.findall(r"^ +((?:allow|deny) \S+);(?:  #.*)?$", block, re.MULTILINE)
 
 
 def test_the_defaults_publish_and_redirect_as_before(machines: tuple[Path, str]) -> None:
@@ -298,7 +214,9 @@ def test_the_loopback_listener_serves_the_same_sites_to_the_gateway_only(machine
             return [line for line in block.splitlines() if not re.match(r" +(listen|allow|deny) ", line)]
 
         assert rest(loopback) == rest(network)
-    assert access(site(work, "standard", 8443, "app.example.com")) == ["allow 192.0.2.0/24", "deny all"]
+    # 127.0.0.1 is the role's own look, from inside the container; the loopback listener does not need it.
+    network = access(site(work, "standard", 8443, "app.example.com"))
+    assert network == ["allow 127.0.0.1", "allow 192.0.2.0/24", "deny all"]
     assert access(site(work, "standard", 8443, "web.example.com")) == []
     assert len([b for b in servers(work, "standard") if "listen 8444 ssl;" in b]) == 2
     (unmatched,) = [b for b in servers(work, "standard") if "listen 8444 ssl default_server;" in b]

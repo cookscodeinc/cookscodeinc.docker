@@ -8,7 +8,7 @@
 # Forgejo enforces), and so are the exceptions below.
 github_rules_branches: ["develop", "main", "master"]
 github_rules_exceptions:
-  # Personal Emacs configuration with its own long-lived elpaca-package-installer branch (owner exception).
+  # A repository with a long-lived branch of its own (owner exception).
   - "example-owner/example-config"
 github_rules_ruleset:
   name: "Protected integration branches"

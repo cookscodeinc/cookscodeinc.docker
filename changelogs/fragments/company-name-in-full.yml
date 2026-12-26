@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - >-
+    forgejo - the descriptions of the CI cleanup and GitHub sync units write the company's name in full:
+    Cook's Code, Inc.
+    The next run on a host that uses them writes these unit files again.
