@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    vikunja - the board layout no longer stops with "more than one saved filter is called ..." when the boards do not
+    fit on one page (50). Vikunja lists every saved filter on each page of the projects.

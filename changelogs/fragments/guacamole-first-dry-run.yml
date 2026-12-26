@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    guacamole - a run with ``--check`` on a host where Guacamole is not installed yet goes to its end. It stopped at the
+    first step that needs a file or a folder which such a run does not write: the proxy's certificate and key, the
+    directory's CA, or Docker Compose. The same where the bundled proxy or the CA is new to an installed stack.

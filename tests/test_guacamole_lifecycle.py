@@ -21,6 +21,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -112,6 +113,8 @@ if call[0] == "pull":
     state["images"][image] = state["registry"][image]
     json.dump(state, open(os.environ["DOCKER_STATE"], "w"))
     print("Status: " + ("Downloaded newer image" if newer else "Image is up to date"))
+elif call[0] == "version":
+    print("29.1.3")
 elif call[:2] == ["image", "inspect"]:
     print(state["images"][image]["id"])
 elif call[:5] == ["run", "--rm", "--entrypoint", "sh", image] and call[5:] == ["-c", "id -u && id -g"]:
@@ -120,6 +123,15 @@ elif call[:2] == ["volume", "inspect"]:
     if not state["projects"].get(call[-1].removesuffix("_database"), {"volumes": []})["volumes"]:
         sys.exit("Error response from daemon: get " + call[-1] + ": no such volume")
     print("the time of database " + str(state["made"]))
+elif call == ["container", "ls", "--quiet", "--no-trunc"]:
+    print(*range(len(state["published"]) + len(state["exposed"])), sep="\\n")
+elif call[:3] == ["container", "inspect", "--format"]:
+    lines = [
+        {"project": one, "ports": {"80/tcp": [{"HostIp": address, "HostPort": str(port)}]}}
+        for one, address, port in state["published"]
+    ]
+    lines += [{"project": "", "ports": ports} for ports in state["exposed"]]
+    print(*[json.dumps(lines[int(one)]) for one in call[4:]], sep="\\n")
 elif call[:3] in (["container", "ls", "--all"], ["volume", "ls", "--quiet"]):
     name = call[call.index("--filter") + 1].removeprefix("label=com.docker.compose.project=")
     project = state["projects"].get(name, {"running": [], "volumes": []})
@@ -134,6 +146,12 @@ elif any("keytool" in part for part in call):
     json.dump(state, open(os.environ["DOCKER_STATE"], "w"))
 else:
     sys.exit("unexpected: " + " ".join(call))
+"""
+# Writes down that cookscodeinc.pkgs.docker_ce ran.
+DOCKER_CE = """---
+- name: "Stand-in for Docker's own role"
+  ansible.builtin.shell: 'echo ran >> "$DOCKER_STATE.docker_ce"'
+  changed_when: false
 """
 MARKER = ".cookscodeinc-managed"
 PROJECT = "cookscodeinc-guacamole"
@@ -155,6 +173,7 @@ class Host:
         self.base.parent.mkdir()
         projects = {"another-stack": BYSTANDER}
         nothing = {"projects": projects, "held": [], "builds": 0, "owners": {}, "starts": [], "made": 0}
+        nothing |= {"published": [], "exposed": []}
         self.docker_state.write_text(json.dumps({**nothing, "images": IMAGES, "registry": IMAGES}))
         company = tmp / "coll/ansible_collections/cookscodeinc"
         for role in ("nginx", "guacamole"):
@@ -165,7 +184,7 @@ class Host:
                 text = re.sub(OTHER_OWNER, "ansible.legacy.folder_stand_in:", text)
                 text = text.replace("community.docker.docker_compose_v2:", "ansible.legacy.compose_stand_in:")
                 path.write_text(text, encoding="utf-8")
-        for role, tasks in (("pkgs/roles/docker_ce", "---\n[]\n"), ("utils/roles/container_engine", CONTAINER_ENGINE)):
+        for role, tasks in (("pkgs/roles/docker_ce", DOCKER_CE), ("utils/roles/container_engine", CONTAINER_ENGINE)):
             (company / role / "tasks").mkdir(parents=True)
             (company / role / "tasks/main.yml").write_text(tasks)
         for folder in ("bin", "library"):
@@ -179,8 +198,7 @@ class Host:
         """The role ran once with state present and these settings, on another machine: this one gets a copy of it."""
         key = json.dumps(settings, sort_keys=True)
         if key not in self.installed:
-            tmp = self.tmp.parent / f"installed{len(self.installed)}"
-            tmp.mkdir()
+            tmp = Path(tempfile.mkdtemp(prefix="installed", dir=self.tmp.parent))
             self.installed[key] = Host(tmp, {})
             self.installed[key].run("present", **settings)
         shutil.copytree(self.installed[key].base, self.base)
@@ -244,6 +262,11 @@ class Host:
         """Docker's state, with Guacamole's own containers and volumes as "running" and "volumes"."""
         state = json.loads(self.docker_state.read_text())
         return {**state, **state["projects"].get(PROJECT, {"running": [], "volumes": []})}
+
+    def docker_runs(self) -> int:
+        """How often the role of Docker itself ran on this machine."""
+        log = self.docker_state.with_name(self.docker_state.name + ".docker_ce")
+        return len(log.read_text().splitlines()) if log.exists() else 0
 
     def change_docker(self, running: list[str] | None = None, **values: Any) -> None:
         """Something happens to Docker outside the role."""
@@ -553,6 +576,49 @@ def test_a_run_in_check_mode_changes_nothing(host: Host) -> None:
     assert (host.docker(), host.files()) == before
 
 
+def what_changes(output: str) -> set[str]:
+    """The steps that changed something, or would in a dry run."""
+    steps = re.findall(r"^TASK \[(?:.+ : )?(.+?)\] \*+\n(?:(?!TASK |PLAY ).*\n)*?changed: ", output, flags=re.MULTILINE)
+    return set(steps)
+
+
+@pytest.mark.parametrize("there", [False, True])
+def test_a_dry_run_goes_to_its_end_before_the_files_are_there(host: Host, there: bool) -> None:
+    """A real run would come through, so --check has to. Nothing is written: no step may need a file or a folder that an
+    earlier one would have made. Also when the proxy or the directory's CA is new to a stack that is there."""
+    if there:
+        host.install()
+    before = host.docker(), files(host.tmp / "opt")
+    pair = self_signed_pair(host.tmp, "own")
+    ca = {"guacamole_ldap_ca_certificate_file": pair["guacamole_proxy_certificate_file"]}
+    machines = {
+        "plain": {},
+        "own-certificate": PROXY,
+        "supplied-certificate": {**PROXY, **pair},
+        "directory-ca": ca,
+        "everything": {**PROXY, **DATA, **ca, "guacamole_admin_password": "made up for this test"},
+    }
+    said = host.run("present", "--check", each=machines)
+    assert (host.docker(), files(host.tmp / "opt")) == before
+    assert ("Stand-in deploy step" in what_changes(said)) is there
+
+
+def test_a_dry_run_over_an_installed_stack_says_what_would_change(host: Host) -> None:
+    pair = self_signed_pair(host.tmp, "own")
+    settings = {**PROXY, **pair, "guacamole_ldap_ca_certificate_file": f"{host.tmp}/own.crt"}
+    host.run("present", **settings)
+    (host.base / "ssl/guacamole.key").chmod(0o644)
+    self_signed_pair(host.tmp, "own")  # renewed under the same names
+    wanted = {
+        "Install the supplied certificate",
+        "Install the supplied private key",
+        "Keep the proxy private key root-only",
+        "Copy the directory's CA certificate",
+        "Stand-in deploy step",
+    }
+    assert what_changes(host.run("present", "--check", **settings)) == wanted
+
+
 @pytest.mark.parametrize("without_docker", [False, True])
 def test_a_removal_where_nothing_is_left(host: Host, without_docker: bool) -> None:
     """A machine that never had it, or where it is gone already."""
@@ -589,7 +655,9 @@ def test_a_folder_that_is_not_plainly_written_is_refused(host: Host) -> None:
 
 def test_the_data_is_safe_from_every_spelling_without_that_check(host: Host) -> None:
     """The promise of teardown does not hang on the check of the setting alone."""
-    host.leave_out("guacamole", "main.yml", "      - guacamole_base_dir == guacamole_base_dir | normpath\n")
+    host.leave_out(
+        "guacamole", "preflight/02_inputs.yml", "      - guacamole_base_dir == guacamole_base_dir | normpath\n"
+    )
     kept, machines = with_data(host), {}
     for number, spelling in enumerate(SPELLINGS):
         top = host.tmp / f"machine{number}"
@@ -635,8 +703,8 @@ def newer_images(name: str, guacd: list[int], web: list[int]) -> dict[str, Any]:
 
 def test_what_is_read_from_an_image_comes_from_the_one_that_was_just_pulled(host: Host) -> None:
     """The trust store, and the users that the two folders belong to: newer images may have others."""
-    (host.tmp / "ca.pem").write_text("a private CA")
-    settings = {"guacamole_ldap_ca_certificate_file": f"{host.tmp}/ca.pem", "guacamole_pull_images": True, **DATA}
+    self_signed_pair(host.tmp, "ca")
+    settings = {"guacamole_ldap_ca_certificate_file": f"{host.tmp}/ca.crt", "guacamole_pull_images": True, **DATA}
     host.run("present", **settings)
     assert host.docker()["owners"] == {"drive": ["1000", "1000"], "recordings": ["1000", "1001"]}
     two = newer_images("two", guacd=[2000, 2001], web=[3000, 3001])

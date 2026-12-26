@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# example-app: Cook's Code's MSI builder (command line only), from a example-app release's
+# example-app: Cook's Code, Inc.'s MSI builder (command line only), from a example-app release's
 # example-app-<version>-x86_64-linux-gnu.tar.xz (given as $1): the program goes to /usr/local/bin, its licence files to
 # /usr/local/share/doc/example-app-<version>. It builds MSIs with wixl, which the image needs too (for example Debian's
 # wixl as a debian-package toolchain). example-app's releases are private: list it with `private: true`.
