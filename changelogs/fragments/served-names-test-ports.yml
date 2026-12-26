@@ -1,0 +1,3 @@
+---
+trivial:
+  - tests - two stand-in machines of the nginx served-names test can no longer be given the same port.
