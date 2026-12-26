@@ -302,5 +302,11 @@ def test_the_listed_names_reach_the_server(tmp_path: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("reviewed synthetic asset")
     write_json(tmp_path / "registry.json", REGISTRY)
-    with MODULE["OfficeServer"](("127.0.0.1", 0), assets, tmp_path, 3200, ("office.example.com",)) as server:
-        assert server.hosts == {"office.example.com", "localhost:3200", "127.0.0.1:3200"}
+    with MODULE["OfficeServer"](
+        ("127.0.0.1", 0), assets, tmp_path, 3200, ("office.example.com",)
+    ) as server:
+        assert server.hosts == {
+            "office.example.com",
+            "localhost:3200",
+            "127.0.0.1:3200",
+        }
