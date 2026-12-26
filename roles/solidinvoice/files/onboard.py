@@ -402,7 +402,13 @@ def require(ok: bool, message: str) -> None:
         raise ValueError(message)
 
 
-def check_ingress(command: Callable[..., str], base: Path, port: int, app: str) -> str:
+def check_ingress(
+    command: Callable[..., str],
+    base: Path,
+    port: int,
+    app: str,
+    extra_networks: frozenset[str] = frozenset(),
+) -> str:
     refs = {
         INGRESS_IMAGE,
         INGRESS_IMAGE.removeprefix("docker.io/"),
@@ -450,8 +456,9 @@ def check_ingress(command: Callable[..., str], base: Path, port: int, app: str) 
         and host["SecurityOpt"] in [["no-new-privileges:true"], ["no-new-privileges"]]
         and host["PortBindings"]
         == {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(port)}]}
-        and set(item["NetworkSettings"]["Networks"])
-        == {PROJECT + "_invoice", PROJECT + "_ingress"},
+        and {PROJECT + "_invoice", PROJECT + "_ingress"}
+        <= set(item["NetworkSettings"]["Networks"])
+        <= {PROJECT + "_invoice", PROJECT + "_ingress"} | extra_networks,
         "Ingress identity mismatch",
     )
     mounts = [
@@ -628,7 +635,13 @@ def attempt_marker(base: Path) -> None:
         os.fsync(stream.fileno())
 
 
-def onboard(base: Path, port: int, data: dict[str, Any], guard: dict[str, Any]) -> str:
+def onboard(
+    base: Path,
+    port: int,
+    data: dict[str, Any],
+    guard: dict[str, Any],
+    extra_networks: frozenset[str] = frozenset(),
+) -> str:
     with stage("preflight"):
         require(
             os.geteuid() == 0 and 1024 <= port <= 65535, "Expected root and local port"
@@ -661,7 +674,7 @@ def onboard(base: Path, port: int, data: dict[str, Any], guard: dict[str, Any]) 
             "Native initialization required",
         )
         app = guard["runtime_id"](base)
-        ingress = check_ingress(guard["command"], base, port, app)
+        ingress = check_ingress(guard["command"], base, port, app, extra_networks)
         db = base / "data/db/solidinvoice.db"
         before = state(db, email, (company, currency))
         if before == "complete":
@@ -678,7 +691,8 @@ def onboard(base: Path, port: int, data: dict[str, Any], guard: dict[str, Any]) 
     def before_submit() -> None:
         require(
             guard["runtime_id"](base) == app
-            and check_ingress(guard["command"], base, port, app) == ingress,
+            and check_ingress(guard["command"], base, port, app, extra_networks)
+            == ingress,
             "Application identity changed",
         )
         require(
@@ -692,7 +706,8 @@ def onboard(base: Path, port: int, data: dict[str, Any], guard: dict[str, Any]) 
     with stage("persistent"):
         require(
             guard["runtime_id"](base) == app
-            and check_ingress(guard["command"], base, port, app) == ingress,
+            and check_ingress(guard["command"], base, port, app, extra_networks)
+            == ingress,
             "Application identity changed",
         )
         require(
@@ -710,7 +725,11 @@ if __name__ == "__main__":
         )
         print(
             onboard(
-                Path(sys.argv[1]), int(sys.argv[2]), json.load(sys.stdin), namespace
+                Path(sys.argv[1]),
+                int(sys.argv[2]),
+                json.load(sys.stdin),
+                namespace,
+                frozenset(filter(None, sys.argv[3].split(","))),
             )
         )
     except StageError as exc:

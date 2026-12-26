@@ -36,6 +36,7 @@
           - "{{ solidinvoice_onboarding_temp.path }}/onboard.py"
           - "{{ solidinvoice_directory.base }}"
           - "{{ solidinvoice_external_port | string }}"
+          - "{{ solidinvoice_ingress_extra_networks | join(',') }}"
         stdin: >-
           {{ {"email": solidinvoice_admin_email, "password": solidinvoice_admin_password,
               "company": solidinvoice_company_name, "currency": solidinvoice_company_currency} | to_json }}

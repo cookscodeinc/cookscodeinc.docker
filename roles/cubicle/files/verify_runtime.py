@@ -62,7 +62,9 @@ def check_container(
         "Unexpected resource limits",
     )
     require(
-        set(net["Networks"]) == set(expected["networks"]),
+        set(expected["networks"])
+        <= set(net["Networks"])
+        <= set(expected["networks"]) | set(expected.get("extra_networks", ())),
         "Unexpected network attachment",
     )
     mounts = data["Mounts"]
@@ -152,6 +154,7 @@ def verify(data: dict[str, Any]) -> dict[str, bool]:
             "user": "101:101",
             "memory": 64 * 1024**2,
             "networks": [prefix + "office", prefix + "ingress"],
+            "extra_networks": data.get("extra_networks", []),
             "ports": {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(port)}]},
             "mounts": {"/etc/nginx/nginx.conf": str(base / "nginx.conf")},
         },
