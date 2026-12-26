@@ -19,3 +19,4 @@
     container_engine_platform_type: "{{ timesketch_container_engine | default('docker') }}"
     container_engine_desired_state: present
     container_engine_trigger_condition: true
+    container_engine_config_paths: "{{ timesketch_mounted_configuration }}"

@@ -13,6 +13,7 @@
     container_engine_desired_state: present
     container_engine_pull_images: "{{ ollama_pull_images }}"
     container_engine_trigger_condition: true
+    container_engine_config_paths: "{{ ollama_mounted_configuration }}"
 
 - name: Execute Ollama post-processing configuration tasks
   ansible.builtin.include_tasks: post_processing/main.yml

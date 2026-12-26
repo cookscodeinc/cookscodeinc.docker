@@ -20,6 +20,7 @@
     container_engine_platform_type: "{{ guacamole_container_engine }}"
     container_engine_desired_state: "present"
     container_engine_trigger_condition: true
+    container_engine_config_paths: "{{ guacamole_mounted_configuration }}"
     container_engine_pull_images: "{{ guacamole_pull_images }}"
     # The bundled proxy leaves the Compose file when it is switched off; its container must go too.
     container_engine_remove_orphans: true

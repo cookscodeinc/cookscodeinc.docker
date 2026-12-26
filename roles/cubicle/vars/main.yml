@@ -14,3 +14,10 @@ cubicle_file:
   status_relay: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/status_relay.py' }}"
   status_relay_service: "/etc/systemd/system/cookscodeinc-cubicle-status-relay.service"
   status_relay_timer: "/etc/systemd/system/cookscodeinc-cubicle-status-relay.timer"
+
+# What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
+# The office server reads the registry and the assets once; the archive stands for the assets that come from it. The
+# observations beside the registry change all the time and are read for every request.
+cubicle_mounted_configuration:
+  - "{{ cubicle_file.registry }}"
+  - "{{ cubicle_file.archive }}"

@@ -406,9 +406,8 @@ Docker and the NVIDIA Container Toolkit must already support GPU access.
 
 Always back up `/opt/ollama` before using the destructive override.
 
-The shared `cookscodeinc.utils.container_engine` currently requests recreation
-on every `present` deployment; avoiding unnecessary recreation would
-require a separate change to that utility role.
+A run that changes nothing leaves the containers alone. A changed Compose file,
+image or SearXNG setting makes them new (`cookscodeinc.utils.container_engine`).
 
 The Inspector catalog and encryption key are stored on the host and
 survive routine container recreation.

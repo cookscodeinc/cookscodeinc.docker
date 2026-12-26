@@ -286,7 +286,7 @@ def test_the_checks_hold_in_check_mode(host: Host, held: int) -> None:
 
 
 def test_the_roles_own_stack_is_not_in_its_way(host: Host, held: int) -> None:
-    """Its containers listen on the port, on one address or on all of them; every run makes them new. After the first
+    """Its containers listen on the port, on one address or on all of them; a run keeps them or makes them new. After the first
     start the role does not need 127.0.0.1 any more, so a stranger there stops nothing.
     """
     (host.base).mkdir()

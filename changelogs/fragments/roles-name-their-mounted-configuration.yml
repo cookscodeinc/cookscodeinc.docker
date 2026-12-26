@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    cubicle, guacamole, headscale, ollama, searxng, timesketch - the roles name the configuration files in their mounted
+    folders to ``cookscodeinc.utils.container_engine`` (``container_engine_config_paths``). A version of that role that
+    leaves unchanged containers alone then still makes them new when one of these files changed, for example a certificate.
+    An older version ignores the names and makes the containers new at every run, as before.

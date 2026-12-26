@@ -47,3 +47,11 @@ __headscale_cli:
   - "exec"
   - "{{ headscale_container_name | default('headscale') }}"
   - "headscale"
+
+# What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
+# With headscale_headplane_docker_enabled Headplane itself changes config.yaml and restarts Headscale.
+headscale_mounted_configuration: >-
+  {{ ([] if headscale_manage_headplane | default(false) | bool
+         and headscale_headplane_docker_enabled | default(false) | bool else [headscale_file.config])
+     + ([headscale_file.headplane_config, headscale_file.headplane_cookie_secret, headscale_file.headplane_api_key]
+        if headscale_manage_headplane | default(false) | bool else []) }}

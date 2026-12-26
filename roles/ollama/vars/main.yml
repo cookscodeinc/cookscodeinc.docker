@@ -31,3 +31,7 @@ ollama_file:
                         | default('/opt/ollama/mcp-inspector/mcp.json') }}"
   mcp_inspector_secret_key: "{{ ollama_directory.base ~ '/mcp-inspector-secret-key'
                         | default('/opt/ollama/mcp-inspector-secret-key') }}"
+
+# What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
+ollama_mounted_configuration: >-
+  {{ [ollama_file.searxng_settings, ollama_file.searxng_limiter] if ollama_manage_searxng | bool else [] }}

@@ -14,3 +14,8 @@ searxng_file:
   secrets: "{{ (searxng_base_dir | default('/opt/searxng')) ~ '/.env' }}"
   settings: "{{ (searxng_base_dir | default('/opt/searxng')) ~ '/config/settings.yml' }}"
   limiter: "{{ (searxng_base_dir | default('/opt/searxng')) ~ '/config/limiter.toml' }}"
+
+# What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
+searxng_mounted_configuration:
+  - "{{ searxng_file.settings }}"
+  - "{{ searxng_file.limiter }}"
