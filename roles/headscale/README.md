@@ -90,7 +90,7 @@ When enabled, the role:
 1. Mounts the Headscale configuration file into Headplane with read/write access.
 2. Provides Headplane with access to the Docker API.
 3. Labels the Headscale container for Headplane's Docker integration.
-4. Preserves the existing Headscale configuration file on subsequent Ansible deployments.
+4. Preserves the existing Headscale configuration file on subsequent deployments, unless `headscale_config_owner` is `"role"`.
 
 The Headscale container continues to mount `/etc/headscale` read-only.
 Only Headplane receives the writable configuration file mount.
@@ -98,14 +98,27 @@ Only Headplane receives the writable configuration file mount.
 With Docker integration disabled, Headplane can read the Headscale configuration
 but cannot modify it through its browser interface.
 
-When Docker integration is enabled, Ansible creates the Headscale configuration
-if absent but does not overwrite the file on subsequent runs. Changes to
-Headscale configuration variables in Ansible will therefore not automatically
-replace settings previously written through Headplane.
+### Who owns `config.yaml`
 
-When changing back to Ansible-managed configuration, review any Headplane edits
-before disabling Docker integration. Disabling it restores the Ansible template
-task's normal overwrite behavior.
+`headscale_config_owner` decides what a run does with a `config.yaml` that is already on the machine:
+
+| Value | An existing file |
+| --- | --- |
+| `""` (default) | left as it is when Headplane can edit it (Docker integration), else written from the role's settings |
+| `"role"` | written from the role's settings; what Headplane changed in it is replaced |
+| `"headplane"` | left as it is |
+
+Before it writes or keeps the file, the run names every setting in which the file and the role differ, for example
+`log.level: different`. Values are not shown. When the role replaces a file that Headplane can edit, Headscale and
+Headplane are restarted.
+
+```yaml
+headscale_manage_headplane: true
+headscale_headplane_docker_enabled: true
+headscale_config_owner: "role"
+```
+
+A run that fails between writing the file and that restart does not repeat the restart; restart the containers then.
 
 ### Optional Integration Features
 

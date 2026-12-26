@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Before config.yaml is written: name every setting in which the machine's file and the role differ (no values).
+- name: Look for the Headscale configuration on the machine
+  ansible.builtin.stat:
+    path: "{{ headscale_file.config }}"
+  register: headscale_config_on_machine
+  become: true
+
+- name: Read the Headscale configuration on the machine
+  ansible.builtin.slurp:
+    src: "{{ headscale_file.config }}"
+  register: headscale_config_content
+  when: headscale_config_on_machine.stat.exists
+  become: true
+  no_log: true
+
+- name: Compare the machine's Headscale configuration with the role's settings
+  ansible.builtin.set_fact:
+    headscale_config_differences: >-
+      {{ lookup('ansible.builtin.template', 'headscale-config.yml.j2')
+         | cookscodeinc.docker.setting_differences(headscale_config_content.content | b64decode)
+         if headscale_config_on_machine.stat.exists else [] }}
+  no_log: true
+
+- name: Name the settings in which the Headscale configuration differs
+  ansible.builtin.debug:
+    msg: >-
+      {{ [headscale_file.config ~ (__headscale_config_kept | bool | ternary(
+           " is left as it is (headscale_config_owner); these settings differ from the role's:",
+           " is written from the role's settings; these differed:"))] + headscale_config_differences }}
+  when: headscale_config_differences | length > 0

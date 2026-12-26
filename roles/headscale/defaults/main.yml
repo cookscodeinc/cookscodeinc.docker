@@ -104,6 +104,14 @@ headscale_headplane_cookie_secure: false
 headscale_headplane_api_key_expiration: "365d"
 
 # ---------------------------------------------------------------------------
+# Who owns an existing config.yaml
+# ---------------------------------------------------------------------------
+# "role": the role writes it from its settings at every run. "headplane": the role writes it only when it is missing.
+# "": Headplane owns it when headscale_headplane_docker_enabled lets it edit the file, else the role does.
+# Either way the run names every setting in which the file and the role differ.
+headscale_config_owner: ""
+
+# ---------------------------------------------------------------------------
 # Optional Headplane Integration Features
 # ---------------------------------------------------------------------------
 headscale_headplane_agent_enabled: false

@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    headscale - a run names every setting in which the machine's ``config.yaml`` and the role differ (names only).
+    New setting ``headscale_config_owner`` (``role`` or ``headplane``); its empty default behaves as before.
