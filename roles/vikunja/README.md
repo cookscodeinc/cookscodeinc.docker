@@ -25,8 +25,8 @@ Vikunja's own port. Only root and the group `cookscodeinc-vikunja-proxy` may ope
 collection that is a socket route (`upstream_socket`, `upstream_socket_group`) with `websocket: true`. Vikunja's port, its
 container and every other way to it stay as they are. `transport` is also an entry point of its own.
 
-Run this role before the proxy's. After the socket was off and is on again, run the proxy's role once more: a container
-keeps the old directory until it starts anew.
+Run this role before the proxy's. `absent` leaves the empty directory until the next boot: a proxy's container has it
+mounted, and finds the socket there again when it comes back.
 
 **The sign-in.** Vikunja sends a person back to the address they opened. Forgejo accepts only return addresses it knows, so
 list every other address in `vikunja_other_urls`. When the list changes, the role makes the application in Forgejo anew,

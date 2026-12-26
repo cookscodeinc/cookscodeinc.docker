@@ -99,7 +99,9 @@
       loop: ["socket", "service"]
       when: __vikunja_transport_installed.stat.exists
 
-    - name: "Transport: remove the unit files, the boot entry and the directory"
+    # The empty directory stays until the next boot, as with the forgejo role: a proxy's container has it mounted and
+    # would not see one that is made anew.
+    - name: "Transport: remove the unit files and the boot entry"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "absent"
@@ -107,7 +109,6 @@
         - "/etc/systemd/system/{{ vikunja_transport_unit }}.socket"
         - "/etc/systemd/system/{{ vikunja_transport_unit }}.service"
         - "/etc/tmpfiles.d/{{ vikunja_transport_backend_dir | basename }}.conf"
-        - "{{ vikunja_transport_backend_dir }}"
       register: __vikunja_transport_removed
 
     - name: "Transport: reload systemd after the removal"  # noqa: no-handler
