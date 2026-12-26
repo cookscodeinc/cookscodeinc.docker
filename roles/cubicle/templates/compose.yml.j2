@@ -13,7 +13,8 @@ services:
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     command: ["python", "-I", "-B", "/app/server.py", "--assets", "/app/assets",
-              "--status", "/app/status", "--public-port", "{{ cubicle_external_port }}"]
+              "--status", "/app/status", "--public-port", "{{ cubicle_external_port }}"
+{%- for name in cubicle_server_names | default([]) %}, "--allowed-host", {{ name | to_json }}{% endfor %}]
     labels:
       org.cookscodeinc.cubicle.registry: {{ ({"company": cubicle_company, "agents": cubicle_agents} | to_json | hash('sha256')) | to_json }}
       org.cookscodeinc.cubicle.renderer: {{ (lookup('ansible.builtin.file', role_path + '/files/status_server.py') | hash('sha256')) | to_json }}

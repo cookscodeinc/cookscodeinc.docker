@@ -286,3 +286,27 @@ def test_asset_install_parses_only_authenticated_bytes(
     assert (tmp_path / "assets/public/index.html").read_bytes() == (
         b"verified:public/index.html"
     )
+
+
+def test_only_listed_names_are_added_to_the_accepted_hosts(office: Any) -> None:
+    assert request(office, "GET", "/api/feed/0", host="office.example.com")[0] == 403
+    office.hosts |= {"office.example.com"}
+    assert request(office, "GET", "/api/feed/0", host="office.example.com")[0] == 200
+    assert request(office, "GET", "/api/feed/0", host="other.example.com")[0] == 403
+
+
+def test_the_listed_names_reach_the_server(tmp_path: Path) -> None:
+    assets = tmp_path / "assets"
+    for name in set(MODULE["ASSETS"].values()):
+        target = assets / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("reviewed synthetic asset")
+    write_json(tmp_path / "registry.json", REGISTRY)
+    with MODULE["OfficeServer"](
+        ("127.0.0.1", 0), assets, tmp_path, 3200, ("office.example.com",)
+    ) as server:
+        assert server.hosts == {
+            "office.example.com",
+            "localhost:3200",
+            "127.0.0.1:3200",
+        }

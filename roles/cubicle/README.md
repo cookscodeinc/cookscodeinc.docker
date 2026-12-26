@@ -17,6 +17,7 @@ role are AGPL-3.0-or-later.
 | `cubicle_deploy_approved` | `false` | Explicit lifecycle approval; check mode never deploys. |
 | `cubicle_base_dir` | `/opt/cubicle` | Dedicated root-owned deployment path. |
 | `cubicle_external_port` | `3200` | Loopback-only host publication. |
+| `cubicle_server_names` | `[]` | Names a TLS proxy passes to the front; the office server answers for them. See below. |
 | `cubicle_image` | Pinned Python digest | Reviewed runtime. |
 | `cubicle_ingress_image` | Pinned Nginx digest | Private ingress. |
 | `cubicle_company` | `Agent office` | Approved display alias. |
@@ -198,3 +199,16 @@ expose the office, disable isolation checks, or change the root-owned status
 directory to worker-writable. To revert a roster-only update, apply the previous
 reviewed inventory using the same role. Preserve the existing assets and
 status directory; teardown is not a routine troubleshooting action.
+
+## Behind a TLS proxy by name
+
+The role's own front stays on this host's loopback address. To open Cubicle by a name, a TLS proxy on the same host
+reaches the front over a container network and passes the name on. List the name, and the office server answers for
+them:
+
+```yaml
+cubicle_server_names:
+  - "cubicle.example.com"
+```
+
+Empty (the default) changes nothing.
