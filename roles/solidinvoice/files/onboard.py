@@ -15,13 +15,16 @@ import os
 import re
 import runpy
 import secrets
+import shutil
 import sqlite3
 import stat
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from http.cookies import SimpleCookie
 from pathlib import Path
@@ -393,13 +396,33 @@ INGRESS_IMAGE = (
     "caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3"
 )
 PROJECT = "cookscodeinc-solidinvoice"
+INITIALIZATION = ".cookscodeinc-solidinvoice-initialization"
 ATTEMPT = ".cookscodeinc-solidinvoice-onboarding"
 ATTEMPT_CONTENT = b"cookscodeinc.docker.solidinvoice:onboarding:v1\n"
 
 
-def require(ok: bool, message: str) -> None:
-    if not ok:
-        raise ValueError(message)
+class RefusedError(ValueError):
+    """A check of this role that failed; the text is fixed and holds no secret."""
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RefusedError(message)
+
+
+def require_all(checks: dict[str, bool], message: str) -> None:
+    """Name each part that differs instead of one sentence for all of them."""
+    failed = [name for name, passed in checks.items() if not passed]
+    require(not failed, f"{message}: {', '.join(failed)}")
+
+
+def reason(error: BaseException | None) -> str:
+    """What to tell the operator. Only our own sentences are repeated; other errors give their kind."""
+    if type(error).__name__ == "RefusedError":
+        return str(error)
+    if isinstance(error, OSError) and error.filename:
+        return f"{type(error).__name__} on {error.filename}"
+    return f"an unexpected {type(error).__name__}"
 
 
 def check_ingress(
@@ -437,28 +460,32 @@ def check_ingress(
     image = json.loads(command(["image", "inspect", INGRESS_IMAGE]))[0]
     cfg, host = item["Config"], item["HostConfig"]
     labels = cfg["Labels"]
-    require(
-        item["Id"] == identity
-        and identity != app
-        and item["Image"] == image["Id"]
-        and bool(refs.intersection(image["RepoDigests"]))
-        and cfg["Image"] in refs
-        and cfg["User"] == "101:101"
-        and item["State"]["Running"] is True
-        and labels.get("com.docker.compose.project") == PROJECT
-        and labels.get("com.docker.compose.service") == "ingress"
-        and labels.get("com.docker.compose.project.working_dir") == str(base)
-        and labels.get("com.docker.compose.oneoff", "").lower() == "false"
-        and host["ReadonlyRootfs"] is True
-        and host["Privileged"] is False
-        and set(host["CapDrop"] or []) == {"ALL"}
-        and not host["CapAdd"]
-        and host["SecurityOpt"] in [["no-new-privileges:true"], ["no-new-privileges"]]
-        and host["PortBindings"]
-        == {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(port)}]}
-        and {PROJECT + "_invoice", PROJECT + "_ingress"}
-        <= set(item["NetworkSettings"]["Networks"])
-        <= {PROJECT + "_invoice", PROJECT + "_ingress"} | extra_networks,
+    require_all(
+        {
+            "container id": item["Id"] == identity and identity != app,
+            "image": item["Image"] == image["Id"]
+            and bool(refs.intersection(image["RepoDigests"]))
+            and cfg["Image"] in refs,
+            "user": cfg["User"] == "101:101",
+            "not running": item["State"]["Running"] is True,
+            "project label": labels.get("com.docker.compose.project") == PROJECT,
+            "service label": labels.get("com.docker.compose.service") == "ingress",
+            "folder label": labels.get("com.docker.compose.project.working_dir")
+            == str(base),
+            "one-off container": labels.get("com.docker.compose.oneoff", "").lower()
+            == "false",
+            "writable root filesystem": host["ReadonlyRootfs"] is True,
+            "privileged": host["Privileged"] is False,
+            "dropped capabilities": set(host["CapDrop"] or []) == {"ALL"},
+            "added capabilities": not host["CapAdd"],
+            "security options": host["SecurityOpt"]
+            in [["no-new-privileges:true"], ["no-new-privileges"]],
+            "published ports": host["PortBindings"]
+            == {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(port)}]},
+            "networks": {PROJECT + "_invoice", PROJECT + "_ingress"}
+            <= set(item["NetworkSettings"]["Networks"])
+            <= {PROJECT + "_invoice", PROJECT + "_ingress"} | extra_networks,
+        },
         "Ingress identity mismatch",
     )
     mounts = [
@@ -479,12 +506,15 @@ def check_ingress(
         ("_ingress", False, {identity}),
     ):
         network = json.loads(command(["network", "inspect", PROJECT + suffix]))[0]
-        require(
-            network["Driver"] == "bridge"
-            and network["Internal"] is internal
-            and network["Labels"].get("com.docker.compose.project") == PROJECT
-            and set(network["Containers"] or {}) == members,
-            "Unexpected project network membership",
+        require_all(
+            {
+                "driver": network["Driver"] == "bridge",
+                "internal": network["Internal"] is internal,
+                "project label": network["Labels"].get("com.docker.compose.project")
+                == PROJECT,
+                "members": set(network["Containers"] or {}) == members,
+            },
+            f"Unexpected project network {PROJECT}{suffix}",
         )
     return identity
 
@@ -494,6 +524,70 @@ def valid_identifier(identifier: tuple[str, str]) -> bool:
         identifier[1] in ("text", "blob")
         and re.fullmatch(r"[0-9A-F]{32}", identifier[0]) is not None
     )
+
+
+@contextmanager
+def snapshot(db: Path, owner: int) -> Iterator[sqlite3.Connection]:
+    """A private copy of the database with what a hard stop left beside it.
+
+    SQLite clears a -journal or -wal file when it opens the copy. The application's own files are not written.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        for suffix in ("", "-journal", "-wal"):
+            source = Path(str(db) + suffix)
+            if suffix and not os.path.lexists(source):
+                continue
+            fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as stream:
+                info = os.fstat(stream.fileno())
+                require_all(
+                    {
+                        "not a plain file": stat.S_ISREG(info.st_mode),
+                        "owner": info.st_uid == owner,
+                        "linked more than once": info.st_nlink == 1,
+                        "writable by others": not info.st_mode & 0o022,
+                    },
+                    f"Unexpected SQLite file {source}",
+                )
+                with open(Path(folder) / source.name, "xb") as copy:
+                    shutil.copyfileobj(stream, copy)
+        with (Path(folder) / db.name).open("rb") as stream:
+            require(stream.read(16) == b"SQLite format 3\x00", "Invalid SQLite header")
+        with closing(sqlite3.connect(Path(folder) / db.name, timeout=3)) as conn:
+            conn.execute("PRAGMA query_only=ON")
+            conn.execute("PRAGMA trusted_schema=OFF")
+            yield conn
+
+
+def survey(db: Path, email: str, company: str, *, owner: int = 1000) -> tuple[str, str]:
+    """Whose installation this is: ("configured" | "replace" | "kept", account to sign in with).
+
+    replace: no client, no invoice, no other company, and its one account is not the configured one.
+    kept: it holds something of its own, so nothing in it is changed.
+    """
+    with snapshot(db, owner) as conn:
+        users = conn.execute(
+            "SELECT email, enabled FROM users ORDER BY rowid"
+        ).fetchall()
+        used = any(
+            conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("clients", "invoices")
+        )
+        other = any(
+            name != company for (name,) in conn.execute("SELECT name FROM companies")
+        )
+    if len(users) == 1 and users[0][0] != email and not used and not other:
+        verdict = "replace"
+    else:
+        enabled = [address for address, on in users if on]
+        if not enabled or not (used or other or len(users) > 1 or email not in enabled):
+            return "configured", email
+        verdict = "kept"
+    enabled = [address for address, on in users if on]
+    account = email if email in enabled else (enabled or [users[0][0]])[0]
+    # Printed for the operator: repeat it only when it looks like an address.
+    plain = re.fullmatch(r"[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9.-]{1,253}", str(account))
+    return verdict, plain[0] if plain else "the one it already has"
 
 
 def state(
@@ -506,35 +600,10 @@ def state(
 ) -> str:
     """Read only the pinned application's persistent acceptance evidence.
 
-    No direct database writes. Refuse WAL-mode databases to avoid creating
-    shared-memory sidecars or changing database permissions from the host.
+    No database writes: everything is read from a private copy.
     """
     company, currency = business
-    info = db.lstat()
-    require(
-        stat.S_ISREG(info.st_mode)
-        and info.st_uid == owner
-        and info.st_nlink == 1
-        and not info.st_mode & 0o022,
-        "Unexpected SQLite file identity",
-    )
-    with db.open("rb") as stream:
-        header = stream.read(20)
-    require(
-        header[:16] == b"SQLite format 3\x00" and header[18:20] == b"\x01\x01",
-        "Unsupported SQLite journal mode",
-    )
-    require(
-        not any(
-            Path(str(db) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")
-        ),
-        "Unexpected SQLite sidecars",
-    )
-    with closing(
-        sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)
-    ) as conn:
-        conn.execute("PRAGMA query_only=ON")
-        conn.execute("PRAGMA trusted_schema=OFF")
+    with snapshot(db, owner) as conn:
         conn.execute("BEGIN")
         expected_tables = {
             "users",
@@ -554,11 +623,6 @@ def state(
                 )
             },
             "Unexpected pinned SQLite schema",
-        )
-        require(
-            conn.execute("PRAGMA journal_mode").fetchone()[0]
-            in ("delete", "truncate", "persist"),
-            "Unsupported SQLite journal mode",
         )
         users = conn.execute(
             "SELECT hex(id), typeof(id) FROM users WHERE email = ? AND enabled = 1",
@@ -635,6 +699,50 @@ def attempt_marker(base: Path) -> None:
         os.fsync(stream.fileno())
 
 
+def project_containers(command: Callable[..., str]) -> list[str]:
+    return command(
+        ["ps", "--quiet", "--filter", f"label=com.docker.compose.project={PROJECT}"]
+    ).split()
+
+
+def judge_existing(
+    base: Path, data: dict[str, Any], guard: dict[str, Any]
+) -> tuple[str, str]:
+    """Before anything is started: may this installation be replaced by a new one?"""
+    db = base / "data/db/solidinvoice.db"
+    if not os.path.lexists(db):
+        return "kept", ""
+    guard["verify_base"](base, 0)
+    verdict, account = survey(db, data["email"], data["company"])
+    if verdict == "replace":
+        require(
+            guard["installation_state"](base) == "installed",
+            "The old installation is incomplete",
+        )
+    return verdict, account
+
+
+def set_aside(
+    base: Path, data: dict[str, Any], guard: dict[str, Any], now: datetime | None = None
+) -> Path:
+    """Move an unused installation of another account out of the way. Nothing is deleted."""
+    require(judge_existing(base, data, guard)[0] == "replace", "Nothing to replace")
+    require(
+        not project_containers(guard["command"]),
+        "The application is still running",
+    )
+    # datetime.UTC needs Python 3.11; a managed host may run 3.10.
+    moment = now or datetime.now(timezone.utc)  # noqa: UP017
+    aside = base / f"replaced-{moment:%Y%m%dT%H%M%SZ}"
+    aside.mkdir(mode=0o700)
+    # The markers first: stopped between two moves, the next run still sees a whole installation.
+    for name in (INITIALIZATION, ATTEMPT):
+        if os.path.lexists(base / name):
+            (base / name).rename(aside / name)
+    (base / "data").rename(aside / "data")
+    return aside
+
+
 def onboard(
     base: Path,
     port: int,
@@ -676,7 +784,13 @@ def onboard(
         app = guard["runtime_id"](base)
         ingress = check_ingress(guard["command"], base, port, app, extra_networks)
         db = base / "data/db/solidinvoice.db"
-        before = state(db, email, (company, currency))
+        try:
+            before = state(db, email, (company, currency))
+        except RefusedError:
+            verdict, account = survey(db, email, company)
+            if verdict != "kept":
+                raise
+            return "kept-existing " + account
         if before == "complete":
             return "already-onboarded"
         require(
@@ -717,25 +831,31 @@ def onboard(
     return "onboarded"
 
 
+def main(argv: list[str], data: dict[str, Any], guard: dict[str, Any]) -> str:
+    """BASE PORT NETWORKS sets the company up; --existing BASE and --set-aside BASE look at an old installation."""
+    if argv[0] in ("--existing", "--set-aside"):
+        base = Path(argv[1])
+        with stage("preflight"):
+            require(os.geteuid() == 0, "Expected root")
+            if argv[0] == "--set-aside":
+                return f"moved {set_aside(base, data, guard)}"
+            return " ".join(judge_existing(base, data, guard)).strip()
+    return onboard(
+        Path(argv[0]),
+        int(argv[1]),
+        data,
+        guard,
+        frozenset(filter(None, argv[2].split(","))),
+    )
+
+
 if __name__ == "__main__":
     try:
         # Both role-owned scripts are staged into the same private directory.
         namespace = runpy.run_path(
             str(Path(__file__).resolve().parent / "initialize.py")
         )
-        print(
-            onboard(
-                Path(sys.argv[1]),
-                int(sys.argv[2]),
-                json.load(sys.stdin),
-                namespace,
-                frozenset(filter(None, sys.argv[3].split(","))),
-            )
-        )
-    except StageError as exc:
-        # StageError is produced only with fixed names in this module.
-        print("onboarding-stopped-" + str(exc))
-        sys.exit(1)
+        print(main(sys.argv[1:], json.load(sys.stdin), namespace))
     except (
         ValueError,
         OSError,
@@ -745,6 +865,10 @@ if __name__ == "__main__":
         sqlite3.Error,
         http.client.HTTPException,
         subprocess.SubprocessError,
-    ):
-        print("onboarding-stopped-preflight")
+    ) as exc:
+        # StageError is produced only with fixed names in this module.
+        name = str(exc) if isinstance(exc, StageError) else "preflight"
+        cause = exc.__cause__ if isinstance(exc, StageError) else exc
+        why = f": {reason(cause)}" if name == "preflight" else ""
+        print(f"onboarding-stopped-{name}{why}")
         sys.exit(1)

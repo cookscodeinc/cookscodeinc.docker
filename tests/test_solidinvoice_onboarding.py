@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Offline company onboarding contract; synthetic HTTP and SQLite only."""
 
+import ast
 import http.server
 import json
 import os
 import runpy
 import sqlite3
+import subprocess
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -363,11 +366,141 @@ def test_exclusive_marker(tmp_path: Path) -> None:
         attempt_marker(tmp_path)
 
 
-def test_wal_rejected(db: Path) -> None:
-    with closing(sqlite3.connect(db)) as conn:
-        assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
-    with pytest.raises(ValueError, match="journal mode"):
+def bytes_of(folder: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in folder.iterdir()}
+
+
+@pytest.mark.parametrize("journal_mode", ["DELETE", "WAL"])
+def test_leftovers_of_a_hard_stop_are_read_from_a_copy(
+    db: Path, journal_mode: str
+) -> None:
+    # A writer that dies inside a transaction leaves -journal (or -wal) beside the database.
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import os, sqlite3, sys\n"
+            "c = sqlite3.connect(sys.argv[1], isolation_level=None)\n"
+            "c.execute('PRAGMA journal_mode=' + sys.argv[2])\n"
+            "c.execute('PRAGMA cache_size=1')\n"
+            "c.execute('BEGIN')\n"
+            "c.executemany('INSERT INTO clients VALUES(?)', [(os.urandom(900),) for _ in range(200)])\n"
+            "os._exit(0)\n",
+            str(db),
+            journal_mode,
+        ],
+        check=True,
+    )
+    before = bytes_of(db.parent)
+    assert len(before) > 1
+    assert check(db, company_only=False) == "fresh"
+    assert bytes_of(db.parent) == before
+
+
+def test_a_leftover_that_is_a_link_is_refused(db: Path, tmp_path: Path) -> None:
+    Path(str(db) + "-journal").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(OSError):
         check(db)
+
+
+def used(db: Path) -> None:
+    with closing(sqlite3.connect(db)) as conn:
+        conn.executescript(
+            "INSERT INTO clients VALUES(X'01'); INSERT INTO invoices VALUES(X'02');"
+        )
+        conn.commit()
+
+
+def second_account(db: Path) -> None:
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("INSERT INTO users VALUES(X'03', 'other@example.invalid', 1)")
+        conn.commit()
+
+
+def survey(db: Path, email: str, company: str = STATE_COMPANY) -> tuple[str, str]:
+    return cast(
+        tuple[str, str], MODULE["survey"](db, email, company, owner=os.getuid())
+    )
+
+
+NEW = "new@example.invalid"
+
+
+@pytest.mark.parametrize(
+    ("changes", "email", "company", "expected"),
+    [
+        ((), NEW, STATE_COMPANY, ("replace", EMAIL)),
+        ((completed,), NEW, STATE_COMPANY, ("replace", EMAIL)),
+        ((), EMAIL, STATE_COMPANY, ("configured", EMAIL)),
+        ((completed, used), EMAIL, STATE_COMPANY, ("kept", EMAIL)),
+        ((completed, used), NEW, STATE_COMPANY, ("kept", EMAIL)),
+        ((second_account,), NEW, STATE_COMPANY, ("kept", EMAIL)),
+        ((completed,), NEW, "Another Company", ("kept", EMAIL)),
+        ((completed,), EMAIL, "Another Company", ("kept", EMAIL)),
+    ],
+)
+def test_whose_installation(
+    db: Path,
+    changes: tuple[Callable[[Path], None], ...],
+    email: str,
+    company: str,
+    expected: tuple[str, str],
+) -> None:
+    for change in changes:
+        change(db)
+    assert survey(db, email, company) == expected
+
+
+def installation(tmp_path: Path, db: Path) -> Path:
+    base = tmp_path / "solidinvoice"
+    (base / "data/db").mkdir(parents=True)
+    db.rename(base / "data/db/solidinvoice.db")
+    (base / MODULE["INITIALIZATION"]).write_text("done")
+    return base
+
+
+def guard(running: str = "") -> dict[str, object]:
+    return {
+        "verify_base": lambda base, owner: None,
+        "installation_state": lambda base: "installed",
+        "command": lambda args: running,
+    }
+
+
+def test_an_unused_installation_is_moved_aside_whole(
+    db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = installation(tmp_path, db)
+    database = (base / "data/db/solidinvoice.db").read_bytes()
+    namespace = MODULE["set_aside"].__globals__
+    real = namespace["survey"]
+    monkeypatch.setitem(
+        namespace, "survey", lambda p, e, c: real(p, e, c, owner=os.getuid())
+    )
+    data = {"email": NEW, "company": STATE_COMPANY}
+    with pytest.raises(ValueError, match="still running"):
+        MODULE["set_aside"](base, data, guard("abc"))
+    with pytest.raises(ValueError, match="Nothing to replace"):
+        MODULE["set_aside"](base, data | {"email": EMAIL}, guard())
+    aside = MODULE["set_aside"](base, data, guard())
+    assert aside.parent == base and aside.name.startswith("replaced-")
+    assert (aside / "data/db/solidinvoice.db").read_bytes() == database
+    assert (aside / MODULE["INITIALIZATION"]).read_text() == "done"
+    assert [path.name for path in base.iterdir()] == [aside.name]
+    assert MODULE["judge_existing"](base, data, guard()) == ("kept", "")
+
+
+def test_a_preflight_stop_names_the_failed_check(tmp_path: Path) -> None:
+    networks = {MODULE["PROJECT"] + "_invoice", "other"}
+    with pytest.raises(
+        ValueError, match=r"Ingress identity mismatch: networks$"
+    ) as stop:
+        MODULE["check_ingress"](
+            ingress_command(tmp_path, networks), tmp_path, 8765, "a" * 64
+        )
+    assert MODULE["reason"](stop.value) == "Ingress identity mismatch: networks"
+    # Text that is not this role's own is never repeated.
+    assert MODULE["reason"](ValueError("secret")) == "an unexpected ValueError"
 
 
 def test_role_configuration_contract() -> None:
@@ -495,9 +628,9 @@ def ingress_command(base: Path, networks: set[str]) -> Callable[..., str]:
                     "Driver": "bridge",
                     "Internal": internal,
                     "Labels": {"com.docker.compose.project": project},
-                    "Containers": {app: {}, identity: {}}
-                    if internal
-                    else {identity: {}},
+                    "Containers": (
+                        {app: {}, identity: {}} if internal else {identity: {}}
+                    ),
                 }
             ]
         )
@@ -539,3 +672,44 @@ def test_role_passes_the_extra_ingress_networks_to_onboarding() -> None:
     assert argv[0][-1] == "{{ solidinvoice_ingress_extra_networks | join(',') }}"
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
     assert defaults["solidinvoice_ingress_extra_networks"] == []
+
+
+def test_an_installation_with_data_is_left_and_its_account_named(
+    db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    completed(db)
+    used(db)
+    base = installation(tmp_path, db)
+    database = base / "data/db/solidinvoice.db"
+    before = database.read_bytes()
+    namespace = MODULE["onboard"].__globals__
+    for name in ("state", "survey"):
+        real = namespace[name]
+        monkeypatch.setitem(
+            namespace,
+            name,
+            lambda *args, real=real, **kwargs: real(*args, **kwargs, owner=os.getuid()),
+        )
+    monkeypatch.setitem(namespace, "check_ingress", lambda *args: "ingress")
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    data = {
+        "email": NEW,
+        "password": "",
+        "company": STATE_COMPANY,
+        "currency": "USD",
+    }
+    answers = guard() | {"runtime_id": lambda base: "app"}
+    assert MODULE["onboard"](base, 8765, data, answers) == f"kept-existing {EMAIL}"
+    assert database.read_bytes() == before
+    assert not (base / ATTEMPT).exists()
+
+
+@pytest.mark.parametrize("helper", ["onboard.py", "initialize.py"])
+def test_the_helpers_run_on_python_3_10(helper: str) -> None:
+    """They run on the managed host, whose Python can be older than the one testing here."""
+    source = (ROLE / "files" / helper).read_text()
+    ast.parse(source, feature_version=(3, 10))
+    newer = {"datetime": {"UTC"}, "enum": {"StrEnum"}, "typing": {"Self"}}
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and node.module in newer:
+            assert not newer[node.module] & {alias.name for alias in node.names}

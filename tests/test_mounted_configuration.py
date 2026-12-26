@@ -37,6 +37,7 @@ NOT_FOR_A_CONTAINER = {
     "nginx_public_file.logrotate": "for the host's logrotate",
     "ollama_file.mcp_inspector_catalog": "written once; the application changes it itself",
     "solidinvoice_onboarding_temp.path": "run by the role, then removed",
+    "solidinvoice_existing_temp.path": "run by the role, then removed",
     "vikunja_file.board_layout": "a program of the host",
     "vikunja_file.forgejo_client": "a note of the role; its values are in config.yml",
     "__vikunja_service_record": "for the program that uses the account",

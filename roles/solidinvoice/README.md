@@ -144,6 +144,25 @@ solidinvoice_server_names:
 The first name also becomes the application's address (`SOLIDINVOICE_APPLICATION_URL`): SolidInvoice answers pages
 only for that host and loopback, and "not found" for any other.
 
+### An installation from before
+
+An installation with **no client and no invoice** whose only account is not `solidinvoice_admin_email` (and which
+holds no other company) cannot be used with the configured account. The role stops it, moves its data folder and
+setup markers, whole, to `replaced-<UTC time>/` inside `solidinvoice_base_dir`, says so, and makes a new one.
+Nothing is deleted. The way back, as root in `solidinvoice_base_dir`:
+
+```sh
+docker compose -p cookscodeinc-solidinvoice -f compose.yml down
+mv data data.new && mv replaced-TIME/data data
+mv replaced-TIME/.cookscodeinc-solidinvoice-* .
+```
+
+(move `.cookscodeinc-solidinvoice-initialization` and `-onboarding` of the new one away first), then set
+`solidinvoice_admin_email` to the old account and run the role again.
+
+An installation with clients or invoices, more accounts or another company is left as it is: the run goes on and
+says with which account to sign in. A `-journal` or `-wal` file that a hard stop left is no reason to stop.
+
 When the proxy attaches the ingress container to its network, name that network too, or the next run stops at
 onboarding:
 
