@@ -30,9 +30,19 @@ INSTALL_KEYS = (
 DOCKER = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
 
 
+class RefusedError(ValueError):
+    """A check of this role that failed; the text is fixed and holds no secret."""
+
+
 def require(condition: bool, message: str) -> None:
     if not condition:
-        raise ValueError(message)
+        raise RefusedError(message)
+
+
+def require_all(checks: dict[str, bool], message: str) -> None:
+    """Name each part that differs instead of one sentence for all of them."""
+    failed = [name for name, passed in checks.items() if not passed]
+    require(not failed, f"{message}: {', '.join(failed)}")
 
 
 def regular(path: Path, owner: int, *, exact_mode: int | None = None) -> bool:
@@ -40,14 +50,16 @@ def regular(path: Path, owner: int, *, exact_mode: int | None = None) -> bool:
         info = path.lstat()
     except FileNotFoundError:
         return False
-    require(
-        stat.S_ISREG(info.st_mode)
-        and info.st_uid == owner
-        and info.st_nlink == 1
-        and info.st_size > 0
-        and not info.st_mode & 0o022
-        and (exact_mode is None or stat.S_IMODE(info.st_mode) == exact_mode),
-        "Unexpected initialization file identity",
+    require_all(
+        {
+            "not a plain file": stat.S_ISREG(info.st_mode),
+            "owner": info.st_uid == owner,
+            "linked more than once": info.st_nlink == 1,
+            "empty": info.st_size > 0,
+            "writable by others": not info.st_mode & 0o022,
+            "mode": exact_mode is None or stat.S_IMODE(info.st_mode) == exact_mode,
+        },
+        f"Unexpected initialization file {path}",
     )
     return True
 
@@ -57,11 +69,13 @@ def directory(path: Path, owner: int) -> bool:
         info = path.lstat()
     except FileNotFoundError:
         return False
-    require(
-        stat.S_ISDIR(info.st_mode)
-        and info.st_uid == owner
-        and not info.st_mode & 0o022,
-        "Unexpected initialization directory identity",
+    require_all(
+        {
+            "not a directory": stat.S_ISDIR(info.st_mode),
+            "owner": info.st_uid == owner,
+            "writable by others": not info.st_mode & 0o022,
+        },
+        f"Unexpected initialization directory {path}",
     )
     return True
 
@@ -158,7 +172,10 @@ def command(args: list[str], *, stdin: str | None = None, timeout: int = 30) -> 
         timeout=timeout,
         check=False,
     )
-    require(result.returncode == 0, "Docker command failed")
+    # The first two words only: later arguments can hold account names.
+    require(
+        result.returncode == 0, f"Docker command failed: docker {' '.join(args[:2])}"
+    )
     return result.stdout
 
 
@@ -204,22 +221,28 @@ def runtime_id(base: Path) -> str:
         "Unexpected immutable image identity",
     )
     labels = config["Labels"]
-    require(
-        item["Id"] == ids[0]
-        and item["State"]["Running"] is True
-        and config["Image"] in (IMAGE, IMAGE.removeprefix("docker.io/"))
-        and config["User"] == "1000:1000"
-        and labels.get("com.docker.compose.project") == PROJECT
-        and labels.get("com.docker.compose.service") == "solidinvoice"
-        and labels.get("com.docker.compose.project.working_dir") == str(base)
-        and labels.get("com.docker.compose.oneoff", "").lower() == "false"
-        and host["ReadonlyRootfs"] is True
-        and host["Privileged"] is False
-        and set(host["CapDrop"] or []) == {"ALL"}
-        and not host["CapAdd"]
-        and host["SecurityOpt"] in [["no-new-privileges:true"], ["no-new-privileges"]]
-        and not host["PortBindings"]
-        and set(item["NetworkSettings"]["Networks"]) == {PROJECT + "_invoice"},
+    require_all(
+        {
+            "container id": item["Id"] == ids[0],
+            "not running": item["State"]["Running"] is True,
+            "image": config["Image"] in (IMAGE, IMAGE.removeprefix("docker.io/")),
+            "user": config["User"] == "1000:1000",
+            "project label": labels.get("com.docker.compose.project") == PROJECT,
+            "service label": labels.get("com.docker.compose.service") == "solidinvoice",
+            "folder label": labels.get("com.docker.compose.project.working_dir")
+            == str(base),
+            "one-off container": labels.get("com.docker.compose.oneoff", "").lower()
+            == "false",
+            "writable root filesystem": host["ReadonlyRootfs"] is True,
+            "privileged": host["Privileged"] is False,
+            "dropped capabilities": set(host["CapDrop"] or []) == {"ALL"},
+            "added capabilities": not host["CapAdd"],
+            "security options": host["SecurityOpt"]
+            in [["no-new-privileges:true"], ["no-new-privileges"]],
+            "published ports": not host["PortBindings"],
+            "networks": set(item["NetworkSettings"]["Networks"])
+            == {PROJECT + "_invoice"},
+        },
         "Unexpected application runtime identity",
     )
     mounts = [
@@ -236,27 +259,27 @@ def runtime_id(base: Path) -> str:
         "Unexpected application mounts",
     )
     env = dict(value.split("=", 1) for value in config["Env"])
-    require(
-        all(
-            env.get(k) == v
-            for k, v in {
-                "HOME": "/etc/solidinvoice",
-                "SOLIDINVOICE_CONFIG_DIR": "/etc/solidinvoice",
-                "SOLIDINVOICE_ENV": "prod",
-                "SOLIDINVOICE_DEBUG": "0",
-            }.items()
-        )
-        and env.get("SOLIDINVOICE_APPLICATION_URL") == declared_address(base)
-        and not any(
-            key in env for key in INSTALL_KEYS if key != "SOLIDINVOICE_APPLICATION_URL"
-        ),
+    expected = {
+        "HOME": "/etc/solidinvoice",
+        "SOLIDINVOICE_CONFIG_DIR": "/etc/solidinvoice",
+        "SOLIDINVOICE_ENV": "prod",
+        "SOLIDINVOICE_DEBUG": "0",
+        "SOLIDINVOICE_APPLICATION_URL": declared_address(base),
+    }
+    # Names only: a value could be a secret.
+    require_all(
+        {k: env.get(k) == v for k, v in expected.items()}
+        | {k: k not in env for k in INSTALL_KEYS if k not in expected},
         "Unexpected application environment",
     )
     network = json.loads(command(["network", "inspect", PROJECT + "_invoice"]))[0]
-    require(
-        network["Internal"] is True
-        and network["Driver"] == "bridge"
-        and network["Labels"].get("com.docker.compose.project") == PROJECT,
+    require_all(
+        {
+            "not internal": network["Internal"] is True,
+            "driver": network["Driver"] == "bridge",
+            "project label": network["Labels"].get("com.docker.compose.project")
+            == PROJECT,
+        },
         "Application network is not isolated",
     )
     return ids[0]
@@ -354,8 +377,7 @@ if __name__ == "__main__":
         TypeError,
         IndexError,
         subprocess.SubprocessError,
-    ):
+    ) as exc:
         # Never emit subprocess output, credentials, or filesystem contents.
-        sys.exit(
-            "SolidInvoice initialization stopped safely; review private installation state."
-        )
+        why = str(exc) if isinstance(exc, RefusedError) else type(exc).__name__
+        sys.exit(f"SolidInvoice initialization stopped safely: {why}.")

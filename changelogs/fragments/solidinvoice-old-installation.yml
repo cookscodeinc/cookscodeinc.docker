@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    solidinvoice - an unused installation made for another account is moved aside and made new; one that holds data is
+    left as it is and its account is named; database leftovers of a hard stop no longer stop a run; every preflight
+    stop says which check failed.

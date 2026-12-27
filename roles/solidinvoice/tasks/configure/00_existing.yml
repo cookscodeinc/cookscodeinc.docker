@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# An installation that was made for another account and never used cannot be signed in to with the configured one.
+- name: "Stage the check of the existing installation in a private temporary directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "solidinvoice-existing-"
+  register: solidinvoice_existing_temp
+  changed_when: false
+  become: true
+
+- name: "Bring an unused installation of another account out of the way"
+  become: true
+  block:
+    - name: "Copy the reviewed helper sources"
+      ansible.builtin.copy:
+        src: "{{ solidinvoice_existing_helper }}"
+        dest: "{{ solidinvoice_existing_temp.path }}/{{ solidinvoice_existing_helper }}"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+      loop:
+        - "initialize.py"
+        - "onboard.py"
+      loop_control:
+        loop_var: solidinvoice_existing_helper
+        label: "{{ solidinvoice_existing_helper }}"
+      changed_when: false
+
+    - name: "Read whose installation is there"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-I"
+          - "-B"
+          - "{{ solidinvoice_existing_temp.path }}/onboard.py"
+          - "--existing"
+          - "{{ solidinvoice_directory.base }}"
+        stdin: "{{ solidinvoice_existing_input }}"
+        stdin_add_newline: false
+      register: solidinvoice_existing
+      changed_when: false
+      failed_when: false
+
+    - name: "Stop with the reason when the installation cannot be read"
+      ansible.builtin.fail:
+        msg: >-
+          SolidInvoice's existing installation could not be read, nothing was changed:
+          {{ solidinvoice_existing.stdout | regex_replace("^onboarding-stopped-preflight: ", "")
+             or "the check ended without a reason" }}.
+      when: solidinvoice_existing.rc != 0
+
+    - name: "Stop the unused installation"
+      community.docker.docker_compose_v2:
+        project_src: "{{ solidinvoice_directory.base }}"
+        state: "absent"
+      when:
+        - solidinvoice_existing.stdout.startswith("replace ")
+        - solidinvoice_compose_status.stat.exists
+
+    - name: "Move the unused installation aside, whole"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-I"
+          - "-B"
+          - "{{ solidinvoice_existing_temp.path }}/onboard.py"
+          - "--set-aside"
+          - "{{ solidinvoice_directory.base }}"
+        stdin: "{{ solidinvoice_existing_input }}"
+        stdin_add_newline: false
+      register: solidinvoice_moved
+      changed_when: true
+      when: solidinvoice_existing.stdout.startswith("replace ")
+
+    - name: "Say what was moved aside"
+      ansible.builtin.debug:
+        msg: >-
+          The unused SolidInvoice installation of {{ solidinvoice_existing.stdout.split(" ", 1)[1] }} (no client, no
+          invoice) was moved aside to {{ solidinvoice_moved.stdout.split(" ", 1)[1] }} and a new one is made for
+          {{ solidinvoice_admin_email }}.
+      when: solidinvoice_moved is changed
+
+  always:
+    - name: "Remove only the temporary check directory"
+      ansible.builtin.file:
+        path: "{{ solidinvoice_existing_temp.path }}"
+        state: "absent"
+      changed_when: false
+  vars:
+    solidinvoice_existing_input: >-
+      {{ {"email": solidinvoice_admin_email, "company": solidinvoice_company_name} | to_json }}
