@@ -24,6 +24,7 @@ def context(**overrides: Any) -> dict[str, Any]:
     values: dict[str, Any] = yaml.safe_load(
         (ROLE / "defaults/main.yml").read_text("utf-8")
     )
+    values["role_path"] = str(ROLE)  # Ansible has it for every role
     values.update(overrides)
     for _ in range(3):  # resolve the derived path defaults
         values = {

@@ -1,6 +1,48 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: "Require explicit owner consent and the existing local deployment"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_claude_code_enrollment_approved | default(false) is sameas true
+      - desktop_commander_enroll_host == "" or ansible_play_hosts_all == [desktop_commander_enroll_host]
+      - ansible_connection == "local"
+      - desktop_commander_install_claude_code | bool
+      - desktop_commander_container_name == "desktop-commander"
+      - desktop_commander_state == "present"
+      - lookup("ansible.builtin.env", "CLAUDE_ENROLL_TTY") is match("^/dev/pts/[0-9]+$")
+      - not ansible_check_mode
+
+- name: "Verify local host identity"
+  ansible.builtin.command:
+    argv: ["/bin/hostname", "-f"]
+  register: desktop_commander_enroll_identity
+  changed_when: false
+  failed_when: desktop_commander_enroll_identity.stdout | trim != inventory_hostname
+
+- name: "Verify the owner can access the existing local container"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/docker"
+      - "--host"
+      - "unix:///var/run/docker.sock"
+      - "inspect"
+      - "--format"
+      - "{{ '{{.State.Running}}' }}"
+      - "{{ desktop_commander_container_name }}"
+  register: desktop_commander_enroll_access
+  changed_when: false
+  failed_when: false
+  no_log: true
+  become: false
+
+- name: "Require the running container without changing host privileges"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_enroll_access.rc == 0
+      - desktop_commander_enroll_access.stdout | trim == "true"
+    fail_msg: "The owner must have access to the existing running local Docker container."
+
 - name: "Require the exact local managed development runtime"
   ansible.builtin.assert:
     that:

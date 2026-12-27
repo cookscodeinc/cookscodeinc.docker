@@ -4,6 +4,7 @@
 
 from pathlib import Path
 
+import jinja2
 import yaml
 
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "live_site"
@@ -437,3 +438,87 @@ def test_a_site_without_extra_artifacts_copies_no_program(
     assert result.returncode == 0, result.stdout + result.stderr
     assert "changed=0 " in result.stdout
     assert [entry.name for entry in folder.iterdir()] == ["compose.live.yml"]
+
+
+# A site whose public name is known only in the dashboard, with a password file outside the data directory.
+def test_tunnel_entry_point_publishes_without_fetching_or_building() -> None:
+    steps = load("tasks/tunnel.yml")
+    assert isinstance(steps, list)
+    assert [step.get("ansible.builtin.include_tasks") for step in steps[:2]] == [
+        "preflight/main.yml",
+        "configure/06_token.yml",
+    ]
+    order = [
+        key for step in steps[2:] for key in step if key.startswith("ansible.builtin.")
+    ]
+    assert order == [
+        "ansible.builtin.uri",
+        "ansible.builtin.systemd_service",
+        "ansible.builtin.debug",
+    ]
+
+
+def test_status_entry_point_only_reads() -> None:
+    steps = load("tasks/status.yml")
+    assert isinstance(steps, list)
+    for step in steps:
+        assert (
+            "ansible.builtin.debug" in step
+            or "ansible.builtin.uri" in step
+            or step["changed_when"] is False
+        )
+
+
+def test_required_files_may_be_absolute_and_old_releases_may_be_kept() -> None:
+    defaults = load("defaults/main.yml")
+    assert isinstance(defaults, dict)
+    assert (
+        defaults["live_site_required_files_min_size"] == 0
+        and defaults["live_site_remove_old_releases"] is True
+    )
+    data = (ROLE / "tasks/configure/04_data.yml").read_text(encoding="utf-8")
+    assert "item if item is match('^/') else live_site_data_dir" in data
+    assert "item.stat.size >= live_site_required_files_min_size" in data
+    start = load("tasks/configure/05_start.yml")
+    assert isinstance(start, list)
+    old = [task for task in start if "older releases" in task["name"]]
+    assert len(old) == 2 and all(
+        task["when"] == "live_site_remove_old_releases | bool" for task in old
+    )
+
+
+# What a play that did these steps itself wrote and ran, with the names of a made-up site.
+def test_the_unit_and_the_order_of_steps_are_those_of_a_play_that_did_it_itself() -> (
+    None
+):
+    template = (ROLE / "templates/tunnel.service.j2").read_text(encoding="utf-8")
+    unit = jinja2.Environment(keep_trailing_newline=True).from_string(template)
+    text = unit.render(
+        ansible_managed="Ansible managed",
+        live_site_name="example-comedy",
+        live_site_tunnel_env="/etc/example-live/tunnel.env",
+    )
+    assert text.split("\n", 1)[1] == (
+        "[Unit]\n"
+        "Description=Cloudflare Tunnel for the example-comedy live site\n"
+        "After=network-online.target docker.service\n"
+        "Wants=network-online.target\n\n"
+        "[Service]\n"
+        "EnvironmentFile=/etc/example-live/tunnel.env\n"
+        "ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run\n"
+        "DynamicUser=yes\nNoNewPrivileges=yes\nProtectSystem=strict\n"
+        "ProtectHome=yes\nPrivateTmp=yes\nRestart=on-failure\nRestartSec=5\n\n"
+        "[Install]\nWantedBy=multi-user.target\n"
+    )
+    steps = load("tasks/configure/main.yml")
+    assert isinstance(steps, list)
+    assert [step["ansible.builtin.include_tasks"] for step in steps][:5] == [
+        "01_cloudflared.yml",
+        "02_account.yml",
+        "03_release.yml",
+        "04_data.yml",
+        "05_start.yml",
+    ]
+    start = (ROLE / "tasks/configure/05_start.yml").read_text(encoding="utf-8")
+    assert "['docker', 'compose', '--project-name', live_site_compose_project," in start
+    assert "['up', '--detach', '--build', '--remove-orphans']" in start

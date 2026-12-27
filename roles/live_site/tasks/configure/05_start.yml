@@ -61,6 +61,7 @@
     patterns: "release-*"
     file_type: "directory"
   register: _live_site_releases
+  when: live_site_remove_old_releases | bool
 
 - name: "Remove older releases (the running one stays)"
   ansible.builtin.file:
@@ -69,10 +70,14 @@
   loop: "{{ _live_site_releases.files | rejectattr('path', 'equalto', _live_site_release) | list }}"
   loop_control:
     label: "{{ item.path | basename }}"
+  when: live_site_remove_old_releases | bool
 
 - name: "Report the running site"
   ansible.builtin.debug:
     msg:
       - "Live site {{ live_site_name }}: http://127.0.0.1:{{ live_site_port }}"
       - "Serving {{ live_site_branch }} {{ _live_site_revision }}"
-      - "Public at https://{{ live_site_host }} only once the tunnel runs (live_site_tunnel_state: started)."
+      - >-
+        {{ 'On the internet only once the tunnel runs.' if live_site_host == 'localhost'
+           else 'Public at https://' ~ live_site_host ~
+           ' only once the tunnel runs (live_site_tunnel_state: started).' }}

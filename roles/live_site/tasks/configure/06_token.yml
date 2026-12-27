@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Check the tunnel token file"
+  ansible.builtin.stat:
+    path: "{{ live_site_tunnel_env }}"
+    follow: false
+  register: _live_site_token
+
+- name: "Require a root-only 0600 token file"
+  ansible.builtin.assert:
+    that:
+      - _live_site_token.stat.exists
+      - _live_site_token.stat.isreg
+      - _live_site_token.stat.pw_name == "root"
+      - _live_site_token.stat.mode == "0600"
+    fail_msg: >-
+      Create {{ live_site_tunnel_env }} (root, 0600) holding one line TUNNEL_TOKEN=<the token from the
+      Cloudflare dashboard>.
+
+- name: "Require exactly one TUNNEL_TOKEN line"
+  ansible.builtin.command:
+    argv: ["grep", "-c", "^TUNNEL_TOKEN=.", "{{ live_site_tunnel_env }}"]
+  register: _live_site_token_lines
+  changed_when: false
+  failed_when: _live_site_token_lines.stdout != "1"

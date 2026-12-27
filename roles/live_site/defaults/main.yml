@@ -84,3 +84,7 @@ live_site_compose_project: "{{ live_site_name }}-live"
 live_site_cloudflared_key_url: "https://pkg.cloudflare.com/cloudflare-main.gpg"
 live_site_cloudflared_keyring: "/usr/share/keyrings/cloudflare-main.gpg"
 live_site_cloudflared_repository: "https://pkg.cloudflare.com/cloudflared"
+
+# Checks of the owner's files and what happens to older releases.
+live_site_required_files_min_size: 0
+live_site_remove_old_releases: true

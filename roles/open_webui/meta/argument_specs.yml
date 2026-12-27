@@ -129,3 +129,7 @@ argument_specs:
         type: "str"
         default: "all"
         description: "SearXNG search language."
+      open_webui_ollama_container:
+        type: "str"
+        description: "Name of an Ollama container on this host to join to open_webui_shared_network (empty: none)."
+        default: ""

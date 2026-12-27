@@ -1,6 +1,14 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Ensure the shared network exists before the stack joins it
+  community.docker.docker_network:
+    name: "{{ open_webui_shared_network }}"
+    driver: "bridge"
+    appends: true
+  when: open_webui_shared_network | default('') | length > 0
+  become: true
+
 - name: Configure the Open WebUI deployment
   ansible.builtin.include_tasks: "configure/01_seed.yml"
 
@@ -20,3 +28,16 @@
   when:
     - open_webui_url | length > 0 or open_webui_replace_saved_url | bool
     - not ansible_check_mode
+
+- name: Keep the Ollama backend reachable at its container name from Open WebUI
+  community.docker.docker_network:
+    name: "{{ open_webui_shared_network }}"
+    driver: "bridge"
+    appends: true
+    connected:
+      - "{{ open_webui_ollama_container }}"
+  when:
+    - not ansible_check_mode
+    - open_webui_shared_network | length > 0
+    - open_webui_ollama_container | length > 0
+  become: true

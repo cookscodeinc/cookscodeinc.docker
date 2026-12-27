@@ -534,6 +534,14 @@ See the official documentation for
 [Spaceship API](https://docs.spaceship.dev/), and
 [Meta Graph API](https://developers.facebook.com/docs/graph-api/).
 
+## Sign-in entry points
+
+The tasks files codex_enroll and claude_enroll first require the owner's consent variable, a local connection and the running container, then start the sign-in. Set desktop_commander_enroll_host to allow one host only.
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `desktop_commander_enroll_host` | `""` | Entry points codex_enroll and claude_enroll: the only inventory host they may run on (empty: any one host). |
+
 ## Lifecycle
 
 - `present`: validate the account and filesystem boundary, optionally

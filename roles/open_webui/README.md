@@ -85,3 +85,12 @@ dedicated to this role. Data stored outside it is retained.
 ## Author Information
 
 Maintained by **Jared W. Cook**. Licensed under AGPL-3.0-or-later.
+
+## Shared network
+
+With `open_webui_shared_network` set, `open_webui_state: present` makes that Docker network (if it is missing) before the
+stack joins it.
+
+## Reaching the other app by name
+
+`open_webui_ollama_container` (default empty): Name of an Ollama container on this host to join to open_webui_shared_network (empty: none).

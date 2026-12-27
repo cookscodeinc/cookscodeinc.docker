@@ -367,3 +367,8 @@ It never prints provider response bodies or credentials. The Ansible
 playbook retains its protected output. Do not
 reset the ledger or retry automatically. Keep existing workers isolated
 from the controller credential and state.
+
+## Shared network
+
+With `freellmapi_shared_network` set, `freellmapi_state: present` makes that Docker network (if it is missing) before the
+stack joins it.

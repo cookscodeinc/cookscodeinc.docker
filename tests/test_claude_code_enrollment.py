@@ -111,11 +111,14 @@ def test_enrollment_scope_and_default_contract() -> None:
         for entry in ("main", "claude_enroll"):
             assert specs["argument_specs"][entry]["options"][name]["default"] is False
     entry = yaml.safe_load((role / "tasks/claude_enroll.yml").read_text())
-    that = entry[0]["ansible.builtin.assert"]["that"]
+    steps = {step["name"]: step for step in entry}
+    that = steps["Require the exact local managed development runtime"][
+        "ansible.builtin.assert"
+    ]["that"]
     assert 'ansible_connection == "local"' in that
     assert "desktop_commander_claude_code_enrollment_approved is sameas true" in that
-    assert entry[1]["become"] is False
-    assert "cookscodeinc.docker.claude_code_enrollment" in entry[1]
+    assert entry[-1]["become"] is False
+    assert "cookscodeinc.docker.claude_code_enrollment" in entry[-1]
     check = yaml.safe_load(
         (role / "tasks/configure/07_claude_code_auth.yml").read_text()
     )

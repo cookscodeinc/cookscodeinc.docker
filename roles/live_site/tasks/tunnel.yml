@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point tunnel: publish the site that is running now. Nothing is fetched or built first.
+- name: "Run the preflight checks"
+  ansible.builtin.include_tasks: "preflight/main.yml"
+
+- name: "Check the tunnel token file"
+  ansible.builtin.include_tasks: "configure/06_token.yml"
+
+- name: "Require the site to be running before it is published"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ live_site_port }}{{ live_site_probe_path }}"
+    headers:
+      Host: "{{ live_site_host }}"
+    follow_redirects: "none"
+    status_code: "{{ live_site_probe_status }}"
+
+- name: "Start the tunnel connector now and at boot"
+  ansible.builtin.systemd_service:
+    name: "{{ live_site_tunnel_unit }}"
+    state: "started"
+    enabled: true
+
+- name: "Report"
+  ansible.builtin.debug:
+    msg: "Tunnel started. Check the site before sharing the link."

@@ -105,3 +105,8 @@ Set `longmemory_repo_version` to an immutable commit for a reproducible checkout
 ## Author Information
 
 Jared W. Cook — AGPL-3.0-or-later.
+
+## Shared network
+
+With `longmemory_shared_network` set, `longmemory_state: present` makes that Docker network (if it is missing) before the
+stack joins it.

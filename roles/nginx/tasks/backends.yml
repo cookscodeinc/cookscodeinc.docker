@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Routes with attach_to_proxy_network reach a container by name. Before the role looks at anything else: a route whose
+# container is not running is out of this run, and the running ones join the proxy network (the role opens every name
+# at its end, and a container outside this network answers 502).
+- name: Find the containers of the routes and join them to the proxy network
+  vars:
+    _nginx_backends: >-
+      {{ nginx_proxy_sites | default({}) | dict2items
+         | selectattr('value.attach_to_proxy_network', 'defined')
+         | selectattr('value.attach_to_proxy_network', 'equalto', true)
+         | selectattr('value.enabled', 'defined')
+         | selectattr('value.enabled', 'truthy', convert_bool=true)
+         | map(attribute='value.upstream_host') | unique | list }}
+  become: true
+  block:
+    - name: Find running Docker containers for enabled proxy routes
+      community.docker.docker_host_info:
+        containers: true
+        containers_filters:
+          name: "{{ _nginx_backends }}"
+      register: _nginx_running
+      when: _nginx_backends | length > 0
+
+    # One stopped service does not keep the others from their names: its route is out of this run.
+    - name: Note the routes whose container is not running
+      ansible.builtin.set_fact:
+        nginx_left_out: >-
+          {{ nginx_proxy_sites | dict2items
+             | selectattr('value.attach_to_proxy_network', 'defined')
+             | selectattr('value.attach_to_proxy_network', 'equalto', true)
+             | selectattr('value.enabled', 'truthy', convert_bool=true)
+             | rejectattr('value.upstream_host', 'in', _nginx_running.containers
+                          | map(attribute='Names') | flatten | map('regex_replace', '^/', '') | list)
+             | map(attribute='key') | list }}
+      when: _nginx_backends | length > 0
+
+    - name: Switch those routes off for this run
+      ansible.builtin.set_fact:
+        nginx_proxy_sites: >-
+          {{ nginx_proxy_sites | combine({item: {'enabled': false}}, recursive=true) }}
+      loop: "{{ nginx_left_out | default([]) }}"
+
+    - name: Connect enabled Docker upstreams to the Nginx proxy network
+      community.docker.docker_network:
+        name: "{{ nginx_proxy_network_name }}"
+        driver: "bridge"
+        connected: "{{ _nginx_backends }}"
+        appends: true
+      when: _nginx_backends | length > 0

@@ -1,0 +1,18 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry points github_publish, github_rules and github_repos (on-demand GitHub work of one person),
+    ci_runner/guest_checks and ci_guest_identity/pass_over (CI guests that are not there yet).
+  - "vikunja - new entry point github_boards: one file per GitHub Project in a folder."
+  - >-
+    live_site - new entry points tunnel and status; required files may be absolute paths and need a smallest size
+    (live_site_required_files_min_size); older releases can be kept (live_site_remove_old_releases); the host may be
+    localhost.
+  - "desktop_commander - codex_enroll and claude_enroll check consent, host and container themselves."
+  - >-
+    nginx - a route whose container is not running is left out of the run, and the running ones join the proxy
+    network before the role looks at its routes.
+  - >-
+    open_webui, searxng, mcp_inspector, docker_mcp_gateway, longmemory, freellmapi - the role makes its
+    <role>_shared_network itself. open_webui and ollama can join each other's network (open_webui_ollama_container,
+    ollama_open_webui_network).

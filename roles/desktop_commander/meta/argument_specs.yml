@@ -228,6 +228,11 @@ argument_specs:
         default: 512
         description: "Maximum number of processes allowed in the container."
 
+      desktop_commander_enroll_host:
+        type: "str"
+        description: >-
+          Entry points codex_enroll and claude_enroll: the only inventory host they may run on (empty: any one host).
+        default: ""
   codex_enroll:
     short_description: "Enroll Codex through owner device authorization on the managed host."
     options: *desktop_commander_options

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A guest's VM exists once its host key is pinned. A guest without one is passed over for the rest of the play.
+- name: "Pass over a guest whose VM is not created yet"
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} is passed over: its VM is not created yet (its host key is not pinned)."
+  when: not (_forgejo_ci_guest_created | bool or _forgejo_ci_pass_anyway | default(false) | bool)
+  vars:
+    _forgejo_ci_guest_created: "{{ [forgejo_ci_guest_identity_dir, 'known_hosts'] | path_join | expanduser is file }}"
+
+- name: "Go on with the created guests"
+  ansible.builtin.meta: "end_host"
+  when: not (_forgejo_ci_guest_created | bool or _forgejo_ci_pass_anyway | default(false) | bool)
+  vars:
+    _forgejo_ci_guest_created: "{{ [forgejo_ci_guest_identity_dir, 'known_hosts'] | path_join | expanduser is file }}"

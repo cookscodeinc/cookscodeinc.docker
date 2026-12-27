@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The GitHub repositories match a list of Forgejo repositories, run as one person's normal account (GitHub is changed
+# with that person's own `gh auth login`).
+#   plan:  show, per repository, what would change (nothing, rename, transfer, create); changes nothing.
+#   apply: make exactly those changes and read each back. Never deletes, pushes or changes visibility.
+- name: "Require the owner's normal account, a known mode and the program"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["user_id"] != "root"
+      - forgejo_github_repos_mode in ["plan", "apply"]
+      - forgejo_github_repos_program is file
+    fail_msg: >-
+      Run as your normal user, without sudo, with forgejo_github_repos_mode plan or apply.
+
+- name: "Read the owner's GitHub token from gh"
+  ansible.builtin.command:
+    argv: ["gh", "auth", "token"]
+  register: forgejo_github_repos_gh
+  changed_when: false
+  no_log: true
+
+- name: "Create a private working directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "github-repos-"
+  register: forgejo_github_repos_tmp
+
+- name: "Run and always clean up"
+  block:
+    - name: "Write the settings for the program"
+      ansible.builtin.copy:
+        content: >-
+          {{ {"repositories": forgejo_github_repos_list, "only": forgejo_github_repos_only,
+              "create_private": forgejo_github_repos_create_private,
+              "public": forgejo_github_repos_public} | to_nice_json }}
+        dest: "{{ forgejo_github_repos_tmp.path }}/settings.json"
+        mode: "0600"
+
+    - name: "{{ 'Apply' if forgejo_github_repos_mode == 'apply' else 'Plan' }} the GitHub repositories"
+      ansible.builtin.command:
+        argv: >-
+          {{ ["/usr/bin/python3", "-I", forgejo_github_repos_program, forgejo_github_repos_tmp.path ~ "/settings.json"]
+             + (["--apply"] if forgejo_github_repos_mode == "apply" else []) }}
+      environment:
+        GH_TOKEN: "{{ forgejo_github_repos_gh.stdout }}"
+      register: forgejo_github_repos_run
+      changed_when: >-
+        forgejo_github_repos_mode == "apply" and '"done": true' in forgejo_github_repos_run.stdout
+      failed_when: false
+
+    - name: "Report every repository"
+      ansible.builtin.debug:
+        msg: "{{ forgejo_github_repos_run.stdout_lines + forgejo_github_repos_run.stderr_lines }}"
+
+    - name: "Fail when any repository could not be read or changed"
+      ansible.builtin.assert:
+        that:
+          - forgejo_github_repos_run.rc == 0
+        fail_msg: "Some repositories failed or both names exist; see the report above. Nothing else was changed."
+  always:
+    - name: "Remove the working directory"
+      ansible.builtin.file:
+        path: "{{ forgejo_github_repos_tmp.path }}"
+        state: "absent"
