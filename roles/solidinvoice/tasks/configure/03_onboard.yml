@@ -50,15 +50,24 @@
       ansible.builtin.assert:
         that:
           - solidinvoice_onboarding_result.rc | default(1) == 0
-          - solidinvoice_onboarding_result.stdout | default("") | trim in ["onboarded", "already-onboarded"]
+          - >-
+            solidinvoice_onboarding_result.stdout | default("") | trim
+            is match("^(onboarded|already-onboarded|kept-existing [^\\n]+)$")
         fail_msg: >-
-          {{ solidinvoice_onboarding_errors.get(
-             solidinvoice_onboarding_result.stdout | default("") | trim,
-             "Onboarding stopped: unexpected result; review private state before retrying.") }}
-        success_msg: "Verified persistent company setup."
+          {{ "Onboarding stopped before anything was changed: "
+             ~ solidinvoice_onboarding_result.stdout | trim | regex_replace("^onboarding-stopped-preflight: ", "")
+             ~ "."
+             if solidinvoice_onboarding_result.stdout | default("") is match("onboarding-stopped-preflight: ")
+             else solidinvoice_onboarding_errors.get(
+               solidinvoice_onboarding_result.stdout | default("") | trim,
+               "Onboarding stopped: unexpected result; review private state before retrying.") }}
+        success_msg: >-
+          {{ "SolidInvoice already holds its own data and nothing in it was changed; sign in with the account "
+             ~ solidinvoice_onboarding_result.stdout.split(" ", 1)[1] | trim ~ " and that account's password."
+             if solidinvoice_onboarding_result.stdout | default("") is match("kept-existing ")
+             else "Verified persistent company setup." }}
       vars:
         solidinvoice_onboarding_errors:
-          onboarding-stopped-preflight: "Onboarding stopped: deployment or persistent-state preflight."
           onboarding-stopped-login: "Onboarding stopped: native authenticated login."
           onboarding-stopped-company: "Onboarding stopped: company form or exclusive attempt guard."
           onboarding-stopped-skip: "Onboarding stopped: optional client skip."
