@@ -85,11 +85,132 @@ guacamole_named_files:
     path: "{{ guacamole_proxy_certificate_file if guacamole_proxy_enabled | bool else '' }}"
   - setting: "guacamole_proxy_key_file"
     path: "{{ guacamole_proxy_key_file if guacamole_proxy_enabled | bool else '' }}"
-# What files/unusable_certificates.py is asked.
+# What files/unusable_certificates.py is asked: a file that is not there is named as missing instead.
 guacamole_certificate_question:
-  ca: "{{ guacamole_ldap_ca_certificate_file }}"
-  certificate: "{{ guacamole_proxy_certificate_file if guacamole_proxy_enabled | bool else '' }}"
-  key: "{{ guacamole_proxy_key_file if guacamole_proxy_enabled | bool else '' }}"
+  ca: >-
+    {{ guacamole_ldap_ca_certificate_file if guacamole_ldap_ca_certificate_file in guacamole_present_files else '' }}
+  certificate: "{{ guacamole_proxy_certificate_file if guacamole_pair_present | bool else '' }}"
+  key: "{{ guacamole_proxy_key_file if guacamole_pair_present | bool else '' }}"
+guacamole_pair_present: >-
+  {{ guacamole_proxy_enabled | bool and guacamole_proxy_certificate_file in guacamole_present_files
+     and guacamole_proxy_key_file in guacamole_present_files }}
+# Settings that cannot work, each with the sentence that says so. No sentence holds a secret value.
+guacamole_setting_rules:
+  - good: "{{ guacamole_db_password | string | length >= 16 }}"
+    say: "guacamole_db_password is missing or too short. Set it to at least 16 characters (keep it in the Vault)."
+  - good: "{{ guacamole_admin_password | string | length == 0 or guacamole_admin_password | string | length >= 16 }}"
+    say: "guacamole_admin_password is too short. Set it to at least 16 characters (keep it in the Vault)."
+  - good: "{{ guacamole_admin_password | string | length > 0 or guacamole_open_settings | length == 0 }}"
+    say: >-
+      Set guacamole_admin_password to at least 16 characters (keep it in the Vault), or set
+      {{ guacamole_open_settings | join(' and ') }} to 127.0.0.1: other machines would reach Guacamole there while its
+      administrator guacadmin still has the standard password.
+  - good: >-
+      {{ guacamole_auth_type != 'ldap' or (guacamole_ldap.hostname | default('') | length > 0
+         and guacamole_ldap.user_base_dn | default('') | length > 0) }}
+    say: "LDAP needs guacamole_ldap.hostname and guacamole_ldap.user_base_dn."
+  - good: >-
+      {{ guacamole_auth_type != 'ldap' or
+         guacamole_ldap.encryption_method | default('ssl') in ['ssl', 'starttls', 'none'] }}
+    say: "guacamole_ldap.encryption_method has to be ssl, starttls or none."
+  - good: >-
+      {{ guacamole_auth_type != 'ldap' or guacamole_ldap.search_bind_dn | default('') | length == 0
+         or guacamole_ldap_search_bind_password | length > 0 }}
+    say: "guacamole_ldap.search_bind_dn needs guacamole_ldap_search_bind_password (keep it in the Vault)."
+  - good: >-
+      {{ not guacamole_duo_enabled | bool or (guacamole_duo.api_hostname | default('') | length > 0
+         and guacamole_duo.client_id | default('') | length > 0 and guacamole_duo_client_secret | length >= 40
+         and guacamole_duo.redirect_uri | default('') is match('^https://')) }}
+    say: >-
+      Duo needs guacamole_duo.api_hostname, guacamole_duo.client_id, a guacamole_duo_client_secret of at least 40
+      characters and an https guacamole_duo.redirect_uri.
+  - good: "{{ (guacamole_proxy_certificate_file | length > 0) == (guacamole_proxy_key_file | length > 0) }}"
+    say: >-
+      A supplied proxy certificate needs its key: set both guacamole_proxy_certificate_file and
+      guacamole_proxy_key_file, or neither.
+  - good: >-
+      {{ not guacamole_proxy_enabled | bool or guacamole_port | int != guacamole_proxy_port | int or
+         (guacamole_bind_ip != guacamole_proxy_bind_ip and
+          ['', '0.0.0.0', '::', '[::]'] | intersect([guacamole_bind_ip, guacamole_proxy_bind_ip]) | length == 0) }}
+    say: "guacamole_port and guacamole_proxy_port are two ports, or two addresses."
+  - good: "{{ guacamole_log_max_file | int >= 1 }}"
+    say: "guacamole_log_max_file is 1 or more."
+# The ports and addresses can be asked about only when they are readable.
+guacamole_ports_readable: >-
+  {%- set bad = [] -%}
+  {%- for one in guacamole_value_rules
+      if one.setting in ['guacamole_port', 'guacamole_proxy_port', 'guacamole_bind_ip', 'guacamole_proxy_bind_ip']
+      and one.used | default(true) | bool and not one.good | bool -%}
+    {%- set _ = bad.append(one.setting) -%}
+  {%- endfor -%}
+  {{ bad | length == 0 }}
+# The folder is new, or one that this role made.
+guacamole_marker_text: "{{ guacamole_marker_content.content | default('') | b64decode | trim }}"
+guacamole_installed_here: "{{ guacamole_marker_text == 'cookscodeinc.docker.guacamole' }}"
+guacamole_folder_usable: >-
+  {{ not guacamole_base_stat.stat.exists or
+     (guacamole_base_stat.stat.isdir and not guacamole_base_stat.stat.islnk and guacamole_installed_here | bool) }}
+# The named files that the host has: only these are looked into.
+guacamole_present_files: >-
+  {{ guacamole_named_file_stats.results | selectattr('stat.isreg', 'defined') | selectattr('stat.isreg')
+     | map(attribute='guacamole_named_file.path') | list }}
+# Everything the looks of tasks/preflight/04_host.yml found, as sentences.
+guacamole_host_obstacles: >-
+  {%- set found = [] -%}
+  {%- if not guacamole_folder_usable | bool -%}
+    {%- set _ = found.append('Existing directory is not managed by this role. Migrate or choose a new base directory. '
+                             ~ 'It is ' ~ guacamole_directory.base ~ '.') -%}
+  {%- endif -%}
+  {%- set missing = [] -%}
+  {%- for look in guacamole_named_file_stats.results if not look.stat.isreg | default(false) -%}
+    {%- set file = look.guacamole_named_file -%}
+    {%- set _ = missing.append('the file ' ~ file.path ~ ' (' ~ file.setting ~ ')') -%}
+  {%- endfor -%}
+  {%- if missing -%}
+    {%- set _ = found.append('This host does not have ' ~ missing | join(', and not ') ~ '.') -%}
+  {%- endif -%}
+  {%- set _ = found.extend(guacamole_unusable_certificates.stdout | from_json) -%}
+  {%- if guacamole_openssl is not skipped and guacamole_openssl.rc != 0 -%}
+    {%- set _ = found.append('This host has no openssl, which makes the certificate of the bundled proxy. Install it, '
+                             ~ 'or set guacamole_proxy_certificate_file and guacamole_proxy_key_file.') -%}
+  {%- endif -%}
+  {%- set refused = [] -%}
+  {%- for port, why in (guacamole_taken_ports.stdout | default('{}') | from_json).items() -%}
+    {%- set setting = 'guacamole_proxy_bind_ip and guacamole_proxy_port' if port in guacamole_proxy_host_ports
+                      else 'guacamole_bind_ip and guacamole_port' -%}
+    {%- set _ = refused.append(port ~ (' is held by another program' if why == 'taken'
+                                       else ' is no address of this host') ~ ' (' ~ setting ~ ')') -%}
+  {%- endfor -%}
+  {%- if refused -%}
+    {%- set _ = found.append('Guacamole could not start (free the port, or set another address or port): '
+                             ~ refused | join(', and ') ~ '.') -%}
+  {%- endif -%}
+  {%- set _ = found.extend(guacamole_install_look.stdout | from_json) -%}
+  {{ found }}
+# What files/look_before_install.py is asked.
+guacamole_install_question: >-
+  {{ {
+    'project': guacamole_compose_project,
+    'base': guacamole_directory.base,
+    'installed': guacamole_installed_here | bool,
+    'refuse_others': guacamole_preflight_refuse_other_installations | bool,
+    'disk_mb': guacamole_preflight_min_free_disk_mb | int,
+    'memory_mb': guacamole_preflight_min_free_memory_mb | int,
+    'registry_timeout': guacamole_preflight_registry_timeout | int,
+    'directory_timeout': guacamole_preflight_directory_timeout | int,
+    'directory': guacamole_directory_question,
+    'images': [guacamole_docker_image ~ ':' ~ guacamole_docker_tag, guacamole_guacd_image ~ ':' ~ guacamole_docker_tag,
+               guacamole_db_image] + ([guacamole_proxy_image] if guacamole_proxy_enabled | bool else [])
+  } }}
+# A directory that is reached with TLS from the first byte and signed by a CA of its own; empty otherwise.
+guacamole_directory_question: >-
+  {{ {'host': guacamole_ldap.hostname, 'port': guacamole_ldap.port | default(636) | int,
+      'ca': guacamole_ldap_ca_certificate_file}
+     if guacamole_auth_type == 'ldap' and guacamole_ldap.encryption_method | default('ssl') == 'ssl'
+     and guacamole_ldap.hostname | default('') | length > 0
+     and guacamole_ldap.port | default(636) | int in range(1, 65536)
+     and guacamole_ldap_ca_certificate_file in guacamole_present_files else {} }}
+
 # Values that Docker, openssl, nginx or Guacamole would stumble over later, each with its setting. used: whether the
 # setting has a part in this installation (left out: always). value: what the message shows (left out: the setting).
 guacamole_value_rules:

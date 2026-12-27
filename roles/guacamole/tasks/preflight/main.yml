@@ -22,7 +22,16 @@
   ansible.builtin.include_tasks: "04_host.yml"
   when: guacamole_state == 'present'
 
-# ── PHASE 5: what a removal needs ─────────────────────────────────────────────
+# ── PHASE 5: the answer of 3 and 4, everything at once ────────────────────────
+- name: Name everything that is in the way
+  ansible.builtin.assert:
+    that:
+      - guacamole_obstacles | length == 0
+    fail_msg: "{{ guacamole_obstacles | join(' ') }} Nothing was changed."
+    quiet: true
+  when: guacamole_state == 'present'
+
+# ── PHASE 6: what a removal needs ─────────────────────────────────────────────
 - name: Check that the stack can be removed
   ansible.builtin.include_tasks: "05_removal.yml"
   when: guacamole_state != 'present'

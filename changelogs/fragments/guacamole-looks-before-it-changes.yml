@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    guacamole - before an installation the role names everything that is in the way in one stop and changes nothing:
+    wrong settings and what it looked at before, and now also another Guacamole, a database volume without its folder,
+    an LDAPS directory that does not pass with the CA file, an unreachable image registry, and too little disk or
+    memory (settings ``guacamole_preflight_*``).

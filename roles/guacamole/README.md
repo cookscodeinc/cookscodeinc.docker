@@ -211,6 +211,11 @@ somewhere else before the new installation to keep the two apart.
 | `guacamole_proxy_key_file` | path | Private key on the host for that certificate. | `""` |
 | `guacamole_proxy_self_signed_days` | int | Validity of the self-signed certificate, in days. | `365` |
 | `guacamole_proxy_self_signed_renew_days` | int | Remake the self-signed certificate this many days before it expires (or when the name changes); 0 never remakes it. | `30` |
+| `guacamole_preflight_refuse_other_installations` | bool | Stop a first installation when another Guacamole container or volume is in Docker. | `true` |
+| `guacamole_preflight_min_free_disk_mb` | int | Least free room for Docker, in MiB, while an image is still missing; 0 turns the look off. | `5120` |
+| `guacamole_preflight_min_free_memory_mb` | int | Least available memory, in MiB, for a first installation; 0 turns the look off. | `1024` |
+| `guacamole_preflight_registry_timeout` | int | Seconds to reach a missing image's registry; 0: no look (Docker uses a proxy or mirror). | `10` |
+| `guacamole_preflight_directory_timeout` | int | Seconds to reach an LDAPS directory and check its certificate; 0 turns the look off. | `10` |
 
 ## States
 
@@ -237,8 +242,9 @@ before changing image tags or running teardown.
 
 ## What is checked before anything changes
 
-`tasks/preflight` runs before the role touches the host or its Docker. A run stops there, with the name of the setting,
-when
+`tasks/preflight` runs before the role touches the host or its Docker. It only reads, finds everything that is in the
+way, and stops once, naming all of it with the settings concerned. (The state, the folder and the project name are
+checked first and stop at once: the looks depend on them.) A run stops when
 
 - a setting cannot work: passwords, the folder, LDAP, Duo, the proxy, ports, addresses, sizes;
 - `<base_dir>` is there and the role did not make it;
@@ -248,7 +254,20 @@ when
 - the role has to make the certificate and the host has no `openssl`;
 - another program holds `guacamole_port` or `guacamole_proxy_port` on their addresses, or the host does not have these
   addresses. The ports of the role's own running stack do not count, and it does not matter whether the host has Docker
-  yet.
+  yet;
+- the directory that `guacamole_ldap` names (encryption `ssl`, with a CA file) does not pass with that CA;
+- an image is missing and its registry cannot be reached, or Docker's folder has less than
+  `guacamole_preflight_min_free_disk_mb` free.
+
+Where the role has not installed Guacamole yet, it also stops when another Guacamole container or volume is in Docker,
+when the role's own database volume is there without its folder and without a container of the stack, when the directory cannot be reached, or when less
+than `guacamole_preflight_min_free_memory_mb` is available. An installed stack is not held up by these. Docker itself
+does not have to be there: the role installs it after the looks. What a stopped Docker holds cannot be seen.
+
+```yaml
+guacamole_preflight_refuse_other_installations: false   # run beside another Guacamole
+guacamole_preflight_registry_timeout: 0                  # Docker reaches the registry through a proxy or mirror
+```
 
 A run with `--check` makes the same checks, changes nothing and goes to its end, also where Guacamole is not installed
 yet. What a real run would make is reported as `changed`; about the containers it says only that they would start, because
@@ -265,8 +284,8 @@ What nobody can know before it happens, and what the host looks like when the ru
 | the database volume of an earlier installation has another `guacamole_db_password` | a stack that runs and lets nobody in. Without `guacamole_admin_password` the run ends well |
 | Guacamole does not answer, or its administrator's password cannot be set | a new database answers this host alone; the message says so |
 
-When the cause is gone, the next run of the role finishes it in each case. The run does not notice a directory that does
-not answer or refuses the settings: it ends well, and the logins fail. The look at the ports counts running containers,
+When the cause is gone, the next run of the role finishes it in each case. Apart from the look above, the run does not notice a
+directory that does not answer or refuses the settings: it ends well, and the logins fail. The look at the ports counts running containers,
 so a container that is stopped now can still take a port later. The four images take about 1.3 GB.
 
 `absent` and `teardown` install nothing. When the stack is there and Docker does not answer, they stop and say what is
@@ -307,6 +326,8 @@ left.
 - `tests/test_guacamole_preflight.py` runs the whole role where it cannot finish, with real listeners on this computer:
   each condition of `tasks/preflight` stops it before the role of Docker runs, with a message that names the setting, and
   the role's own running stack is not in its way.
+- `tests/test_guacamole_looks.py` runs the whole role with the looks switched on: all obstacles are named in one stop
+  and nothing changes, a free host goes on, and an installed stack is not held up.
 - `tests/test_guacamole_admin_password.py` runs the whole role on the same scratch machine beside a small web server that
   answers like Guacamole's interface: the closed first start, with the bundled proxy and Duo too, the repeat, a new
   database, the standard password that came back, a password that cannot be set, one that was set by hand, and the

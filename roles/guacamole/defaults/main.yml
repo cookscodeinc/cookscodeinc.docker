@@ -93,3 +93,10 @@ guacamole_proxy_self_signed_days: 365
 # The self-signed certificate is remade when it expires within this many days, or when
 # guacamole_proxy_server_name changes. 0 never remakes it.
 guacamole_proxy_self_signed_renew_days: 30
+
+# Looks of tasks/preflight before an installation (README, "What is checked before anything changes").
+guacamole_preflight_refuse_other_installations: true
+guacamole_preflight_min_free_disk_mb: 5120
+guacamole_preflight_min_free_memory_mb: 1024
+guacamole_preflight_registry_timeout: 10
+guacamole_preflight_directory_timeout: 10
