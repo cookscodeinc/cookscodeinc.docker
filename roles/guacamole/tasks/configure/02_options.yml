@@ -1,6 +1,21 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# A dry run makes none of these. The steps below that need one say "changed" then, as a real run would; with everything
+# there they do the same in both, and every other failure is one.
+- name: Look which folders and files the later steps can count on
+  ansible.builtin.stat:
+    path: "{{ guacamole_needed }}"
+  loop:
+    - "{{ guacamole_directory.ssl }}"
+    - "{{ guacamole_directory.trust }}"
+    - "{{ guacamole_proxy_key }}"
+  loop_control:
+    loop_var: "guacamole_needed"
+    label: "{{ guacamole_needed }}"
+  register: guacamole_needed_stats
+  become: true
+
 # The deploy step pulls after this file, and what is read out of an image here has to come from the image that will run.
 - name: Pull the images that something is read from, before it is read
   ansible.builtin.command:
@@ -74,8 +89,6 @@
         mode: "2750"
       when: guacamole_recording_enabled | bool
 
-# With --check nothing is written, so the folders and files that a step here needs are not there before the first
-# installation. That is no error then: each such step says so in its failed_when.
 - name: Configure the bundled HTTPS proxy
   when: guacamole_proxy_enabled | bool
   become: true
@@ -109,7 +122,8 @@
         group: "root"
         mode: "0644"
       register: guacamole_certificate_copy
-      failed_when: guacamole_certificate_copy is failed and not ansible_check_mode
+      changed_when: guacamole_certificate_copy is changed or guacamole_certificate_copy is failed
+      failed_when: guacamole_certificate_copy is failed and guacamole_directory.ssl not in guacamole_not_made
       when: guacamole_proxy_certificate_file | length > 0
 
     - name: Install the supplied private key
@@ -121,7 +135,8 @@
         group: "root"
         mode: "0600"
       register: guacamole_key_copy
-      failed_when: guacamole_key_copy is failed and not ansible_check_mode
+      changed_when: guacamole_key_copy is changed or guacamole_key_copy is failed
+      failed_when: guacamole_key_copy is failed and guacamole_directory.ssl not in guacamole_not_made
       when: guacamole_proxy_key_file | length > 0
       no_log: true
 
@@ -150,7 +165,8 @@
         group: "root"
         mode: "0600"
       register: guacamole_key_mode
-      failed_when: guacamole_key_mode is failed and not ansible_check_mode
+      changed_when: guacamole_key_mode is changed or guacamole_key_mode is failed
+      failed_when: guacamole_key_mode is failed and guacamole_proxy_key not in guacamole_not_made
 
 # Java refuses a directory certificate from a private CA. Copy the JVM's own trust store out of the same Guacamole
 # image and add the CA, so the public CAs (Duo) stay trusted. Rebuilt when the CA changes, when the trust store is
@@ -176,7 +192,8 @@
         group: "root"
         mode: "0644"
       register: guacamole_ldap_ca_copy
-      failed_when: guacamole_ldap_ca_copy is failed and not ansible_check_mode
+      changed_when: guacamole_ldap_ca_copy is changed or guacamole_ldap_ca_copy is failed
+      failed_when: guacamole_ldap_ca_copy is failed and guacamole_directory.trust not in guacamole_not_made
 
     - name: Inspect the trust store
       ansible.builtin.stat:

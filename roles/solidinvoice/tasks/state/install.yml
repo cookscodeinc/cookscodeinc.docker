@@ -14,6 +14,13 @@
       - solidinvoice_engine_version.stdout | trim is match("^[0-9]+[.][0-9]+[.][0-9]+")
       - (solidinvoice_engine_version.stdout | trim).split(".")[0] | int >= 28
 
+- name: "Look at an existing installation before it is started"
+  ansible.builtin.include_tasks: "configure/00_existing.yml"
+  when:
+    - solidinvoice_initialize | bool
+    - solidinvoice_onboarding_enabled | bool
+    - solidinvoice_path_check.stdout == "owned"
+
 - name: "Prepare the private SolidInvoice configuration"
   ansible.builtin.include_tasks: "configure/main.yml"
 

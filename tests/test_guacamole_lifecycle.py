@@ -70,7 +70,19 @@ if not check:
 print(json.dumps({"changed": args["state"] == "present" or before != after}))
 """
 CONTAINER_ENGINE = """---
-# What cookscodeinc.utils.container_engine does with these settings: nothing without a Compose file on a removal.
+# What cookscodeinc.utils.container_engine does with these settings: nothing without a Compose file on a removal, and
+# in a dry run without one it says that a real run starts the stack.
+- name: "Look for the file"
+  ansible.builtin.stat:
+    path: "{{ container_engine_project_src }}/compose.yml"
+  register: container_engine_stat
+- name: "Stand-in says that a real run starts the stack"
+  ansible.builtin.debug:
+    msg: "no file yet"
+  changed_when: true
+  when:
+    - container_engine_trigger_condition | bool
+    - container_engine_desired_state == 'present' and ansible_check_mode and not container_engine_stat.stat.exists
 - name: "Stand-in deploy step"
   ansible.legacy.compose_stand_in:
     project_src: "{{ container_engine_project_src }}"
@@ -78,7 +90,7 @@ CONTAINER_ENGINE = """---
     remove_orphans: "{{ container_engine_remove_orphans | default(false) }}"
   when:
     - container_engine_trigger_condition | bool
-    - container_engine_desired_state == 'present' or (container_engine_project_src ~ '/compose.yml') is exists
+    - container_engine_stat.stat.exists or container_engine_desired_state == 'present' and not ansible_check_mode
 """
 # Only root can give a folder to somebody else: this makes the folder and writes down whose it would be.
 FOLDER = """#!/usr/bin/python
@@ -577,6 +589,13 @@ def test_a_run_in_check_mode_changes_nothing(host: Host) -> None:
     assert (host.docker(), host.files()) == before
 
 
+NEED_SOMETHING = (
+    "Install the supplied certificate",
+    "Install the supplied private key",
+    "Keep the proxy private key root-only",
+)
+
+
 def what_changes(output: str) -> set[str]:
     """The steps that changed something, or would in a dry run."""
     steps = re.findall(r"^TASK \[(?:.+ : )?(.+?)\] \*+\n(?:(?!TASK |PLAY ).*\n)*?changed: ", output, flags=re.MULTILINE)
@@ -601,7 +620,35 @@ def test_a_dry_run_goes_to_its_end_before_the_files_are_there(host: Host, there:
     }
     said = host.run("present", "--check", each=machines)
     assert (host.docker(), files(host.tmp / "opt")) == before
-    assert ("Stand-in deploy step" in what_changes(said)) is there
+    changes = what_changes(said)
+    assert {*NEED_SOMETHING, "Copy the directory's CA certificate"} <= changes
+    assert ("Stand-in deploy step" in changes) is there
+    assert ("Stand-in says that a real run starts the stack" in changes) is not there
+
+
+@pytest.mark.parametrize("step", [*NEED_SOMETHING, "Copy the directory's CA certificate"])
+def test_a_dry_run_forgives_only_what_is_missing(host: Host, step: str) -> None:
+    """Everything is there, and something else is wrong: folders that nobody can write to, a key that is no file."""
+    pair = self_signed_pair(host.tmp, "own")
+    settings = {**PROXY, **pair, "guacamole_ldap_ca_certificate_file": pair["guacamole_proxy_certificate_file"]}
+    host.run("present", **settings)
+    if step == "Install the supplied certificate":
+        (host.base / "ssl/guacamole.crt").unlink()
+        (host.base / "ssl").chmod(0o500)
+    elif step == "Install the supplied private key":
+        (host.base / "ssl/guacamole.key").unlink()
+        (host.base / "ssl/guacamole.key").mkdir(0o500)
+    elif step == "Keep the proxy private key root-only":
+        settings = PROXY
+        (host.base / "ssl/guacamole-self-signed.key").mkdir()
+    else:
+        (host.base / "trust/ldap-ca.pem").unlink()
+        (host.base / "trust").chmod(0o500)
+    output = host.run("present", "--check", fails=True, **settings)
+    for folder in ("ssl", "trust"):
+        (host.base / folder).chmod(0o700)
+    failed = re.findall(r"^TASK \[(?:.+ : )?(.+?)\] \*+\n(?:(?!TASK |PLAY ).*\n)*?fatal: ", output, flags=re.MULTILINE)
+    assert failed == [step]
 
 
 def test_a_dry_run_over_an_installed_stack_says_what_would_change(host: Host) -> None:
