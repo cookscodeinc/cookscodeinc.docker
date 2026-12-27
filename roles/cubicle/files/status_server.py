@@ -190,6 +190,12 @@ class OfficeServer(HTTPServer):
     def feed(self) -> dict[str, Any]:
         now = int(time.time())
         try:
+            registry = read_object(self.status / "registry.json")
+            validate_registry(registry)
+            self.registry = registry
+        except (OSError, ValueError, RecursionError):
+            pass
+        try:
             observations = read_object(self.status / "observations.json")
             return build_feed(self.registry, observations, now)
         except (OSError, ValueError, RecursionError):

@@ -10,12 +10,29 @@
   when: cubicle_debug_mode | bool
 
 
+- name: "Take the office's Paperclip reader away"
+  ansible.builtin.include_tasks: "state/stop_paperclip.yml"
+  when:
+    - cubicle_deploy_approved | bool
+    - not ansible_check_mode
+    - cubicle_paperclip_approved | bool
+    - cubicle_paperclip_state == "absent" or cubicle_state != "present"
+
 - name: "Deploy the private read-only office"
   ansible.builtin.include_tasks: "state/install.yml"
   when:
     - cubicle_deploy_approved | bool
     - not ansible_check_mode
     - cubicle_state == "present"
+
+- name: "Fill the office from Paperclip"
+  ansible.builtin.include_tasks: "configure/03_paperclip.yml"
+  when:
+    - cubicle_deploy_approved | bool
+    - not ansible_check_mode
+    - cubicle_state == "present"
+    - cubicle_paperclip_approved | bool
+    - cubicle_paperclip_state == "present"
 
 - name: "Stop the private office"
   ansible.builtin.include_tasks: "state/uninstall.yml"

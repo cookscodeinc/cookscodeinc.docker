@@ -28,7 +28,9 @@ role are AGPL-3.0-or-later.
 | `cubicle_acceptance_approved` | `false` | Explicit read-only deployed office acceptance. |
 | `cubicle_status_relay_approved` | `false` | Explicit independent relay lifecycle approval. |
 | `cubicle_status_relay_state` | `absent` | Start or stop the optional host relay. |
-| `cubicle_status_relay_source` | `""` | Existing private controller export directory under /home. |
+| `cubicle_status_relay_source` | `""` | Existing private controller export directory under the source root. |
+| `cubicle_status_relay_source_root` | `/var/lib` | The export directory has to be below this one. |
+| `cubicle_status_relay_registry` | `false` | The source writes `registry.json` too and the relay copies it. |
 | `cubicle_status_relay_uid` | `0` | Verified non-root controller UID. |
 
 ## Configuration
@@ -114,7 +116,7 @@ Example private inventory variables for an existing controller:
 ```yaml
 cubicle_status_relay_approved: false
 cubicle_status_relay_state: "present"
-cubicle_status_relay_source: "/home/controller/office-export"
+cubicle_status_relay_source: "/var/lib/controller/office-export"
 cubicle_status_relay_uid: 1001
 ```
 
@@ -202,6 +204,46 @@ expose the office, disable isolation checks, or change the root-owned status
 directory to worker-writable. To revert a roster-only update, apply the previous
 reviewed inventory using the same role. Preserve the existing assets and
 status directory; teardown is not a routine troubleshooting action.
+
+## The office shows a real Paperclip
+
+```yaml
+cubicle_paperclip_approved: true
+cubicle_paperclip_state: "present"
+cubicle_paperclip_owner_email: "owner@example.com"
+cubicle_paperclip_owner_password: "{{ vault_paperclip_owner_password }}"
+```
+
+The role makes a Paperclip account with "viewer" membership (Paperclip lets a viewer read and not write): the owner
+account invites it and approves it, and Paperclip's sign-up has to allow making it the first time. Its password and
+key are generated on the server, root 0600. A timer runs the reader as `cubicle-reader`, an account without a login,
+which writes only names, departments and states; the status relay copies them into the office. The seats are
+Paperclip's agents, so `cubicle_agents` is not shown while this is on; with no agent the office says "No agents yet.".
+
+| Paperclip | Office |
+| --- | --- |
+| a run queued, running, succeeded, failed, timed out, cancelled | waiting, running, idle, error, error, paused |
+| agent paused | paused |
+| agent waiting for approval | waiting |
+
+When Paperclip cannot be read, the line with the company's name says so ("Paperclip cannot be reached", "Paperclip
+refused the key") and every seat is paused: an old state is never shown as new. If the reader stops, the states run
+out after 30 seconds. The viewer account can read more in Paperclip than the office shows.
+
+`cubicle_paperclip_state: "absent"` (approved still true) revokes the key, ends the account's membership and removes
+the timer and the secrets; the account itself stays in Paperclip without any company. Stopping the office
+(`cubicle_state: absent`) does the same. If Paperclip does not answer then, the reader and its key go and a later run
+ends the membership.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `cubicle_paperclip_approved` | `false` | Approve filling the office from a Paperclip. |
+| `cubicle_paperclip_state` | `absent` | `present` or `absent`. |
+| `cubicle_paperclip_url` | `http://localhost:3100` | Paperclip as this host reaches it. |
+| `cubicle_paperclip_owner_email` | `""` | Owner who invites and approves the viewer. |
+| `cubicle_paperclip_owner_password` | `""` | Used by Ansible only, not stored. |
+| `cubicle_paperclip_reader_email` | `cubicle-reader@example.com` | The viewer account. |
+| `cubicle_paperclip_company` | `""` | One company to show; empty: all. |
 
 ## A Cubicle that is here already
 

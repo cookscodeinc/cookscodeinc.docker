@@ -28,6 +28,8 @@ STATES = frozenset(
     }
 )
 IDENTITY = re.compile(r"[a-z0-9-]{1,64}")
+ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .,'-]{0,63}")
+ROLES = frozenset({"engineering", "security", "operations"})
 
 
 def require(condition: bool, message: str) -> None:
@@ -138,8 +140,7 @@ def registry(fd: int, uid: int) -> set[str]:
     return set(agents)
 
 
-def publish(fd: int, uid: int, data: dict[str, dict[str, Any]]) -> None:
-    name = "observations.json"
+def publish(fd: int, uid: int, name: str, data: dict[str, Any]) -> None:
     payload = (json.dumps(data, sort_keys=True, allow_nan=False) + "\n").encode()
     try:
         info = os.stat(name, dir_fd=fd, follow_symlinks=False)
@@ -171,18 +172,61 @@ def publish(fd: int, uid: int, data: dict[str, dict[str, Any]]) -> None:
             pass
 
 
+def display(data: dict[str, Any]) -> dict[str, Any]:
+    """A source's registry, taken only whole and in the office's own fields."""
+    require(set(data) == {"company", "agents"}, "Invalid registry")
+    company, agents = data["company"], data["agents"]
+    require(
+        isinstance(company, str) and ALIAS.fullmatch(company) is not None,
+        "Invalid company",
+    )
+    require(isinstance(agents, dict) and len(agents) <= 128, "Invalid registry")
+    for alias, value in agents.items():
+        require(IDENTITY.fullmatch(alias) is not None, "Invalid identity")
+        require(
+            isinstance(value, dict)
+            and set(value) == {"name", "role"}
+            and isinstance(value["name"], str)
+            and ALIAS.fullmatch(value["name"]) is not None
+            and value["role"] in ROLES,
+            "Invalid seat",
+        )
+    return data
+
+
 @dataclass(frozen=True)
 class RelayPaths:
     source: Path
     destination: Path
     controller_uid: int
     owner: int
+    # The source writes the registry too (who sits in the office), not only the states.
+    registry: bool = False
+
+
+def take_registry(paths: RelayPaths, out_fd: int) -> None:
+    """Copy the source's registry; a missing or invalid one leaves the office's as it is."""
+    try:
+        in_fd = directory(
+            paths.source, paths.controller_uid, 0o700, trusted_parents=False
+        )
+        try:
+            data = display(
+                decode(read_file(in_fd, "registry.json", paths.controller_uid, 0o600))
+            )
+        finally:
+            os.close(in_fd)
+    except (OSError, ValueError, RecursionError):
+        return
+    publish(out_fd, paths.owner, "registry.json", data)
 
 
 def relay(paths: RelayPaths, now: int, *, clear: bool = False) -> int:
     require(paths.source != paths.destination, "Source and destination must differ")
     out_fd = directory(paths.destination, paths.owner, 0o755, trusted_parents=True)
     try:
+        if paths.registry and not clear:
+            take_registry(paths, out_fd)
         roster = registry(out_fd, paths.owner)
         data: dict[str, dict[str, Any]] = {}
         if not clear:
@@ -203,7 +247,7 @@ def relay(paths: RelayPaths, now: int, *, clear: bool = False) -> int:
             except (OSError, ValueError, RecursionError):
                 # Malformed/absent input is never evidence of active work.
                 data = {}
-        publish(out_fd, paths.owner, data)
+        publish(out_fd, paths.owner, "observations.json", data)
         return len(data)
     finally:
         os.close(out_fd)
@@ -214,6 +258,8 @@ def main() -> None:
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--controller-uid", type=int, required=True)
+    parser.add_argument("--source-root", type=Path, default=Path("/var/lib"))
+    parser.add_argument("--registry", action="store_true")
     parser.add_argument("--clear", action="store_true")
     args = parser.parse_args()
     require(
@@ -226,12 +272,17 @@ def main() -> None:
         "Invalid destination",
     )
     require(
-        args.source.parts[:2] == ("/", "home") and len(args.source.parts) >= 4,
+        args.source_root.is_absolute()
+        and len(args.source_root.parts) >= 2
+        and args.source.is_relative_to(args.source_root)
+        and args.source != args.source_root,
         "Invalid controller export path",
     )
     try:
         relay(
-            RelayPaths(args.source, args.destination, args.controller_uid, 0),
+            RelayPaths(
+                args.source, args.destination, args.controller_uid, 0, args.registry
+            ),
             int(time.time()),
             clear=args.clear,
         )

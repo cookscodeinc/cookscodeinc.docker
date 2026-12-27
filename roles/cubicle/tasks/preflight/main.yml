@@ -26,3 +26,8 @@
     - cubicle_deploy_approved | bool
     - not ansible_check_mode
     - cubicle_state == "present"
+
+# ── PHASE 5: the Paperclip that fills the office (only when approved) ──────────
+- name: "Check the Paperclip settings"
+  ansible.builtin.include_tasks: "06_paperclip.yml"
+  when: cubicle_paperclip_approved | bool

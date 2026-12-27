@@ -27,4 +27,21 @@ cubicle_acceptance_approved: false
 cubicle_status_relay_approved: false
 cubicle_status_relay_state: "absent"
 cubicle_status_relay_source: ""
+# The source folder has to be below this one.
+cubicle_status_relay_source_root: "/var/lib"
 cubicle_status_relay_uid: 0
+# true: the source writes the registry too (who sits in the office), and the relay copies it.
+cubicle_status_relay_registry: false
+# The office shows a real Paperclip: seats and states, read on a timer by an account without a login through a
+# Paperclip "viewer" account that the role makes. Opt-in: approve it and set the state to present; absent removes
+# the timer, the key and the Paperclip account's access.
+cubicle_paperclip_approved: false
+cubicle_paperclip_state: "absent"
+cubicle_paperclip_url: "http://localhost:3100"
+# The Paperclip owner, who invites and approves the viewer account.
+cubicle_paperclip_owner_email: ""
+cubicle_paperclip_owner_password: ""
+# The viewer account that is made; its password and key are generated on the server.
+cubicle_paperclip_reader_email: "cubicle-reader@example.com"
+# The one company to show; empty: every company of the Paperclip.
+cubicle_paperclip_company: ""

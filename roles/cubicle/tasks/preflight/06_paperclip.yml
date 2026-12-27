@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Cook's Code, Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Validate the settings of the office's Paperclip reader"
+  ansible.builtin.assert:
+    that:
+      - cubicle_paperclip_state in ["present", "absent"]
+      - cubicle_paperclip_url is match("^https?://[A-Za-z0-9.-]+(:[0-9]+)?$")
+      - cubicle_paperclip_reader_email is match("^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$")
+      - cubicle_paperclip_owner_email != cubicle_paperclip_reader_email
+    fail_msg: "Cubicle's Paperclip settings are not valid; nothing was changed."
+
+- name: "Keep the reader's relay apart from a relay set up by hand"
+  ansible.builtin.assert:
+    that:
+      - >-
+        cubicle_paperclip_state == "absent" or not cubicle_status_relay_approved | bool
+        or cubicle_status_relay_state == "absent"
+    fail_msg: >-
+      The office has one status relay: with cubicle_paperclip_state present, leave cubicle_status_relay_state absent.

@@ -73,6 +73,36 @@ argument_specs:
         type: "bool"
         default: false
         description: "Pull digest-pinned runtime images explicitly."
+      cubicle_paperclip_approved:
+        type: "bool"
+        default: false
+        description: "Approve filling the office from a Paperclip (account, key, timer, relay)."
+      cubicle_paperclip_state:
+        type: "str"
+        choices: ["present", "absent"]
+        default: "absent"
+        description: "Read Paperclip on a timer, or remove the timer, the key and the account's access."
+      cubicle_paperclip_url:
+        type: "str"
+        default: "http://localhost:3100"
+        description: "Paperclip as this host reaches it, under a name Paperclip answers to."
+      cubicle_paperclip_owner_email:
+        type: "str"
+        default: ""
+        description: "The Paperclip owner who invites and approves the viewer account."
+      cubicle_paperclip_owner_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "The owner's password; used by Ansible only, never stored by this role."
+      cubicle_paperclip_reader_email:
+        type: "str"
+        default: "cubicle-reader@example.com"
+        description: "Email of the viewer account that the role makes."
+      cubicle_paperclip_company:
+        type: "str"
+        default: ""
+        description: "The one company to show; empty shows every company."
   acceptance:
     short_description: "Inspect the deployed office without modifying its state."
     options:
@@ -95,7 +125,15 @@ argument_specs:
       cubicle_status_relay_source:
         type: "path"
         default: ""
-        description: "Existing private controller-owned export directory under /home."
+        description: "Existing private controller-owned export directory under the source root."
+      cubicle_status_relay_source_root:
+        type: "path"
+        default: "/var/lib"
+        description: "The export directory has to be below this one."
+      cubicle_status_relay_registry:
+        type: "bool"
+        default: false
+        description: "The source writes registry.json too and the relay copies it."
       cubicle_status_relay_uid:
         type: "int"
         default: 0

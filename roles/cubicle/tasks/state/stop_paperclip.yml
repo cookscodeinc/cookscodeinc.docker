@@ -1,0 +1,104 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Cook's Code, Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Timer, key and the Paperclip account's access go; the account without a login and its folder stay.
+- name: "Look for the reader's timer"
+  ansible.builtin.stat:
+    path: "{{ cubicle_file.paperclip_reader_timer }}"
+    follow: false
+  register: cubicle_reader_timer
+  become: true
+
+- name: "Stop and disable the reader's timer"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-cubicle-paperclip-reader.timer"
+    enabled: false
+    state: "stopped"
+  when: cubicle_reader_timer.stat.exists
+  become: true
+
+- name: "Stop the status relay that copied for the reader"
+  ansible.builtin.include_tasks: "stop_status_relay.yml"
+  when: cubicle_reader_timer.stat.exists
+
+- name: "Look for the viewer account's password"
+  ansible.builtin.stat:
+    path: "{{ cubicle_file.paperclip_password }}"
+    follow: false
+  register: cubicle_reader_secret
+  become: true
+
+- name: "Read the viewer account's password"
+  ansible.builtin.slurp:
+    src: "{{ cubicle_file.paperclip_password }}"
+  register: cubicle_reader_password
+  when: cubicle_reader_secret.stat.exists
+  become: true
+  no_log: true
+
+- name: "Revoke the office's key and end its Paperclip membership"
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-B", "-c", "{{ lookup('ansible.builtin.file', role_path + '/files/paperclip_account.py') }}"]
+    stdin: "{{ cubicle_account_request | to_json }}"
+  vars:
+    cubicle_account_request:
+      state: "absent"
+      url: "{{ cubicle_paperclip_url }}"
+      owner_email: "{{ cubicle_paperclip_owner_email }}"
+      owner_password: "{{ cubicle_paperclip_owner_password }}"
+      reader_email: "{{ cubicle_paperclip_reader_email }}"
+      reader_password: "{{ cubicle_reader_password.content | b64decode }}"
+      key_file: "{{ cubicle_file.paperclip_key }}"
+      company: "{{ cubicle_paperclip_company }}"
+  register: cubicle_account
+  changed_when: cubicle_account.rc == 0 and (cubicle_account.stdout | from_json).changed | length > 0
+  failed_when: false
+  when: cubicle_reader_secret.stat.exists
+  become: true
+  no_log: true
+
+- name: "Say why the Paperclip access was not removed"
+  ansible.builtin.fail:
+    msg: "{{ cubicle_account.stderr | default('no reason was given', true) }}"
+  when:
+    - cubicle_reader_secret.stat.exists
+    - cubicle_account.rc != 0
+
+- name: "Say that the Paperclip account keeps its membership for now"
+  ansible.builtin.debug:
+    msg: >-
+      Paperclip did not answer: the reader and its key are removed, the membership of
+      {{ cubicle_paperclip_reader_email }} is ended by a later run while Paperclip answers.
+  when:
+    - cubicle_reader_secret.stat.exists
+    - (cubicle_account.stdout | from_json).left
+
+- name: "Keep the password while a membership is still to be ended"
+  ansible.builtin.set_fact:
+    cubicle_reader_keeps: >-
+      {{ [cubicle_file.paperclip_password]
+         if cubicle_reader_secret.stat.exists and (cubicle_account.stdout | from_json).left else [] }}
+
+- name: "Remove the reader, its units and the password"
+  ansible.builtin.file:
+    path: "{{ cubicle_reader_file }}"
+    state: "absent"
+  when: cubicle_reader_file not in cubicle_reader_keeps
+  loop:
+    - "{{ cubicle_file.paperclip_reader_timer }}"
+    - "{{ cubicle_file.paperclip_reader_service }}"
+    - "{{ cubicle_file.paperclip_reader }}"
+    - "{{ cubicle_file.paperclip_password }}"
+    - "{{ cubicle_file.paperclip_key }}"
+    - "{{ cubicle_paperclip_reader.folder }}/registry.json"
+    - "{{ cubicle_paperclip_reader.folder }}/observations.json"
+  loop_control:
+    loop_var: "cubicle_reader_file"
+  register: cubicle_reader_removed
+  become: true
+
+- name: "Forget the removed units"
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: cubicle_reader_removed is changed
+  become: true
