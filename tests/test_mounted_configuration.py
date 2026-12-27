@@ -20,7 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ROLES = ROOT / "roles"
 CALL = re.compile(r'container_engine_desired_state: "?present')
 NOT_FOR_A_CONTAINER = {
+    "cubicle_file.paperclip_password": "for the step that makes the account, root only",
+    "cubicle_file.paperclip_reader": "a program of the host",
+    "cubicle_file.registry": "in the mounted status folder, read for every request",
     "cubicle_file.status_relay": "a program of the host",
+    "cubicle_reader_unit.destination": "a systemd unit",
     "cubicle_relay_unit.destination": "a systemd unit",
     "desktop_commander_directory.build": "goes into the image; Compose sees the new image",
     "desktop_commander_file.dockerfile": "goes into the image; Compose sees the new image",
