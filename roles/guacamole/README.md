@@ -251,8 +251,9 @@ when
   yet.
 
 A run with `--check` makes the same checks, changes nothing and goes to its end, also where Guacamole is not installed
-yet. It says nothing about the containers then, because Docker Compose needs the file that such a run does not write. On a
-host without Docker it stops in `cookscodeinc.pkgs.docker_ce`.
+yet. What a real run would make is reported as `changed`; about the containers it says only that they would start, because
+Docker Compose needs the file that such a run does not write. On a host without Docker it stops in
+`cookscodeinc.pkgs.docker_ce`.
 
 What nobody can know before it happens, and what the host looks like when the run stops there:
 
@@ -277,7 +278,8 @@ left.
   after its own checks; `absent` and `teardown` install nothing.
 - A `cookscodeinc.utils` whose `container_engine` role has the option `container_engine_remove_orphans`. An older one
   ignores it without a message: a bundled proxy that is switched off then keeps running until `absent` or `teardown`, and
-  one that runs already keeps running while the stack starts closed.
+  one that runs already keeps running while the stack starts closed. A run with `--check` before the first installation
+  needs one that lets a missing Compose file pass in a dry run.
 - `openssl` on the host when the bundled proxy makes its self-signed certificate; Python's `ssl` module, which every
   Python has, looks into the certificates.
 - Docker access to the Guacamole image when `guacamole_ldap_ca_certificate_file` is set (the trust store is built
