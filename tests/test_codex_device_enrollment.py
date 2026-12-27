@@ -88,8 +88,8 @@ def test_enrollment_scope_and_default_contract() -> None:
             assert specs["argument_specs"][entry]["options"][name]["default"] is False
     entry = yaml.safe_load((role / "tasks/codex_enroll.yml").read_text())
     assert 'ansible_connection == "local"' in entry[0]["ansible.builtin.assert"]["that"]
-    assert entry[1]["become"] is False
-    assert "cookscodeinc.docker.codex_device_enrollment" in entry[1]
+    assert entry[-1]["become"] is False
+    assert "cookscodeinc.docker.codex_device_enrollment" in entry[-1]
 
 
 @pytest.mark.parametrize("container", ["-bad", "other name", "x/y", ""])

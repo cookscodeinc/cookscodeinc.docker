@@ -8,6 +8,8 @@ import runpy
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 PROGRAM = Path(__file__).resolve().parents[1] / "roles/forgejo/files/github_repos.py"
 NS = runpy.run_path(str(PROGRAM), run_name="test_github_repos")
 
@@ -32,7 +34,9 @@ class FakeGitHub:
         self.repos[new.lower()] = new
         self.redirects[old.lower()] = new.lower()
 
-    def __call__(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
+    def __call__(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> tuple[int, Any]:
         if method == "GET" and path == "/user":
             return 200, {"login": self.login}
         if method == "GET" and path.startswith("/repos/"):
@@ -66,7 +70,9 @@ SETTINGS = {
 }
 
 
-def run(github: FakeGitHub, apply: bool, settings: dict[str, Any] = SETTINGS) -> tuple[int, list[dict[str, Any]]]:
+def run(
+    github: FakeGitHub, apply: bool, settings: dict[str, Any] = SETTINGS
+) -> tuple[int, list[dict[str, Any]]]:
     out = io.StringIO()
     status = NS["run"](github, settings, apply, out)
     return status, [json.loads(line) for line in out.getvalue().splitlines()]
@@ -89,21 +95,39 @@ def test_apply_renames_transfers_creates_private_then_repeats_with_no_change() -
     github = FakeGitHub(["company/same", "company/old-product", "owner/template"])
     status, steps = run(github, apply=True)
     assert status == 0 and all(s.get("done") for s in steps if s["action"] != "none")
-    assert ("POST", "/orgs/company/repos", {"name": "new-app", "private": True, "auto_init": False}) in github.writes
-    assert {github.get(n) for n in ("company/product", "company/template", "company/new-app")} == {
-        "company/product", "company/template", "company/new-app"}
-    assert github.get("company/old-product") == "company/product"  # the old name redirects
+    assert (
+        "POST",
+        "/orgs/company/repos",
+        {"name": "new-app", "private": True, "auto_init": False},
+    ) in github.writes
+    assert {
+        github.get(n)
+        for n in ("company/product", "company/template", "company/new-app")
+    } == {"company/product", "company/template", "company/new-app"}
+    assert (
+        github.get("company/old-product") == "company/product"
+    )  # the old name redirects
     github.writes.clear()
     status, steps = run(github, apply=True)
-    assert status == 0 and github.writes == [] and {s["action"] for s in steps} == {"none"}
+    assert (
+        status == 0 and github.writes == [] and {s["action"] for s in steps} == {"none"}
+    )
 
 
 def test_both_names_present_is_refused_and_nothing_changes() -> None:
     github = FakeGitHub(["company/product", "company/old-product"])
-    settings = {"repositories": [{"name": "company/product", "previous_names": ["old-product"]}]}
+    settings = {
+        "repositories": [{"name": "company/product", "previous_names": ["old-product"]}]
+    }
     status, steps = run(github, apply=True, settings=settings)
     assert status == 1 and github.writes == []
-    assert steps == [{"repository": "company/product", "action": "conflict", "also": ["company/old-product"]}]
+    assert steps == [
+        {
+            "repository": "company/product",
+            "action": "conflict",
+            "also": ["company/old-product"],
+        }
+    ]
 
 
 def test_create_under_the_signed_in_account_and_public_when_asked() -> None:
@@ -111,7 +135,9 @@ def test_create_under_the_signed_in_account_and_public_when_asked() -> None:
     settings = {"create_private": False, "repositories": [{"name": "owner/tool"}]}
     status, _ = run(github, apply=True, settings=settings)
     assert status == 0
-    assert github.writes == [("POST", "/user/repos", {"name": "tool", "private": False, "auto_init": False})]
+    assert github.writes == [
+        ("POST", "/user/repos", {"name": "tool", "private": False, "auto_init": False})
+    ]
 
 
 def test_a_read_error_is_reported_and_fails_the_run() -> None:
@@ -132,14 +158,24 @@ def test_main_needs_settings_and_a_token(tmp_path: Path, monkeypatch: Any) -> No
 
 def test_takes_the_forgejo_list_as_is_and_only_the_published_names() -> None:
     github = FakeGitHub(["company/kept"])
-    settings = {"only": ["company/kept", "company/renamed"], "repositories": [
-        {"namespace": "company", "repository": "kept"},
-        {"namespace": "company", "repository": "private-only"},
-        {"namespace": "company", "repository": "renamed", "previous_names": ["old"]},
-    ]}
+    settings = {
+        "only": ["company/kept", "company/renamed"],
+        "repositories": [
+            {"namespace": "company", "repository": "kept"},
+            {"namespace": "company", "repository": "private-only"},
+            {
+                "namespace": "company",
+                "repository": "renamed",
+                "previous_names": ["old"],
+            },
+        ],
+    }
     status, steps = run(github, apply=False, settings=settings)
     assert status == 0
-    assert [(s["repository"], s["action"]) for s in steps] == [("company/kept", "none"), ("company/renamed", "create")]
+    assert [(s["repository"], s["action"]) for s in steps] == [
+        ("company/kept", "none"),
+        ("company/renamed", "create"),
+    ]
 
 
 class VisibleGitHub(FakeGitHub):
@@ -149,11 +185,22 @@ class VisibleGitHub(FakeGitHub):
         super().__init__(list(repos), login)
         self.private = {name.lower(): flag for name, flag in repos.items()}
 
-    def __call__(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
+    def __call__(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> tuple[int, Any]:
         if method == "GET" and path.startswith("/repos/"):
             found = self.get(path.removeprefix("/repos/"))
-            return (200, {"full_name": found, "private": self.private[found.lower()]}) if found else (404, None)
-        if method == "PATCH" and path.startswith("/repos/") and body is not None and set(body) == {"private"}:
+            return (
+                (200, {"full_name": found, "private": self.private[found.lower()]})
+                if found
+                else (404, None)
+            )
+        if (
+            method == "PATCH"
+            and path.startswith("/repos/")
+            and body is not None
+            and set(body) == {"private"}
+        ):
             self.writes.append((method, path, body))
             self.private[path.removeprefix("/repos/").lower()] = body["private"]
             return 200, {}
@@ -164,12 +211,24 @@ class VisibleGitHub(FakeGitHub):
         return status, data
 
 
-def test_public_names_are_created_public_and_made_public_and_nothing_is_ever_made_private() -> None:
-    github = VisibleGitHub({"company/tap": True, "company/site": False, "company/backup": True})
+def test_public_names_are_created_public_and_made_public_and_nothing_is_ever_made_private() -> (
+    None
+):
+    github = VisibleGitHub(
+        {"company/tap": True, "company/site": False, "company/backup": True}
+    )
     settings = {
         "create_private": True,
         "public": ["company/tap", "company/new-tap"],
-        "repositories": [{"name": n} for n in ("company/tap", "company/site", "company/backup", "company/new-tap")],
+        "repositories": [
+            {"name": n}
+            for n in (
+                "company/tap",
+                "company/site",
+                "company/backup",
+                "company/new-tap",
+            )
+        ],
     }
     status, steps = run(github, apply=False, settings=settings)
     assert status == 0 and github.writes == []
@@ -183,16 +242,24 @@ def test_public_names_are_created_public_and_made_public_and_nothing_is_ever_mad
     status, steps = run(github, apply=True, settings=settings)
     assert status == 0 and all(s.get("done") for s in steps if s["action"] != "none")
     assert ("PATCH", "/repos/company/tap", {"private": False}) in github.writes
-    assert github.private == {"company/tap": False, "company/site": False, "company/backup": True,
-                              "company/new-tap": False}
+    assert github.private == {
+        "company/tap": False,
+        "company/site": False,
+        "company/backup": True,
+        "company/new-tap": False,
+    }
     github.writes.clear()
     status, steps = run(github, apply=True, settings=settings)
-    assert status == 0 and github.writes == [] and {s["action"] for s in steps} == {"none"}
+    assert (
+        status == 0 and github.writes == [] and {s["action"] for s in steps} == {"none"}
+    )
 
 
 def test_a_visibility_change_github_refuses_is_reported() -> None:
     class Refusing(VisibleGitHub):
-        def __call__(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
+        def __call__(
+            self, method: str, path: str, body: dict[str, Any] | None = None
+        ) -> tuple[int, Any]:
             if method == "PATCH":
                 return 422, None
             return super().__call__(method, path, body)
@@ -202,3 +269,26 @@ def test_a_visibility_change_github_refuses_is_reported() -> None:
     status, steps = run(github, apply=True, settings=settings)
     assert status == 1 and steps[0]["action"] == "error" and "422" in steps[0]["error"]
     assert github.private["company/tap"] is True
+
+
+def test_entry_point_reads_the_token_without_logging_it_and_applies_only_when_asked() -> (
+    None
+):
+    steps = yaml.safe_load((ENTRY).read_text(encoding="utf-8"))
+    token = next(
+        t for t in steps if t["name"] == "Read the owner's GitHub token from gh"
+    )
+    assert token["no_log"] is True
+    run = steps[3]["block"][1]
+    assert (
+        "GH_TOKEN" in run["environment"]
+        and "--apply" in run["ansible.builtin.command"]["argv"]
+    )
+    write = steps[3]["block"][0]["ansible.builtin.copy"]["content"]
+    assert (
+        '"only": forgejo_github_repos_only' in write
+        and '"public": forgejo_github_repos_public' in write
+    )
+
+
+ENTRY = Path(__file__).resolve().parents[1] / "roles/forgejo/tasks/github_repos.yml"

@@ -56,3 +56,8 @@ dedicated to this role. Data stored outside it is retained.
 ## Author Information
 
 Maintained by **Jared W. Cook**. Licensed under AGPL-3.0-or-later.
+
+## Shared network
+
+With `mcp_inspector_shared_network` set, `mcp_inspector_state: present` makes that Docker network (if it is missing) before the
+stack joins it.

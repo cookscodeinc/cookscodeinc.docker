@@ -177,3 +177,8 @@ dedicated to this role. Data stored outside it is retained.
 ## Author Information
 
 Maintained by **Jared W. Cook**. Licensed under AGPL-3.0-or-later.
+
+## Shared network
+
+With `docker_mcp_gateway_shared_network` set, `docker_mcp_gateway_state: present` makes that Docker network (if it is missing) before the
+stack joins it.

@@ -183,3 +183,6 @@ ollama_preload_models:
   - "llama3.1:8b"
   - "qwen2.5-coder:1.5b-base"
   - "nomic-embed-text:latest"
+
+# A standalone Open WebUI that reaches this Ollama by its container name.
+ollama_open_webui_network: ""

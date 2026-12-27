@@ -3,11 +3,15 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import re
 import runpy
 import subprocess
 from pathlib import Path
 
+import yaml
+
 TOOL = Path(__file__).resolve().parents[1] / "roles/forgejo/files/github_publish.py"
+ROLE = Path(__file__).resolve().parents[1] / "roles/forgejo"
 IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
 
 
@@ -21,7 +25,9 @@ class FakeApi:
 
 
 def sh(*args: str, cwd: Path) -> str:
-    return subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(
+        args, cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
 
 
 def test_publish_is_safe_in_every_direction(tmp_path: Path) -> None:
@@ -45,14 +51,25 @@ def test_publish_is_safe_in_every_direction(tmp_path: Path) -> None:
         sh("git", "push", "-q", str(tmp_path / repo), "develop", cwd=work)
     commit("two")
     sh("git", "push", "-q", str(tmp_path / "forgejo.git"), "develop", cwd=work)
-    spec = {"forgejo": "o/r", "github": "o/r", "publish": ["develop"], "copy_from_github": [],
-            "intake_pull_requests": False}
+    spec = {
+        "forgejo": "o/r",
+        "github": "o/r",
+        "publish": ["develop"],
+        "copy_from_github": [],
+        "intake_pull_requests": False,
+    }
     log: list[dict] = []
 
     def run(cls) -> FakeApi:
         forgejo = FakeApi()
         remotes = (str(tmp_path / "forgejo.git"), str(tmp_path / "github.git"))
-        cls(spec, pub["Git"](tmp_path / "cache.git", env), (forgejo, FakeApi()), remotes, log.append).run()
+        cls(
+            spec,
+            pub["Git"](tmp_path / "cache.git", env),
+            (forgejo, FakeApi()),
+            remotes,
+            log.append,
+        ).run()
         return forgejo
 
     before = tip("github.git")
@@ -74,3 +91,50 @@ def test_publish_is_safe_in_every_direction(tmp_path: Path) -> None:
     assert tip("forgejo.git", "github-sync-develop") == github_tip
     assert ("POST", "/repos/o/r/pulls") in forgejo.calls
 
+
+# Entry point github_publish: the steps of one person's setup, run with their own account.
+def publish_tasks(items: list | None = None) -> list:
+    if items is None:
+        items = yaml.safe_load(
+            (ROLE / "tasks/github_publish.yml").read_text(encoding="utf-8")
+        )
+    found: list = []
+    for item in items:
+        found.append(item)
+        found.extend(publish_tasks(item.get("block", [])))
+    return found
+
+
+def test_publish_setup_never_logs_a_secret_and_never_becomes_root() -> None:
+    secret = re.compile(r"user_input|b64decode|json\.sha1")
+    checked = 0
+    for task in publish_tasks():
+        assert not task.get("become"), task["name"]
+        if "block" in task:
+            continue
+        uses_secret = secret.search(yaml.safe_dump(task)) or task.get(
+            "ansible.builtin.pause"
+        )
+        prints_token = task.get("ansible.builtin.command", {}).get("argv") == [
+            "gh",
+            "auth",
+            "token",
+        ]
+        if uses_secret or prints_token:
+            checked += 1
+            assert task.get("no_log") is True, task["name"]
+    assert checked >= 9
+
+
+def test_publish_setup_revokes_only_its_own_token() -> None:
+    deletes = [
+        t
+        for t in publish_tasks()
+        if t.get("ansible.builtin.uri", {}).get("method") == "DELETE"
+    ]
+    assert len(deletes) == 1
+    assert (
+        deletes[0]["ansible.builtin.uri"]["url"]
+        .strip()
+        .endswith("/tokens/{{ forgejo_github_publish_token_name }}")
+    )

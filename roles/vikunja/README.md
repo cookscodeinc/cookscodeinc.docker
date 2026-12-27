@@ -478,3 +478,27 @@ dedicated to this role.
 ## Author Information
 
 Maintained by **Jared W. Cook**. Licensed under AGPL-3.0-or-later.
+
+## GitHub Projects export (optional)
+
+Entry point `github_boards` reads GitHub Projects (never writes to GitHub) and writes one file per project into a
+folder, run as `vikunja_github_boards_writer` with that person's own `gh auth login`.
+
+```yaml
+- ansible.builtin.include_role:
+    name: cookscodeinc.docker.vikunja
+    tasks_from: github_boards
+  vars:
+    vikunja_github_boards_owner: example-org
+    vikunja_github_boards_dest: /srv/board-inbox
+    vikunja_github_boards_writer: owner
+```
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `vikunja_github_boards_mode` | `"export"` | Entry point github_boards: export (reads GitHub only). |
+| `vikunja_github_boards_owner` | `""` | GitHub organization or user whose Projects are read. |
+| `vikunja_github_boards_projects` | `[]` | Project numbers; empty means every open project. |
+| `vikunja_github_boards_dest` | `""` | Existing folder that gets one file per project. |
+| `vikunja_github_boards_writer` | `""` | The account that may write into that folder and runs the export. |
+| `vikunja_github_boards_program` | `"{{ role_path }}/files/github_boards.py"` | The program. |

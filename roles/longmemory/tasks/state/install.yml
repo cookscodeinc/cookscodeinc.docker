@@ -1,6 +1,14 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Ensure the shared network exists before the stack joins it
+  community.docker.docker_network:
+    name: "{{ longmemory_shared_network }}"
+    driver: "bridge"
+    appends: true
+  when: longmemory_shared_network | default('') | length > 0
+  become: true
+
 - name: Execute LongMemory configuration tasks
   ansible.builtin.include_tasks: "configure/main.yml"
 

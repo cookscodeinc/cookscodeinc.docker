@@ -1,6 +1,14 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Ensure the shared network exists before the stack joins it
+  community.docker.docker_network:
+    name: "{{ docker_mcp_gateway_shared_network }}"
+    driver: "bridge"
+    appends: true
+  when: docker_mcp_gateway_shared_network | default('') | length > 0
+  become: true
+
 - name: Configure the Docker MCP Gateway deployment
   ansible.builtin.include_tasks: "configure/01_seed.yml"
 

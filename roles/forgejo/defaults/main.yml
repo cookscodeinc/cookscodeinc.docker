@@ -452,3 +452,39 @@ forgejo_admin_session_cli_options: []
 # The dedicated administrator account Ansible uses (never a person's account), and its e-mail address.
 forgejo_admin_session_user: ""
 forgejo_admin_session_email: ""
+
+# On-demand GitHub work of one person (entry points github_publish, github_rules, github_repos).
+# Nothing runs on its own: each is included by a play, as that person, with their own gh login.
+forgejo_github_publish_state: "present"
+forgejo_github_publish_forgejo_url: "{{ forgejo_local_url | regex_replace('/$', '') }}"
+forgejo_github_publish_forgejo_user: ""
+forgejo_github_publish_token_name: "github-publish"
+forgejo_github_publish_token_scopes: ["write:repository", "write:issue", "read:user"]
+forgejo_github_publish_acceptance_repository: ""
+forgejo_github_publish_repositories: []
+# (Empty without gathered facts: the argument check of every entry point reads these defaults.)
+forgejo_github_publish_home: "{{ ansible_facts['user_dir'] | default('') }}"
+forgejo_github_publish_config_dir: "{{ forgejo_github_publish_home }}/.config/github-publish"
+forgejo_github_publish_token_file: "{{ forgejo_github_publish_config_dir }}/forgejo-token"
+forgejo_github_publish_cache_dir: "{{ forgejo_github_publish_home }}/.cache/github-publish"
+forgejo_github_publish_share_dir: "{{ forgejo_github_publish_home }}/.local/share/github-publish"
+forgejo_github_publish_command: "{{ forgejo_github_publish_home }}/.local/bin/github-publish"
+forgejo_github_publish_api: "{{ forgejo_github_publish_forgejo_url }}/api/v1"
+forgejo_github_rules_mode: "plan"
+forgejo_github_rules_repositories: []
+forgejo_github_rules_exceptions: []
+forgejo_github_rules_branches: []
+forgejo_github_rules_ruleset: {}
+forgejo_github_rules_backup_dir: "{{ ansible_facts['user_dir'] | default('') }}/.local/state/github-rules"
+forgejo_github_rules_backup_file: >-
+  {{ forgejo_github_rules_backup_dir }}/backup-{{
+  (ansible_facts['date_time'] | default({})).get('iso8601_basic_short', '') }}.jsonl
+forgejo_github_repos_mode: "plan"
+forgejo_github_repos_list: []
+forgejo_github_repos_only: []
+forgejo_github_repos_create_private: true
+forgejo_github_repos_public: []
+forgejo_github_repos_program: "{{ role_path }}/files/github_repos.py"
+
+# CI runner guests: the group whose members must not share a runner name.
+forgejo_ci_runner_guest_group: "docker_forgejo_ci_runner_guests"

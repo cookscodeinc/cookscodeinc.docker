@@ -18,10 +18,11 @@ token in a root-only file on the host.
 3. Reads the current revision of `live_site_branch` with a restricted read-only Forgejo account and unpacks it into
    `release-<commit>` (owner-only files). Then puts each of `live_site_extra_artifacts` into the release (below).
 4. Writes `live_site_data_files` into the data directory once (never replaced), and waits for the files in
-   `live_site_required_files` that you create yourself (secrets such as a mail password). Until they exist the role
+   `live_site_required_files` (a name in the data directory, or an absolute path; at least
+   `live_site_required_files_min_size` bytes) that you create yourself (secrets such as a mail password). Until they exist the role
    stops here and says which are missing.
 5. Runs `live_site_prepare_services` (for example a site build), then `live_site_init_service` once, then
-   `docker compose up --build`, checks `live_site_probe_path` on loopback, and removes older releases.
+   `docker compose up --build`, checks `live_site_probe_path` on loopback, and removes older releases (`live_site_remove_old_releases`).
 6. With `live_site_tunnel_state: started`, checks the token file and starts the connector now and at boot.
 
 `absent` stops the connector, then the compose project. `teardown` also removes the unit and the releases. The data
@@ -49,6 +50,14 @@ Example, a portal that serves client websites from `_clients/<name>/`:
 live_site_extra_artifacts:
   - {repository: "example-org/example-site", branch: "develop", artifact: "client-preview", path: "_clients/example-site"}
 ```
+
+## Entry points
+
+- `tasks_from: tunnel` publishes the site that is running now: the token file is checked, the site must answer on
+  loopback, then the connector starts. Nothing is fetched or built (`live_site_tunnel_state: started` does that first).
+- `tasks_from: status` reports the tunnel unit, the containers and the loopback check, and changes nothing.
+
+`live_site_host: localhost` is for a site whose public name is known only in the Cloudflare dashboard.
 
 ## The compose file
 

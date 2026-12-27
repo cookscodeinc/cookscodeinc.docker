@@ -15,7 +15,7 @@
 
 - name: "Check the files the owner creates"
   ansible.builtin.stat:
-    path: "{{ live_site_data_dir }}/{{ item }}"
+    path: "{{ item if item is match('^/') else live_site_data_dir ~ '/' ~ item }}"
     follow: false
   register: _live_site_owner_files
   loop: "{{ live_site_required_files }}"
@@ -26,10 +26,11 @@
       - item.stat.isreg
       - item.stat.pw_name == live_site_user
       - item.stat.mode in ['0400', '0600']
+      - item.stat.size >= live_site_required_files_min_size
     fail_msg: >-
-      {{ item.item }} must be a regular 0600 file owned by {{ live_site_user }}:
-      sudo install -m 0600 -o {{ live_site_user }} -g {{ live_site_user }} /dev/null
-      {{ live_site_data_dir }}/{{ item.item }}
+      {{ item.item }} must be a regular 0400 or 0600 file owned by {{ live_site_user }}
+      (at least {{ live_site_required_files_min_size }} bytes):
+      sudo install -m 0600 -o {{ live_site_user }} -g {{ live_site_user }} /dev/null {{ item.stat.path }}
   loop: "{{ _live_site_owner_files.results }}"
   loop_control:
     label: "{{ item.item }}"
@@ -45,6 +46,6 @@
 - name: "Report that the site waits for the owner's files"
   ansible.builtin.debug:
     msg:
-      - "Not started yet: create {{ _live_site_missing_files | join(', ') }} in {{ live_site_data_dir }}"
+      - "Not started yet: create {{ _live_site_missing_files | join(', ') }} (a name is in {{ live_site_data_dir }})"
       - "(mode 0600, owned by {{ live_site_user }}), then run this again."
   when: not _live_site_owner_files_ready | bool

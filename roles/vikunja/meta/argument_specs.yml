@@ -458,3 +458,30 @@ argument_specs:
     author:
       - "Jared W. Cook"
     options: *vikunja_backup_options
+  github_boards:
+    short_description: "Write one file per GitHub Project into a folder."
+    options:
+      vikunja_github_boards_mode:
+        type: "str"
+        description: "Entry point github_boards: export (reads GitHub only)."
+        default: "export"
+      vikunja_github_boards_owner:
+        type: "str"
+        description: "GitHub organization or user whose Projects are read."
+        default: ""
+      vikunja_github_boards_projects:
+        type: "list"
+        description: "Project numbers; empty means every open project."
+        default: []
+      vikunja_github_boards_dest:
+        type: "str"
+        description: "Existing folder that gets one file per project."
+        default: ""
+      vikunja_github_boards_writer:
+        type: "str"
+        description: "The account that may write into that folder and runs the export."
+        default: ""
+      vikunja_github_boards_program:
+        type: "str"
+        description: "The program."
+        default: "{{ role_path }}/files/github_boards.py"

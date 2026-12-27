@@ -90,3 +90,6 @@ desktop_commander_shared_network: ""
 desktop_commander_tmpfs_size: "256m"
 desktop_commander_memory_limit: "1g"
 desktop_commander_pids_limit: 512
+
+# Sign-in entry points (codex_enroll, claude_enroll).
+desktop_commander_enroll_host: ""
