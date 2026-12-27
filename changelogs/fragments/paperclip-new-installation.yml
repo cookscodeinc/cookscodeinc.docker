@@ -2,8 +2,8 @@
 minor_changes:
   - >-
     paperclip - an installation that was changed by hand is named and the run stops. With
-    ``paperclip_replace_existing_approved`` it is set aside whole, in ``<paperclip_base_dir>.replaced-<date>``, and a new
-    one is made from nothing. An installation this role made has its mark and is never set aside.
+    ``paperclip_replace_existing_approved`` it is set aside whole, in ``<paperclip_base_dir>.replaced-<date>``, and a
+    new one is made from nothing. An installation this role made has its mark and is never set aside.
   - >-
     paperclip - ``paperclip_owner_email``, ``paperclip_owner_password`` and ``paperclip_company_name`` make the owner's
     account, the first administrator and the company right after the first start.
