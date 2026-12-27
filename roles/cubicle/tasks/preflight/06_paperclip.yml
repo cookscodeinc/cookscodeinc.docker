@@ -13,8 +13,6 @@
 - name: "Keep the reader's relay apart from a relay set up by hand"
   ansible.builtin.assert:
     that:
-      - >-
-        cubicle_paperclip_state == "absent" or not cubicle_status_relay_approved | bool
-        or cubicle_status_relay_state == "absent"
+      - cubicle_paperclip_state == "absent" or cubicle_status_relay_state == "absent"
     fail_msg: >-
       The office has one status relay: with cubicle_paperclip_state present, leave cubicle_status_relay_state absent.

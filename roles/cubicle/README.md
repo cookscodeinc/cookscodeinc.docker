@@ -12,9 +12,8 @@ role are AGPL-3.0-or-later.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `cubicle_container_engine` | `docker` | Container engine. |
-| `cubicle_state` | `present` | Present, absent, or teardown. |
+| `cubicle_state` | `absent` | Present, absent, or teardown; check mode changes nothing. |
 | `cubicle_debug_mode` | `false` | Non-sensitive diagnostics. |
-| `cubicle_deploy_approved` | `false` | Explicit lifecycle approval; check mode never deploys. |
 | `cubicle_replace_existing_approved` | `false` | Replace a Cubicle without this role's mark. See below. |
 | `cubicle_base_dir` | `/opt/cubicle` | Dedicated root-owned deployment path. |
 | `cubicle_external_port` | `3200` | Loopback-only host publication. |
@@ -26,7 +25,6 @@ role are AGPL-3.0-or-later.
 | `cubicle_agents` | `{}` | Public IDs mapped to name and role. |
 | `cubicle_pull_images` | `false` | Explicit image pull. |
 | `cubicle_acceptance_approved` | `false` | Explicit read-only deployed office acceptance. |
-| `cubicle_status_relay_approved` | `false` | Explicit independent relay lifecycle approval. |
 | `cubicle_status_relay_state` | `absent` | Start or stop the optional host relay. |
 | `cubicle_status_relay_source` | `""` | Existing private controller export directory under the source root. |
 | `cubicle_status_relay_source_root` | `/var/lib` | The export directory has to be below this one. |
@@ -39,7 +37,7 @@ Set the following example variables in private inventory, then include
 `cookscodeinc.docker.cubicle` on a Docker Engine 28 or newer host:
 
 ```yaml
-cubicle_deploy_approved: true
+cubicle_state: "present"
 cubicle_company: "Example office"
 cubicle_agents:
   engineer:
@@ -114,7 +112,6 @@ job states; a shared worker UID is not an independent trust boundary.
 Example private inventory variables for an existing controller:
 
 ```yaml
-cubicle_status_relay_approved: false
 cubicle_status_relay_state: "present"
 cubicle_status_relay_source: "/var/lib/controller/office-export"
 cubicle_status_relay_uid: 1001
@@ -122,7 +119,7 @@ cubicle_status_relay_uid: 1001
 
 Replace the source and UID with the verified values. Run the standalone
 playbook against the dedicated office inventory. Review the target and
-syntax first, then explicitly approve deployment:
+syntax first, then deploy:
 
 ```bash
 ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_relay \
@@ -130,7 +127,7 @@ ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_rela
 ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_relay \
     --syntax-check
 ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_relay \
-    -e '{"cubicle_status_relay_approved":true}'
+    -e '{"cubicle_status_relay_state":"present"}'
 ```
 
 The timer reads only observations.json from the approved directory and
@@ -164,7 +161,7 @@ To stop the relay independently, use the same playbook with:
 
 ```bash
 ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_relay \
-    -e '{"cubicle_status_relay_approved":true,"cubicle_status_relay_state":"absent"}'
+    -e '{"cubicle_status_relay_state":"absent"}'
 ```
 
 This disables the timer and stops the service without removing assets,
@@ -208,7 +205,6 @@ status directory; teardown is not a routine troubleshooting action.
 ## The office shows a real Paperclip
 
 ```yaml
-cubicle_paperclip_approved: true
 cubicle_paperclip_state: "present"
 cubicle_paperclip_owner_email: "owner@example.com"
 cubicle_paperclip_owner_password: "{{ vault_paperclip_owner_password }}"
@@ -230,14 +226,13 @@ When Paperclip cannot be read, the line with the company's name says so ("Paperc
 refused the key") and every seat is paused: an old state is never shown as new. If the reader stops, the states run
 out after 30 seconds. The viewer account can read more in Paperclip than the office shows.
 
-`cubicle_paperclip_state: "absent"` (approved still true) revokes the key, ends the account's membership and removes
+`cubicle_paperclip_state: "absent"` revokes the key, ends the account's membership and removes
 the timer and the secrets; the account itself stays in Paperclip without any company. Stopping the office
 (`cubicle_state: absent`) does the same. If Paperclip does not answer then, the reader and its key go and a later run
 ends the membership.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `cubicle_paperclip_approved` | `false` | Approve filling the office from a Paperclip. |
 | `cubicle_paperclip_state` | `absent` | `present` or `absent`. |
 | `cubicle_paperclip_url` | `http://localhost:3100` | Paperclip as this host reaches it. |
 | `cubicle_paperclip_owner_email` | `""` | Owner who invites and approves the viewer. |

@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # The status relay entry point's checks (tasks/status_relay.yml runs them before any change).
-- name: "Require a dedicated approved relay lifecycle"
+- name: "Require a dedicated relay lifecycle and a real run"
   ansible.builtin.assert:
     that:
-      - cubicle_status_relay_approved | bool
       - not ansible_check_mode
       - cubicle_status_relay_state in ["present", "absent"]
       - cubicle_base_dir is match("^/opt/([A-Za-z0-9_-]+/)*cubicle$")

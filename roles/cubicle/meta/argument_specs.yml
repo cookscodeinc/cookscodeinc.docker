@@ -13,16 +13,12 @@ argument_specs:
       cubicle_state:
         type: "str"
         choices: ["present", "absent", "teardown"]
-        default: "present"
+        default: "absent"
         description: "Deploy, stop, or remove configuration while preserving status and assets."
       cubicle_debug_mode:
         type: "bool"
         default: false
         description: "Display non-sensitive configuration diagnostics."
-      cubicle_deploy_approved:
-        type: "bool"
-        default: false
-        description: "Explicitly approve the local read-only office lifecycle action."
       cubicle_replace_existing_approved:
         type: "bool"
         default: false
@@ -73,10 +69,6 @@ argument_specs:
         type: "bool"
         default: false
         description: "Pull digest-pinned runtime images explicitly."
-      cubicle_paperclip_approved:
-        type: "bool"
-        default: false
-        description: "Approve filling the office from a Paperclip (account, key, timer, relay)."
       cubicle_paperclip_state:
         type: "str"
         choices: ["present", "absent"]
@@ -113,10 +105,6 @@ argument_specs:
   status_relay:
     short_description: "Manage a data-only relay from a trusted controller export."
     options:
-      cubicle_status_relay_approved:
-        type: "bool"
-        default: false
-        description: "Explicit approval for the independent status relay lifecycle."
       cubicle_status_relay_state:
         type: "str"
         choices: ["present", "absent"]

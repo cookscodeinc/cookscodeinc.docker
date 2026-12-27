@@ -112,7 +112,6 @@
   ansible.builtin.include_tasks:
     file: "status_relay.yml"
   vars:
-    cubicle_status_relay_approved: true
     cubicle_status_relay_state: "present"
     cubicle_status_relay_source: "{{ cubicle_paperclip_reader.folder }}"
     cubicle_status_relay_source_root: "/var/lib"

@@ -279,7 +279,7 @@ def test_relay_copies_a_registry_only_when_whole(
 
 def test_off_by_default() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
-    assert defaults["cubicle_paperclip_approved"] is False
+    assert not any(key.endswith("_approved") and "paperclip" in key for key in defaults)
     assert defaults["cubicle_paperclip_state"] == "absent"
     unit = (ROLE / "templates/paperclip-reader.service.j2").read_text()
     assert "User={{ cubicle_paperclip_reader.user }}" in unit

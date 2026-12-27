@@ -77,7 +77,7 @@
     dest: "{{ cubicle_file.registry }}"
     # While Paperclip fills the office, its registry is kept.
     force: >-
-      {{ not (cubicle_paperclip_approved | bool and cubicle_paperclip_state == "present") }}
+      {{ cubicle_paperclip_state != "present" }}
     owner: "root"
     group: "root"
     mode: "0644"
