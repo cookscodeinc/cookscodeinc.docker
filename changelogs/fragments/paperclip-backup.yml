@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    paperclip - a daily backup of its data (``tasks_from: backup`` and ``backup_accept``, off by default) and the setting
+    ``paperclip_secrets_master_key``. Needs cookscodeinc.utils.container_app_backup with PostgreSQL data folders and
+    the pause hold, and refuses one without it.

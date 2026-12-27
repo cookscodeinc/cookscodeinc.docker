@@ -8,3 +8,53 @@ paperclip_file:
   compose: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/compose.yml' }}"
   secrets: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.env' }}"
   ingress: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/nginx.conf' }}"
+  model: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/model.conf' }}"
+  marker: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.cookscodeinc-paperclip' }}"
+  restored: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.restored-from' }}"
+
+# What tasks/configure/00_existing.yml gives files/existing.py.
+__paperclip_existing:
+  program: "{{ lookup('ansible.builtin.file', role_path ~ '/files/existing.py') }}"
+  settings:
+    base: "{{ paperclip_directory.base }}"
+    project: "cookscodeinc-paperclip"
+    services: ["paperclip", "ingress", "model"]
+    networks: >-
+      {{ paperclip_ingress_extra_networks + ([paperclip_shared_network] if paperclip_shared_network else []) }}
+    units: "{{ paperclip_replace_units }}"
+    folders: "{{ paperclip_replace_folders }}"
+
+# backup and backup_accept: what the shared helper needs to know about Paperclip. The keys are never copied: .env is not
+# among the folders, and these files of the data folder are left out. postmaster.pid: a stale one can stop a start.
+__paperclip_backup:
+  app: "Paperclip"
+  unit: "cookscodeinc-paperclip-backup"
+  key_files:
+    - "instances/default/secrets/master.key"
+    - "instances/default/.env"
+  sources:
+    - name: "data"
+      path: "{{ paperclip_directory.data }}"
+      exclude: "{{ __paperclip_backup.key_files + ['instances/default/db/postmaster.pid'] }}"
+  expected_lines:
+    - path: "{{ paperclip_file.secrets }}"
+      sha256: "{{ ('BETTER_AUTH_SECRET=' ~ paperclip_auth_secret) | hash('sha256') }}"
+    - path: "{{ paperclip_file.secrets }}"
+      sha256: "{{ ('PAPERCLIP_TOOL_ACTION_SIGNING_SECRET=' ~ paperclip_tool_signing_secret) | hash('sha256') }}"
+    - path: "{{ paperclip_directory.data }}/instances/default/secrets/master.key"
+      sha256: "{{ paperclip_secrets_master_key | hash('sha256') }}"
+  host_paths:
+    - "{{ paperclip_file.compose }}"
+    - "{{ paperclip_file.ingress }}"
+  database: {source: "data", paths: ["instances/default/db"], engine: "postgres"}
+
+# tasks/configure/03_first_start.yml: its program, and what it is given.
+__paperclip_first_start_program: "{{ lookup('ansible.builtin.file', role_path ~ '/files/first_start.py') }}"
+__paperclip_first_start:
+  address: "{{ '::1' if paperclip_bind_ip == '::1' else '127.0.0.1' }}"
+  port: "{{ paperclip_external_port }}"
+  url: "{{ paperclip_public_url }}"
+  email: "{{ paperclip_owner_email }}"
+  name: "{{ paperclip_owner_name or paperclip_owner_email }}"
+  password: "{{ paperclip_owner_password }}"
+  company: "{{ paperclip_company_name }}"

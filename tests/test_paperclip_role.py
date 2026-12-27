@@ -173,6 +173,7 @@ def test_destructive_state_removal_is_rejected_before_lifecycle() -> None:
     assert deletions[0]["loop"] == [
         "{{ paperclip_file.compose }}",
         "{{ paperclip_file.ingress }}",
+        "{{ paperclip_file.model }}",
     ]
     assert deletions[0]["ansible.builtin.file"]["path"] == "{{ paperclip_config_file }}"
 

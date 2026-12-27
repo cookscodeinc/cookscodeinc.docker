@@ -89,10 +89,71 @@ argument_specs:
         elements: "str"
         default: []
         description: "Explicit additional accepted hostnames."
+      paperclip_secrets_master_key:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "The key stored secrets are encrypted with; written when missing, compared when present."
       paperclip_shared_network:
         type: "str"
         default: ""
         description: "Optional existing trusted reverse proxy network; not a worker network."
+      paperclip_replace_existing_approved:
+        type: "bool"
+        default: false
+        description: >-
+          Set an installation without this role's mark aside, whole, and make a new one from nothing.
+          false: a changed one is named and the run stops.
+      paperclip_replace_units:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Systemd units of the old installation that are stopped and set aside with it.
+      paperclip_replace_folders:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Further folders of the old installation that are set aside with it.
+      paperclip_ingress_extra_networks:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Networks besides the project's own two that the front may be in, such as a TLS proxy's.
+      paperclip_model_socket_dir:
+        type: "str"
+        default: ""
+        description: >-
+          Folder below /run with the model gateway's gateway.sock; a proxy in Paperclip's network then answers
+          for it. Empty: none.
+      paperclip_model_port:
+        type: "int"
+        default: 3188
+        description: >-
+          Loopback port of that proxy inside Paperclip's network.
+      paperclip_owner_email:
+        type: "str"
+        default: ""
+        description: >-
+          Address of the owner's account, which becomes the first administrator. Empty: done in the browser.
+      paperclip_owner_name:
+        type: "str"
+        default: ""
+        description: >-
+          Name shown for the owner; empty takes the address.
+      paperclip_owner_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: >-
+          Password of the owner's account, at least 12 characters, from a vault.
+      paperclip_company_name:
+        type: "str"
+        default: ""
+        description: >-
+          Company that is made when it is not there yet.
       paperclip_memory_limit:
         type: "str"
         default: "4g"
@@ -105,6 +166,48 @@ argument_specs:
         type: "int"
         default: 512
         description: "Maximum container process count."
+  backup:
+    short_description: "Keep or remove the daily backup of Paperclip (docs/backup.md)."
+    options:
+      paperclip_backup_state:
+        type: "str"
+        default: "absent"
+        description: "present installs the daily backup; absent and teardown remove it, never a backup."
+      paperclip_backup_dir:
+        type: "path"
+        default: "/var/backups/cookscodeinc-paperclip"
+        description: "Folder of the backups, root only."
+      paperclip_backup_mount_point:
+        type: "str"
+        default: ""
+        description: "Mount point of the backup disk; empty turns the check off."
+      paperclip_backup_time:
+        type: "str"
+        default: "05:10"
+        description: "Time of day of the run, HH:MM."
+      paperclip_backup_keep_days:
+        type: "int"
+        default: 14
+        description: "Days a backup is kept; the three newest always stay."
+      paperclip_backup_min_free_gib:
+        type: "int"
+        default: 20
+        description: "GiB that must stay free on the backup disk."
+      paperclip_backup_longest_stop_minutes:
+        type: "int"
+        default: 30
+        description: "Longest time a backup may keep Paperclip stopped."
+      paperclip_backup_accepted_links:
+        type: "list"
+        default: []
+        description: "Links out of the backup that are accepted as a gap (full paths)."
+  backup_accept:
+    short_description: "Make a backup now, restore it into a stand-in and check it."
+    options:
+      paperclip_backup_dir:
+        type: "path"
+        default: "/var/backups/cookscodeinc-paperclip"
+        description: "Folder of the backups."
   controller_acceptance:
     short_description: "Validate the packaged controller without deploying workers."
     options:
@@ -112,3 +215,7 @@ argument_specs:
         type: "bool"
         default: false
         description: "Explicit approval to exercise the local controller with temporary state."
+      paperclip_restore_backup:
+        type: "str"
+        default: ""
+        description: "Entry point restore: the backup to put back, a folder's name in paperclip_backup_dir."

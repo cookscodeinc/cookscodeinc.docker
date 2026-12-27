@@ -30,6 +30,7 @@
   loop:
     - "{{ paperclip_file.compose }}"
     - "{{ paperclip_file.ingress }}"
+    - "{{ paperclip_file.model }}"
   loop_control:
     loop_var: "paperclip_config_file"
     label: "{{ paperclip_config_file }}"
