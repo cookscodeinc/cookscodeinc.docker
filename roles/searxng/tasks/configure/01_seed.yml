@@ -10,12 +10,12 @@
     mode: "0750"
   become: true
 
+# The image takes its settings and cache for its own user at every start. No owner is asked for them here, so a
+# later run leaves them with that user (a new file is root's until the next start).
 - name: Create the SearXNG settings directory
   ansible.builtin.file:
     path: "{{ searxng_directory.config }}"
     state: "directory"
-    owner: "root"
-    group: "root"
     mode: "0755"
   become: true
 
@@ -23,8 +23,6 @@
   ansible.builtin.file:
     path: "{{ searxng_directory.cache }}"
     state: "directory"
-    owner: "root"
-    group: "root"
     mode: "0755"
   become: true
 
@@ -53,8 +51,6 @@
   ansible.builtin.template:
     src: "settings.yml.j2"
     dest: "{{ searxng_file.settings }}"
-    owner: "root"
-    group: "root"
     mode: "0644"
   become: true
 
@@ -62,8 +58,6 @@
   ansible.builtin.template:
     src: "limiter.toml.j2"
     dest: "{{ searxng_file.limiter }}"
-    owner: "root"
-    group: "root"
     mode: "0644"
   become: true
 

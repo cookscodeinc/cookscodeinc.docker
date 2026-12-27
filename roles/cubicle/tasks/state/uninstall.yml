@@ -17,7 +17,7 @@
         and cubicle_compose_stat.stat.nlink == 1 and cubicle_compose_stat.stat.mode == "0600")
 
 - name: "Stop office without deleting data"
-  ansible.builtin.include_role:
+  ansible.builtin.import_role:
     name: "cookscodeinc.utils.container_engine"
   vars:
     container_engine_project_src: "{{ cubicle_directory.base }}"

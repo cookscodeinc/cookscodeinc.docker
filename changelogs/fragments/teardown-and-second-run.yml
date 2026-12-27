@@ -1,0 +1,8 @@
+---
+bugfixes:
+  - >-
+    cubicle - ``uninstall`` and ``teardown`` stopped with "'become' is not a valid attribute for a IncludeRole"; the
+    shared engine role is now imported, as in the other roles.
+  - >-
+    searxng - the second run after a first installation reported changes: the image takes its settings and cache for
+    its own user, and the role no longer gives them back to root.
