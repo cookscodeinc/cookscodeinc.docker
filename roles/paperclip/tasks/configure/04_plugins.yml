@@ -25,7 +25,7 @@
 
 - name: "Read which list is installed"
   ansible.builtin.slurp:
-    src: "{{ paperclip_directory.plugins }}/.installed"
+    src: "{{ paperclip_file.plugins }}"
   register: __paperclip_plugins_installed
   failed_when: false
   become: true
@@ -71,7 +71,7 @@
     - name: "Remember the list"
       ansible.builtin.copy:
         content: "{{ __paperclip_plugins_list }}\n"
-        dest: "{{ paperclip_directory.plugins }}/.installed"
+        dest: "{{ paperclip_file.plugins }}"
         owner: "root"
         group: "root"
         mode: "0644"

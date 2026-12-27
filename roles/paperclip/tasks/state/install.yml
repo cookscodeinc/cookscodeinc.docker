@@ -35,6 +35,7 @@
     container_engine_trigger_condition: true
     container_engine_pull_images: "{{ paperclip_pull_images }}"
     container_engine_remove_orphans: true
+    container_engine_config_paths: "{{ paperclip_mounted_configuration }}"
   become: true
 
 - name: Verify Paperclip through its published loopback ingress

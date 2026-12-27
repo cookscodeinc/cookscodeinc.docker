@@ -37,6 +37,7 @@ NOT_FOR_A_CONTAINER = {
     "nginx_public_file.logrotate": "for the host's logrotate",
     "instances/default/secrets/master.key": "written once, inside the data folder that is mounted whole",
     "ollama_file.mcp_inspector_catalog": "written once; the application changes it itself",
+    "paperclip_directory.plugins }}/{{ item }}": "for npm; paperclip_file.plugins tells which list is installed",
     "paperclip_file.restored": "notes which backup is in place",
     "solidinvoice_onboarding_temp.path": "run by the role, then removed",
     "solidinvoice_existing_temp.path": "run by the role, then removed",

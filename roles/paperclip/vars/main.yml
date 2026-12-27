@@ -10,8 +10,12 @@ paperclip_file:
   secrets: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.env' }}"
   ingress: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/nginx.conf' }}"
   model: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/model.conf' }}"
+  plugins: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/plugins/.installed' }}"
   marker: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.cookscodeinc-paperclip' }}"
   restored: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.restored-from' }}"
+
+# Paperclip reads its plugins when it starts, so another list of versions makes its container anew.
+paperclip_mounted_configuration: "{{ [paperclip_file.plugins] if paperclip_kubernetes_provider | bool else [] }}"
 
 # What tasks/configure/00_existing.yml gives files/existing.py.
 __paperclip_existing:
