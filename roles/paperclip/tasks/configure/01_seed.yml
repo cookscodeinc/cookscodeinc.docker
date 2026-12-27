@@ -151,7 +151,7 @@
     mode: "0644"
   become: true
 
-- name: "Deploy the configuration of the model gateway's proxy"
+- name: "Deploy the configuration of the proxy to the model and the cluster"
   ansible.builtin.template:
     src: "model.conf.j2"
     dest: "{{ paperclip_file.model }}"
@@ -159,7 +159,11 @@
     group: "root"
     mode: "0644"
   become: true
-  when: paperclip_model_socket_dir | length > 0
+  when: (paperclip_model_socket_dir ~ paperclip_cluster_socket_dir) | length > 0
+
+- name: "Put the provider for Kubernetes beside Paperclip"
+  ansible.builtin.include_tasks: "configure/04_plugins.yml"
+  when: paperclip_kubernetes_provider | bool
 
 - name: "Deploy private Paperclip Compose configuration"
   ansible.builtin.template:

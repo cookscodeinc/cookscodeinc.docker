@@ -72,6 +72,14 @@ it (root only), and then removes the containers. The units in `paperclip_replace
 `paperclip_replace_folders` go with it. Volumes stay under their names. **Nothing is deleted;** the run says where all of
 it is. **The new Paperclip starts empty:** no account, company or key of the old one is in it.
 
+## Workers in Kubernetes
+
+`paperclip_kubernetes_provider` puts `@paperclipai/plugin-kubernetes` beside Paperclip, exactly the versions in
+`files/plugins/package-lock.json`; they belong to the release of `paperclip_image`, so change both together. The host
+fetches them from registry.npmjs.org, because Paperclip's container has no way out. With `paperclip_cluster_socket_dir`
+Paperclip reaches the cluster's API at `https://127.0.0.1:6443`, and nothing else of the network the cluster is in.
+Switching the provider on in Paperclip is the work of whoever makes the cluster (`cookscodeinc.ai.paperclip_worker`).
+
 ## The model gateway
 
 With `paperclip_model_socket_dir` a small Nginx container joins Paperclip's own network and passes three addresses
@@ -107,6 +115,9 @@ With `paperclip_model_socket_dir` a small Nginx container joins Paperclip's own 
 | `paperclip_ingress_extra_networks` | list | Networks besides the project's own two that the front may be in, such as a TLS proxy's. | `[]` |
 | `paperclip_model_socket_dir` | str | Folder below /run with the model gateway's gateway.sock; a proxy in Paperclip's network then answers for it. Empty: none. | `""` |
 | `paperclip_model_port` | int | Loopback port of that proxy inside Paperclip's network. | `3188` |
+| `paperclip_kubernetes_provider` | bool | Install Paperclip's provider for Kubernetes and mount it at /plugins. | `false` |
+| `paperclip_cluster_socket_dir` | str | Folder below /run with cluster.sock, a socket that leads to the API of the workers' cluster. Empty: none. | `""` |
+| `paperclip_cluster_port` | int | Loopback port of the cluster inside Paperclip's network. | `6443` |
 | `paperclip_owner_email` | str | Address of the owner's account, which becomes the first administrator. Empty: done in the browser. | `""` |
 | `paperclip_owner_name` | str | Name shown for the owner; empty takes the address. | `""` |
 | `paperclip_owner_password` | str | Password of the owner's account, at least 12 characters, from a vault. | `""` |

@@ -4,6 +4,7 @@
 paperclip_directory:
   base: "{{ paperclip_base_dir | default('/opt/paperclip') }}"
   data: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/data' }}"
+  plugins: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/plugins' }}"
 paperclip_file:
   compose: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/compose.yml' }}"
   secrets: "{{ (paperclip_base_dir | default('/opt/paperclip')) ~ '/.env' }}"
@@ -47,6 +48,10 @@ __paperclip_backup:
     - "{{ paperclip_file.compose }}"
     - "{{ paperclip_file.ingress }}"
   database: {source: "data", paths: ["instances/default/db"], engine: "postgres"}
+
+# tasks/configure/04_plugins.yml: which list of versions is installed.
+__paperclip_plugins_list: >-
+  {{ lookup('ansible.builtin.file', role_path ~ '/files/plugins/package-lock.json') | hash('sha256') }}
 
 # tasks/configure/03_first_start.yml: its program, and what it is given.
 __paperclip_first_start_program: "{{ lookup('ansible.builtin.file', role_path ~ '/files/first_start.py') }}"

@@ -1,0 +1,7 @@
+{
+  "name": "paperclip-plugins",
+  "private": true,
+  "dependencies": {
+    "@paperclipai/plugin-kubernetes": "2026.1117.0"
+  }
+}

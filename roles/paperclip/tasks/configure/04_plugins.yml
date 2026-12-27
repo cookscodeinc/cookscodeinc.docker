@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Cook's Code, Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Paperclip's container has no way out, so its provider for Kubernetes is installed here, once for each list of
+# versions, by the npm in Paperclip's own image: exactly the packages of files/plugins/package-lock.json, each held
+# against its checksum, and none of their install scripts is run. Paperclip gets the folder read-only.
+- name: "Make the folder of Paperclip's plugins"
+  ansible.builtin.file:
+    path: "{{ paperclip_directory.plugins }}"
+    state: "directory"
+    owner: "1000"
+    group: "1000"
+    mode: "0755"
+  become: true
+
+- name: "Give npm the list of versions"
+  ansible.builtin.copy:
+    src: "plugins/{{ item }}"
+    dest: "{{ paperclip_directory.plugins }}/{{ item }}"
+    owner: "1000"
+    group: "1000"
+    mode: "0644"
+  loop: ["package.json", "package-lock.json"]
+  become: true
+
+- name: "Read which list is installed"
+  ansible.builtin.slurp:
+    src: "{{ paperclip_directory.plugins }}/.installed"
+  register: __paperclip_plugins_installed
+  failed_when: false
+  become: true
+
+- name: "Install the plugins"
+  when: __paperclip_plugins_installed.content | default('') | b64decode | trim != __paperclip_plugins_list
+  become: true
+  block:
+    - name: "Fetch exactly the listed packages"
+      ansible.builtin.command:
+        argv:
+          - "docker"
+          - "run"
+          - "--rm"
+          - "--user=1000:1000"
+          - "--cap-drop=ALL"
+          - "--security-opt=no-new-privileges:true"
+          - "--env=HOME=/tmp"
+          - "--volume={{ paperclip_directory.plugins }}:/plugins"
+          - "--workdir=/plugins"
+          - "--entrypoint=npm"
+          - "{{ paperclip_image }}"
+          - "ci"
+          - "--ignore-scripts"
+          - "--omit=dev"
+          - "--no-audit"
+          - "--no-fund"
+      changed_when: true
+      when: not ansible_check_mode
+
+    - name: "Remember the list"
+      ansible.builtin.copy:
+        content: "{{ __paperclip_plugins_list }}\n"
+        dest: "{{ paperclip_directory.plugins }}/.installed"
+        owner: "root"
+        group: "root"
+        mode: "0644"

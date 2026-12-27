@@ -128,6 +128,21 @@ argument_specs:
         description: >-
           Folder below /run with the model gateway's gateway.sock; a proxy in Paperclip's network then answers
           for it. Empty: none.
+      paperclip_kubernetes_provider:
+        type: "bool"
+        default: false
+        description: >-
+          Install Paperclip's provider for Kubernetes, of the same release as the image, and mount it at /plugins.
+      paperclip_cluster_socket_dir:
+        type: "str"
+        default: ""
+        description: >-
+          Folder below /run with cluster.sock, a socket that leads to the API of the workers' cluster; the proxy in
+          Paperclip's network then answers for it. Empty: none.
+      paperclip_cluster_port:
+        type: "int"
+        default: 6443
+        description: "Loopback port of the cluster inside Paperclip's network."
       paperclip_model_port:
         type: "int"
         default: 3188

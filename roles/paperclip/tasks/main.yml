@@ -33,6 +33,13 @@
       - paperclip_model_port | int >= 1024
       - paperclip_model_port | int <= 65535
       - paperclip_model_port | int not in [3100]
+      - paperclip_kubernetes_provider is boolean
+      - >-
+        paperclip_cluster_socket_dir == ""
+        or paperclip_cluster_socket_dir is match("^/run/[A-Za-z0-9][A-Za-z0-9_.-]*$")
+      - paperclip_cluster_port | int >= 1024
+      - paperclip_cluster_port | int <= 65535
+      - paperclip_cluster_port | int not in [3100, paperclip_model_port | int]
       - paperclip_allowed_hostnames | reject("match", "^[A-Za-z0-9.-]+$") | list | length == 0
       - paperclip_auth_secret == "" or paperclip_auth_secret is match("^[0-9a-fA-F]{64}$")
       - paperclip_tool_signing_secret == "" or paperclip_tool_signing_secret is match("^[0-9a-fA-F]{64}$")

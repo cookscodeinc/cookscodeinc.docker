@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    paperclip - ``paperclip_kubernetes_provider`` installs Paperclip's provider for Kubernetes in the versions of a
+    lock file, and ``paperclip_cluster_socket_dir`` gives Paperclip a way to the cluster's API over a Unix socket.
+    Both are off by default.
