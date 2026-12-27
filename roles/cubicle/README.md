@@ -15,6 +15,7 @@ role are AGPL-3.0-or-later.
 | `cubicle_state` | `present` | Present, absent, or teardown. |
 | `cubicle_debug_mode` | `false` | Non-sensitive diagnostics. |
 | `cubicle_deploy_approved` | `false` | Explicit lifecycle approval; check mode never deploys. |
+| `cubicle_replace_existing_approved` | `false` | Replace a Cubicle without this role's mark. See below. |
 | `cubicle_base_dir` | `/opt/cubicle` | Dedicated root-owned deployment path. |
 | `cubicle_external_port` | `3200` | Loopback-only host publication. |
 | `cubicle_ingress_extra_networks` | `[]` | Networks besides the project's own two that acceptance lets the ingress be in, such as a TLS proxy's. |
@@ -201,6 +202,18 @@ expose the office, disable isolation checks, or change the root-owned status
 directory to worker-writable. To revert a roster-only update, apply the previous
 reviewed inventory using the same role. Preserve the existing assets and
 status directory; teardown is not a routine troubleshooting action.
+
+## A Cubicle that is here already
+
+The role marks the folder it makes (`.cookscodeinc-cubicle`). Before `present` changes anything it looks for a
+Cubicle without that mark: the folder `cubicle_base_dir`, containers of the project `cookscodeinc-cubicle`, and
+any other container that holds `cubicle_external_port`. It names what it found and stops, with nothing changed.
+With `cubicle_replace_existing_approved: true` it instead switches off an installed status relay, stops those
+containers, renames the folder to `cubicle_base_dir.replaced-DATE` (root only) and makes a new office. Nothing of
+the old data is removed. The project's own old containers are removed (they hold no data). Containers of another
+project are stopped and kept, with their restart switched off; their folders and volumes stay where they are and
+are named. A program that is no container and holds the port is never touched: the run stops and says so.
+An office made by an earlier version of this role has no mark and is replaced once.
 
 ## Behind a TLS proxy by name
 

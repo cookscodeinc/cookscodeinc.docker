@@ -14,6 +14,10 @@
       - cubicle_engine_version.stdout is match("^[0-9]+[.][0-9]+[.][0-9]+")
       - cubicle_engine_version.stdout.split(".")[0] | int >= 28
 
+- name: "Set aside an office that this role has not marked"
+  ansible.builtin.include_tasks: "set_aside.yml"
+  when: cubicle_existing_found | default(false) | bool
+
 - name: "Prepare the office configuration"
   ansible.builtin.include_tasks: "configure/main.yml"
 

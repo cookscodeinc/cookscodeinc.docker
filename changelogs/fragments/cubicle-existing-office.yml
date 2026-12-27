@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    cubicle - an office that the role has not marked is named and left alone; with
+    ``cubicle_replace_existing_approved`` it is stopped, its folder is kept under a dated name and a new one is made.
