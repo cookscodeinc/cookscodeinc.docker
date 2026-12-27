@@ -56,6 +56,18 @@
       changed_when: true
       when: not ansible_check_mode
 
+    # A defect between Paperclip 2026.1117.0 and its provider stops every task: Paperclip looks for the box's work
+    # folder in what the provider says about a new box, finds none and takes /tmp, and the provider then refuses that
+    # folder. The provider always works in /workspace, so it says so here, in the two places where it describes a box.
+    - name: "Let the provider name the work folder of its boxes"
+      ansible.builtin.replace:
+        path: "{{ paperclip_directory.plugins }}/node_modules/@paperclipai/plugin-kubernetes/dist/plugin.js"
+        regexp: "^( *)(nativeFileSyncUnsupported: )"
+        replace: "\\1remoteCwd: \"/workspace\",\n\\1\\2"
+      register: __paperclip_plugins_folder
+      failed_when: "'2 replacements made' not in __paperclip_plugins_folder.msg | default('')"
+      when: not ansible_check_mode
+
     - name: "Remember the list"
       ansible.builtin.copy:
         content: "{{ __paperclip_plugins_list }}\n"

@@ -51,7 +51,7 @@ __paperclip_backup:
 
 # tasks/configure/04_plugins.yml: which list of versions is installed.
 __paperclip_plugins_list: >-
-  {{ lookup('ansible.builtin.file', role_path ~ '/files/plugins/package-lock.json') | hash('sha256') }}
+  {{ lookup('ansible.builtin.file', role_path ~ '/files/plugins/package-lock.json') | hash('sha256') }}-workspace
 
 # tasks/configure/03_first_start.yml: its program, and what it is given.
 __paperclip_first_start_program: "{{ lookup('ansible.builtin.file', role_path ~ '/files/first_start.py') }}"

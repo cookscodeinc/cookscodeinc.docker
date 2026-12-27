@@ -3,6 +3,7 @@
 """Paperclip's provider for Kubernetes and its way to the cluster: off by default, pinned, and nothing opened to others."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -70,3 +71,13 @@ def test_every_package_is_pinned_and_none_runs_a_script() -> None:
     tasks = yaml.safe_load((ROLE / "tasks/configure/04_plugins.yml").read_text())
     command = tasks[-1]["block"][0]["ansible.builtin.command"]["argv"]
     assert command[command.index("ci") + 1] == "--ignore-scripts" and "--cap-drop=ALL" in command
+
+
+def test_the_provider_names_its_work_folder_in_both_places() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/configure/04_plugins.yml").read_text())
+    change = next(one for one in tasks[-1]["block"] if "ansible.builtin.replace" in one)
+    words = change["ansible.builtin.replace"]
+    before = "  const a = {\n    nativeFileSyncUnsupported: x,\n  };\n  const b = {\n      nativeFileSyncUnsupported: y,\n  };\n"
+    after, times = re.subn(words["regexp"], words["replace"], before, flags=re.MULTILINE)
+    assert times == 2 and after.count('remoteCwd: "/workspace",') == 2
+    assert "2 replacements made" in change["failed_when"]

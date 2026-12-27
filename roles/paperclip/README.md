@@ -76,7 +76,9 @@ it is. **The new Paperclip starts empty:** no account, company or key of the old
 
 `paperclip_kubernetes_provider` puts `@paperclipai/plugin-kubernetes` beside Paperclip, exactly the versions in
 `files/plugins/package-lock.json`; they belong to the release of `paperclip_image`, so change both together. The host
-fetches them from registry.npmjs.org, because Paperclip's container has no way out. With `paperclip_cluster_socket_dir`
+fetches them from registry.npmjs.org, because Paperclip's container has no way out. The role changes one thing in the
+provider: it names the work folder of its boxes, `/workspace`, which Paperclip 2026.1117.0 needs and it leaves out;
+without that every task stops. A release where those lines look different stops the run. With `paperclip_cluster_socket_dir`
 Paperclip reaches the cluster's API at `https://127.0.0.1:6443`, and nothing else of the network the cluster is in.
 Switching the provider on in Paperclip is the work of whoever makes the cluster (`cookscodeinc.ai.paperclip_worker`).
 
