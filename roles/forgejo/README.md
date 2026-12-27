@@ -400,7 +400,7 @@ are the file mirror's settings above. Entry point (`tasks_from`): `image_mirror`
 
 | Variable | Type | Description | Default |
 | --- | --- | --- | --- |
-| `forgejo_image_mirrors` | list | `owner`, `name`, `tag`, `source` (registry/path, no tag) and `digest` (`sha256:...`). | `[]` |
+| `forgejo_image_mirrors` | list | `owner`, `name`, `tag`, `source` (registry/path, no tag) and `digest` (`sha256:...`); or `build` (`repository`, `commit`) instead of the last two. | `[]` |
 | `forgejo_image_mirror_skopeo` | str | The skopeo program. | `"/usr/bin/skopeo"` |
 | `forgejo_image_mirror_free_path` | str | Folder on the disk that holds Forgejo's data, checked for free space before a copy. | `"/var/lib/docker"` |
 | `forgejo_image_mirror_min_free_gib` | int | Free space in GiB required there before an image is copied (0: no check). | `20` |
@@ -415,7 +415,7 @@ owner organizations. Entry point (`tasks_from`): `package_reader` (needs `forgej
 
 | Variable | Type | Description | Default |
 | --- | --- | --- | --- |
-| `forgejo_package_readers` | list | `name`, `owners` (organizations) and optionally `state` (`present`, `absent`). | `[]` |
+| `forgejo_package_readers` | list | `name`, `owners` (organizations) and optionally `repositories` (`OWNER/NAME`) and `state` (`present`, `absent`). | `[]` |
 | `forgejo_package_reader_prefix` | str | Start of each account name. | `"pkg-"` |
 | `forgejo_package_reader_email_domain` | str | Domain of the accounts' email addresses. | `"localhost.invalid"` |
 | `forgejo_package_reader_credential_dir` | str | Root-only folder holding `<name>/password`. | `"/etc/cookscodeinc-forgejo-package-readers"` |
