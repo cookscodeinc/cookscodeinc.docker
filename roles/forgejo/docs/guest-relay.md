@@ -72,8 +72,7 @@ nothing is asked, and the units stay as they are.
 
 Guests on guarded networks do not see each other. A relay whose upstream is the other guest's private address and port 22 is the one way
 between them: `forgejo_guest_relay_upstream: "192.168.100.98:22"`. The backend may then reach that guest and no longer the loopback
-address. It goes one way only, and the other guest still asks for a key. The role `cookscodeinc.ai.example_access` uses it and makes the
-key and the account.
+address. It goes one way only, and the other guest still asks for a key.
 
 ## In the guest
 
