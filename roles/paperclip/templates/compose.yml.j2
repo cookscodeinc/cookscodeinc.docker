@@ -26,7 +26,7 @@ services:
       PAPERCLIP_ALLOWED_HOSTNAMES: {{ paperclip_allowed_hostnames | join(",") | to_json }}
     volumes:
       - {{ (paperclip_directory.data ~ ':/paperclip') | to_json }}
-{% if paperclip_kubernetes_provider | bool %}
+{% if paperclip_cluster_socket_dir %}
       - {{ (paperclip_directory.plugins ~ ':/plugins:ro') | to_json }}
 {% endif %}
     pids_limit: {{ paperclip_pids_limit | int }}

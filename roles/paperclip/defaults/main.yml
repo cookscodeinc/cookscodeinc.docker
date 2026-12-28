@@ -49,11 +49,10 @@ paperclip_ingress_extra_networks: []
 paperclip_model_socket_dir: ""
 paperclip_model_port: 3188
 
-# Workers in Kubernetes. The provider @paperclipai/plugin-kubernetes, of the same release as the image, is put beside
-# Paperclip at /plugins; it still has to be switched on in Paperclip (cookscodeinc.ai.paperclip_worker does that).
-paperclip_kubernetes_provider: false
-# The way to the cluster: the folder on this host that holds a Unix socket, cluster.sock, which leads to the cluster's
-# API. The small proxy then answers on this port of Paperclip's own network, for Paperclip alone. Empty: there is none.
+# Workers in Kubernetes: the folder on this host that holds a Unix socket, cluster.sock, which leads to the cluster's API.
+# The small proxy then answers on this port of Paperclip's own network, for Paperclip alone, and the provider
+# @paperclipai/plugin-kubernetes, of the same release as the image, is put beside Paperclip at /plugins; it still has to be
+# switched on in Paperclip (cookscodeinc.ai.paperclip_worker makes the socket and does that). Empty: there are none.
 paperclip_cluster_socket_dir: ""
 paperclip_cluster_port: 6443
 

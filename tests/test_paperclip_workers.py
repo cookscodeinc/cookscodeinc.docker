@@ -39,10 +39,10 @@ def test_off_by_default() -> None:
     assert services["paperclip"]["volumes"] == ["/opt/paperclip/data:/paperclip"]
 
 
-def test_the_provider_is_mounted_read_only() -> None:
-    services = with_workers(paperclip_kubernetes_provider=True)
-    assert "/opt/paperclip/plugins:/plugins:ro" in services["paperclip"]["volumes"]
-    assert set(services) == {"paperclip", "ingress"}
+def test_the_way_to_the_cluster_brings_the_provider_read_only() -> None:
+    mount = "/opt/paperclip/plugins:/plugins:ro"
+    assert mount in with_workers(paperclip_cluster_socket_dir="/run/cluster-door")["paperclip"]["volumes"]
+    assert mount not in with_workers(paperclip_model_socket_dir="/run/gateway")["paperclip"]["volumes"]
 
 
 @pytest.mark.parametrize("name", sorted(SOCKETS))
