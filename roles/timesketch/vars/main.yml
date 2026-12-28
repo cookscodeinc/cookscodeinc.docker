@@ -12,6 +12,7 @@ timesketch_directory:
                       | default(timesketch_directory.base + '/opensearch_data') }}"
 
 timesketch_file:
+  secret_key: "{{ timesketch_directory.base }}/secret_key"
   compose: "{{ timesketch_directory.base ~ '/compose.yml'
               | default('/opt/timesketch/compose.yml') }}"
   config: "{{ timesketch_directory.conf ~ '/timesketch.conf'
