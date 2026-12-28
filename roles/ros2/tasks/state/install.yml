@@ -12,6 +12,4 @@
     container_engine_platform_type: "{{ ros2_container_engine | default('docker') }}"
     container_engine_desired_state: present
     container_engine_trigger_condition: true
-
-# - name: Execute ROS2 post-processing configuration tasks
-#  ansible.builtin.include_tasks: "post_processing/main.yml"
+  become: true
