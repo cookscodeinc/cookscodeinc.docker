@@ -4,19 +4,26 @@
 # Read GitHub Projects (never write to GitHub) and write one file per project into a folder, run as the account that
 # may write there, with that person's own `gh auth login`.
 #   export: every open project of vikunja_github_boards_owner (or vikunja_github_boards_projects).
-- name: "Require the writing account, a known mode, the program and the folder"
+- name: "Require the writing account, a known mode, the program and a full path"
   ansible.builtin.assert:
     that:
       - ansible_facts["user_id"] != "root"
       - ansible_facts["user_id"] == vikunja_github_boards_writer
       - vikunja_github_boards_mode in ["export"]
       - vikunja_github_boards_program is file
-      - vikunja_github_boards_dest is directory
+      - vikunja_github_boards_dest is match("^/[^/]")
     fail_msg: >-
-      Run as {{ vikunja_github_boards_writer }}, without sudo, with vikunja_github_boards_mode export, once the folder
-      {{ vikunja_github_boards_dest }} exists.
+      Run as {{ vikunja_github_boards_writer }}, without sudo, with vikunja_github_boards_mode export and the full path
+      of a folder in vikunja_github_boards_dest.
 
-- name: "Read the owner's GitHub token from gh"
+- name: "Make the folder when it is not there; an existing one keeps its owner and mode"
+  ansible.builtin.file:
+    path: "{{ vikunja_github_boards_dest }}"
+    state: "directory"
+    mode: "0750"
+  when: vikunja_github_boards_dest is not directory
+
+- name: "Read the account's GitHub token from gh"
   ansible.builtin.command:
     argv: ["gh", "auth", "token"]
   register: vikunja_github_boards_gh

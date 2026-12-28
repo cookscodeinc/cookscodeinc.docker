@@ -66,7 +66,7 @@ vikunja_forgejo_login_enabled: false
 # vikunja_forgejo_issuer empty it is Forgejo's own address (its ROOT_URL) too.
 vikunja_forgejo_url: "http://127.0.0.1:3300/"
 # The OpenID Connect issuer, exactly as Forgejo's /.well-known/openid-configuration reports it. Empty uses
-# vikunja_forgejo_url without its trailing slash, which is what Forgejo reports (manual run 2026-12-09).
+# vikunja_forgejo_url without its trailing slash, which is what Forgejo reports.
 # Set it to the name people use, for example "https://forgejo.example.com", when Forgejo has one; Vikunja itself reads
 # Forgejo there. When it changes, the accounts of the people who signed in before move with it (README.md, "When
 # Forgejo's address changes").
@@ -96,9 +96,9 @@ vikunja_ready_delay: 2
 # Local Vikunja accounts for services (a mirror, a sync job), each with one scoped API token, made with Vikunja's own
 # command line in the
 # running container. The tokens are handed to the caller as the fact vikunja_service_tokens ({username: token}), the
-# way the forgejo role's admin_session hands over its password; the caller passes them on (cookscodeinc.ai).
+# way the forgejo role's admin_session hands over its password; the caller passes them on.
 # Each item: {username: "...", email: "...", access: "write" (default) or "read"}. A read account's token gets only
-# the read permissions of those groups (the GitHub mirror, design D9).
+# the read permissions of those groups (for a mirror, for example).
 vikunja_service_accounts: []
 # The token title in Vikunja (Settings > API Tokens); one token per account carries it.
 vikunja_service_token_title: "cookscodeinc-service"
@@ -126,11 +126,11 @@ vikunja_service_token_denied:
 # ---------------------------------------------------------------------------
 # The company team (entry point team)
 # ---------------------------------------------------------------------------
-# One team in Vikunja; a board shared with it is visible to everyone on it (design D10).
+# One team in Vikunja; a board shared with it is visible to everyone on it.
 # {name: "...", description: "...", admins: [usernames], members: [usernames]}. People are only ever added.
 vikunja_team: {}
 # Accounts that join the team once they exist and are skipped, without failing, while they do not: accounts another
-# role makes after this one has run (for example an agent's own account, cookscodeinc.ai.vikunja_agent_access).
+# role makes after this one has run.
 vikunja_team_optional_members: []
 # The account that creates and keeps the team (made with Vikunja's command line; never a person and never another
 # service's account).

@@ -182,7 +182,7 @@ def test_a_listed_project_that_fails_is_reported_and_the_rest_are_written(
     assert [p.name for p in tmp_path.iterdir()] == ["cookscodeinc-6.json"]
 
 
-def test_export_needs_the_board_inbox_and_a_token(
+def test_export_needs_the_folder_and_a_token(
     tmp_path: Path, capsys: Any, monkeypatch: Any
 ) -> None:
     settings = tmp_path / "settings.json"
@@ -195,7 +195,7 @@ def test_export_needs_the_board_inbox_and_a_token(
     monkeypatch.setenv("GH_TOKEN", "gho_" + "x" * 20)
     assert NS["main"](["export", str(settings)]) == 1
     err = capsys.readouterr().err
-    assert "No board inbox" in err and "gho_" not in err
+    assert "No folder at" in err and "gho_" not in err
     assert NS["main"](["plan"]) == 2
 
 
@@ -206,7 +206,7 @@ def test_the_program_runs_on_the_owners_python_3_10() -> None:
     ast.parse(text, feature_version=(3, 10))
 
 
-def test_entry_point_runs_as_the_writer_into_an_existing_folder_and_never_logs_the_token() -> (
+def test_entry_point_runs_as_the_writer_makes_the_folder_and_never_logs_the_token() -> (
     None
 ):
     steps = yaml.safe_load(
@@ -217,12 +217,15 @@ def test_entry_point_runs_as_the_writer_into_an_existing_folder_and_never_logs_t
     )
     check = steps[0]["ansible.builtin.assert"]["that"]
     assert 'ansible_facts["user_id"] == vikunja_github_boards_writer' in check
-    assert "vikunja_github_boards_dest is directory" in check
+    assert 'vikunja_github_boards_dest is match("^/[^/]")' in check
+    folder = next(t for t in steps if "ansible.builtin.file" in t)
+    assert folder["when"] == "vikunja_github_boards_dest is not directory"
+    assert folder["ansible.builtin.file"]["state"] == "directory"
     token = next(
-        t for t in steps if t["name"] == "Read the owner's GitHub token from gh"
+        t for t in steps if t["name"] == "Read the account's GitHub token from gh"
     )
     assert token["no_log"] is True
-    write = steps[3]["block"][0]["ansible.builtin.copy"]["content"]
+    write = steps[4]["block"][0]["ansible.builtin.copy"]["content"]
     assert (
         '"dest": vikunja_github_boards_dest' in write
         and '"owner": vikunja_github_boards_owner' in write
