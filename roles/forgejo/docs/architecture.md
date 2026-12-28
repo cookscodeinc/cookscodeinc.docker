@@ -2,22 +2,16 @@
 
 The `forgejo` role is a complete, private, GitHub-like forge that runs on one host: the Forgejo server, its CI/CD,
 static site previews, a Flatpak repository for the apps it builds, and the bridges to GitHub. Every part is an
-entry point of this one role, and none of it needs the AI collection.
+entry point of this one role.
 
 This page is the map. Each part has its own guide (linked below); [operations.md](operations.md) covers running and
 recovering it, and [packages.md](packages.md) covers distributing software and adding new package types.
 
-## The rule: the Forgejo package and the AI hooks
+## The rule: a complete Forgejo
 
-The work is split between two collections, and the line between them is a design rule:
-
-| Collection | Holds | Depends on the other? |
-| --- | --- | --- |
-| `cookscodeinc.docker` (this role) | The whole Forgejo package: the server and everything that makes it like GitHub, including all of CI/CD, Pages, package distribution and the GitHub bridges. | No. A Forgejo installed with this role alone is complete. |
-| `cookscodeinc.ai` | Only the hooks that let AI agents use and manage that Forgejo: the agent's account, token, tools and API socket (`forgejo_agent_access`), its read-only CI logs (`forgejo_ci_logs`) and the optional strict merge (`forgejo_strict_merge`, off by default). | Uses this role's published interface (below), never its internals. |
-
-When a new feature is planned, decide its side first: if a plain GitHub-like Forgejo with no agents would want it,
-it belongs here; if it only exists so an agent can work, it belongs in `cookscodeinc.ai`.
+A Forgejo installed with this role alone is complete: the server and everything that makes it like GitHub, with CI/CD,
+Pages, package distribution and the bridges to GitHub. Other programs, automation included, use the published interface
+below and never the role's internals.
 
 ## What runs where
 
@@ -58,19 +52,17 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | `github_sync` (`_remove`) | Optional timed GitHub publish and contribution sync (off by default) | `cookscodeinc-forgejo-github-sync` | [github-sync.md](github-sync.md) |
 | — (`files/github_repos.py`) | Owner-run: make GitHub's repositories match the Forgejo list | run by the caller | [github-sync.md](github-sync.md) |
 
-## The interface cookscodeinc.ai uses
+## The interface other programs use
 
-`cookscodeinc.ai` reaches this role only through these three things. Changing any of them is a breaking change
-for that collection and needs a changelog entry and a matching change there.
+Changing any of these three things is a breaking change and needs a changelog entry.
 
-1. **The administrator session.** The caller (for example ansible-config) opens `admin_session`, passes the run's
-   password to the agent hook as `forgejo_agent_access_admin_password`, and closes the session in an `always`
-   block. The hooks never open a session themselves, so `cookscodeinc.ai` has no dependency on this collection.
-2. **The `client` entry point.** It installs `agent_access.py` (the local Forgejo client and the branch-protection
-   policy) and `integration_cla.py` (the CLA check) where the caller names, for programs that load them with
-   `runpy`, such as the strict merge. One copy of each lives here.
-3. **Branch protection.** `integration_policy` names a `coordinator` per repository when the strict merge is on;
-   otherwise any writer merges once the required checks pass.
+1. **The administrator session.** The caller opens `admin_session`, hands the run's password
+   (`forgejo_admin_session_password`) to whatever needs it, and closes the session in an `always` block.
+2. **The `client` entry point.** It installs `forgejo_client.py` (the local Forgejo client and the branch protection)
+   and `integration_cla.py` (the CLA check) where the caller names, for programs that load them with `runpy`. One copy
+   of each lives here.
+3. **Branch protection.** `integration_policy` can name a `coordinator` per repository: then only that account merges.
+   Without one, any writer merges once the required checks pass.
 
 ## Conventions every part follows
 
@@ -85,7 +77,7 @@ for that collection and needs a changelog entry and a matching change there.
   rotated by a normal run.
 - **systemd hygiene:** units run as a dedicated system user or `DynamicUser`, with `ReadWritePaths` limited to the
   service's state; `daemon-reload` runs only when a unit file changed (a test forbids unconditional reloads, which
-  once stalled PID 1 on a desktop host).
+  can stall PID 1 on a desktop host).
 - **Layout:** programs in `/opt/cookscodeinc-forgejo-<part>`, configuration and secrets in
   `/etc/cookscodeinc-forgejo-<part>`, state and published files in `/var/lib/cookscodeinc-forgejo-<part>`.
 - **No hidden network:** loopback by default; anything wider is a setting (`*_bind`, `*_allowed_networks`).

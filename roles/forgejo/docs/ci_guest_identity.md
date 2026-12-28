@@ -22,7 +22,7 @@ modules are used.
 - `absent` (and `teardown`, which is the same) revokes the key on the guest (if it can still log in) and removes the key files, the pinned host
   key and the directory when it is empty. Afterwards only the extra keys can administer the guest.
 - Entry point `connect` (`tasks_from: connect`) sets the guest's connection to the managed key without changes.
-  Run it before other roles on the guest (for example `cookscodeinc.ai.ci_image`), also when uninstalling.
+  Run it before other roles on the guest (for example the entry point `ci_image`), also when uninstalling.
 
 The bootstrap is used only while the managed key is not yet authorized. Point it at the inventory that reached
 the guest before (`forgejo_ci_guest_identity_bootstrap_inventory` + `_host`, optionally `_config`, `_vars_file`,
@@ -40,12 +40,14 @@ its key file or inventory no longer exists (nothing to prove), or if ssh cannot 
 
 ```yaml
 - name: "Manage the CI guest administrator key"
-  hosts: "ai_forgejo_ci_runner_guests"
+  hosts: "ci_runner_guests"
   gather_facts: false
-  roles:
-    - role: "cookscodeinc.docker.forgejo (ci_guest_identity entry point)"
+  tasks:
+    - ansible.builtin.include_role:
+        name: "cookscodeinc.docker.forgejo"
+        tasks_from: "ci_guest_identity"
       vars:
-        forgejo_ci_guest_identity_guest_uuid: "{{ ai_forgejo_ci_guest_uuid }}"
+        forgejo_ci_guest_identity_guest_uuid: "00000000-0000-0000-0000-000000000000"
 ```
 
 ## Role Variables

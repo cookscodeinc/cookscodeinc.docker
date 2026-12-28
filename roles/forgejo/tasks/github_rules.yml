@@ -38,7 +38,7 @@
     - name: "Write the settings for the rules program"
       ansible.builtin.copy:
         content: >-
-          {{ {"repositories": github_publish_repositories, "exceptions": forgejo_github_rules_exceptions,
+          {{ {"repositories": forgejo_github_rules_repositories, "exceptions": forgejo_github_rules_exceptions,
               "branches": forgejo_github_rules_branches, "ruleset": forgejo_github_rules_ruleset,
               "backup_file": forgejo_github_rules_backup_file} | to_nice_json }}
         dest: "{{ forgejo_github_rules_tmp.path }}/settings.json"

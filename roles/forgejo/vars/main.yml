@@ -56,7 +56,7 @@ __forgejo_backup_git_check: >-
   git -C "$folder" fsck --connectivity-only --no-dangling --no-progress < /dev/null
   || { echo "git refuses $folder" >&2; exit 1; }; done
 
-# ci_image entry point (moved from cookscodeinc.ai.ci_image).
+# ci_image entry point.
 # Toolchains this role can install (files/installers/<name>.sh) and how each one is proven in the new image.
 # "{version}" is replaced with the toolchain's version.
 __forgejo_ci_image_installers:
@@ -90,10 +90,11 @@ __forgejo_ci_image_installers:
   mingw-autotools:
     command: "cat /opt/msys2/packages.list"
     expect: ["{version}"]
-  # example-app's command line in /usr/local/bin; its licence files go to a folder named for the version.
-  example-app:
-    command: "ls /usr/local/share/doc && command -v example-app"
-    expect: ["example-app-{version}", "/usr/local/bin/example-app"]
+  # One program in /usr/local/bin; its licence files go to a folder named for the program and the version. Whether the
+  # program itself runs belongs in the image's own smoke_checks.
+  program-archive:
+    command: "ls /usr/local/share/doc"
+    expect: ["-{version}"]
   # A Debian package, installed with the others by install-toolchains.sh (its version is listed by dpkg).
   debian-package:
     command: "dpkg-query -W -f '${Package} ${Version}\\n'"
@@ -132,7 +133,7 @@ __forgejo_ci_image_user_format: "{% raw %}{{.Config.User}}{% endraw %}"
 __forgejo_ci_image_keep_user: >-
   {{ (__forgejo_ci_image_base_user.stdout | default("") | trim) not in ["", "root", "0", "0:0", "root:root"] }}
 
-# ci_guest_identity entry point (moved from cookscodeinc.ai.ci_guest_identity).
+# ci_guest_identity entry point.
 # Derived values; set the forgejo_ci_guest_identity_* defaults instead.
 __forgejo_ci_guest_identity_dir: "{{ forgejo_ci_guest_identity_dir | expanduser }}"
 __forgejo_ci_guest_identity_key: "{{ __forgejo_ci_guest_identity_dir }}/{{ forgejo_ci_guest_identity_key_name }}"
@@ -178,7 +179,7 @@ __forgejo_ci_guest_identity_known_name: >-
   {{ forgejo_ci_guest_identity_guest_address if forgejo_ci_guest_identity_guest_port | int == 22
      else '[' ~ forgejo_ci_guest_identity_guest_address ~ ']:' ~ forgejo_ci_guest_identity_guest_port }}
 
-# ci_read_credentials entry point (moved from cookscodeinc.ai.forgejo_ci_read_credentials).
+# ci_read_credentials entry point.
 __forgejo_ci_read_credentials_api: "{{ forgejo_ci_read_credentials_url }}/api/v1"
 __forgejo_ci_read_credentials_full_name: "^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$"
 # Forgejo refuses secret names with these prefixes.
@@ -190,7 +191,7 @@ __forgejo_ci_read_credentials_probe: "read-probe"
 __forgejo_ci_read_credentials_now: >-
   {{ ((now(utc=true) - ('1970-01-01' | to_datetime('%Y-%m-%d'))).total_seconds()) | int }}
 
-# admin_session entry point (moved from cookscodeinc.ai.forgejo_admin_session).
+# admin_session entry point.
 # Usernames from `forgejo admin user list` (a header line, then ID, Username, Email, ... per row).
 __forgejo_admin_session_names: >-
   {{ __forgejo_admin_session_admins.stdout_lines[1:] | map('split') | select | map(attribute='1') | list }}

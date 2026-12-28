@@ -8,19 +8,18 @@ Ansible enforces the declared settings through the Compose environment.
 
 ## Guides
 
-Start with the architecture page; it maps every part of the Forgejo package and the line between this collection
-and `cookscodeinc.ai`.
+Start with the architecture page; it maps every part of the Forgejo package.
 
 | Guide | What it covers |
 | --- | --- |
-| [Architecture](docs/architecture.md) | The parts, where they run, every entry point, the interface `cookscodeinc.ai` uses, conventions |
+| [Architecture](docs/architecture.md) | The parts, where they run, every entry point, what other programs may use, conventions |
 | [The two addresses](docs/addresses.md) | The address for people and the one for programs, giving Forgejo a name, the way back, sending browsers on |
 | [Operations](docs/operations.md) | Running order, services and logs, rules that keep the host healthy, recovery, upgrades |
 | [Daily backup](docs/backup.md) | A full backup every day, the proof that it can be restored, and how to restore it, step by step |
 | [Distributing packages](docs/packages.md) | Forgejo's registry where it supports the format, an own publisher only where it doesn't, the checklist for each |
 | [Flatpak mirror](docs/flatpak-mirror.md) | How a release reaches a computer, clients, adding apps, operating it |
 | [File mirror](docs/file-mirror.md), [image mirror](docs/image-mirror.md), [organizations](docs/organizations.md) | Pinned files (ISOs, installers) in the generic package registry; pinned container images in the container registry; organization settings kept in Ansible |
-| [Guest relay](docs/guest-relay.md) | Forgejo for guarded guest networks (agent VMs) |
+| [Guest relay](docs/guest-relay.md) | Forgejo for guarded guest networks |
 | [Pages](docs/pages.md) | Local static site previews |
 | [GitHub sync](docs/github-sync.md) | Publishing to GitHub, contribution sync, making GitHub's repositories match |
 | [Branch protection](docs/integration_policy.md), [admin session](docs/admin_session.md), [transport](docs/transport.md) | Server-side building blocks |
@@ -56,11 +55,10 @@ and `cookscodeinc.ai`.
 | `forgejo_admin_username` | str | Expected administrator username. | `""` |
 | `forgejo_admin_email` | str | Expected administrator email. | `""` |
 | `forgejo_admin_password` | str | Caller-provided secret, never logged. | `""` |
-| `forgejo_agent_access_approved` | bool | Explicit owner authorization for scoped repository access. | `false` |
-| `forgejo_agent_username` | str | Separate non-administrator service account. | `""` |
-| `forgejo_agent_repositories` | list | Explicit private repository namespace and name pairs. | `[]` |
 | `forgejo_integration_approved` | bool | Explicitly approve local branch protection creation. | `false` |
 | `forgejo_integration_repositories` | list | Private repository namespace, repository, signature writer and coordinator. | `[]` |
+| `forgejo_integration_checks` | list | Names of the checks a pull request must pass; empty: none. | `[]` |
+| `forgejo_integration_writer` | str | Optional everyday writer; it can then be neither coordinator nor signature writer. | `""` |
 
 The standalone `initialize` entry creates the designated administrator on
 an empty instance and sets the caller's password through the authenticated
@@ -87,68 +85,18 @@ back up and verify restoration before using it ([daily backup](docs/backup.md)).
 modified by this role. See https://forgejo.org/docs/v15.0/admin/installation/docker/.
 
 
-The agent's own setup (its Forgejo account and token, the `git-remote-forgejo` and `forgejo-pr` tools and its
-API socket) is in `cookscodeinc.ai.forgejo_agent_access`: a Forgejo set up with this role works without it.
-
 Docker package management runs only in the normal installation state.
 The standalone account enrollment entries use an existing deployment and
 do not invoke package installation or require operating-system facts.
 
-## Local pull request management
+## Branch protection
 
-With the agent's tools installed (cookscodeinc.ai.forgejo_agent_access), use the tool directory on PATH to inspect a local
-pull request without changing it:
-
-```bash
-forgejo-pr example-org/example-repo 1 inspect
-```
-
-The underlying merge helper supports numbered features into develop and
-develop into main, but only for an explicitly authorized merge identity.
-It verifies scoped private access, exact revisions, source identity,
-mergeability, PR-only branch protection and trusted local checks. The server
-performs the merge through its API, not a push to a protected ref.
-The feature writer must not use the merge operation. Use the separate
-coordinator workflow documented below after runtime acceptance.
-No force merge, queued merge, automatic branch deletion, credential export
-or GitHub publication is provided. Inspect uncertain results before retrying.
-
-The separate owner-run `integration_policy` entry requires explicit approval
-and a list of private repositories with a preexisting non-administrator
-`signature_writer` and, optionally, a `coordinator` (set by the strict merge), each distinct from the feature
-writer and owner. It creates only
-missing exact main, develop and cla-signatures rules, and refuses conflicting
-existing or wildcard rules. Main/develop require local-quality and local-cla
-checks, reject direct pushes and outdated PRs, apply rules to administrators, and,
-when a coordinator is named, restrict merges to it (otherwise any writer merges once the checks pass). The client also requires each
-status to come from the exact trusted verifier identity and bind the reviewed
-base SHA, not just a matching status name.
-The signature branch allows only the designated signing identity to push.
-The separate authority design passed native pinned-version fixture testing.
-This entry does not provision a signer or runner, or post status checks.
-
-A separately scoped CI/CLA execution and status publishing design is required
-before enabling integration on a production repository. Never manufacture
-successful checks or substitute GitHub check results. Local checks must cover
-the exact head and reviewed base. GitHub remains owner-published.
-
-The coordinator, the independent verifier and the automation identity reconciliation (strict merge) are
-cookscodeinc.ai's `forgejo_strict_merge` role, off by default. It installs this role's client with the `client`
-entry point and, when turned on, names the coordinator in the `integration_policy` repositories.
-
-## Integration operations and acceptance
-
-The [branch protection guide](docs/integration_policy.md) and cookscodeinc.ai's strict merge guide document account
-separation, approval inputs, exact receipt and evidence contracts, protected
-branch rules, CLA verification, coordinator usage, and failure recovery.
-
-The strict merge's validation record (native fixture acceptance, per-receipt production activation gates and
-initial production results) moved with it to cookscodeinc.ai. The role does not yet provide a
-complete autonomous CI or release pipeline.
-
-Examples use fictional accounts and repositories. Deployment-specific
-identity mappings, credentials, private evidence and approval records belong
-in protected operator-managed configuration, not in role documentation.
+The separate owner-run `integration_policy` entry requires explicit approval and a list of private repositories. It
+creates only missing exact rules for `main`, `develop` and `cla-signatures`, and refuses conflicting existing or
+wildcard rules. `main` and `develop` then take pull requests only, up to date with their target and with the checks of
+`forgejo_integration_checks` passed; the rules hold for administrators too. With a `coordinator` only that account
+merges, otherwise any writer does. Only the designated signing identity pushes to the signature branch. The entry
+makes no account and no runner and posts no check results: [the guide](docs/integration_policy.md).
 
 ## GitHub publish and contribution sync (optional)
 
@@ -162,7 +110,7 @@ copies in step without either side ever overwriting the other:
   CI and merge; GitHub marks the original pull request merged once published;
 * GitHub-owned branches such as `cla-signatures` are copied into Forgejo by
   fast-forward only;
-* feature branches, agents and the CI runner never contact GitHub; the service
+* feature branches and the CI runner never contact GitHub; the service
   holds the only GitHub credentials (a read-only pull request token and one
   write deploy key per repository, all from Ansible Vault).
 
@@ -198,17 +146,6 @@ CI/CD is part of the Forgejo package. Each part is an entry point (`tasks_from`)
 | `ci_read_credentials` | Read-only credentials that let CI clone the listed private repositories | [docs/ci_read_credentials.md](docs/ci_read_credentials.md) |
 | `admin_session` | A Forgejo administrator login with a fresh password for one run | [docs/admin_session.md](docs/admin_session.md) |
 | `transport` | Forgejo on a Unix socket (`forgejo_http_transport: unix`): the backend directory, proxy group and loopback front | [docs/transport.md](docs/transport.md) |
-
-These came from the `cookscodeinc.ai` roles `forgejo_ci_runner`, `ci_image`, `ci_guest_identity`,
-`forgejo_ci_read_credentials` and `forgejo_admin_session`. The `ci_image_*` and `ci_guest_identity_*` settings are
-now `forgejo_ci_image_*` and `forgejo_ci_guest_identity_*`; the other settings keep their names. Nothing installed
-names the collection, so switching an existing installation to these entry points changes nothing on the host.
-
-## CI log relay
-
-The read-only CI log relay moved to the `cookscodeinc.ai.forgejo_ci_logs` role. Remove an installation made by
-this role's former `ci_log_relay` entry point with that role (`forgejo_ci_logs_state: absent`, using the same unit
-name and directories), or take it over in place with it.
 
 ## CI guests that are not there yet
 

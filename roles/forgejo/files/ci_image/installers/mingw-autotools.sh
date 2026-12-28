@@ -5,8 +5,7 @@
 # mingw-autotools: cross-build one checksum-verified autotools release archive ($1, <name>-<version>.tar.bz2, .xz
 # or .gz, as the project publishes it, with its generated configure script) for Windows with Debian's MinGW-w64
 # UCRT compiler, and install it into MSYS2's UCRT64 folder under $MSYS2_ROOT (/opt/msys2/ucrt64), beside the
-# msys2-package libraries it builds against (listed before it). For libraries MSYS2 has only in older versions (for
-# example libimobiledevice 1.4.0 and its own libraries). Like MSYS2's packages, the files use the prefix /ucrt64,
+# msys2-package libraries it builds against (listed before it). For libraries MSYS2 has only in older versions. Like MSYS2's packages, the files use the prefix /ucrt64,
 # so Debian's pkg-config finds them with PKG_CONFIG_SYSROOT_DIR=$MSYS2_ROOT. libtool's .la files are left out (as
 # Debian and MSYS2 do), so later builds link through pkg-config. No Python bindings are built.
 # The compilers are named explicitly (CC=<host>-gcc, CXX=<host>-g++): without them configure falls back to the Linux

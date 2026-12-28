@@ -31,8 +31,8 @@ forgejo_cookie_secure: "{{ forgejo_external_url is match('https://') }}"
 # an addition to Forgejo's page templates, which a new Forgejo version may refuse: the role then takes it away again
 # and ends with an error. Does nothing while both addresses are the same.
 forgejo_send_browsers_on: false
-# client entry point: directory to install the Forgejo client (agent_access.py) and the CLA check (integration_cla.py)
-# in, for cookscodeinc.ai's strict merge.
+# client entry point: directory to install the Forgejo client (forgejo_client.py) and the CLA check
+# (integration_cla.py) in, for a program of yours.
 forgejo_client_dir: ""
 forgejo_client_owner: "root"
 forgejo_client_group: "root"
@@ -49,7 +49,7 @@ forgejo_transport_group: "cookscodeinc-forgejo-proxy"
 forgejo_transport_unit: "cookscodeinc-forgejo-http"
 # The container's user ID (compose.yml runs Forgejo as 1000:1000); it owns the backend socket.
 forgejo_transport_owner_uid: 1000
-# Native Forgejo Actions (CI). On in production since 2026-12-05; false disables CI.
+# Native Forgejo Actions (CI); false disables CI.
 forgejo_actions_enabled: true
 forgejo_teardown_confirm: false
 # Going back to an older forgejo_image: true puts back the database copy made before that version was replaced, and
@@ -63,11 +63,13 @@ forgejo_admin_reconcile_password: false
 forgejo_admin_username: ""
 forgejo_admin_email: ""
 forgejo_admin_password: ""
-forgejo_agent_access_approved: false
-forgejo_agent_username: ""
-forgejo_agent_repositories: []
+# integration_policy entry point (docs/integration_policy.md): branch rules on the listed private repositories. The
+# checks a pull request must pass (none: []), and the everyday writer (optional), which then can be neither the
+# coordinator nor the signature writer.
 forgejo_integration_approved: false
 forgejo_integration_repositories: []
+forgejo_integration_checks: []
+forgejo_integration_writer: ""
 forgejo_github_sync_enabled: false
 forgejo_github_sync_host_user: "forgejo-github-sync"
 forgejo_github_sync_interval: "5min"
@@ -169,6 +171,9 @@ forgejo_guest_relay_upstream: "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}"
 forgejo_guest_relay_upstream_container: ""
 forgejo_guest_relay_unit_prefix: "cookscodeinc-forgejo-guest-relay"
 forgejo_guest_relay_unit_dir: "/etc/systemd/system"
+# The systemd service that loads the networks' guards at boot; the relays' two rules are added after it. Empty: there
+# is none, and the guards have to be there by themselves before the relays start.
+forgejo_guest_relay_guard_service: ""
 forgejo_guest_relay_guard_helper: "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py"
 
 # backup entry point (docs/backup.md): a full backup of Forgejo every day. present installs the timer; absent and
@@ -192,7 +197,7 @@ forgejo_backup_longest_stop_minutes: 30
 # prints them. Any other makes backup_accept fail, because what is behind it is not in the backup.
 forgejo_backup_accepted_links: []
 
-# ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
+# ci_runner entry point.
 # present | absent | teardown (README.md). Every option is described in meta/argument_specs.yml.
 forgejo_ci_runner_state: "present"
 # With state absent: take only the registrations of this guest's runners out of Forgejo and run nothing
@@ -248,7 +253,7 @@ forgejo_ci_runner_render_connection:
   uuid: "00000000-0000-0000-0000-000000000000"
   token: "render-placeholder"
 
-# ci_image entry point (moved from cookscodeinc.ai.ci_image).
+# ci_image entry point.
 # ---------------------------------------------------------------------------
 # Lifecycle
 # ---------------------------------------------------------------------------
@@ -307,7 +312,7 @@ forgejo_ci_image_docker_command: "/usr/bin/docker"
 # Docker CLI on the controller (only used for images with from_pull) and whether it needs become there.
 forgejo_ci_image_controller_docker_command: "/usr/bin/docker"
 forgejo_ci_image_controller_docker_become: true
-# Keep only what the list needs (decided, option B): after every present run, the guest and the controller
+# Keep only what the list needs: after every present run, the guest and the controller
 # keep the images and bases of the current list plus those of the previous run (one rollback version each), and
 # remove the older tags of the images it builds and of the bases it imported (from_pull). A base it did not import, and
 # every other repository, is never touched.
@@ -316,7 +321,7 @@ forgejo_ci_image_retain: true
 # Root-only directory, on the guest and on the controller, that holds the list applied by the previous run.
 forgejo_ci_image_record_dir: "/var/lib/cookscodeinc-ci-images/record"
 
-# ci_guest_identity entry point (moved from cookscodeinc.ai.ci_guest_identity).
+# ci_guest_identity entry point.
 # ---------------------------------------------------------------------------
 # Lifecycle
 # ---------------------------------------------------------------------------
@@ -374,7 +379,7 @@ forgejo_ci_guest_identity_ansible_command: >-
   {{ (ansible_playbook_python | dirname) ~ '/ansible'
      if ((ansible_playbook_python | dirname) ~ '/ansible') is file else 'ansible' }}
 
-# ci_read_credentials entry point (moved from cookscodeinc.ai.forgejo_ci_read_credentials).
+# ci_read_credentials entry point.
 # present: each listed repository's CI gets a read-only credential for the repositories listed for it, stored as an
 # Actions secret, rotated when due and proven. absent: every listed credential is revoked and removed.
 # teardown: absent, and the Ansible administrator account (forgejo_admin_session) is deleted.
@@ -401,7 +406,7 @@ forgejo_ci_read_credentials_email_domain: "noreply.localhost"
 forgejo_ci_read_credentials_rotate_days: 30
 forgejo_ci_read_credentials_rotate: false
 
-# admin_session entry point (moved from cookscodeinc.ai.forgejo_admin_session).
+# admin_session entry point.
 # present opens a session (fresh password, kept only in memory for this run); absent closes it (the password is
 # replaced by an unknown one); teardown closes it and deletes the administrator account.
 forgejo_admin_session_state: "present"

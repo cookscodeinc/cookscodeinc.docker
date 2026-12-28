@@ -53,7 +53,7 @@ and proves the result.
 ## Rules that keep the host healthy
 
 - **systemd reload only on change.** Every part runs `daemon-reload` only when one of its unit files changed. An
-  unconditional reload once stalled PID 1 long enough for logind to stop and end the desktop session; a test in
+  unconditional reload can stall PID 1 long enough for logind to stop and end the desktop session; a test in
   this collection forbids it.
 - **Accounts are enrolled once.** A publisher's restricted account and password are created on the first run and
   reused; normal runs never rotate them. Removing a publisher keeps them unless its remove-data setting is set.
@@ -97,5 +97,4 @@ lost; the Git repositories themselves are not touched. Set it to `false` again a
 this does not work, a daily backup brings everything back:
 [After an upgrade that went wrong](backup.md#after-an-upgrade-that-went-wrong) says which way is for which case.
 
-The role's default stays on Forgejo's long-term version. Starting a finished CI run again through the API
-(`cookscodeinc.ai.forgejo_agent_access`, `ci-rerun`) needs 17.0 or newer.
+The role's default stays on Forgejo's long-term version. Starting a finished CI run again through the API needs 17.0 or newer.

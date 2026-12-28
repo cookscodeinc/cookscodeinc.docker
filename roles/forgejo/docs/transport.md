@@ -7,7 +7,7 @@ host reaches it in two ways:
 - the **loopback front**: `<forgejo_transport_unit>.socket` listens on `forgejo_bind_ip:forgejo_http_port`
   (127.0.0.1:3300) and starts `<forgejo_transport_unit>.service`, a `systemd-socket-proxyd` that can only open that
   Unix socket (DynamicUser, AF_UNIX only, no IP);
-- other local proxies in the group `forgejo_transport_group`, for example cookscodeinc.ai's agent API socket.
+- other local proxies in the group `forgejo_transport_group`.
 
 Forgejo requires a sign-in for every call, so neither path adds or bypasses authentication.
 

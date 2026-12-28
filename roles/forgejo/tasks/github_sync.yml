@@ -173,6 +173,6 @@
     enabled: true
     state: started
     # Reload systemd only when a unit file changed: on some hosts a daemon-reload stalls PID 1 long enough for
-    # D-Bus to drop it, and logind (and every desktop session) goes with it (manual run 2026-12-08).
+    # D-Bus to drop it, and logind (and every desktop session) goes with it.
     daemon_reload: "{{ forgejo_github_sync_units is changed }}"
   become: true

@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Local Forgejo client shared by the role's programs (Pages, the Flatpak mirror) and by cookscodeinc.ai's strict merge
-(installed with tasks_from: client), and the branch-protection policy. The agent setup and the strict merge (coordinator,
-verifier, automation identity) live in cookscodeinc.ai."""
+"""Local Forgejo client of this role's programs (Pages, the Flatpak mirror) and of any program that installs it with
+the entry point client, and the branch protection of the entry point integration_policy."""
 
 import base64
 import http.client
@@ -114,12 +113,11 @@ def read_credential(fd: int, user: str, username: str) -> str | None:
     return str(data["token"])
 
 
-INTEGRATION_CHECKS = ["local-quality", "local-cla"]
-
-
-def desired_protection(branch: str, signer: str, coordinator: str) -> dict[str, Any]:
-    """Protection for main, develop and cla-signatures. With a coordinator (cookscodeinc.ai's strict merge), only
-    that account may merge into main and develop; without one, any writer may merge once the checks pass."""
+def desired_protection(
+    branch: str, signer: str, coordinator: str, checks: list[str]
+) -> dict[str, Any]:
+    """Protection for main, develop and cla-signatures. With a coordinator, only that account may merge into main and
+    develop; without one, any writer may merge once the checks pass. Without checks none is waited for."""
     common = {
         "rule_name": branch,
         "apply_to_admins": True,
@@ -127,8 +125,8 @@ def desired_protection(branch: str, signer: str, coordinator: str) -> dict[str, 
         "enable_merge_whitelist": bool(coordinator),
         "merge_whitelist_usernames": [coordinator] if coordinator else [],
         "merge_whitelist_teams": [],
-        "enable_status_check": True,
-        "status_check_contexts": INTEGRATION_CHECKS,
+        "enable_status_check": bool(checks),
+        "status_check_contexts": checks,
         "block_on_outdated_branch": True,
         "block_on_rejected_reviews": True,
         "block_on_official_review_requests": True,
@@ -175,6 +173,14 @@ def integration_policy(data: dict[str, Any], admin: Client) -> int:
         isinstance(repositories, list) and 0 < len(repositories) <= 100,
         "Invalid integration repository scope",
     )
+    checks = data.get("checks") or []
+    require(
+        isinstance(checks, list)
+        and all(isinstance(name, str) and name.strip() for name in checks),
+        "Invalid check names",
+    )
+    # The everyday writer is optional: named, it can never be one of the accounts with more rights.
+    everyday = [validate_name(data["username"])] if data.get("username") else []
     plans = []
     seen = set()
     # Preflight the complete selection before mutating anything.
@@ -182,12 +188,14 @@ def integration_policy(data: dict[str, Any], admin: Client) -> int:
         namespace = validate_name(row["namespace"])
         name = validate_name(row["repository"])
         signer = validate_name(row["signature_writer"])
-        # The coordinator is optional: set by the strict merge option (only the coordinator may merge).
+        # The coordinator is optional: when it is named, only this account may merge.
         coordinator = validate_name(row["coordinator"]) if row.get("coordinator") else ""
-        people = [signer, data["admin_username"], data["username"]] + ([coordinator] if coordinator else [])
+        people = [signer, data["admin_username"], *everyday] + (
+            [coordinator] if coordinator else []
+        )
         require(
             len(set(people)) == len(people),
-            "Separate local feature writer, coordinator and signature writer required",
+            "Separate everyday writer, coordinator and signature writer required",
         )
         require((namespace, name) not in seen, "Duplicate repository")
         seen.add((namespace, name))
@@ -231,7 +239,7 @@ def integration_policy(data: dict[str, Any], admin: Client) -> int:
                 "GET", path + "/branches/" + branch, {200}
             )
             require(existing_branch["name"] == branch, "Required branch missing")
-            expected = desired_protection(branch, signer, coordinator)
+            expected = desired_protection(branch, signer, coordinator, checks)
             matches = [r for r in rules if r["rule_name"] == branch]
             require(len(matches) <= 1, "Duplicate protection rule")
             if matches:
@@ -258,9 +266,6 @@ def main() -> None:
         require(
             isinstance(data, dict) and data.get("approved") is True,
             "Require explicit owner authorization",
-        )
-        require(
-            data["username"] != data["admin_username"], "Separate identities required"
         )
         if data.get("operation") == "integration_policy":
             admin = Client.basic(

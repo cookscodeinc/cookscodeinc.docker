@@ -92,6 +92,23 @@ def test_publish_is_safe_in_every_direction(tmp_path: Path) -> None:
     assert ("POST", "/repos/o/r/pulls") in forgejo.calls
 
 
+def test_the_token_file_is_the_way_and_another_one_can_be_given(tmp_path: Path) -> None:
+    pub = runpy.run_path(str(TOOL), run_name="lib")
+    (tmp_path / "token").write_text("not-a-token\n", encoding="utf-8")
+    config = {
+        "forgejo_token_file": str(tmp_path / "token"),
+        "forgejo_git": "http://git.example.com",
+    }
+    api, path, settings, address = pub["token_way"](config)
+    assert isinstance(api, pub["Api"]) and path == "/usr/bin:/bin"
+    assert settings == [
+        ("http.http://git.example.com/.extraHeader", "Authorization: token not-a-token")
+    ]
+    assert address("o/r") == "http://git.example.com/o/r.git"
+    defaults = pub["main"].__defaults__
+    assert defaults is not None and defaults[-1] is pub["token_way"]
+
+
 # Entry point github_publish: the steps of one person's setup, run with their own account.
 def publish_tasks(items: list | None = None) -> list:
     if items is None:

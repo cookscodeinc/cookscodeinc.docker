@@ -81,7 +81,7 @@ argument_specs:
       forgejo_client_dir:
         type: "str"
         default: ""
-        description: "client entry point: existing directory to install agent_access.py (the Forgejo client) and
+        description: "client entry point: existing directory to install forgejo_client.py (the Forgejo client) and
           integration_cla.py (the CLA check) in."
       forgejo_client_owner:
         type: "str"
@@ -162,19 +162,6 @@ argument_specs:
         default: ""
         no_log: true
         description: "Initial administrator password supplied by the caller."
-      forgejo_agent_access_approved:
-        type: "bool"
-        default: false
-        description: "Explicit owner approval for the integration entries that act on the agent account."
-      forgejo_agent_username:
-        type: "str"
-        default: ""
-        description: "Separate local non-administrator service account."
-      forgejo_agent_repositories:
-        type: "list"
-        elements: "dict"
-        default: []
-        description: "Explicit local private repositories, by namespace and repository."
       forgejo_integration_approved:
         type: "bool"
         default: false
@@ -183,8 +170,17 @@ argument_specs:
         type: "list"
         elements: "dict"
         default: []
-        description: "Exact private repositories and a separate signature writer; an optional coordinator (set by
-          cookscodeinc.ai's strict merge) makes it the only account that may merge into main and develop."
+        description: "Exact private repositories and a separate signature writer; an optional coordinator is then the
+          only account that may merge into main and develop."
+      forgejo_integration_checks:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Names of the checks a pull request into main and develop must pass; empty: none."
+      forgejo_integration_writer:
+        type: "str"
+        default: ""
+        description: "Optional everyday writer; it can then be neither coordinator nor signature writer."
       forgejo_github_sync_enabled:
         type: "bool"
         default: false
@@ -446,6 +442,10 @@ argument_specs:
         type: "str"
         default: "/etc/systemd/system"
         description: "Folder of the systemd units."
+      forgejo_guest_relay_guard_service:
+        type: "str"
+        default: ""
+        description: "guest_relay: systemd service that loads the networks' guards at boot; empty: none."
       forgejo_guest_relay_guard_helper:
         type: "str"
         default: "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py"
@@ -641,7 +641,7 @@ argument_specs:
         type: "str"
         default: ""
         description: >-
-          Forgejo account reserved for Ansible (cookscodeinc.ai.forgejo_admin_session).
+          Forgejo account reserved for Ansible (entry point admin_session).
       forgejo_ci_runner_admin_email:
         type: "str"
         default: ""
@@ -708,8 +708,8 @@ argument_specs:
               name:
                 type: "str"
                 required: true
-                choices: ["actionlint", "example-app", "debian-package", "flatpak-source", "git-cliff", "hadolint",
-                          "mingw-autotools", "msys2-package", "rust", "rust-std"]
+                choices: ["actionlint", "debian-package", "flatpak-source", "git-cliff", "hadolint",
+                          "mingw-autotools", "msys2-package", "program-archive", "rust", "rust-std"]
                 description: "Installer to use (files/installers/<name>.sh)."
               version:
                 type: "str"
@@ -733,7 +733,7 @@ argument_specs:
                 type: "bool"
                 default: false
                 description: >-
-                  The download is a private release file on the local Forgejo (for example example-app's): the controller
+                  The download is a private release file on the local Forgejo: the controller
                   signs in with forgejo_ci_image_private_username, whose password it reads from
                   forgejo_ci_image_private_password_file on forgejo_ci_image_private_host. The checksum still decides.
           smoke_checks:
@@ -1232,7 +1232,7 @@ argument_specs:
     short_description: "Ansible-managed Forgejo administrator identity with a fresh password per run."
     options: *forgejo_options
   client:
-    short_description: "Install the Forgejo client and the CLA check for another program (cookscodeinc.ai's strict merge)."
+    short_description: "Install the Forgejo client and the CLA check for a program of yours."
     options: *forgejo_options
   backup:
     short_description: "A full backup of Forgejo every day (systemd timer); off by default (forgejo_backup_state)."
