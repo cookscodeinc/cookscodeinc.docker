@@ -132,9 +132,9 @@ argument_specs:
         type: "str"
         default: ""
         description: >-
-          Workers in Kubernetes: folder below /run with cluster.sock, a socket that leads to the cluster's API. The proxy
-          in Paperclip's network then answers for it, and Paperclip's provider for Kubernetes is mounted at /plugins.
-          Empty: none.
+          Workers in Kubernetes: folder below /run with cluster.sock, a socket that leads to the cluster's API. The
+          proxy in Paperclip's network then answers for it, and Paperclip's provider for Kubernetes is mounted at
+          /plugins. Empty: none.
       paperclip_cluster_port:
         type: "int"
         default: 6443
