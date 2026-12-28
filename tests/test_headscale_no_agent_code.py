@@ -1,9 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Headscale role is a plain app: all AI management lives in cookscodeinc.ai (decided).
+"""The Headscale role is a plain app that works by itself.
 
-The agents' API key was made here by an entry point agent_access until 2026-12-12. It is made by
-cookscodeinc.ai.headscale_agent_access now, and this role holds no agent entry point, setting or file. The one
+The role makes no API key for an agent and holds no agent entry point, setting or file. The one
 agent word left is Headplane's own optional agent (headscale_headplane_agent_enabled), a Headplane feature.
 """
 

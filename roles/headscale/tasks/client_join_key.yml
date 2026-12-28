@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Entry point client_join_key: one single-use pre-auth key for one machine joining the tailnet (owner decision
-# 2026-12-11: a fresh one-time key per machine, never a shared one). Run it on the Headscale host; the tailscale client
+# Entry point client_join_key: one single-use pre-auth key for one machine joining the tailnet (a fresh
+# one-time key per machine, never a shared one). Run it on the Headscale host; the tailscale client
 # play delegates it there (include_role with apply: delegate_to) only when a machine is not on the tailnet yet. The key
 # is single use, lasts headscale_client_join_expiration (10 minutes), and is handed to the caller as the fact
 # headscale_client_join_key without logging it. The user is made when missing, like the client pre-auth key.

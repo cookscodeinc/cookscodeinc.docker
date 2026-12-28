@@ -211,7 +211,7 @@ Docker integration is disabled by default. Enabling it mounts the Docker socket 
 
 ## Client join keys (entry point `client_join_key`)
 
-Machines join the tailnet with a fresh **single-use** pre-auth key each (owner decision 2026-12-11), never a shared
+Machines join the tailnet with a fresh **single-use** pre-auth key each, never a shared
 one. The `cookscodeinc.pkgs.tailscale` client play checks whether a machine is already on the tailnet and, only if it
 is not, runs this entry point on the Headscale host:
 
