@@ -19,7 +19,7 @@ def settings(**extra: Any) -> dict[str, Any]:
     base = {
         "url": "http://127.0.0.1:3456/",
         "token": "session",
-        "team": "Cook's Code",
+        "team": "Cook's Code, Inc.",
         "columns": COLUMNS,
         "done_column": "Done",
         "groups": [
@@ -42,7 +42,7 @@ class FakeVikunja:
         self.buckets: dict[int, list[dict[str, Any]]] = {}
         self.shares: dict[int, list[dict[str, Any]]] = {}
         self.filters: dict[int, dict[str, Any]] = {}
-        self.teams = [{"id": 3, "name": "Cook's Code"}]
+        self.teams = [{"id": 3, "name": "Cook's Code, Inc."}]
         self.me = 7  # the account the layout signs in as
         self.writes: list[tuple[str, str]] = []
         self.next = 100

@@ -20,7 +20,7 @@ Minor Changes
 - Mirror validated Galaxy collection archives and checksums to GitHub Releases when enabled.
 - Preview project documentation locally with Docker Compose and live reload.
 - Reconcile shared development tooling, protected CLA storage, documentation, and Galaxy publication.
-- Use the shared Cook's Code spelling dictionary and align development dependencies with the collection template.
+- Use the shared Cook's Code, Inc. spelling dictionary and align development dependencies with the collection template.
 - Validate role defaults and rendered Compose configurations.
 
 Breaking Changes / Porting Guide

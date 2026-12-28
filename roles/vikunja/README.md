@@ -161,7 +161,7 @@ team and sets the fact `vikunja_team_id`.
     tasks_from: "team"
   vars:
     vikunja_team:
-      name: "Cook's Code"
+      name: "Cook's Code, Inc."
       admins: ["admin"]
       members: ["cookscodeinc-board-mirror"]
     vikunja_team_optional_members: ["example-later-account"]
@@ -190,7 +190,7 @@ cards in one place. The layout comes from a list, so adding a project is one lin
     name: "cookscodeinc.docker.vikunja"
     tasks_from: "boards"
   vars:
-    vikunja_team: {name: "Cook's Code"}
+    vikunja_team: {name: "Cook's Code, Inc."}
     vikunja_board_groups:
       - title: "Ansible"
         mode: "watch"
