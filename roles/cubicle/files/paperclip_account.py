@@ -5,7 +5,8 @@
 Paperclip's own way: the owner invites, the new account accepts, the owner approves. A viewer reads and cannot write.
 Settings as JSON on stdin: state, url, owner_email, owner_password, reader_email, reader_password, key_file, company.
 Prints what it made or removed, never a secret. A Paperclip that does not answer while the access is taken away
-is reported as "left": the key file goes all the same, and a later run ends the membership.
+is reported as "left": the key file stays (root only) and a later run takes the access away.
+The key file is there, empty at first, for as long as the account may hold access.
 """
 
 import http.client
@@ -142,8 +143,16 @@ def give(want: dict[str, Any]) -> list[str]:
             "/api/auth/sign-up/email",
             {"email": email, "password": password, "name": "Office viewer"},
         )
+        if status == 422:
+            stop(
+                f"{email} is an account in Paperclip already and this server does not know its password; set "
+                "another cubicle_paperclip_reader_email."
+            )
         need(status, (200,), f"Paperclip did not make the account {email}")
         made.append("account")
+    # From here on the account may hold access: say so on disk, so that "absent" looks.
+    if not path.exists():
+        write_key(path, "")
     owner = owner_session(want)
     for company in companies(owner, want["company"]):
         row = member(owner, company["id"], email)
@@ -231,7 +240,6 @@ if __name__ == "__main__":
         elif answers(settings["url"]):
             print(json.dumps({"changed": take(settings), "left": False}))
         else:
-            Path(settings["key_file"]).unlink(missing_ok=True)
             print(json.dumps({"changed": [], "left": True}))
     except (OSError, http.client.HTTPException) as error:
         sys.exit(f"Paperclip did not answer: {type(error).__name__}")

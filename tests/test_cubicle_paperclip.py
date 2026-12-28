@@ -105,8 +105,10 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"] or 0)))
         fake.writes.append(self.path)
         if self.path == "/api/auth/sign-up/email":
-            fake.users[body["email"]] = body["password"]
-            self.answer(200, {}, body["email"])
+            new = body["email"] not in fake.users
+            if new:
+                fake.users[body["email"]] = body["password"]
+            self.answer(200 if new else 422, {}, body["email"] if new else "")
         elif self.path == "/api/auth/sign-in/email":
             good = fake.users.get(body["email"]) == body["password"]
             self.answer(200 if good else 401, {}, body["email"] if good else "")
@@ -179,6 +181,22 @@ def test_account_is_made_once_and_taken_away(paperclip: Fake, tmp_path: Path) ->
     assert paperclip.keys == {} and paperclip.members == {}
     assert not (tmp_path / "key").exists()
     assert ACCOUNT["take"](present) == []
+    # Present again: the same account, a new membership and key.
+    assert ACCOUNT["give"](present) == ["membership", "key"]
+
+
+def test_an_account_with_another_password_is_named(
+    paperclip: Fake, tmp_path: Path
+) -> None:
+    paperclip.users["office@example.com"] = "another"
+    with pytest.raises(SystemExit, match="does not know its password"):
+        ACCOUNT["give"](settings(paperclip, tmp_path, "present"))
+
+
+def test_the_password_stays_when_the_access_goes() -> None:
+    steps = (ROLE / "tasks/state/stop_paperclip.yml").read_text()
+    removed = steps[steps.index("Remove the reader and its units") :]
+    assert "paperclip_password" not in removed
 
 
 def test_a_silent_paperclip_is_noticed() -> None:

@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Cook's Code, Inc.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Timer, key and the Paperclip account's access go; the account without a login and its folder stay.
+# Timer, key and the Paperclip account's access go. Both accounts stay (the one without a login and the one in
+# Paperclip, which then has no company), and so does that one's password, so that "present" can use it again.
 - name: "Look for the reader's timer"
   ansible.builtin.stat:
     path: "{{ cubicle_file.paperclip_reader_timer }}"
@@ -21,18 +22,18 @@
   ansible.builtin.include_tasks: "stop_status_relay.yml"
   when: cubicle_reader_timer.stat.exists
 
-- name: "Look for the viewer account's password"
+- name: "Look for access that the viewer account holds"
   ansible.builtin.stat:
-    path: "{{ cubicle_file.paperclip_password }}"
+    path: "{{ cubicle_file.paperclip_key }}"
     follow: false
-  register: cubicle_reader_secret
+  register: cubicle_reader_access
   become: true
 
 - name: "Read the viewer account's password"
   ansible.builtin.slurp:
     src: "{{ cubicle_file.paperclip_password }}"
   register: cubicle_reader_password
-  when: cubicle_reader_secret.stat.exists
+  when: cubicle_reader_access.stat.exists
   become: true
   no_log: true
 
@@ -53,7 +54,7 @@
   register: cubicle_account
   changed_when: cubicle_account.rc == 0 and (cubicle_account.stdout | from_json).changed | length > 0
   failed_when: false
-  when: cubicle_reader_secret.stat.exists
+  when: cubicle_reader_access.stat.exists
   become: true
   no_log: true
 
@@ -61,35 +62,26 @@
   ansible.builtin.fail:
     msg: "{{ cubicle_account.stderr | default('no reason was given', true) }}"
   when:
-    - cubicle_reader_secret.stat.exists
+    - cubicle_reader_access.stat.exists
     - cubicle_account.rc != 0
 
-- name: "Say that the Paperclip account keeps its membership for now"
+- name: "Say that the Paperclip account keeps its access for now"
   ansible.builtin.debug:
     msg: >-
-      Paperclip did not answer: the reader and its key are removed, the membership of
-      {{ cubicle_paperclip_reader_email }} is ended by a later run while Paperclip answers.
+      Paperclip did not answer: the reader is removed, and a later run that finds Paperclip answering revokes the key
+      and ends the membership of {{ cubicle_paperclip_reader_email }}.
   when:
-    - cubicle_reader_secret.stat.exists
+    - cubicle_reader_access.stat.exists
     - (cubicle_account.stdout | from_json).left
 
-- name: "Keep the password while a membership is still to be ended"
-  ansible.builtin.set_fact:
-    cubicle_reader_keeps: >-
-      {{ [cubicle_file.paperclip_password]
-         if cubicle_reader_secret.stat.exists and (cubicle_account.stdout | from_json).left else [] }}
-
-- name: "Remove the reader, its units and the password"
+- name: "Remove the reader and its units"
   ansible.builtin.file:
     path: "{{ cubicle_reader_file }}"
     state: "absent"
-  when: cubicle_reader_file not in cubicle_reader_keeps
   loop:
     - "{{ cubicle_file.paperclip_reader_timer }}"
     - "{{ cubicle_file.paperclip_reader_service }}"
     - "{{ cubicle_file.paperclip_reader }}"
-    - "{{ cubicle_file.paperclip_password }}"
-    - "{{ cubicle_file.paperclip_key }}"
     - "{{ cubicle_paperclip_reader.folder }}/registry.json"
     - "{{ cubicle_paperclip_reader.folder }}/observations.json"
   loop_control:

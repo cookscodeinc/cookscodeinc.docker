@@ -226,10 +226,10 @@ When Paperclip cannot be read, the line with the company's name says so ("Paperc
 refused the key") and every seat is paused: an old state is never shown as new. If the reader stops, the states run
 out after 30 seconds. The viewer account can read more in Paperclip than the office shows.
 
-`cubicle_paperclip_state: "absent"` revokes the key, ends the account's membership and removes
-the timer and the secrets; the account itself stays in Paperclip without any company. Stopping the office
-(`cubicle_state: absent`) does the same. If Paperclip does not answer then, the reader and its key go and a later run
-ends the membership.
+`cubicle_paperclip_state: "absent"` revokes the key, ends the account's membership and removes the reader, its timer
+and the key. The account stays in Paperclip without any company, and its password stays on the server (root only), so
+that `present` uses it again. Stopping the office (`cubicle_state: absent`) does the same. If Paperclip does not answer
+then, the reader goes and a later run takes the access away.
 
 | Variable | Default | Description |
 | --- | --- | --- |
