@@ -77,6 +77,9 @@ forgejo_github_sync_forgejo_token: ""
 forgejo_github_sync_github_token: ""
 forgejo_github_sync_github_known_hosts: []
 forgejo_github_sync_repositories: []
+# A command, as a list of arguments, that must exit 0 before a commit is pushed to GitHub (see
+# forgejo_github_publish_check_command). Empty: no check.
+forgejo_github_sync_check_command: []
 forgejo_github_sync_default_publish:
   - "main"
 forgejo_github_sync_default_copy_from_github:
@@ -429,6 +432,11 @@ forgejo_github_publish_token_name: "github-publish"
 forgejo_github_publish_token_scopes: ["write:repository", "write:issue", "read:user"]
 forgejo_github_publish_acceptance_repository: ""
 forgejo_github_publish_repositories: []
+# A command, as a list of arguments, that decides whether a commit may be pushed to GitHub. It is called with
+# --git-dir DIR --commit SHA --repository OWNER/NAME added; unless it exits 0 (also when it cannot be run) nothing
+# of that repository is pushed. Empty: no check. files/check_from_ref.py, installed beside the programs, runs a
+# check as it stands on a branch of a repository's remote.
+forgejo_github_publish_check_command: []
 # (Empty without gathered facts: the argument check of every entry point reads these defaults.)
 forgejo_github_publish_home: "{{ ansible_facts['user_dir'] | default('') }}"
 forgejo_github_publish_config_dir: "{{ forgejo_github_publish_home }}/.config/github-publish"

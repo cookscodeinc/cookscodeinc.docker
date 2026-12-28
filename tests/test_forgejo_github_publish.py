@@ -53,6 +53,7 @@ def test_publish_is_safe_in_every_direction(tmp_path: Path) -> None:
     sh("git", "push", "-q", str(tmp_path / "forgejo.git"), "develop", cwd=work)
     spec = {
         "forgejo": "o/r",
+        "check_command": [],
         "github": "o/r",
         "publish": ["develop"],
         "copy_from_github": [],

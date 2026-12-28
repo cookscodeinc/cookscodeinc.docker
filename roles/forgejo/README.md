@@ -128,6 +128,7 @@ protected branches), operations and log reference:
 | `forgejo_github_sync_github_token` | str | Vault: GitHub token with read-only pull request and metadata access. | `""` |
 | `forgejo_github_sync_github_known_hosts` | list | Pinned `github.com` host key lines; empty reads them from GitHub over HTTPS. | `[]` |
 | `forgejo_github_sync_repositories` | list | Repository pairs with deploy keys and optional branch overrides; see docs. | `[]` |
+| `forgejo_github_sync_check_command` | list | Command that must exit 0 before a commit is pushed to GitHub; see the publishing settings below. | `[]` |
 | `forgejo_github_sync_default_publish` | list | Branches published to GitHub when a repository sets none. | `["main"]` |
 | `forgejo_github_sync_default_copy_from_github` | list | GitHub-owned branches copied into Forgejo when a repository sets none. | `["cla-signatures"]` |
 | `forgejo_github_sync_default_intake_bases` | list | GitHub pull request bases imported when a repository sets none. | `["develop"]` |
@@ -248,6 +249,7 @@ Nothing runs on a timer. `github_publish` asks for the Forgejo password only whe
 | `forgejo_github_publish_token_scopes` | `["write:repository", "write:issue", "read:user"]` | Scopes of the dedicated token. |
 | `forgejo_github_publish_acceptance_repository` | `""` | OWNER/REPO of the dry run that proves the setup. |
 | `forgejo_github_publish_repositories` | `[]` | Every OWNER/REPO that may be published. |
+| `forgejo_github_publish_check_command` | `[]` | Decides whether a commit may be pushed to GitHub: called with `--git-dir`, `--commit` and `--repository` added. Unless it exits 0, also when it cannot be run, nothing of that repository is pushed. Empty: no check. `check_from_ref.py`, installed beside the programs, runs a check as it stands on a branch of a remote. |
 | `forgejo_github_publish_home` | `"{{ ansible_facts['user_dir'] }}"` | Home folder of the person who publishes. |
 | `forgejo_github_publish_config_dir` | `"{{ forgejo_github_publish_home }}/.config/github-publish"` | Private configuration folder. |
 | `forgejo_github_publish_token_file` | `"{{ forgejo_github_publish_config_dir }}/forgejo-token"` | File that holds the token (0600). |

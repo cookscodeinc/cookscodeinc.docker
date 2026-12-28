@@ -208,6 +208,11 @@ argument_specs:
         elements: "str"
         default: []
         description: "Pinned github.com known_hosts lines; empty reads GitHub's published keys over HTTPS."
+      forgejo_github_sync_check_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Command that must exit 0 before a commit is pushed to GitHub; empty, no check."
       forgejo_github_sync_repositories:
         type: "list"
         elements: "dict"
@@ -1086,6 +1091,11 @@ argument_specs:
         type: "str"
         description: "OWNER/REPO of the dry run that proves the setup."
         default: ""
+      forgejo_github_publish_check_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Command that must exit 0 before a commit is pushed to GitHub; empty, no check."
       forgejo_github_publish_repositories:
         type: "list"
         description: "Every OWNER/REPO that may be published."

@@ -31,6 +31,7 @@ ENV = {
 }
 DEFAULT_SPEC = {
     "forgejo": "o/r",
+    "check_command": [],
     "github": "o/r",
     "publish": ["main"],
     "intake_pull_requests": False,
@@ -177,6 +178,7 @@ def add_signature_branch(world: dict[str, Path]) -> None:
 
 SIGNATURE_SPEC = {
     "forgejo": "o/r",
+    "check_command": [],
     "github": "o/r",
     "publish": [],
     "copy_from_github": ["cla-signatures"],
@@ -184,6 +186,7 @@ SIGNATURE_SPEC = {
 }
 INTAKE_SPEC = {
     "forgejo": "o/r",
+    "check_command": [],
     "github": "o/r",
     "publish": [],
     "intake_pull_requests": True,
@@ -348,6 +351,7 @@ def test_refuses_to_force_push_a_branch_it_does_not_own(world: dict[str, Path]) 
         {"forgejo": "o/r", "github": "o/r", "publish": ["github-pr-1"]},
         {
             "forgejo": "o/r",
+            "check_command": [],
             "github": "o/r",
             "publish": ["main"],
             "copy_from_github": ["main"],
@@ -377,7 +381,7 @@ def write_config(tmp_path: Path) -> Path:
         "github_token_file": str(tmp_path / "github-token"),
         "known_hosts": str(tmp_path / "known_hosts"),
         "repositories": [
-            {"forgejo": "o/r", "github": "o/r", "deploy_key": str(tmp_path / "key")}
+            {"forgejo": "o/r", "github": "o/r", "check_command": [], "deploy_key": str(tmp_path / "key")}
         ],
     }
     path = tmp_path / "config.json"
