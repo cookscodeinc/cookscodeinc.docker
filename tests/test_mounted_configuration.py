@@ -20,7 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ROLES = ROOT / "roles"
 CALL = re.compile(r'container_engine_desired_state: "?present')
 NOT_FOR_A_CONTAINER = {
+    "cubicle_file.paperclip_password": "for the step that makes the account, root only",
+    "cubicle_file.paperclip_reader": "a program of the host",
+    "cubicle_file.registry": "in the mounted status folder, read for every request",
     "cubicle_file.status_relay": "a program of the host",
+    "cubicle_reader_unit.destination": "a systemd unit",
     "cubicle_relay_unit.destination": "a systemd unit",
     "desktop_commander_directory.build": "goes into the image; Compose sees the new image",
     "desktop_commander_file.dockerfile": "goes into the image; Compose sees the new image",
@@ -35,11 +39,15 @@ NOT_FOR_A_CONTAINER = {
     "nginx_file.hosts": "the host's own names",
     "nginx_file.served_names": "a program of the host and its settings",
     "nginx_public_file.logrotate": "for the host's logrotate",
+    "instances/default/secrets/master.key": "written once, inside the data folder that is mounted whole",
     "ollama_file.mcp_inspector_catalog": "written once; the application changes it itself",
+    "paperclip_directory.plugins }}/{{ item }}": "for npm; paperclip_file.plugins tells which list is installed",
+    "paperclip_file.restored": "notes which backup is in place",
     "solidinvoice_onboarding_temp.path": "run by the role, then removed",
     "solidinvoice_existing_temp.path": "run by the role, then removed",
     "vikunja_file.board_layout": "a program of the host",
     "vikunja_file.forgejo_client": "a note of the role; its values are in config.yml",
+    "vikunja_github_boards_tmp.path": "run by the role, then removed",
     "__vikunja_service_record": "for the program that uses the account",
 }
 OF_THE_HOST = ("/etc/systemd/", "/etc/tmpfiles.d/")

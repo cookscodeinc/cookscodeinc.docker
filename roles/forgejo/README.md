@@ -233,6 +233,13 @@ The read-only CI log relay moved to the `cookscodeinc.ai.forgejo_ci_logs` role. 
 this role's former `ci_log_relay` entry point with that role (`forgejo_ci_logs_state: absent`, using the same unit
 name and directories), or take it over in place with it.
 
+## CI guests that are not there yet
+
+`tasks_from: ci_guest_identity/pass_over` ends the play for a guest whose host key is not pinned (its VM is not
+created yet). `tasks_from: ci_runner/guest_checks`, with the runner state, does the same, takes only the registrations
+of such a guest out for `absent` and `teardown`, and refuses a runner name that another guest of
+`forgejo_ci_runner_guest_group` lists.
+
 ## Local static previews (optional)
 
 The publisher reads the exact current release revision's successful
@@ -300,6 +307,54 @@ installation can add the mirror (checking the signed summary) and lists every co
 stops and removes the services, and with `forgejo_flatpak_repo_remove_data` the published repositories, the signing
 key and the password. To replace the key, remove with data and install again; clients then add the remote again.
 
+## On-demand GitHub publishing, rules and repositories (optional)
+
+Three entry points, run as the person's normal account (never root) with that person's own `gh auth login`.
+Nothing runs on a timer. `github_publish` asks for the Forgejo password only when a token is issued or revoked.
+
+```yaml
+- hosts: localhost
+  connection: local
+  tasks:
+    - ansible.builtin.include_role:
+        name: cookscodeinc.docker.forgejo
+        tasks_from: github_publish   # or github_rules, github_repos
+      vars:
+        forgejo_github_publish_forgejo_user: owner
+        forgejo_github_publish_repositories: ["owner/example-app"]
+        forgejo_github_publish_acceptance_repository: owner/example-app
+```
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `forgejo_github_publish_state` | `"present"` | Entry point github_publish: present, rotate (a new token) or absent. |
+| `forgejo_github_publish_forgejo_url` | `"{{ forgejo_local_url \| regex_replace('/$', '') }}"` | Forgejo's address, without a trailing slash. |
+| `forgejo_github_publish_forgejo_user` | `""` | The Forgejo account that owns the dedicated token. |
+| `forgejo_github_publish_token_name` | `"github-publish"` | Name of the dedicated token. |
+| `forgejo_github_publish_token_scopes` | `["write:repository", "write:issue", "read:user"]` | Scopes of the dedicated token. |
+| `forgejo_github_publish_acceptance_repository` | `""` | OWNER/REPO of the dry run that proves the setup. |
+| `forgejo_github_publish_repositories` | `[]` | Every OWNER/REPO that may be published. |
+| `forgejo_github_publish_home` | `"{{ ansible_facts['user_dir'] }}"` | Home folder of the person who publishes. |
+| `forgejo_github_publish_config_dir` | `"{{ forgejo_github_publish_home }}/.config/github-publish"` | Private configuration folder. |
+| `forgejo_github_publish_token_file` | `"{{ forgejo_github_publish_config_dir }}/forgejo-token"` | File that holds the token (0600). |
+| `forgejo_github_publish_cache_dir` | `"{{ forgejo_github_publish_home }}/.cache/github-publish"` | Cache of the program. |
+| `forgejo_github_publish_share_dir` | `"{{ forgejo_github_publish_home }}/.local/share/github-publish"` | Folder the program is installed in. |
+| `forgejo_github_publish_command` | `"{{ forgejo_github_publish_home }}/.local/bin/github-publish"` | The installed command. |
+| `forgejo_github_publish_api` | `"{{ forgejo_github_publish_forgejo_url }}/api/v1"` | Forgejo's API address. |
+| `forgejo_github_rules_mode` | `"plan"` | Entry point github_rules: plan (changes nothing) or apply. |
+| `forgejo_github_rules_repositories` | `[]` | Every OWNER/REPO the rules are for (private ones are skipped). |
+| `forgejo_github_rules_exceptions` | `[]` | OWNER/REPO left alone. |
+| `forgejo_github_rules_branches` | `[]` | Branch names the rules protect. |
+| `forgejo_github_rules_ruleset` | `{}` | The GitHub ruleset every public repository gets. |
+| `forgejo_github_rules_backup_dir` | `"{{ ansible_facts['user_dir'] }}/.local/state/github-rules"` | Private folder for what apply replaces. |
+| `forgejo_github_rules_backup_file` | `"{{ forgejo_github_rules_backup_dir }}/backup-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.jsonl"` | Backup file of this run. |
+| `forgejo_github_repos_mode` | `"plan"` | Entry point github_repos: plan (changes nothing) or apply. |
+| `forgejo_github_repos_list` | `[]` | The Forgejo repository list (namespace, repository, previous_names, previous_owner). |
+| `forgejo_github_repos_only` | `[]` | OWNER/REPO that are published to GitHub; only these are acted on. |
+| `forgejo_github_repos_create_private` | `true` | Create a repository GitHub does not have as private. |
+| `forgejo_github_repos_public` | `[]` | OWNER/REPO that are public on GitHub. |
+| `forgejo_github_repos_program` | `"{{ role_path }}/files/github_repos.py"` | The program. |
+
 ## Organization settings (optional)
 
 Settings of existing organizations kept in Ansible, so a rebuilt Forgejo or another engineer's copy gets the same
@@ -345,7 +400,7 @@ are the file mirror's settings above. Entry point (`tasks_from`): `image_mirror`
 
 | Variable | Type | Description | Default |
 | --- | --- | --- | --- |
-| `forgejo_image_mirrors` | list | `owner`, `name`, `tag`, `source` (registry/path, no tag) and `digest` (`sha256:...`). | `[]` |
+| `forgejo_image_mirrors` | list | `owner`, `name`, `tag`, `source` (registry/path, no tag) and `digest` (`sha256:...`); or `build` (`repository`, `commit`) instead of the last two. | `[]` |
 | `forgejo_image_mirror_skopeo` | str | The skopeo program. | `"/usr/bin/skopeo"` |
 | `forgejo_image_mirror_free_path` | str | Folder on the disk that holds Forgejo's data, checked for free space before a copy. | `"/var/lib/docker"` |
 | `forgejo_image_mirror_min_free_gib` | int | Free space in GiB required there before an image is copied (0: no check). | `20` |
@@ -360,7 +415,7 @@ owner organizations. Entry point (`tasks_from`): `package_reader` (needs `forgej
 
 | Variable | Type | Description | Default |
 | --- | --- | --- | --- |
-| `forgejo_package_readers` | list | `name`, `owners` (organizations) and optionally `state` (`present`, `absent`). | `[]` |
+| `forgejo_package_readers` | list | `name`, `owners` (organizations) and optionally `repositories` (`OWNER/NAME`) and `state` (`present`, `absent`). | `[]` |
 | `forgejo_package_reader_prefix` | str | Start of each account name. | `"pkg-"` |
 | `forgejo_package_reader_email_domain` | str | Domain of the accounts' email addresses. | `"localhost.invalid"` |
 | `forgejo_package_reader_credential_dir` | str | Root-only folder holding `<name>/password`. | `"/etc/cookscodeinc-forgejo-package-readers"` |
@@ -401,3 +456,4 @@ and two tagged rules in the network's guard. Entry point (`tasks_from`): `guest_
 | `forgejo_guest_relay_state` | str | `present` or `absent`. | `"present"` |
 | `forgejo_guest_relays` | list | `name`, `bridge`, `guard_table`, `listen_address`, `client` (/32) and `port`. | `[]` |
 | `forgejo_guest_relay_upstream` | str | Forgejo's loopback front. | `forgejo_bind_ip:forgejo_http_port` |
+| `forgejo_guest_relay_upstream_container` | str | The Docker container that publishes the upstream's port itself. | `""` |

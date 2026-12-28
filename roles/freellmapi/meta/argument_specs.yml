@@ -71,6 +71,58 @@ argument_specs:
         default: ""
         description: "Initial 64-character hexadecimal key; empty generates and persists one on first deployment."
         no_log: true
+      freellmapi_admin_email:
+        type: "str"
+        default: ""
+        description: "E-mail of the single account; made when missing, used to sign in otherwise."
+      freellmapi_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: >-
+          The password itself, from a vault, not a hash of it: FreeLLMAPI makes its own hash. The account is set
+          to it.
+      freellmapi_provider_keys:
+        type: "list"
+        elements: "dict"
+        default: []
+        no_log: true
+        description: >-
+          Provider keys: entries with platform (FreeLLMAPI's name), label, key, state (present or absent) and, for
+          Cloudflare, account_id.
+      freellmapi_model_chains:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Model chains to keep, asked for as auto:NAME: entries with name, sizes (Frontier, Large, Medium, Small) and
+          strategy (balanced, smartest, fastest, reliable or priority).
+        options:
+          name:
+            type: "str"
+            required: true
+            description: "Name of the chain, in small letters."
+          sizes:
+            type: "list"
+            elements: "str"
+            required: true
+            choices: ["Frontier", "Large", "Medium", "Small"]
+            description: "The classes of models in it."
+          strategy:
+            type: "str"
+            default: "balanced"
+            choices: ["balanced", "smartest", "fastest", "reliable", "priority"]
+            description: "How FreeLLMAPI orders them."
+      freellmapi_client_profiles:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Client profiles to keep; each key is stored root-only below freellmapi_base_dir/client-keys."
+      freellmapi_unified_api_key:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "The unified key that others use; the run says when FreeLLMAPI's own differs."
       freellmapi_bind_ip:
         type: "str"
         default: "127.0.0.1"

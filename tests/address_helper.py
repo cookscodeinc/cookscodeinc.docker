@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Small machines for the tests of an application's own address: the real role under real Ansible.
 
-Only what cannot run here is replaced: Docker (its command, two modules and the shared container engine), the Docker
+Only what cannot run here is replaced: Docker (its command, three modules and the shared container engine), the Docker
 package role, and root as the owner of files. The application is a small web server of the test that answers from the
 files the role wrote, as the container would.
 
@@ -32,6 +32,10 @@ from ansible.module_utils.basic import AnsibleModule
 module = AnsibleModule({"name": {}, "source": {}}, supports_check_mode=True)
 folder = os.environ["MACHINE"] + "/volume"
 module.exit_json(changed=False, exists=os.path.isdir(folder), volume={"Mountpoint": folder})
+"""
+NETWORK = """
+from ansible.module_utils.basic import AnsibleModule
+AnsibleModule({"name": {}}, supports_check_mode=True).fail_json(msg="no machine here has a shared network")
 """
 ENGINE = """
 - name: Note that the containers were made anew, with their volume
@@ -131,6 +135,7 @@ def prepare(top: Path, role: str) -> None:
     for name, text in {
         "community/docker/plugins/modules/docker_volume_info.py": VOLUME,
         "community/docker/plugins/modules/docker_image.py": VOLUME,
+        "community/docker/plugins/modules/docker_network.py": NETWORK,
         "cookscodeinc/pkgs/roles/docker_ce/tasks/main.yml": "[]\n",
         "cookscodeinc/utils/roles/container_engine/tasks/main.yml": ENGINE,
     }.items():

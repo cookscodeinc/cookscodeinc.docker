@@ -14,7 +14,7 @@ ROLE = Path(__file__).resolve().parents[1] / "roles/nginx"
 SITE = {
     "headscale": {
         "enabled": True,
-        "server_name": "headscale.cookscodehq.com",
+        "server_name": "headscale.example.com",
         "upstream_host": "headscale",
         "upstream_port": 8080,
         "websocket": True,
@@ -62,7 +62,7 @@ def test_unknown_names_are_refused_at_the_handshake() -> None:
 def test_only_listed_paths_are_proxied_and_the_rest_dropped() -> None:
     public = public_part(render("nginx.conf.j2", nginx_public_enabled=True, nginx_public_sites=SITE))
     route = public[public.index("# Public route") :]
-    assert "server_name headscale.cookscodehq.com;" in route
+    assert "server_name headscale.example.com;" in route
     assert "location = /key {" in route
     assert "location = /ts2021 {" in route
     assert "location ^~ /register/ {" in route

@@ -136,6 +136,14 @@ def test_the_listener_is_bound_to_the_bridge_and_the_backend_reaches_only_loopba
         assert line in service
 
 
+def test_the_networks_of_a_container_are_allowed_beside_the_loopback_and_only_when_named() -> None:
+    line = next(line for line in render("relay.service.j2").splitlines() if line.startswith("IPAddressAllow="))
+    assert line == "IPAddressAllow=127.0.0.1/32 192.168.100.34/32"  # as before: an existing relay is not restarted
+    named = render("relay.service.j2", __forgejo_guest_relay_subnets=["172.26.0.0/16", "192.168.32.0/20"])
+    assert "IPAddressAllow=127.0.0.1/32 192.168.100.34/32 172.26.0.0/16 192.168.32.0/20\n" in named
+    assert "systemd-socket-proxyd 127.0.0.1:3300\n" in named
+
+
 def test_the_backend_is_as_sandboxed_as_the_ci_relays() -> None:
     def settings(text: str) -> set[str]:
         section = text.split("[Service]", 1)[1]
@@ -171,6 +179,7 @@ def test_the_entry_point_is_declared_and_never_touches_the_ci_relay() -> None:
         "forgejo_guest_relay_state",
         "forgejo_guest_relays",
         "forgejo_guest_relay_upstream",
+        "forgejo_guest_relay_upstream_container",
         "forgejo_guest_relay_unit_prefix",
         "forgejo_guest_relay_unit_dir",
         "forgejo_guest_relay_guard_helper",
@@ -229,6 +238,26 @@ store.write_text(json.dumps(tables))
 """
 
 
+# Docker with one container in two networks; the file "address" is its address in the first, empty when it is stopped.
+FAKE_DOCKER = """#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+state = Path(os.environ["FAKE_STATE"])
+args = sys.argv[1:]
+with (state / "docker-calls").open("a") as log:
+    log.write(" ".join(args) + "\\n")
+address = state / "address"
+if args[0] == "inspect" and args[-1] == "gateway" and address.exists():
+    where = address.read_text()
+    print(json.dumps({"front": {"IPAddress": where}, "back": {"IPAddress": where and "192.0.2.130"}}))
+elif args[:2] == ["network", "inspect"]:
+    known = {"front": [{"Subnet": "198.51.100.0/24"}, {"Subnet": "2001:db8::/64"}], "back": [{"Subnet": "192.0.2.128/25"}]}
+    print(json.dumps([{"Name": name, "IPAM": {"Config": known[name]}} for name in args[2:]]))
+else:
+    sys.exit("Error: No such object: " + args[-1])
+"""
+
+
 class Host:
     """A temporary folder that stands for the host: the unit folder, the helper's folder and the stand-ins."""
 
@@ -239,7 +268,7 @@ class Host:
         self.units.mkdir()
         bindir = tmp / "bin"
         bindir.mkdir()
-        for name, text in (("sudo", SUDO), ("nft", FAKE_NFT)):
+        for name, text in (("sudo", SUDO), ("nft", FAKE_NFT), ("docker", FAKE_DOCKER)):
             (bindir / name).write_text(text)
             (bindir / name).chmod(0o755)
         (tmp / "state.json").write_text(
@@ -267,7 +296,7 @@ class Host:
             "ANSIBLE_NOCOWS": "1",
         }
 
-    def run(self, state: str, one: str) -> str:
+    def run(self, state: str, one: str, container: str = "", ends: int = 0) -> str:
         """Run tasks/guest_relay/<state>.yml for relay set "a" or "b" and return the output."""
         host = 1 if one == "a" else 5
         variables = {
@@ -275,6 +304,7 @@ class Host:
             "forgejo_guest_relay_unit_dir": str(self.units),
             "forgejo_guest_relay_guard_helper": str(self.helper),
             "forgejo_guest_relay_upstream": "127.0.0.1:3300",
+            "forgejo_guest_relay_upstream_container": container,
             "forgejo_guest_relays": [
                 {
                     "name": f"guest_{one}",
@@ -299,7 +329,7 @@ class Host:
             text=True,
             check=False,
         )
-        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.returncode == ends, result.stdout + result.stderr
         return result.stdout
 
     def installed(self) -> list[str]:
@@ -366,3 +396,29 @@ def test_absent_leaves_a_helper_folder_that_holds_something_else(tmp_path: Path)
     host.run("absent", "a")
     assert not host.helper.exists()
     assert other.read_text() == "not ours"
+
+
+def test_a_container_behind_the_upstream_may_get_a_new_address(tmp_path: Path) -> None:
+    host = Host(tmp_path)
+    (tmp_path / "address").write_text("198.51.100.6")
+    host.run("present", "a", container="gateway")
+    unit = host.units / "example-relay-a-guest_a.service"
+    allowed = "IPAddressAllow=127.0.0.1/32 192.0.2.2/32 192.0.2.128/25 198.51.100.0/24\n"
+    assert allowed in unit.read_text()
+    (tmp_path / "address").write_text("198.51.100.77")
+    assert "changed=0" in host.run("present", "a", container="gateway")
+    # A relay without a container after one with it: nothing is carried over, and Docker is not asked.
+    (tmp_path / "docker-calls").unlink()
+    host.run("present", "b")
+    assert "IPAddressAllow=127.0.0.1/32 192.0.2.6/32\n" in (host.units / "example-relay-b-guest_b.service").read_text()
+    assert not (tmp_path / "docker-calls").exists()
+
+
+@pytest.mark.parametrize("address", [None, ""])
+def test_a_container_that_is_not_there_or_stopped_stops_the_run_before_a_change(tmp_path: Path, address: str | None) -> None:
+    host = Host(tmp_path)
+    if address is not None:
+        (tmp_path / "address").write_text(address)
+    said = " ".join(host.run("present", "a", container="gateway", ends=2).split())
+    assert "The container gateway behind 127.0.0.1:3300 does not run" in said
+    assert host.installed() == []

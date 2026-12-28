@@ -5,7 +5,7 @@
 # authorized_keys). Four runs of the play; in each, every machine makes its own next step (machines.sh):
 #   by-key        bootstrap with a key file, repeat, rotate, absent
 #   by-inventory  bootstrap through the previous inventory, previous access refused, extra keys and host key, connect
-#   old-access    a previous access that still logs in: refused, revoked, proven refused
+#   old-access    a previous access that still logs in: refused, revoked, proven refused, also after a connection that broke off
 #   the others    one refusal each
 set -euo pipefail
 umask 077
@@ -35,6 +35,7 @@ EOF
 }
 previous_inventory by-inventory
 previous_inventory old-access
+previous_inventory key-gone
 printf '[defaults]\nhost_key_checking = False\n' > "$T/old/ansible.cfg"
 # One include per entry point: a tasks_from with a variable in it is worked out once for all machines of a run.
 cat > "$T/play.yml" <<'EOF'
@@ -135,7 +136,13 @@ only_managed old-access
 
 echo "== run 4: connect, and the end"
 ask by-inventory '{"entry": "connect"}'
-ask old-access "{\"entry\": \"connect\", $(refused_access old-access)}"
+# Ansible whose connection breaks off before the guest has answered: the first time, or every time.
+printf '#!/bin/sh\n[ -e "%s" ] || { : > "%s"; echo "Broken pipe" >&2; exit 4; }\nexec "%s" "$@"\n' \
+  "$T/lost" "$T/lost" "$(command -v ansible)" > "$T/lost-once"
+printf '#!/bin/sh\necho "Broken pipe" >&2\nexit 4\n' > "$T/lost-always"
+chmod +x "$T/lost-once" "$T/lost-always"
+ask old-access "{\"entry\": \"connect\", \"forgejo_ci_guest_identity_ansible_command\": \"$T/lost-once\", $(refused_access old-access)}"
+ask key-gone "{\"entry\": \"connect\", \"forgejo_ci_guest_identity_ansible_command\": \"$T/lost-always\", $(refused_access key-gone)}"
 ask by-key '{"forgejo_ci_guest_identity_state": "absent", "ansible_pipelining": false}'
 run
 echo "= connect entry point"
@@ -143,6 +150,10 @@ unchanged by-inventory
 echo "= connect proves the previous access refused, too: key file and inventory"
 unchanged old-access
 [[ $(said_times old-access 'The previous administrator access is refused') == 2 ]] || fail "connect did not check both"
+echo "= a connection that broke off is no answer: asked again, and judged when it never comes"
+[[ -e "$T/lost" ]] || fail "the connection did not break off"
+failed key-gone
+said key-gone 'was not refused by key-gone'
 echo "= absent without pipelining: revoked on the guest, files removed"
 ok by-key
 [[ ! -s "$(authorized_keys by-key)" ]] || fail "still authorized: $(ak by-key)"

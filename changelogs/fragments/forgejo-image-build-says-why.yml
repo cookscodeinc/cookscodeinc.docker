@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    forgejo - when an image build of ``forgejo_image_mirrors`` fails, the run shows every line with an error and the long end of
+    the output, not its last 1500 characters.

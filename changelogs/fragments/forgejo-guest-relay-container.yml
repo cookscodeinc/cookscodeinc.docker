@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    forgejo - guest_relay reaches a port that Docker publishes itself, also with Docker's ``userland-proxy`` off
+    (``forgejo_guest_relay_upstream_container``). The relay listened, and every connection through it timed out.

@@ -108,7 +108,8 @@ argument_specs:
         type: "list"
         elements: "str"
         default: []
-        description: "Files the owner must create in the data directory before the site starts."
+        description: >-
+          Files the owner must create before the site starts: a name in the data directory, or an absolute path.
       live_site_probe_path:
         type: "str"
         default: "/"
@@ -158,3 +159,15 @@ argument_specs:
         type: "str"
         default: "https://pkg.cloudflare.com/cloudflared"
         description: "Cloudflare's cloudflared apt repository."
+      live_site_required_files_min_size:
+        type: "int"
+        description: "Smallest size in bytes each required file must have (0: any)."
+        default: 0
+      live_site_remove_old_releases:
+        type: "bool"
+        description: "Remove older unpacked releases after a start."
+        default: true
+  tunnel:
+    short_description: "Start the tunnel connector for the site that runs now; nothing is fetched or built."
+  status:
+    short_description: "Report the tunnel unit, the containers and the loopback check."

@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    forgejo - the check that a CI guest refuses a previous access asks again when the connection breaks off before the
+    guest has answered, instead of failing on it.

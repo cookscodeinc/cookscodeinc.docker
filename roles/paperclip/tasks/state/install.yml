@@ -34,6 +34,8 @@
     container_engine_desired_state: "present"
     container_engine_trigger_condition: true
     container_engine_pull_images: "{{ paperclip_pull_images }}"
+    container_engine_remove_orphans: true
+    container_engine_config_paths: "{{ paperclip_mounted_configuration }}"
   become: true
 
 - name: Verify Paperclip through its published loopback ingress
@@ -51,3 +53,9 @@
   retries: 30
   delay: 5
   when: not ansible_check_mode
+
+- name: Make the owner's account, the administrator and the company
+  ansible.builtin.include_tasks: "configure/03_first_start.yml"
+  when:
+    - paperclip_owner_email | length > 0
+    - not ansible_check_mode

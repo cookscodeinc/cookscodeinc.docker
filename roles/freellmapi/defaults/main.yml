@@ -33,6 +33,27 @@ freellmapi_container_gid: 1000
 freellmapi_encryption_key: ""
 
 # ---------------------------------------------------------------------------
+# Account, Provider Keys and Client Profiles (managed through FreeLLMAPI's own API)
+# ---------------------------------------------------------------------------
+# The single account. Made on a new FreeLLMAPI, used to sign in to an existing one. Without both, the container is
+# deployed and nothing is managed.
+freellmapi_admin_email: ""
+freellmapi_admin_password: ""
+# Entries: {platform, label, key, state, account_id}. platform is FreeLLMAPI's name (groq, google, zhipu, ...); label
+# tells several keys of one platform apart; state is present (default) or absent; an empty key is skipped; account_id
+# completes a Cloudflare key that is only the API token. Keys that no entry names are left alone.
+freellmapi_provider_keys: []
+# Model chains: a client asks for the model auto:NAME and gets one of the chain's models, or an error when none has
+# room. Entries with name, sizes (FreeLLMAPI's classes: Frontier, Large, Medium, Small) and strategy (balanced,
+# smartest, fastest, reliable or priority). Chains that are not listed are left alone.
+freellmapi_model_chains: []
+# Names of client profiles. FreeLLMAPI makes each key and shows it once: it is kept on the host, root only, in
+# freellmapi_base_dir/client-keys/NAME.key.
+freellmapi_client_profiles: []
+# FreeLLMAPI makes its unified key itself; when this is set and differs, the run says so.
+freellmapi_unified_api_key: ""
+
+# ---------------------------------------------------------------------------
 # Network Publication
 # ---------------------------------------------------------------------------
 # FreeLLMAPI is a single-user service. Keep its dashboard and API on loopback

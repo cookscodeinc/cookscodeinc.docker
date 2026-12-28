@@ -1,0 +1,24 @@
+# Managed by cookscodeinc.docker.cubicle paperclip reader
+[Unit]
+Description=Read the office's seats and states from Paperclip
+After=network.target
+
+[Service]
+Type=oneshot
+User={{ cubicle_paperclip_reader.user }}
+UMask=0077
+LoadCredential=key:{{ cubicle_file.paperclip_key }}
+ExecStart=/usr/bin/python3 -I -B {{ cubicle_file.paperclip_reader }} --url {{ cubicle_paperclip_url }} --folder {{ cubicle_paperclip_reader.folder }}
+TimeoutStartSec=30s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths={{ cubicle_paperclip_reader.folder }}
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+LockPersonality=yes

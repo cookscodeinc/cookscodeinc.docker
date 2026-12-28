@@ -360,7 +360,7 @@ nginx_public_enabled: true
 nginx_public_sites:
   headscale:
     enabled: true
-    server_name: "headscale.cookscodehq.com"
+    server_name: "headscale.example.com"
     upstream_host: "headscale"
     upstream_port: 8080
     websocket: true
@@ -540,3 +540,9 @@ configuration, and never enables routes merely because a backend is installed.
 ## Author Information
 
 Maintained as part of the `cookscodeinc.docker` Ansible collection.
+
+## Routes whose container is not running
+
+A route with `attach_to_proxy_network: true` reaches a container by its name. With `nginx_state: present` the role
+first joins the running ones to `nginx_proxy_network_name`; a route whose container is not running is left out of
+that run and named at the end.

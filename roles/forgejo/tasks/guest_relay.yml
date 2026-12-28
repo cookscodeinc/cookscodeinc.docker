@@ -25,6 +25,7 @@
       - forgejo_guest_relays | map(attribute='port') | map('int') | select('gt', 1024) | select('lt', 65536) | length
         == forgejo_guest_relays | length
       - forgejo_guest_relay_upstream is match('^127\.0\.0\.1:[0-9]{2,5}$')
+      - forgejo_guest_relay_upstream_container is match('^([A-Za-z0-9][A-Za-z0-9_.-]*)?$')
       - forgejo_guest_relay_unit_prefix is match('^[a-z][a-z0-9-]{2,40}$')
       - forgejo_guest_relay_unit_dir is match('^/etc/systemd/system$')
       - forgejo_guest_relay_guard_helper is match('^/opt/[A-Za-z0-9._/-]+\.py$')

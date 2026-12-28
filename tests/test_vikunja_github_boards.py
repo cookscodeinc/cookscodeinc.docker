@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 PROGRAM = Path(__file__).resolve().parents[1] / "roles/vikunja/files/github_boards.py"
 NS = runpy.run_path(str(PROGRAM), run_name="test_github_boards")
@@ -203,3 +204,26 @@ def test_the_program_runs_on_the_owners_python_3_10() -> None:
     text = PROGRAM.read_text(encoding="utf-8")
     assert "import UTC" not in text and "datetime.UTC" not in text
     ast.parse(text, feature_version=(3, 10))
+
+
+def test_entry_point_runs_as_the_writer_into_an_existing_folder_and_never_logs_the_token() -> (
+    None
+):
+    steps = yaml.safe_load(
+        (
+            Path(__file__).resolve().parents[1]
+            / "roles/vikunja/tasks/github_boards.yml"
+        ).read_text(encoding="utf-8")
+    )
+    check = steps[0]["ansible.builtin.assert"]["that"]
+    assert 'ansible_facts["user_id"] == vikunja_github_boards_writer' in check
+    assert "vikunja_github_boards_dest is directory" in check
+    token = next(
+        t for t in steps if t["name"] == "Read the owner's GitHub token from gh"
+    )
+    assert token["no_log"] is True
+    write = steps[3]["block"][0]["ansible.builtin.copy"]["content"]
+    assert (
+        '"dest": vikunja_github_boards_dest' in write
+        and '"owner": vikunja_github_boards_owner' in write
+    )

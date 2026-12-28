@@ -1,6 +1,50 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# docs/guest-relay.md, "A container behind the upstream".
+- name: Ask Docker about the container behind the upstream
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "inspect"
+      - "--format"
+      - "{% raw %}{{json .NetworkSettings.Networks}}{% endraw %}"
+      - "{{ forgejo_guest_relay_upstream_container }}"
+  register: __forgejo_guest_relay_container
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  when: forgejo_guest_relay_upstream_container | length > 0
+
+- name: Require a container that runs and has a network
+  ansible.builtin.assert:
+    that:
+      - __forgejo_guest_relay_container.rc == 0
+      - >-
+        (__forgejo_guest_relay_container.stdout | from_json).values() | map(attribute='IPAddress') | select | length > 0
+    fail_msg: >-
+      The container {{ forgejo_guest_relay_upstream_container }} behind {{ forgejo_guest_relay_upstream }} does not run,
+      or it has no network of its own. Start it, or correct forgejo_guest_relay_upstream_container.
+  when: forgejo_guest_relay_upstream_container | length > 0
+
+- name: Ask Docker for the subnets of its networks
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'network', 'inspect'] + (__forgejo_guest_relay_container.stdout | from_json) | list }}"
+  register: __forgejo_guest_relay_networks
+  changed_when: false
+  check_mode: false
+  become: true
+  when: forgejo_guest_relay_upstream_container | length > 0
+
+# Always set: a relay without a container must not get what an earlier one in the same run was allowed.
+- name: Note what the relays may reach besides the loopback address
+  ansible.builtin.set_fact:
+    __forgejo_guest_relay_subnets: >-
+      {{ (__forgejo_guest_relay_networks.stdout | from_json | map(attribute='IPAM.Config') | select | flatten
+          | selectattr('Subnet', 'defined') | map(attribute='Subnet') | select('match', '^[0-9.]+/[0-9]+$')
+          | unique | sort) if forgejo_guest_relay_upstream_container | length > 0 else [] }}
+
 - name: Create the folder of the guard helper
   ansible.builtin.file:
     path: "{{ forgejo_guest_relay_guard_helper | dirname }}"

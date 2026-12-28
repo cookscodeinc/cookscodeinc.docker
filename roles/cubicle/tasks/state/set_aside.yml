@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Only after preflight found an office without this role's mark and replacing it is approved. No data is removed.
+# Stop, then rename, then remove the old containers: a run cut off anywhere goes on in the next one.
+- name: "Switch off a status relay that writes into the old folder"
+  ansible.builtin.include_tasks: "stop_status_relay.yml"
+
+- name: "Read where the other containers keep their data"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "inspect"
+      - "--format"
+      - >-
+        {% raw %}{{.Name}}: folder {{index .Config.Labels "com.docker.compose.project.working_dir"}},
+        data{{range .Mounts}} {{or .Name .Source}}{{end}}{% endraw %}
+      - "{{ cubicle_container }}"
+  loop: "{{ cubicle_existing_others }}"
+  loop_control:
+    loop_var: "cubicle_container"
+  register: cubicle_other_data
+  changed_when: false
+  become: true
+
+- name: "Keep the containers of another project stopped"
+  ansible.builtin.command:
+    argv: ["docker", "update", "--restart=no", "{{ cubicle_container }}"]
+  loop: "{{ cubicle_existing_others }}"
+  loop_control:
+    loop_var: "cubicle_container"
+  changed_when: true
+  become: true
+
+- name: "Stop the old containers"
+  ansible.builtin.command:
+    argv: ["docker", "stop", "{{ cubicle_container }}"]
+  loop: "{{ (cubicle_existing_others + cubicle_existing_own) | unique }}"
+  loop_control:
+    loop_var: "cubicle_container"
+  changed_when: true
+  become: true
+
+- name: "Keep the old folder under a dated name, for root only"
+  when: cubicle_existing_folder_unmarked | bool
+  become: true
+  block:
+    - name: "Choose the dated name for the old folder"
+      ansible.builtin.set_fact:
+        cubicle_replaced_dir: "{{ cubicle_directory.base }}.replaced-{{ now(utc=true).strftime('%Y%m%dT%H%M%SZ') }}"
+
+    - name: "Rename the old folder"
+      ansible.builtin.command:
+        argv:
+          - "mv"
+          - "--no-clobber"
+          - "--no-target-directory"
+          - "{{ cubicle_directory.base }}"
+          - "{{ cubicle_replaced_dir }}"
+      changed_when: true
+
+    - name: "Close the old folder to everyone but root"
+      ansible.builtin.file:
+        path: "{{ cubicle_replaced_dir }}"
+        state: "directory"
+        mode: "0700"
+        follow: false
+
+- name: "Remove the office project's old containers, which hold no data"
+  ansible.builtin.command:
+    argv: ["docker", "rm", "{{ cubicle_container }}"]
+  loop: "{{ cubicle_existing_own }}"
+  loop_control:
+    loop_var: "cubicle_container"
+  changed_when: true
+  become: true
+
+- name: "Say where the old office is"
+  ansible.builtin.debug:
+    msg: >-
+      The old office is set aside.
+      Folder: {{ cubicle_replaced_dir | default('none') }}.
+      Containers of another project, stopped and kept:
+      {{ cubicle_other_data.results | map(attribute='stdout') | join('; ') or 'none' }}.

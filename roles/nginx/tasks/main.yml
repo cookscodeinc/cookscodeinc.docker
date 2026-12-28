@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Join the routes' containers to the proxy network, without the routes that are not running
+  ansible.builtin.include_tasks: "backends.yml"
+  when: nginx_state | default('present') == 'present'
+
 - name: Run the preflight checks
   ansible.builtin.include_tasks: "preflight/main.yml"
 
@@ -25,3 +29,10 @@
 - name: Ensure Nginx is purged from system
   ansible.builtin.include_tasks: state/teardown.yml
   when: nginx_state | default('present') == 'teardown'
+
+- name: Name the routes left out because their container is not running
+  ansible.builtin.debug:
+    msg: >-
+      NOT opened by name, container not running: {{ nginx_left_out | join(', ') }}.
+      Start it, then run this role again.
+  when: nginx_left_out | default([]) | length > 0

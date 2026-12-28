@@ -12,9 +12,9 @@ role are AGPL-3.0-or-later.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `cubicle_container_engine` | `docker` | Container engine. |
-| `cubicle_state` | `present` | Present, absent, or teardown. |
+| `cubicle_state` | `absent` | Present, absent, or teardown; check mode changes nothing. |
 | `cubicle_debug_mode` | `false` | Non-sensitive diagnostics. |
-| `cubicle_deploy_approved` | `false` | Explicit lifecycle approval; check mode never deploys. |
+| `cubicle_replace_existing_approved` | `false` | Replace a Cubicle without this role's mark. See below. |
 | `cubicle_base_dir` | `/opt/cubicle` | Dedicated root-owned deployment path. |
 | `cubicle_external_port` | `3200` | Loopback-only host publication. |
 | `cubicle_ingress_extra_networks` | `[]` | Networks besides the project's own two that acceptance lets the ingress be in, such as a TLS proxy's. |
@@ -25,9 +25,10 @@ role are AGPL-3.0-or-later.
 | `cubicle_agents` | `{}` | Public IDs mapped to name and role. |
 | `cubicle_pull_images` | `false` | Explicit image pull. |
 | `cubicle_acceptance_approved` | `false` | Explicit read-only deployed office acceptance. |
-| `cubicle_status_relay_approved` | `false` | Explicit independent relay lifecycle approval. |
 | `cubicle_status_relay_state` | `absent` | Start or stop the optional host relay. |
-| `cubicle_status_relay_source` | `""` | Existing private controller export directory under /home. |
+| `cubicle_status_relay_source` | `""` | Existing private controller export directory under the source root. |
+| `cubicle_status_relay_source_root` | `/var/lib` | The export directory has to be below this one. |
+| `cubicle_status_relay_registry` | `false` | The source writes `registry.json` too and the relay copies it. |
 | `cubicle_status_relay_uid` | `0` | Verified non-root controller UID. |
 
 ## Configuration
@@ -36,7 +37,7 @@ Set the following example variables in private inventory, then include
 `cookscodeinc.docker.cubicle` on a Docker Engine 28 or newer host:
 
 ```yaml
-cubicle_deploy_approved: true
+cubicle_state: "present"
 cubicle_company: "Example office"
 cubicle_agents:
   engineer:
@@ -111,15 +112,14 @@ job states; a shared worker UID is not an independent trust boundary.
 Example private inventory variables for an existing controller:
 
 ```yaml
-cubicle_status_relay_approved: false
 cubicle_status_relay_state: "present"
-cubicle_status_relay_source: "/home/controller/office-export"
+cubicle_status_relay_source: "/var/lib/controller/office-export"
 cubicle_status_relay_uid: 1001
 ```
 
 Replace the source and UID with the verified values. Run the standalone
 playbook against the dedicated office inventory. Review the target and
-syntax first, then explicitly approve deployment:
+syntax first, then deploy:
 
 ```bash
 ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_relay \
@@ -127,7 +127,7 @@ ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_rela
 ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_relay \
     --syntax-check
 ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_relay \
-    -e '{"cubicle_status_relay_approved":true}'
+    -e '{"cubicle_status_relay_state":"present"}'
 ```
 
 The timer reads only observations.json from the approved directory and
@@ -161,7 +161,7 @@ To stop the relay independently, use the same playbook with:
 
 ```bash
 ansible-playbook -i office-inventory.yml cookscodeinc.docker.cubicle_status_relay \
-    -e '{"cubicle_status_relay_approved":true,"cubicle_status_relay_state":"absent"}'
+    -e '{"cubicle_status_relay_state":"absent"}'
 ```
 
 This disables the timer and stops the service without removing assets,
@@ -201,6 +201,56 @@ expose the office, disable isolation checks, or change the root-owned status
 directory to worker-writable. To revert a roster-only update, apply the previous
 reviewed inventory using the same role. Preserve the existing assets and
 status directory; teardown is not a routine troubleshooting action.
+
+## The office shows a real Paperclip
+
+```yaml
+cubicle_paperclip_state: "present"
+cubicle_paperclip_owner_email: "owner@example.com"
+cubicle_paperclip_owner_password: "{{ vault_paperclip_owner_password }}"
+```
+
+The role makes a Paperclip account with "viewer" membership (Paperclip lets a viewer read and not write): the owner
+account invites it and approves it, and Paperclip's sign-up has to allow making it the first time. Its password and
+key are generated on the server, root 0600. A timer runs the reader as `cubicle-reader`, an account without a login,
+which writes only names, departments and states; the status relay copies them into the office. The seats are
+Paperclip's agents, so `cubicle_agents` is not shown while this is on; with no agent the office says "No agents yet.".
+
+| Paperclip | Office |
+| --- | --- |
+| a run queued, running, succeeded, failed, timed out, cancelled | waiting, running, idle, error, error, paused |
+| agent paused | paused |
+| agent waiting for approval | waiting |
+
+When Paperclip cannot be read, the line with the company's name says so ("Paperclip cannot be reached", "Paperclip
+refused the key") and every seat is paused: an old state is never shown as new. If the reader stops, the states run
+out after 30 seconds. The viewer account can read more in Paperclip than the office shows.
+
+`cubicle_paperclip_state: "absent"` revokes the key, ends the account's membership and removes the reader, its timer
+and the key. The account stays in Paperclip without any company, and its password stays on the server (root only), so
+that `present` uses it again. Stopping the office (`cubicle_state: absent`) does the same. If Paperclip does not answer
+then, the reader goes and a later run takes the access away.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `cubicle_paperclip_state` | `absent` | `present` or `absent`. |
+| `cubicle_paperclip_url` | `http://localhost:3100` | Paperclip as this host reaches it. |
+| `cubicle_paperclip_owner_email` | `""` | Owner who invites and approves the viewer. |
+| `cubicle_paperclip_owner_password` | `""` | Used by Ansible only, not stored. |
+| `cubicle_paperclip_reader_email` | `cubicle-reader@example.com` | The viewer account. |
+| `cubicle_paperclip_company` | `""` | One company to show; empty: all. |
+
+## A Cubicle that is here already
+
+The role marks the folder it makes (`.cookscodeinc-cubicle`). Before `present` changes anything it looks for a
+Cubicle without that mark: the folder `cubicle_base_dir`, containers of the project `cookscodeinc-cubicle`, and
+any other container that holds `cubicle_external_port`. It names what it found and stops, with nothing changed.
+With `cubicle_replace_existing_approved: true` it instead switches off an installed status relay, stops those
+containers, renames the folder to `cubicle_base_dir.replaced-DATE` (root only) and makes a new office. Nothing of
+the old data is removed. The project's own old containers are removed (they hold no data). Containers of another
+project are stopped and kept, with their restart switched off; their folders and volumes stay where they are and
+are named. A program that is no container and holds the port is never touched: the run stops and says so.
+An office made by an earlier version of this role has no mark and is replaced once.
 
 ## Behind a TLS proxy by name
 

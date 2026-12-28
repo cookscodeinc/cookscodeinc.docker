@@ -53,7 +53,28 @@ class ReaderStand(STAND.Stand):
         if m := re.fullmatch(r"/api/v1/packages/([^/?]+)\?limit=1", self.path):
             self.state["package_reads"].append((who, m[1]))
             return self.reply(200, []) if who is not None and self.can_read(who, m[1]) else self.reply(404)
+        if m := re.fullmatch(r"/api/v1/repos/([^/]+/[^/]+)/collaborators/([^/]+)(/permission)?", self.path):
+            held = self.state["repositories"][m[1]].get(m[2])
+            if not m[3]:
+                return self.reply(204 if held else 404)
+            return self.reply(200, {"permission": held or "none"})
+        if m := re.fullmatch(r"/api/v1/user/repos\?limit=(\d+)&page=(\d+)", self.path):
+            names = [name for name, held in self.state["repositories"].items() if who in held or name == "example/seen"]
+            size, page = int(m[1]), int(m[2])
+            return self.reply(200, [{"full_name": name} for name in names[(page - 1) * size : page * size]])
+        if m := re.fullmatch(r"/api/v1/repos/([^/]+/[^/]+)/branches\?limit=1", self.path):
+            return self.reply(200 if who in self.state["repositories"].get(m[1], {}) else 404, [])
         return super().do_GET()
+
+    def do_PUT(self) -> None:
+        if m := re.fullmatch(r"/api/v1/repos/([^/]+/[^/]+)/collaborators/([^/]+)", self.path):
+            who = self.user()
+            if who is None or not self.state["users"][who]["admin"]:
+                return self.reply(403)
+            size = int(self.headers["Content-Length"])
+            self.state["repositories"][m[1]][m[2]] = json.loads(self.rfile.read(size))["permission"]
+            return self.reply(204)
+        return super().do_PUT()
 
     def do_DELETE(self) -> None:
         who = self.user()
@@ -61,6 +82,9 @@ class ReaderStand(STAND.Stand):
             return self.reply(403)
         if m := re.fullmatch(r"/api/v1/teams/(\d+)/members/([^/]+)", self.path):
             self.team(int(m[1]))["members"].remove(m[2])
+            return self.reply(204)
+        if m := re.fullmatch(r"/api/v1/repos/([^/]+/[^/]+)/collaborators/([^/]+)", self.path):
+            del self.state["repositories"][m[1]][m[2]]
             return self.reply(204)
         if m := re.fullmatch(r"/api/v1/admin/users/([^/?]+)\?purge=true", self.path):
             del self.state["users"][m[1]]
@@ -85,6 +109,7 @@ def setup(tmp_path: Path) -> Any:
         "patches": 0,
         "uploads": 0,
         "package_reads": [],
+        "repositories": {"example/app": {}, "other/config": {}, "example/seen": {}},
     }
     handler = type("Handler", (ReaderStand,), {"state": state})
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -128,7 +153,14 @@ def test_a_client_gets_its_own_restricted_account_and_a_repeat_changes_nothing(s
     assert first == {
         "changed": True,
         "readers": [
-            {"name": "test-vm", "username": "pkg-test-vm", "owners": ["example"], "state": "present", "changed": True}
+            {
+                "name": "test-vm",
+                "username": "pkg-test-vm",
+                "owners": ["example"],
+                "repositories": [],
+                "state": "present",
+                "changed": True,
+            }
         ],
     }
     account = state["users"]["pkg-test-vm"]
@@ -160,6 +192,28 @@ def test_an_organization_no_longer_listed_is_withdrawn(setup: Any) -> None:
     result = READERS.run(config([{"name": "a", "owners": ["example"]}]))
     assert result["changed"] is True
     assert members(state, "other") == [] and members(state, "example") == ["pkg-a"]
+
+
+def test_a_client_reads_the_code_of_exactly_the_listed_repositories(setup: Any) -> None:
+    state, _, config = setup
+    held = state["repositories"]
+    both = [{"name": "a", "owners": ["example"], "repositories": ["example/app", "other/config"]}]
+    assert READERS.run(config(both))["changed"] is True
+    assert held["example/app"] == held["other/config"] == {"pkg-a": "read"}
+    # What the packages team shows without its code is left alone, and a repeat changes nothing.
+    assert READERS.run(config(both))["changed"] is False
+    # More than reading is put right, and a repository that is no longer listed is taken away.
+    held["example/app"]["pkg-a"] = "write"
+    fewer = [{"name": "a", "owners": ["example"], "repositories": ["example/app"]}]
+    assert READERS.run(config(fewer))["changed"] is True
+    assert held["example/app"] == {"pkg-a": "read"} and held["other/config"] == {}
+
+
+def test_a_repository_that_cannot_be_read_stops_the_run(setup: Any) -> None:
+    state, _, config = setup
+    state["repositories"]["example/app"] = type("Forgets", (dict,), {"__setitem__": lambda *_: None})()
+    with pytest.raises(ValueError, match="cannot read the code of example/app"):
+        READERS.run(config([{"name": "a", "owners": ["example"], "repositories": ["example/app"]}]))
 
 
 def test_a_reader_that_cannot_read_stops_the_run(setup: Any) -> None:
@@ -213,6 +267,8 @@ def test_entries_are_checked(setup: Any) -> None:
         ([{"name": "a b", "owners": ["example"]}], "Invalid reader name"),
         ([{"name": "a", "owners": ["example"], "state": "gone"}], "present or absent"),
         ([{"name": "a", "owners": ["example"], "password": "x"}], "Unknown reader settings"),
+        ([{"name": "a", "owners": ["example"], "repositories": ["app"]}], "OWNER/NAME"),
+        ([{"name": "a", "owners": ["example"], "repositories": ["example/app", "Example/App"]}], "listed twice"),
         ([{"name": "a", "owners": ["example"]}, {"name": "A", "owners": ["example"]}], "share one name"),
         ([{"name": "x" * 38, "owners": ["example"]}], "longer than 40"),
     ):

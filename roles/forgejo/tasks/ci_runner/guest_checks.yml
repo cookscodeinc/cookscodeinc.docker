@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point ci_runner/guest_checks: run on a CI guest before anybody signs in to it. An unset forgejo_ci_runner_state
+# means "not managed".
+# A VM that was made again, or never finished, can still have runners in Forgejo from before.
+- name: "Remove only the registrations of a guest whose host key is not pinned: nobody can sign in to it"
+  ansible.builtin.set_fact:
+    forgejo_ci_runner_registrations_only: true
+  when:
+    - forgejo_ci_runner_state in ["absent", "teardown"]
+    - not [forgejo_ci_guest_identity_dir, 'known_hosts'] | path_join | expanduser is file
+
+# Only the registrations in Forgejo go, and nothing runs in the guest, so it need not exist.
+- name: "Pass over a guest whose VM is not created yet"
+  ansible.builtin.include_tasks: "ci_guest_identity/pass_over.yml"
+  vars:
+    _forgejo_ci_pass_anyway: "{{ forgejo_ci_runner_registrations_only | default(false) | bool }}"
+
+# Forgejo knows a runner by its name, and a removal goes by it. Settings copied from another guest with its names in
+# them would take that guest's working runners out.
+- name: "Require runner names that no other CI guest lists"
+  ansible.builtin.assert:
+    that:
+      - _forgejo_ci_shared_runner_names | length == 0
+    fail_msg: >-
+      Another CI guest lists {{ _forgejo_ci_shared_runner_names | join(', ') }} too. Give {{ inventory_hostname }}
+      its own forgejo_ci_runner_runners in its host_vars. Nothing of this guest was changed.
+    quiet: true
+  when: forgejo_ci_runner_state in ["present", "absent", "teardown"]
+  vars:
+    # Runner names of this guest that another CI guest lists too, whether that one is part of this run or not.
+    _forgejo_ci_shared_runner_names: >-
+      {{ forgejo_ci_runner_runners | default([]) | map(attribute='name')
+         | select('in', groups.get(forgejo_ci_runner_guest_group, []) | difference([inventory_hostname])
+                        | map('extract', hostvars) | map(attribute='forgejo_ci_runner_runners', default=[])
+                        | flatten | map(attribute='name') | list) | list }}

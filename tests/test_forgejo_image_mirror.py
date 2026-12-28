@@ -81,6 +81,12 @@ if args[0] == "inspect":
     sys.stdout.write(state["registry"][ref])
 elif args[:2] == ["copy", "--help"]:
     print("      --preserve-digests   fail if the digests cannot be kept" if state.get("strict", True) else "")
+elif args[0] == "copy" and args[-2].startswith("docker-archive:"):
+    assert "--dest-tls-verify=false" in args
+    account("--dest-authfile")
+    state["registry"][args[-1].removeprefix("docker://")] = open(args[-2].removeprefix("docker-archive:")).read()
+    state["copies"] += 1
+    json.dump(state, open(state_path, "w"))
 elif args[0] == "copy":
     assert "--all" in args and "--dest-tls-verify=false" in args
     assert ("--preserve-digests" in args) == state.get("strict", True)
@@ -100,6 +106,11 @@ class RegistryStand(STAND.Stand):
     """The stand-in Forgejo plus one route that says whether an account may read an owner's packages."""
 
     def do_GET(self) -> None:
+        if self.path == "/api/packages/example/generic/part/1.0/part.tar.gz" and self.user() == ADMIN[0]:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"a part")
+            return None
         if self.path.startswith("/registry-read/"):
             who = self.user()
             owner = self.path.rsplit("/", 1)[1]
@@ -175,6 +186,7 @@ def test_an_image_is_copied_by_digest_read_back_and_left_alone(setup: Any, tmp_p
     first = IMAGES.mirror(config([entry()]))
     assert first["changed"] and first["reader_changed"]
     assert first["images"] == [entry() | {"copied": True}]
+    assert first["images"][0]["digest"] == PINNED
     ref = f"127.0.0.1:{port}/example/tool:1.0"
     assert stored(registry)["registry"] == {ref: MANIFEST.decode()}
     again = IMAGES.mirror(config([entry()]))
@@ -242,6 +254,150 @@ def test_a_missing_source_and_a_full_disk_copy_nothing(setup: Any, tmp_path: Pat
     with pytest.raises(ValueError, match="GiB free"):
         IMAGES.mirror(config([entry()], free_path=str(tmp_path), min_free_gib=10**9))
     assert stored(registry)["copies"] == 0
+
+
+COMMIT = "0123456" + "a" * 33
+BUILT = {"owner": "example", "name": "tool", "tag": "1.0-0123456"}
+BUILT |= {"build": {"repository": "example/tool-image", "commit": COMMIT, "python": "python3.12"}}
+
+
+def builders(tools: Path, broken: str = "") -> Path:
+    """Small git, make and docker that note how they were called and what they had in their environment."""
+    notes = tools / "notes"
+    for name in ("git", "make", "docker", "python3.12"):
+        text = f"""#!/usr/bin/env python3
+import json, os, sys
+if {name!r} != {broken!r} and sys.argv[1] in ("version", "-c"):
+    sys.exit()
+with open({str(notes)!r}, "a") as file:
+    file.write(json.dumps([{name!r}, sys.argv[1:], dict(os.environ)]) + "\\n")
+if {name!r} == {broken!r}:
+    sys.exit("no luck")
+if sys.argv[-1].startswith("FILES="):
+    with open({str(notes)!r}, "a") as file:
+        file.write(json.dumps(["ls", os.listdir(sys.argv[-1][6:]), {{}}]) + "\\n")
+if sys.argv[1:3] == ["init", "-q"]:
+    os.mkdir(sys.argv[3])
+if sys.argv[1] == "save":
+    open(sys.argv[3], "w").write("made here")
+"""
+        (tools / name).write_text(text, encoding="utf-8")
+        (tools / name).chmod(0o755)
+    return notes
+
+
+def test_an_image_is_built_once_from_its_commit(setup: Any, tmp_path: Path) -> None:
+    port, _, registry, config = setup
+    notes = builders(registry.parent)
+    digest = "sha256:" + hashlib.sha256(b"made here").hexdigest()
+    first = IMAGES.mirror(config([BUILT]))
+    assert first["images"] == [BUILT | {"digest": digest, "copied": True}]
+    assert stored(registry)["registry"] == {f"127.0.0.1:{port}/example/tool:1.0-0123456": "made here"}
+    calls = [json.loads(line) for line in notes.read_text(encoding="utf-8").splitlines()]
+    assert [(name, words[0]) for name, words, _ in calls][-3:] == [
+        ("make", "-C"),
+        ("docker", "save"),
+        ("docker", "image"),
+    ]
+    assert f"http://127.0.0.1:{port}/example/tool-image.git" in calls[1][1] and calls[1][1][-1] == COMMIT
+    assert calls[3][1][2:] == [
+        "build",
+        "ENGINE=docker",
+        "PYTHON=python3.12",
+        "IMAGE=image-mirror-build/tool",
+        "VERSION=1.0-0123456",
+    ]
+    # Only the fetch is signed in: no command line and no build sees the administrator.
+    signed = [bool(environment.get("GIT_CONFIG_VALUE_0")) for _, _, environment in calls]
+    assert signed == [False, True, False, False, False, False]
+    assert ADMIN[1] not in json.dumps([words for _, words, _ in calls])
+    assert list((tmp_path / "work").iterdir()) == []
+    again = IMAGES.mirror(config([BUILT]))
+    assert again["changed"] is False and len(notes.read_text(encoding="utf-8").splitlines()) == len(calls)
+
+
+def part(text: bytes = b"a part", **changes: str) -> dict[str, str]:
+    file = {
+        "owner": "example",
+        "package": "part",
+        "version": "1.0",
+        "file": "part.tar.gz",
+        "url": "https://example.org/p",
+    }
+    return file | {"sha256": hashlib.sha256(text).hexdigest()} | changes
+
+
+def test_a_build_gets_files_of_the_mirror(setup: Any) -> None:
+    _, _, registry, config = setup
+    notes = builders(registry.parent)
+    IMAGES.mirror(config([BUILT | {"build": BUILT["build"] | {"files": [part()]}}]))
+    calls = [json.loads(line) for line in notes.read_text(encoding="utf-8").splitlines()]
+    (made,) = [words for name, words, _ in calls if name == "make"]
+    assert made[-1].startswith("FILES=") and made[-1].endswith("/files")
+    assert [words for name, words, _ in calls if name == "ls"] == [["part.tar.gz"]]
+
+
+@pytest.mark.parametrize(
+    ("file", "message"),
+    [(part(b"other"), "the mirror holds another file"), (part(version="2.0"), "not in the file mirror")],
+)
+def test_a_wrong_or_missing_file_stops_before_the_build(setup: Any, file: dict[str, str], message: str) -> None:
+    _, _, registry, config = setup
+    notes = builders(registry.parent)
+    with pytest.raises(ValueError, match=f"part.tar.gz: {message}"):
+        IMAGES.mirror(config([BUILT | {"build": BUILT["build"] | {"files": [file]}}]))
+    assert '["make"' not in notes.read_text(encoding="utf-8")
+
+
+def test_a_build_that_fails_says_why_and_leaves_nothing(setup: Any, tmp_path: Path) -> None:
+    _, _, registry, config = setup
+    builders(registry.parent, broken="make")
+    with pytest.raises(ValueError, match="make build failed: no luck"):
+        IMAGES.mirror(config([BUILT]))
+    assert stored(registry)["registry"] == {} and list((tmp_path / "work").iterdir()) == []
+
+
+def test_the_words_of_a_failed_build_hold_the_cause_and_the_end() -> None:
+    said = [
+        "#9 ERROR: No matching distribution found for tool",
+        *[f"line {number} " + "x" * 80 for number in range(500)],
+        "the end",
+    ]
+    words = IMAGES.last_words("\n".join(said))
+    assert words.startswith("#9 ERROR: No matching distribution") and words.endswith("the end")
+    assert len(words) < 6500
+    assert IMAGES.last_words("only this\n") == "only this"
+
+
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    [("docker", "docker does not answer: no luck"), ("python3.12", "makes no virtual environment .*: no luck")]
+    + [("", "not installed: python3.99")],
+)
+def test_what_a_build_needs_is_named_before_anything_is_fetched(setup: Any, broken: str, message: str) -> None:
+    _, _, registry, config = setup
+    notes = builders(registry.parent, broken=broken)
+    built = BUILT if broken else BUILT | {"build": BUILT["build"] | {"python": "python3.99"}}
+    with pytest.raises(ValueError, match=message):
+        IMAGES.mirror(config([built]))
+    assert '["git"' not in (notes.read_text(encoding="utf-8") if notes.exists() else "")
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"tag": "1.0"}, "first seven characters of the commit, 0123456"),
+        ({"build": {"repository": "example/tool-image", "commit": "develop"}}, "whole commit"),
+        ({"build": {"repository": "tool-image", "commit": COMMIT}}, "OWNER/NAME"),
+        ({"build": {"repository": "example/tool-image"}}, "needs repository and commit"),
+        ({"build": {"repository": "example/tool-image", "commit": COMMIT, "python": "a; b"}}, "python is the name"),
+        ({"digest": PINNED}, "Unknown mirror settings"),
+    ],
+)
+def test_a_build_entry_is_checked(setup: Any, changes: dict[str, Any], message: str) -> None:
+    _, _, _, config = setup
+    with pytest.raises(ValueError, match=message):
+        IMAGES.mirror(config([BUILT | changes]))
 
 
 def test_credentials_never_reach_a_command_line_or_the_output(setup: Any, capsys: pytest.CaptureFixture[str]) -> None:

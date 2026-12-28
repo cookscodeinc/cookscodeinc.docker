@@ -1,0 +1,55 @@
+{# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook #}
+{# SPDX-License-Identifier: AGPL-3.0-or-later #}
+# Private loopback listener in the Paperclip container network namespace.
+worker_processes 1;
+pid /tmp/nginx.pid;
+error_log stderr warn;
+# Each call to the cluster holds two, and a worker's box has several calls open at a time: room for 256 calls. With 64,
+# fifteen tasks at once lost some of theirs. More than about 1000 would need a higher limit of open files.
+events { worker_connections 512; }
+{% if paperclip_cluster_socket_dir %}
+# The cluster's API, passed on as it is: Paperclip checks the cluster's certificate itself.
+stream {
+    server {
+        listen 127.0.0.1:{{ paperclip_cluster_port }};
+        proxy_pass unix:/run/cluster/cluster.sock;
+        proxy_connect_timeout 10s;
+        proxy_timeout 1h;
+    }
+}
+{% endif %}
+{% if paperclip_model_socket_dir %}
+http {
+    access_log off;
+    client_body_temp_path /tmp/client;
+    proxy_temp_path /tmp/proxy;
+    fastcgi_temp_path /tmp/fastcgi;
+    uwsgi_temp_path /tmp/uwsgi;
+    scgi_temp_path /tmp/scgi;
+    client_header_timeout 10s;
+    client_body_timeout 30s;
+    send_timeout 30s;
+    client_max_body_size 2m;
+    server_tokens off;
+    upstream private_gateway {
+        server unix:/run/model-gateway/gateway.sock;
+    }
+    server {
+        listen 127.0.0.1:{{ paperclip_model_port }};
+        server_name localhost;
+        location ~ ^/v1/(models|responses|chat/completions)$ {
+            proxy_pass http://private_gateway;
+            proxy_http_version 1.0;
+            proxy_set_header Host localhost;
+            proxy_set_header Connection close;
+            proxy_set_header Authorization $http_authorization;
+            proxy_request_buffering on;
+            proxy_buffering off;
+            proxy_read_timeout 100s;
+            proxy_send_timeout 30s;
+            proxy_next_upstream off;
+        }
+        location / { return 404; }
+    }
+}
+{% endif %}

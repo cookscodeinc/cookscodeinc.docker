@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 cubicle_container_engine: "docker"
-cubicle_state: "present"
+cubicle_state: "absent"
 cubicle_debug_mode: false
-cubicle_deploy_approved: false
+# A Cubicle that is here already and carries no mark of this role: true stops it, keeps its folder under a dated
+# name and makes a new one; false names it and changes nothing.
+cubicle_replace_existing_approved: false
 cubicle_base_dir: "/opt/cubicle"
 cubicle_external_port: 3200
 # Host names that a TLS proxy of yours passes to this role's own front: the office server answers for them.
@@ -21,7 +23,22 @@ cubicle_agents: {}
 cubicle_pull_images: false
 cubicle_acceptance_approved: false
 # The relay is an independent, opt-in host lifecycle.
-cubicle_status_relay_approved: false
 cubicle_status_relay_state: "absent"
 cubicle_status_relay_source: ""
+# The source folder has to be below this one.
+cubicle_status_relay_source_root: "/var/lib"
 cubicle_status_relay_uid: 0
+# true: the source writes the registry too (who sits in the office), and the relay copies it.
+cubicle_status_relay_registry: false
+# The office shows a real Paperclip: seats and states, read on a timer by an account without a login through a
+# Paperclip "viewer" account that the role makes. Opt-in: present; absent removes the timer, the key and the
+# Paperclip account's access.
+cubicle_paperclip_state: "absent"
+cubicle_paperclip_url: "http://localhost:3100"
+# The Paperclip owner, who invites and approves the viewer account.
+cubicle_paperclip_owner_email: ""
+cubicle_paperclip_owner_password: ""
+# The viewer account that is made; its password and key are generated on the server.
+cubicle_paperclip_reader_email: "cubicle-reader@example.com"
+# The one company to show; empty: every company of the Paperclip.
+cubicle_paperclip_company: ""

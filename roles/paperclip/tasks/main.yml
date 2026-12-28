@@ -19,10 +19,31 @@
         paperclip_public_url is match("^https://[A-Za-z0-9.-]+(:[0-9]+)?$")
         or paperclip_public_url is match("^http://(localhost|127[.]0[.]0[.]1|\[::1\])(:[0-9]+)?$")
       - paperclip_shared_network == "" or paperclip_shared_network is match("^[A-Za-z0-9_.-]+$")
+      - paperclip_ingress_extra_networks | reject("match", "^[A-Za-z0-9][A-Za-z0-9_.-]*$") | list | length == 0
+      - >-
+        paperclip_replace_units | reject("match", "^[A-Za-z0-9@_-][A-Za-z0-9@_.-]*[.](service|socket|timer)$")
+        | list | length == 0
+      - >-
+        paperclip_replace_folders | reject("match", "^/[A-Za-z0-9_-]+(/[A-Za-z0-9][A-Za-z0-9_.-]*)+$")
+        | list | length == 0
+      - paperclip_owner_email == "" or paperclip_owner_email is match("^[^@ ]+@[^@ ]+$")
+      - paperclip_owner_email == "" or paperclip_owner_password | length >= 12
+      - paperclip_company_name == "" or paperclip_owner_email != ""
+      - paperclip_model_socket_dir == "" or paperclip_model_socket_dir is match("^/run/[A-Za-z0-9][A-Za-z0-9_.-]*$")
+      - paperclip_model_port | int >= 1024
+      - paperclip_model_port | int <= 65535
+      - paperclip_model_port | int not in [3100]
+      - >-
+        paperclip_cluster_socket_dir == ""
+        or paperclip_cluster_socket_dir is match("^/run/[A-Za-z0-9][A-Za-z0-9_.-]*$")
+      - paperclip_cluster_port | int >= 1024
+      - paperclip_cluster_port | int <= 65535
+      - paperclip_cluster_port | int not in [3100, paperclip_model_port | int]
       - paperclip_allowed_hostnames | reject("match", "^[A-Za-z0-9.-]+$") | list | length == 0
       - paperclip_auth_secret == "" or paperclip_auth_secret is match("^[0-9a-fA-F]{64}$")
       - paperclip_tool_signing_secret == "" or paperclip_tool_signing_secret is match("^[0-9a-fA-F]{64}$")
       - paperclip_auth_secret == "" or paperclip_auth_secret != paperclip_tool_signing_secret
+      - paperclip_secrets_master_key == "" or paperclip_secrets_master_key is match("^[^\\s]{32,}$")
       - paperclip_pids_limit | int > 0
       - paperclip_cpu_limit | float > 0
       - paperclip_memory_limit is match("^[1-9][0-9]*[mMgG]$")

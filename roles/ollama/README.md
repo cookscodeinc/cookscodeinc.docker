@@ -660,3 +660,7 @@ container management ecosystem. Licensed under AGPL-3.0-or-later.
 - [MCP Inspector Docker deployment](https://github.com/modelcontextprotocol/inspector/blob/main/docs/docker.md)
 - [SearXNG Docker setup](https://docs.searxng.org/admin/installation-docker.html)
 - [n8n Docker setup](https://docs.n8n.io/hosting/installation/docker/)
+
+## Reaching the other app by name
+
+`ollama_open_webui_network` (default empty): Docker network of a standalone Open WebUI that the Ollama container joins (empty: none).

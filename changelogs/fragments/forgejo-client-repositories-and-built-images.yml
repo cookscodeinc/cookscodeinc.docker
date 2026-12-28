@@ -1,0 +1,9 @@
+---
+minor_changes:
+  - >-
+    forgejo - a client in ``forgejo_package_readers`` can also read the code of the repositories listed for it
+    (``repositories``), and of no other.
+  - >-
+    forgejo - an entry of ``forgejo_image_mirrors`` can be an image of your own, made on the host from a repository on this Forgejo at one
+    commit (``build``) with the repository's ``make build``. What the build needs on the host is checked first,
+    and it can be given files of the file mirror (``files``). Its tag names the commit, and a tag that is there is not built again.

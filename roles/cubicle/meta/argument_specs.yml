@@ -13,16 +13,18 @@ argument_specs:
       cubicle_state:
         type: "str"
         choices: ["present", "absent", "teardown"]
-        default: "present"
+        default: "absent"
         description: "Deploy, stop, or remove configuration while preserving status and assets."
       cubicle_debug_mode:
         type: "bool"
         default: false
         description: "Display non-sensitive configuration diagnostics."
-      cubicle_deploy_approved:
+      cubicle_replace_existing_approved:
         type: "bool"
         default: false
-        description: "Explicitly approve the local read-only office lifecycle action."
+        description: >-
+          Replace a Cubicle that carries no mark of this role: stop it, keep its folder as
+          cubicle_base_dir.replaced-DATE and make a new one. Without it the run names what it found and stops.
       cubicle_base_dir:
         type: "path"
         default: "/opt/cubicle"
@@ -67,6 +69,32 @@ argument_specs:
         type: "bool"
         default: false
         description: "Pull digest-pinned runtime images explicitly."
+      cubicle_paperclip_state:
+        type: "str"
+        choices: ["present", "absent"]
+        default: "absent"
+        description: "Read Paperclip on a timer, or remove the timer, the key and the account's access."
+      cubicle_paperclip_url:
+        type: "str"
+        default: "http://localhost:3100"
+        description: "Paperclip as this host reaches it, under a name Paperclip answers to."
+      cubicle_paperclip_owner_email:
+        type: "str"
+        default: ""
+        description: "The Paperclip owner who invites and approves the viewer account."
+      cubicle_paperclip_owner_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "The owner's password; used by Ansible only, never stored by this role."
+      cubicle_paperclip_reader_email:
+        type: "str"
+        default: "cubicle-reader@example.com"
+        description: "Email of the viewer account that the role makes."
+      cubicle_paperclip_company:
+        type: "str"
+        default: ""
+        description: "The one company to show; empty shows every company."
   acceptance:
     short_description: "Inspect the deployed office without modifying its state."
     options:
@@ -77,10 +105,6 @@ argument_specs:
   status_relay:
     short_description: "Manage a data-only relay from a trusted controller export."
     options:
-      cubicle_status_relay_approved:
-        type: "bool"
-        default: false
-        description: "Explicit approval for the independent status relay lifecycle."
       cubicle_status_relay_state:
         type: "str"
         choices: ["present", "absent"]
@@ -89,7 +113,15 @@ argument_specs:
       cubicle_status_relay_source:
         type: "path"
         default: ""
-        description: "Existing private controller-owned export directory under /home."
+        description: "Existing private controller-owned export directory under the source root."
+      cubicle_status_relay_source_root:
+        type: "path"
+        default: "/var/lib"
+        description: "The export directory has to be below this one."
+      cubicle_status_relay_registry:
+        type: "bool"
+        default: false
+        description: "The source writes registry.json too and the relay copies it."
       cubicle_status_relay_uid:
         type: "int"
         default: 0

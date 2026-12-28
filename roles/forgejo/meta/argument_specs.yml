@@ -407,7 +407,9 @@ argument_specs:
         default: []
         description: >-
           Container images kept in the container registry: owner (organization), name, tag, source (registry/path
-          without a tag) and digest (sha256:<64 hex>). A tag is never overwritten.
+          without a tag) and digest (sha256:<64 hex>). Or build (repository on this Forgejo, commit and optionally
+          python and files of the file mirror) instead of source and digest: the image is made here with the
+          repository's own `make build`. A tag is never overwritten.
       forgejo_image_mirror_skopeo:
         type: "str"
         default: "/usr/bin/skopeo"
@@ -426,7 +428,8 @@ argument_specs:
         default: []
         description: >-
           Clients that read packages from the registry: name, owners (organizations whose packages the client may
-          read) and optionally state (present or absent). Each gets a restricted account of its own.
+          read), optionally repositories (OWNER/NAME, whose code it may read) and state (present or absent). Each
+          gets a restricted account of its own.
       forgejo_package_reader_prefix:
         type: "str"
         default: "pkg-"
@@ -457,6 +460,12 @@ argument_specs:
         type: "str"
         default: "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}"
         description: "Where every relay sends its connections: Forgejo's loopback front."
+      forgejo_guest_relay_upstream_container:
+        type: "str"
+        default: ""
+        description: >-
+          The Docker container that publishes the upstream's port, when there is no other program in front of it. The
+          relays may then also reach the networks of this container. Empty: the loopback address alone.
       forgejo_guest_relay_unit_prefix:
         type: "str"
         default: "cookscodeinc-forgejo-guest-relay"
@@ -1207,6 +1216,112 @@ argument_specs:
         elements: "str"
         default: []
         description: "Links out of the backed up folders accepted as a gap (full paths, no patterns)."
+      forgejo_github_publish_state:
+        type: "str"
+        description: "Entry point github_publish: present, rotate (a new token) or absent."
+        default: "present"
+      forgejo_github_publish_forgejo_url:
+        type: "str"
+        description: "Forgejo's address, without a trailing slash."
+        default: "{{ forgejo_local_url | regex_replace('/$', '') }}"
+      forgejo_github_publish_forgejo_user:
+        type: "str"
+        description: "The Forgejo account that owns the dedicated token."
+        default: ""
+      forgejo_github_publish_token_name:
+        type: "str"
+        description: "Name of the dedicated token."
+        default: "github-publish"
+      forgejo_github_publish_token_scopes:
+        type: "list"
+        description: "Scopes of the dedicated token."
+        default: ["write:repository", "write:issue", "read:user"]
+      forgejo_github_publish_acceptance_repository:
+        type: "str"
+        description: "OWNER/REPO of the dry run that proves the setup."
+        default: ""
+      forgejo_github_publish_repositories:
+        type: "list"
+        description: "Every OWNER/REPO that may be published."
+        default: []
+      forgejo_github_publish_home:
+        type: "str"
+        description: >-
+          Home folder of the person who publishes. Default: in the person's home folder (defaults/main.yml).
+      forgejo_github_publish_config_dir:
+        type: "str"
+        description: "Private configuration folder. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_publish_token_file:
+        type: "str"
+        description: "File that holds the token (0600). Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_publish_cache_dir:
+        type: "str"
+        description: "Cache of the program. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_publish_share_dir:
+        type: "str"
+        description: "Folder the program is installed in. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_publish_command:
+        type: "str"
+        description: "The installed command. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_publish_api:
+        type: "str"
+        description: "Forgejo's API address."
+        default: "{{ forgejo_github_publish_forgejo_url }}/api/v1"
+      forgejo_github_rules_mode:
+        type: "str"
+        description: "Entry point github_rules: plan (changes nothing) or apply."
+        default: "plan"
+      forgejo_github_rules_repositories:
+        type: "list"
+        description: "Every OWNER/REPO the rules are for (private ones are skipped)."
+        default: []
+      forgejo_github_rules_exceptions:
+        type: "list"
+        description: "OWNER/REPO left alone."
+        default: []
+      forgejo_github_rules_branches:
+        type: "list"
+        description: "Branch names the rules protect."
+        default: []
+      forgejo_github_rules_ruleset:
+        type: "dict"
+        description: "The GitHub ruleset every public repository gets."
+        default: {}
+      forgejo_github_rules_backup_dir:
+        type: "str"
+        description: "Private folder for what apply replaces. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_rules_backup_file:
+        type: "str"
+        description: "Backup file of this run. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_repos_mode:
+        type: "str"
+        description: "Entry point github_repos: plan (changes nothing) or apply."
+        default: "plan"
+      forgejo_github_repos_list:
+        type: "list"
+        description: "The Forgejo repository list (namespace, repository, previous_names, previous_owner)."
+        default: []
+      forgejo_github_repos_only:
+        type: "list"
+        description: "OWNER/REPO that are published to GitHub; only these are acted on."
+        default: []
+      forgejo_github_repos_create_private:
+        type: "bool"
+        description: "Create a repository GitHub does not have as private."
+        default: true
+      forgejo_github_repos_public:
+        type: "list"
+        description: "OWNER/REPO that are public on GitHub."
+        default: []
+      forgejo_github_repos_program:
+        type: "str"
+        description: "The program."
+        default: "{{ role_path }}/files/github_repos.py"
+      forgejo_ci_runner_guest_group:
+        type: "str"
+        description: >-
+          Inventory group of the CI guests; a runner name may be listed by one of them only (ci_runner/guest_checks).
+        default: "docker_forgejo_ci_runner_guests"
   server:
     short_description: "Deploy or upgrade only the Forgejo server, leaving the optional parts as they are."
     options: *forgejo_options
@@ -1284,4 +1399,20 @@ argument_specs:
     options: *forgejo_options
   transport:
     short_description: "Forgejo's HTTP transport: the backend socket directory and the loopback front."
+    options: *forgejo_options
+  github_publish:
+    short_description: "Install, renew or remove one person's on-demand GitHub publishing."
+    options: *forgejo_options
+  github_rules:
+    short_description: "Plan or apply one branch ruleset on every public GitHub repository."
+    options: *forgejo_options
+  github_repos:
+    short_description: "Plan or make the GitHub repositories that match the Forgejo list."
+    options: *forgejo_options
+  ci_runner/guest_checks:
+    short_description: >-
+      Before a CI guest is signed in to: pass over a guest without a VM and refuse shared runner names.
+    options: *forgejo_options
+  ci_guest_identity/pass_over:
+    short_description: "Pass over a CI guest whose VM is not created yet."
     options: *forgejo_options

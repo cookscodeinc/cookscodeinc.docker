@@ -17,3 +17,15 @@
 
 - name: Execute Ollama post-processing configuration tasks
   ansible.builtin.include_tasks: post_processing/main.yml
+
+- name: Keep the Ollama backend reachable at its container name from a standalone Open WebUI
+  community.docker.docker_network:
+    name: "{{ ollama_open_webui_network }}"
+    driver: "bridge"
+    appends: true
+    connected:
+      - "{{ ollama_backend_container_name }}"
+  when:
+    - not ansible_check_mode
+    - ollama_open_webui_network | length > 0
+  become: true

@@ -29,6 +29,7 @@ forgejo_guest_relays:
 | `forgejo_guest_relay_state` | `present` | `absent` removes the units and the guard rules, and the helper only when no other installed unit calls it. |
 | `forgejo_guest_relays` | `[]` | The networks, as above. |
 | `forgejo_guest_relay_upstream` | `forgejo_bind_ip:forgejo_http_port` | Forgejo's loopback front. |
+| `forgejo_guest_relay_upstream_container` | `""` | The Docker container that publishes the upstream's port, see below. |
 | `forgejo_guest_relay_unit_prefix` | `cookscodeinc-forgejo-guest-relay` | Prefix of the unit names. |
 | `forgejo_guest_relay_guard_helper` | `/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py` | The guard helper. |
 
@@ -54,6 +55,18 @@ share the guard helper. `absent` removes one set and keeps the helper while anot
 The helper refuses any table that is not an agent guard table with the bridge's drop rules, and never touches a
 rule that is not its own. The listener is confirmed by its socket (`ss`): the backend's IP filter refuses the host
 itself, so a test connection from the host would fail by design.
+
+## A container behind the upstream
+
+Forgejo's own front is a program on the host, so the loopback address is all a relay needs. A port that Docker publishes
+itself can be different: with Docker's `userland-proxy` off no program answers on `127.0.0.1:<port>`; the kernel turns
+the connection to the container's address, and the relay's IP filter drops it. The relay listens, and every connection through it
+times out.
+
+`forgejo_guest_relay_upstream_container` names that container. Each run asks Docker for its networks and lets the backend reach their
+IPv4 subnets too, so a container that is made anew with another address keeps working. When the container gets other networks,
+run it again. The backend still opens the one upstream only. The run stops when the container does not run. Without the setting
+nothing is asked, and the units stay as they are.
 
 ## In the guest
 

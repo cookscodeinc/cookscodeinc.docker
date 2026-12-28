@@ -705,6 +705,10 @@ argument_specs:
         description:
           - "List of Ollama model names to preload when management is enabled."
 
+      ollama_open_webui_network:
+        type: "str"
+        description: "Docker network of a standalone Open WebUI that the Ollama container joins (empty: none)."
+        default: ""
   worker_acceptance:
     short_description: "Verify bounded synthetic local model tasks without executing generated code."
     options:

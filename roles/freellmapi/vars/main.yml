@@ -33,3 +33,21 @@ freellmapi_reserved_environment:
   - "REQUEST_ANALYTICS_MAX_ROWS"
   - "REQUEST_ANALYTICS_RETENTION_DAYS"
   - "STREAM_KEEPALIVE_MS"
+
+# ---------------------------------------------------------------------------
+# What files/manage.py is given (tasks/configure/02_manage.yml)
+# ---------------------------------------------------------------------------
+__freellmapi_address: >-
+  {{ '127.0.0.1' if freellmapi_bind_ip in ['0.0.0.0', '::'] else
+     ('[' ~ freellmapi_bind_ip ~ ']' if ':' in freellmapi_bind_ip else freellmapi_bind_ip) }}
+__freellmapi_url: "http://{{ __freellmapi_address }}:{{ freellmapi_external_port }}"
+__freellmapi_manage:
+  url: "{{ __freellmapi_url }}"
+  email: "{{ freellmapi_admin_email }}"
+  password: "{{ freellmapi_admin_password }}"
+  keys: "{{ freellmapi_provider_keys }}"
+  chains: "{{ freellmapi_model_chains }}"
+  profiles: "{{ freellmapi_client_profiles }}"
+  unified_key: "{{ freellmapi_unified_api_key }}"
+  key_folder: "{{ freellmapi_directory.base }}/client-keys"
+  container: "{{ freellmapi_container_name }}"
