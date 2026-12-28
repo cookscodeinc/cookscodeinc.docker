@@ -52,7 +52,7 @@ paperclip_model_port: 3188
 # Workers in Kubernetes: the folder on this host that holds a Unix socket, cluster.sock, which leads to the cluster's
 # API. The small proxy then answers on this port of Paperclip's own network, for Paperclip alone, and the provider
 # @paperclipai/plugin-kubernetes, of the same release as the image, is put beside Paperclip at /plugins; it still has
-# to be switched on in Paperclip (cookscodeinc.ai.paperclip_worker makes the socket and does that). Empty: none.
+# to be switched on in Paperclip (README.md, "Workers in Kubernetes"). Empty: there are none.
 paperclip_cluster_socket_dir: ""
 paperclip_cluster_port: 6443
 
