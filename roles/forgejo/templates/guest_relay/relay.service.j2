@@ -15,5 +15,5 @@ PrivateDevices=yes
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_INET AF_UNIX
 IPAddressDeny=any
-IPAddressAllow=127.0.0.1/32 {{ forgejo_guest_relay.client | regex_replace('/32$', '') }}/32{{ ([''] + __forgejo_guest_relay_subnets | default([])) | join(' ') }}
+IPAddressAllow={{ forgejo_guest_relay_upstream.split(':')[0] }}/32 {{ forgejo_guest_relay.client | regex_replace('/32$', '') }}/32{{ ([''] + __forgejo_guest_relay_subnets | default([])) | join(' ') }}
 RestrictSUIDSGID=yes
