@@ -8,6 +8,11 @@ Wants=network-online.target
 EnvironmentFile={{ live_site_tunnel_env }}
 ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run
 DynamicUser=yes
+{% if live_site_tunnel_ip_deny | length > 0 %}
+# Addresses the connector may not call, whatever the routes in the dashboard say. The allow list wins over this one.
+IPAddressDeny={{ live_site_tunnel_ip_deny | join(' ') }}
+IPAddressAllow={{ (live_site_tunnel_ip_allow + _live_site_tunnel_subnets | default([])) | join(' ') }}
+{% endif %}
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

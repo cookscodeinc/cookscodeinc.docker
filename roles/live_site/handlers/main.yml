@@ -4,3 +4,8 @@
 - name: "Reload systemd"
   ansible.builtin.systemd_service:
     daemon_reload: true
+
+- name: "Restart a running tunnel connector"
+  ansible.builtin.command:
+    argv: ["systemctl", "try-restart", "{{ live_site_tunnel_unit }}"]
+  changed_when: true

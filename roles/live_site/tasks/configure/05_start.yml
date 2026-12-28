@@ -37,6 +37,28 @@
     - not _live_site_initialised.stat.exists
   changed_when: true
 
+# A new release must not be public before the probe has passed: a running connector stops here and starts again after
+# it (06_tunnel.yml). It stays off, also after a restart of the computer, when a step in between fails.
+- name: "See whether the tunnel connector runs"
+  ansible.builtin.command:
+    argv: ["systemctl", "is-active", "{{ live_site_tunnel_unit }}"]
+  register: _live_site_tunnel_active
+  changed_when: false
+  failed_when: false
+  when: live_site_isolation_service | length > 0
+
+- name: "Note whether the connector ran"
+  ansible.builtin.set_fact:
+    _live_site_tunnel_was_running: >-
+      {{ _live_site_tunnel_active.stdout | default('') in ['active', 'activating', 'reloading'] }}
+
+- name: "Stop the running connector until the new release is proven"
+  ansible.builtin.systemd_service:
+    name: "{{ live_site_tunnel_unit }}"
+    state: "stopped"
+    enabled: false
+  when: _live_site_tunnel_was_running | bool
+
 - name: "Build and start the site on 127.0.0.1:{{ live_site_port }}"
   ansible.builtin.command:
     argv: "{{ _live_site_compose + ['up', '--detach', '--build', '--remove-orphans'] }}"

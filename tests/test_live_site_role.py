@@ -96,11 +96,13 @@ def test_site_listens_only_where_probed() -> None:
 
 
 # live_site_extra_artifacts: built sites of other repositories put into the release.
+import errno  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import runpy  # noqa: E402
 import shutil  # noqa: E402
+import socket  # noqa: E402
 import subprocess  # noqa: E402
 import sys  # noqa: E402
 import zipfile  # noqa: E402
@@ -453,6 +455,8 @@ def test_tunnel_entry_point_publishes_without_fetching_or_building() -> None:
     ]
     assert order == [
         "ansible.builtin.uri",
+        "ansible.builtin.include_tasks",
+        "ansible.builtin.include_tasks",
         "ansible.builtin.systemd_service",
         "ansible.builtin.debug",
     ]
@@ -492,9 +496,13 @@ def test_the_unit_and_the_order_of_steps_are_those_of_a_play_that_did_it_itself(
     None
 ):
     template = (ROLE / "templates/tunnel.service.j2").read_text(encoding="utf-8")
-    unit = jinja2.Environment(keep_trailing_newline=True).from_string(template)
+    # trim_blocks as Ansible's template module sets it.
+    unit = jinja2.Environment(trim_blocks=True, keep_trailing_newline=True).from_string(
+        template
+    )
     text = unit.render(
         ansible_managed="Ansible managed",
+        live_site_tunnel_ip_deny=[],
         live_site_name="example-comedy",
         live_site_tunnel_env="/etc/example-live/tunnel.env",
     )
@@ -522,3 +530,180 @@ def test_the_unit_and_the_order_of_steps_are_those_of_a_play_that_did_it_itself(
     start = (ROLE / "tasks/configure/05_start.yml").read_text(encoding="utf-8")
     assert "['docker', 'compose', '--project-name', live_site_compose_project," in start
     assert "['up', '--detach', '--build', '--remove-orphans']" in start
+
+
+# Isolation: the probe from inside the site, and the fence of the tunnel connector.
+PROBE = runpy.run_path(str(ROLE / "files" / "isolation_probe.py"))
+
+
+def test_isolation_and_tunnel_limits_are_off_by_default() -> None:
+    defaults = load("defaults/main.yml")
+    assert isinstance(defaults, dict)
+    assert defaults["live_site_isolation_service"] == ""
+    assert defaults["live_site_tunnel_ip_deny"] == []
+    assert defaults["live_site_tunnel_ip_allow"] == ["localhost"]
+
+
+def unit(deny: list[str]) -> str:
+    text = (ROLE / "templates" / "tunnel.service.j2").read_text(encoding="utf-8")
+    return (
+        jinja2.Environment(trim_blocks=True, keep_trailing_newline=True)
+        .from_string(text)
+        .render(
+            live_site_name="example",
+            live_site_tunnel_env="/etc/example-live/tunnel.env",
+            live_site_tunnel_ip_deny=deny,
+            live_site_tunnel_ip_allow=["localhost"],
+        )
+    )
+
+
+def test_tunnel_unit_has_no_limit_unless_asked() -> None:
+    assert "IPAddress" not in unit([])
+    assert "DynamicUser=yes\nNoNewPrivileges=yes\n" in unit([])
+    fenced = unit(["10.0.0.0/8", "169.254.0.0/16"])
+    assert (
+        "IPAddressDeny=10.0.0.0/8 169.254.0.0/16\nIPAddressAllow=localhost\n" in fenced
+    )
+
+
+def test_probe_runs_after_the_start_and_before_the_tunnel_and_stops_both_on_failure() -> (
+    None
+):
+    names = [
+        task.get("ansible.builtin.include_tasks")
+        for task in load("tasks/configure/main.yml")
+    ]
+    assert (
+        names.index("05_start.yml")
+        < names.index("07_isolation.yml")
+        < names.index("06_tunnel.yml")
+    )
+    entry = (ROLE / "tasks/tunnel.yml").read_text(encoding="utf-8")
+    assert entry.index("configure/07_isolation.yml") < entry.index('state: "started"')
+    (guard,) = load("tasks/configure/07_isolation.yml")
+    rescue = yaml.safe_dump(guard["rescue"])
+    assert (
+        "state: stopped" in rescue
+        and "down" in rescue
+        and "ansible.builtin.fail" in rescue
+    )
+
+
+class _Connection:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    def __enter__(self) -> "_Connection":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+    def settimeout(self, seconds: float) -> None:
+        return None
+
+    def recv(self, size: int) -> bytes:
+        part, self.data = self.data[:size], self.data[size:]
+        return part
+
+
+@pytest.mark.parametrize(
+    ("outcome", "passes"),
+    [
+        (OSError(errno.ENETUNREACH, "no route"), True),
+        (OSError(errno.EHOSTUNREACH, "no host"), True),
+        (socket.timeout("timed out"), True),
+        (ConnectionRefusedError(errno.ECONNREFUSED, "refused"), False),
+        (socket.gaierror(socket.EAI_NONAME, "unknown name"), False),
+        (_Connection(b""), False),
+    ],
+)
+def test_a_blocked_address_passes_only_when_it_cannot_be_reached(
+    monkeypatch: pytest.MonkeyPatch, outcome: object, passes: bool
+) -> None:
+    def connect(*args: object, **kwargs: object) -> object:
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(socket, "create_connection", connect)
+    assert PROBE["main"](["--blocked", "192.0.2.10", "22"]) == (0 if passes else 1)
+
+
+def test_an_open_address_must_answer_as_expected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        socket, "create_connection", lambda *a, **k: _Connection(b"220 ready")
+    )
+    assert PROBE["main"](["--open", "mail.example.com", "587", "220"]) == 0
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: _Connection(b""))
+    assert PROBE["main"](["--open", "mail.example.com", "587", "220"]) == 1
+
+
+def test_the_fenced_connector_may_reach_the_published_network_and_only_that() -> None:
+    """Userland proxy off: the call to 127.0.0.1:PORT arrives at the filter with the container's address."""
+    text = (ROLE / "templates" / "tunnel.service.j2").read_text(encoding="utf-8")
+    rendered = (
+        jinja2.Environment(trim_blocks=True)
+        .from_string(text)
+        .render(
+            live_site_tunnel_ip_deny=["172.16.0.0/12"],
+            live_site_tunnel_ip_allow=["localhost"],
+            _live_site_tunnel_subnets=["172.19.0.0/16"],
+        )
+    )
+    assert "IPAddressAllow=localhost 172.19.0.0/16\n" in rendered
+    look = (ROLE / "tasks/configure/08_unit.yml").read_text(encoding="utf-8")
+    assert (
+        "{{ live_site_compose_project }}_{{ live_site_isolation_outside_network }}"
+        in look
+    )
+    assert '"Restart a running tunnel connector"' in look
+
+
+def test_the_unit_is_written_after_the_start_and_before_the_tunnel() -> None:
+    names = [
+        task.get("ansible.builtin.include_tasks")
+        for task in load("tasks/configure/main.yml")
+    ]
+    assert (
+        names.index("05_start.yml")
+        < names.index("08_unit.yml")
+        < names.index("06_tunnel.yml")
+    )
+    assert "tunnel.service.j2" not in (
+        ROLE / "tasks/configure/02_account.yml"
+    ).read_text(encoding="utf-8")
+    entry = (ROLE / "tasks/tunnel.yml").read_text(encoding="utf-8")
+    assert entry.index("configure/08_unit.yml") < entry.index('state: "started"')
+
+
+def test_a_running_connector_is_off_while_a_release_is_proven() -> None:
+    start = [task["name"] for task in load("tasks/configure/05_start.yml")]
+    stop = next(
+        i
+        for i, name in enumerate(start)
+        if name.startswith("Stop the running connector")
+    )
+    up = next(
+        i for i, name in enumerate(start) if name.startswith("Build and start the site")
+    )
+    assert stop < up
+    again = [
+        task
+        for task in load("tasks/configure/06_tunnel.yml")
+        if task["name"].startswith("Start again")
+    ]
+    assert (
+        again and "_live_site_tunnel_was_running | default(false)" in again[0]["when"]
+    )
+
+
+def test_docker_older_than_28_stops_in_the_preflight() -> None:
+    included = load("tasks/preflight/main.yml")[-1]
+    assert included["ansible.builtin.include_tasks"] == "03_docker.yml"
+    assert "live_site_isolation_service | length > 0" in included["when"]
+    version = load("tasks/preflight/03_docker.yml")[-1]["ansible.builtin.assert"]
+    assert version["that"] == ["_live_site_docker.stdout | trim is version('28', '>=')"]

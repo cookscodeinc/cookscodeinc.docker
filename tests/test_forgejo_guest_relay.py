@@ -441,7 +441,7 @@ def test_a_container_that_is_not_there_or_stopped_stops_the_run_before_a_change(
         ("127.0.0.1:3300", "", True),
         ("127.0.0.1:3300", "gateway", True),
         ("192.168.200.98:22", "", True),
-        ("10.0.0.5:22", "", True),
+        ("10.11.12.13:22", "", True),
         ("192.168.200.98:2222", "", False),  # a guest's SSH and nothing else in it
         ("203.0.113.5:22", "", False),  # no way to the internet
         ("0.0.0.0:22", "", False),

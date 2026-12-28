@@ -10,3 +10,10 @@
 # ── PHASE 2: site inputs ──────────────────────────────────────────────────────
 - name: "Check the site inputs"
   ansible.builtin.include_tasks: "02_inputs.yml"
+
+# ── PHASE 3: what the isolation needs of the computer ─────────────────────────
+- name: "Check Docker for an isolated site"
+  ansible.builtin.include_tasks: "03_docker.yml"
+  when:
+    - live_site_state == "present"
+    - live_site_isolation_service | length > 0

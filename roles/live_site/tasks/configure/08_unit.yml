@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The tunnel connector's unit, written after the site started: with an address limit it also allows the subnet of the
+# network the site is published on. Docker rewrites a call to the published loopback port to the container's own
+# address before the unit's filter sees it (userland proxy off), so without that subnet the calls time out. Only that
+# network is allowed, as Docker names it now; a changed subnet changes the unit, which restarts a running connector.
+# The pattern of the forgejo role's guest relay (forgejo_guest_relay_upstream_container).
+- name: "Ask Docker for the subnet of the network the site is published on"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "network"
+      - "inspect"
+      - "{{ live_site_compose_project }}_{{ live_site_isolation_outside_network }}"
+  register: _live_site_outside
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: live_site_tunnel_ip_deny | length > 0
+
+- name: "Note what the connector may reach besides the allow list"
+  ansible.builtin.set_fact:
+    _live_site_tunnel_subnets: >-
+      {{ (_live_site_outside.stdout | from_json | map(attribute='IPAM.Config') | select | flatten
+          | selectattr('Subnet', 'defined') | map(attribute='Subnet') | select('match', '^[0-9.]+/[0-9]+$')
+          | unique | sort) if (_live_site_outside.rc | default(1)) == 0 else [] }}
+
+- name: "Require that subnet for a running site"
+  ansible.builtin.assert:
+    that:
+      - _live_site_tunnel_subnets | length > 0
+    fail_msg: >-
+      Docker names no subnet for {{ live_site_compose_project }}_{{ live_site_isolation_outside_network }}, so the
+      tunnel connector could not reach the site. Check live_site_isolation_outside_network.
+  when:
+    - live_site_tunnel_ip_deny | length > 0
+    - _live_site_owner_files_ready | default(true) | bool
+
+- name: "Install the tunnel connector unit"
+  ansible.builtin.template:
+    src: "tunnel.service.j2"
+    dest: "/etc/systemd/system/{{ live_site_tunnel_unit }}"
+    mode: "0644"
+    owner: "root"
+    group: "root"
+  notify:
+    - "Reload systemd"
+    - "Restart a running tunnel connector"
+
+- name: "Apply a changed unit before the tunnel state is set"
+  ansible.builtin.meta: flush_handlers

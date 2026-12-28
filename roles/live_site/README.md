@@ -51,6 +51,33 @@ live_site_extra_artifacts:
   - {repository: "example-org/example-site", branch: "develop", artifact: "client-preview", path: "_clients/example-site"}
 ```
 
+## Cut off from your networks
+
+The compose file does the isolation (the service on an `internal` network only, a small proxy publishing it and passing
+on the few connections it needs). With `live_site_isolation_service` set, the role proves it from inside the running
+service after each start and before the tunnel: every blocked address must be unreachable (a refused connection counts
+as reachable) and every open one must answer. If not, the tunnel and the site are stopped and the play fails. The proxy
+itself has a way out: give it fixed destinations only.
+
+```yaml
+live_site_isolation_service: "portal"
+live_site_isolation_inside_network: "private"
+live_site_isolation_outside_network: "outside"
+live_site_isolation_blocked:
+  - {host: "192.0.2.10", port: 22}
+  - {host: "169.254.169.254", port: 80}
+live_site_isolation_open:
+  - {host: "smtp.example.com", port: 587, expect: "220"}
+```
+
+Docker 28 or newer is required. While a release is started and probed, a running tunnel connector is stopped; it starts
+again after the probe passed. With an address limit the connector is also allowed the subnet of
+`live_site_isolation_outside_network`, which the role reads from Docker on every run: Docker rewrites calls to the
+published loopback port to the container's address (userland proxy off) before the filter sees them.
+
+`live_site_tunnel_ip_deny` fences the tunnel connector, which runs on the computer itself; `localhost` stays allowed,
+so a route in the dashboard can still point at any loopback port.
+
 ## Entry points
 
 - `tasks_from: tunnel` publishes the site that is running now: the token file is checked, the site must answer on
