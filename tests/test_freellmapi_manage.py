@@ -27,6 +27,9 @@ class Fake(HTTPServer):
         self.users: dict[str, str] = {}
         self.keys: dict[int, dict[str, str]] = {}
         self.profiles: dict[str, str] = {}
+        self.models: list[dict[str, Any]] = []
+        self.chains: dict[int, dict[str, Any]] = {}
+        self.chain_models: dict[int, list[dict[str, Any]]] = {}
         self.writes: list[str] = []
         self.next_id = 1
         self.logins = 0
@@ -96,10 +99,20 @@ class Handler(BaseHTTPRequestHandler):
                     for name, key in fake.profiles.items()
                 ],
             )
+        elif self.path == "/api/models":
+            self.answer(200, fake.models)
+        elif self.path == "/api/profiles":
+            self.answer(200, list(fake.chains.values()))
+        elif self.path.startswith("/api/profiles/"):
+            on = {m["id"] for m in fake.models if m["enabled"]}
+            rows = fake.chain_models[int(self.path.split("/")[3])]
+            self.answer(200, [r for r in rows if r["model_db_id"] in on])
         elif self.path == "/api/settings/api-key":
             self.answer(200, {"apiKey": UNIFIED})
 
-    def do_POST(self) -> None:  # noqa: PLR0912 - one stand-in answers every route
+    def do_POST(
+        self,
+    ) -> None:  # noqa: PLR0912, PLR0915 - one stand-in answers every route
         fake, body = self.server, self.body()
         if self.path == "/api/auth/setup":
             assert body["setupCode"] == "CODE234567"
@@ -139,6 +152,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 number = fake.add(body["platform"], body["label"], body["key"])
                 self.answer(201, {"id": number})
+        elif self.path == "/api/profiles":
+            fake.writes.append(self.path)
+            assert body["empty"] is True
+            number = 10 + len(fake.chains)
+            fake.chains[number] = chain_row(number, body["name"])
+            fake.chain_models[number] = []
+            self.answer(201, fake.chains[number])
         elif self.path == "/api/client-profiles":
             fake.writes.append(self.path)
             key = f"sk-cp-{body['name']}-{len(fake.writes):04d}abcdef"
@@ -146,6 +166,24 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(201, {"key": key})
         else:
             self.answer(200, {})
+
+    def do_PUT(self) -> None:
+        fake, body = self.server, self.body()
+        if not self.signed_in():
+            return
+        fake.writes.append(self.path)
+        number = int(self.path.split("/")[3])
+        if self.path.endswith("/reorder"):
+            fake.chain_models[number] = [
+                {"model_db_id": r["modelDbId"], "enabled": r["enabled"]}
+                for r in sorted(body, key=lambda r: r["priority"])
+            ]
+        else:
+            fake.chains[number] |= {
+                word: int(value) if isinstance(value, bool) else value
+                for word, value in body.items()
+            }
+        self.answer(200, {"success": True})
 
     def do_PATCH(self) -> None:
         body = self.body()
@@ -159,6 +197,17 @@ class Handler(BaseHTTPRequestHandler):
             self.server.writes.append(self.path)
             del self.server.keys[int(self.path.rsplit("/", 1)[1])]
             self.answer(200, {})
+
+
+def chain_row(number: int, name: str, **more: Any) -> dict[str, Any]:
+    """A chain as FreeLLMAPI v0.16.42 lists it; it keeps yes and no as 1 and 0."""
+    row = {"id": number, "name": name, "type": "custom"}
+    return row | {"routing_strategy": None, "auto_include_new_models": 0} | more
+
+
+def model(number: int, size: str, rank: int, **more: Any) -> dict[str, Any]:
+    row = {"id": number, "sizeLabel": size, "intelligenceRank": rank}
+    return row | {"enabled": True, "supportsTools": True, "keyCount": 1} | more
 
 
 @pytest.fixture
@@ -190,6 +239,7 @@ def run(gateway: Fake, tmp_path: Path, **settings: Any) -> dict[str, Any]:
         "email": EMAIL,
         "password": PASSWORD,
         "keys": [],
+        "chains": [],
         "profiles": [],
         "unified_key": "",
         "key_folder": str(tmp_path / "client-keys"),
@@ -334,6 +384,84 @@ def test_cloudflare_forms_empty_values_and_a_refused_key(
     ):
         run(gateway, tmp_path, keys=[given])
         assert ("cloudflare", "vault", stored) in gateway.values()
+
+
+STRONG = {"name": "strong", "sizes": ["Frontier", "Large"], "strategy": "smartest"}
+
+
+def test_a_chain_holds_its_classes_and_follows_the_catalog(
+    gateway: Fake, tmp_path: Path
+) -> None:
+    gateway.models = [
+        model(1, "Small", 1),
+        model(2, "Large", 5),
+        model(3, "Large", 4, keyCount=0),
+        model(4, "Frontier", 9),
+        model(5, "Frontier", 1, supportsTools=False),
+        model(6, "Frontier", 2, enabled=False),
+    ]
+    gateway.chains[1] = chain_row(1, "Default", type="default")
+    gateway.chains[2] = chain_row(2, "mine")
+    gateway.chain_models = {1: [], 2: [{"model_db_id": 1, "enabled": True}]}
+    first = run(gateway, tmp_path, chains=[STRONG])
+    assert first["error"] == ""
+    assert first["changed"][1:] == ["model chain strong made: 3 models"]
+    (number,) = [n for n, one in gateway.chains.items() if one["name"] == "strong"]
+    assert [r["model_db_id"] for r in gateway.chain_models[number]] == [4, 3, 2]
+    assert gateway.chains[number]["routing_strategy"] == "smartest"
+    writes = len(gateway.writes)
+    second = run(gateway, tmp_path, chains=[STRONG])
+    assert second == {"changed": [], "notes": [], "error": ""}
+    assert len(gateway.writes) == writes
+
+    # Another catalog, and a chain that somebody opened for every new model: both are put right.
+    gateway.models[5]["enabled"] = True
+    gateway.chains[number]["auto_include_new_models"] = 1
+    third = run(gateway, tmp_path, chains=[STRONG])
+    assert third["changed"] == ["model chain strong changed: 4 models"]
+    assert [r["model_db_id"] for r in gateway.chain_models[number]] == [6, 4, 3, 2]
+    assert gateway.chains[number]["auto_include_new_models"] == 0
+    # Chains that no entry names are left alone.
+    assert run(gateway, tmp_path)["changed"] == [] and len(gateway.chains) == 3
+    assert gateway.chain_models[2] == [{"model_db_id": 1, "enabled": True}]
+
+
+def test_an_entry_without_an_order_is_balanced(gateway: Fake, tmp_path: Path) -> None:
+    """The default in the argument spec of a list's entry is documentation: Ansible does not fill it in."""
+    gateway.models = [model(2, "Large", 5)]
+    plain = {word: STRONG[word] for word in ("name", "sizes")}
+    assert run(gateway, tmp_path, chains=[plain])["error"] == ""
+    assert [c["routing_strategy"] for c in gateway.chains.values()] == ["balanced"]
+
+
+def test_chains_alone_are_managed_too() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    (step,) = [
+        t for t in tasks if "02_manage" in str(t.get("ansible.builtin.include_tasks"))
+    ]
+    assert "freellmapi_model_chains | length > 0" in " ".join(step["when"])
+
+
+@pytest.mark.parametrize(
+    "models", [[], [model(1, "Small", 1)], [model(2, "Large", 1, keyCount=0)]]
+)
+def test_a_chain_that_would_be_empty_stops_with_a_sentence(
+    gateway: Fake, tmp_path: Path, models: list[dict[str, Any]]
+) -> None:
+    gateway.models = models
+    result = run(gateway, tmp_path, chains=[STRONG])
+    assert "The model chain strong would be empty" in result["error"]
+    assert "Frontier, Large" in result["error"] and not gateway.chains
+
+
+def test_a_chain_of_freellmapi_itself_is_not_taken(
+    gateway: Fake, tmp_path: Path
+) -> None:
+    gateway.models = [model(1, "Large", 1)]
+    gateway.chains[1] = chain_row(1, "strong", type="builtin")
+    result = run(gateway, tmp_path, chains=[STRONG])
+    assert "give yours another name" in result["error"]
+    assert "/api/profiles/1" not in gateway.writes
 
 
 def test_a_profile_without_its_key_file_stops_with_what_to_do(

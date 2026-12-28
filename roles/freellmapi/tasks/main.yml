@@ -81,10 +81,15 @@
         == freellmapi_provider_keys | length
       - >-
         freellmapi_client_profiles | reject("match", "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$") | list | length == 0
+      - freellmapi_model_chains | rejectattr("name", "match", "^[a-z0-9][a-z0-9-]{0,39}$") | list | length == 0
+      - freellmapi_model_chains | map(attribute="name") | unique | length == freellmapi_model_chains | length
+      - freellmapi_model_chains | rejectattr("sizes") | list | length == 0
       - freellmapi_admin_password is match("^[ -~]*\\Z")
     fail_msg: >-
       Every entry of freellmapi_provider_keys needs a platform and a label (each pair once) and state present or
-      absent; freellmapi_client_profiles are plain names; freellmapi_admin_password is plain ASCII with no line break at its end.
+      absent; freellmapi_client_profiles are plain names; every entry of freellmapi_model_chains needs a name of
+      its own in small letters, digits and hyphens, and one size or more; freellmapi_admin_password is plain ASCII with
+      no line break at its end.
   no_log: true
 
 - name: Display non-sensitive FreeLLMAPI role configuration
