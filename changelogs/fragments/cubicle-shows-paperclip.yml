@@ -1,0 +1,12 @@
+---
+minor_changes:
+  - >-
+    cubicle - with ``cubicle_paperclip_state: present`` the office shows the agents
+    and runs of a Paperclip, read through a viewer account that the role makes.
+breaking_changes:
+  - >-
+    cubicle - one switch per feature: ``cubicle_deploy_approved`` and ``cubicle_status_relay_approved`` are gone.
+    ``cubicle_state`` (default now ``absent``) and ``cubicle_status_relay_state`` alone decide.
+  - >-
+    cubicle - the status relay's source folder has to be below ``cubicle_status_relay_source_root``
+    (default ``/var/lib``) instead of ``/home``. Set it to ``/home`` to keep a source there.

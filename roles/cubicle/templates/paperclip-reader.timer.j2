@@ -1,0 +1,12 @@
+# Managed by cookscodeinc.docker.cubicle paperclip reader
+[Unit]
+Description=Read Paperclip for the office
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=10s
+AccuracySec=1s
+Unit=cookscodeinc-cubicle-paperclip-reader.service
+
+[Install]
+WantedBy=timers.target

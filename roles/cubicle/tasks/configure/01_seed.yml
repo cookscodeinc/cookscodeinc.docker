@@ -75,6 +75,9 @@
     content: "{{ {'company': cubicle_company, 'agents': cubicle_agents} | to_nice_json }}
 "
     dest: "{{ cubicle_file.registry }}"
+    # While Paperclip fills the office, its registry is kept.
+    force: >-
+      {{ cubicle_paperclip_state != "present" }}
     owner: "root"
     group: "root"
     mode: "0644"
