@@ -23,6 +23,12 @@ argument_specs:
         type: "bool"
         default: false
         description: "Explicitly approve the local read-only office lifecycle action."
+      cubicle_replace_existing_approved:
+        type: "bool"
+        default: false
+        description: >-
+          Replace a Cubicle that carries no mark of this role: stop it, keep its folder as
+          cubicle_base_dir.replaced-DATE and make a new one. Without it the run names what it found and stops.
       cubicle_base_dir:
         type: "path"
         default: "/opt/cubicle"

@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A backup of Paperclip's data every day (docs/backup.md). The shared helper stops Paperclip for the time it copies
+# what changed and the database folder. Runs on the host that runs Paperclip.
+- name: Require the keys that are not in the backup
+  ansible.builtin.assert:
+    that:
+      - paperclip_auth_secret | length > 0
+      - paperclip_tool_signing_secret | length > 0
+      - paperclip_secrets_master_key is match("^[^\\s]{32,}$")
+    fail_msg: >-
+      The keys are not in the backup, so a restore needs them: set paperclip_auth_secret, paperclip_tool_signing_secret
+      and paperclip_secrets_master_key (docs/backup.md says where to read the ones a running installation has).
+    quiet: true
+  no_log: true
+  when: paperclip_backup_state == "present"
+
+# An older collection ignores container_app_backup_hold and would stop the container. A skipped import runs nothing
+# and shows the role's defaults, among them the setting the newer one has.
+- name: Load what the shared backup knows
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_app_backup"
+    tasks_from: "run_without_network"
+  when: false
+
+- name: Refuse a cookscodeinc.utils that cannot pause an app for its backup
+  ansible.builtin.fail:
+    msg: >-
+      Update cookscodeinc.utils: the installed container_app_backup does not know hold "pause", which the backup of
+      Paperclip needs.
+  when: paperclip_backup_state == "present" and container_app_backup_hold is not defined
+
+- name: Keep or remove the daily backup of Paperclip
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.container_app_backup"
+  vars:
+    container_app_backup_state: "{{ paperclip_backup_state }}"
+    container_app_backup_app: "{{ __paperclip_backup.app }}"
+    container_app_backup_unit: "{{ __paperclip_backup.unit }}"
+    container_app_backup_dir: "{{ paperclip_backup_dir }}"
+    container_app_backup_mount_point: "{{ paperclip_backup_mount_point }}"
+    container_app_backup_time: "{{ paperclip_backup_time }}"
+    container_app_backup_keep_days: "{{ paperclip_backup_keep_days }}"
+    container_app_backup_min_free_gib: "{{ paperclip_backup_min_free_gib }}"
+    container_app_backup_longest_stop_minutes: "{{ paperclip_backup_longest_stop_minutes }}"
+    container_app_backup_accepted_links: "{{ paperclip_backup_accepted_links }}"
+    container_app_backup_container_engine: "{{ paperclip_container_engine }}"
+    container_app_backup_project: "{{ paperclip_directory.base }}"
+    container_app_backup_service: "paperclip"
+    container_app_backup_answers_url: >-
+      http://{{ "[::1]" if paperclip_bind_ip == "::1" else "127.0.0.1" }}:{{ paperclip_external_port }}/api/health
+    container_app_backup_sources: "{{ __paperclip_backup.sources }}"
+    container_app_backup_host_paths: "{{ __paperclip_backup.host_paths }}"
+    container_app_backup_database: "{{ __paperclip_backup.database }}"
+    # Frozen, not stopped: containers that share Paperclip's network (a model gateway's sidecar) stay joined to it.
+    container_app_backup_hold: "pause"
+    # The keys that are not in the backup must be the ones in use: compared by digest, now and at every run.
+    container_app_backup_expected_lines: "{{ __paperclip_backup.expected_lines }}"

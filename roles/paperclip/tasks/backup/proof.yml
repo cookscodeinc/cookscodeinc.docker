@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Paperclip's own part of the proof. The helper has compared every file and looked for the database folder; here: no
+# key went into the backup. Whether Paperclip opens the restored database is not tried.
+- name: Look for keys in the restored copy
+  ansible.builtin.stat:
+    path: "{{ container_app_backup_restored.path }}/data/{{ item }}"
+    follow: false
+  loop: "{{ __paperclip_backup.key_files }}"
+  register: __paperclip_backup_keys
+  become: true
+
+- name: Require a restored copy without keys
+  ansible.builtin.assert:
+    that: __paperclip_backup_keys.results | selectattr("stat.exists") | list | length == 0
+    fail_msg: "A key is in the backup of Paperclip; remove that backup and see why it was copied."
+    quiet: true

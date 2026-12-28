@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The data folder belongs to the container's account, so nothing below it is followed as a link.
+- name: Look at the way to the secrets master key
+  ansible.builtin.stat:
+    path: "{{ paperclip_directory.data }}/{{ item }}"
+    follow: false
+  loop:
+    - "instances"
+    - "instances/default"
+    - "instances/default/secrets"
+    - "instances/default/secrets/master.key"
+  register: __paperclip_key_way
+  become: true
+
+- name: Require plain folders and a plain key file
+  ansible.builtin.assert:
+    that: __paperclip_key_way.results | selectattr("stat.exists") | selectattr("stat.islnk") | list | length == 0
+    fail_msg: "There is a link on the way to Paperclip's secrets master key; nothing was written."
+    quiet: true
+
+- name: Create the folders of the secrets master key
+  ansible.builtin.file:
+    path: "{{ paperclip_directory.data }}/{{ item }}"
+    state: "directory"
+    owner: "1000"
+    group: "1000"
+    mode: "0700"
+  loop:
+    - "instances"
+    - "instances/default"
+    - "instances/default/secrets"
+  when: not __paperclip_key_way.results[3].stat.exists
+  become: true
+
+- name: Write the secrets master key when there is none
+  ansible.builtin.copy:
+    content: "{{ paperclip_secrets_master_key }}"
+    dest: "{{ paperclip_directory.data }}/instances/default/secrets/master.key"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+    force: false
+  become: true
+  no_log: true
+
+- name: Read the secrets master key that is there
+  ansible.builtin.slurp:
+    src: "{{ paperclip_directory.data }}/instances/default/secrets/master.key"
+  register: __paperclip_master_key
+  when: not ansible_check_mode
+  become: true
+  no_log: true
+
+- name: Require the given secrets master key to be the one in use
+  ansible.builtin.assert:
+    that: __paperclip_master_key.content | b64decode | trim == paperclip_secrets_master_key
+    fail_msg: >-
+      paperclip_secrets_master_key is not the key this installation uses, so the stored secrets would not open with it;
+      nothing was changed.
+    quiet: true
+  when: not ansible_check_mode
+  no_log: true

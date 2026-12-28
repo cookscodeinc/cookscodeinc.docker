@@ -26,6 +26,16 @@
     mode: "0750"
   become: true
 
+- name: "Mark an installation that this role makes from nothing"
+  ansible.builtin.copy:
+    content: "cookscodeinc.docker.paperclip:v1\n"
+    dest: "{{ paperclip_file.marker }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  when: not paperclip_base_stat.stat.exists
+
 - name: "Inspect Paperclip persistent state and secret paths"
   ansible.builtin.stat:
     path: "{{ paperclip_path }}"
@@ -50,7 +60,10 @@
         not paperclip_paths.results[1].stat.exists
         or (paperclip_paths.results[1].stat.isreg and not paperclip_paths.results[1].stat.islnk
         and paperclip_paths.results[1].stat.uid == 0 and paperclip_paths.results[1].stat.nlink == 1)
-      - not paperclip_paths.results[0].stat.exists or paperclip_paths.results[1].stat.exists
+      # A restored data folder comes without .env; both secrets then have to be given.
+      - >-
+        not paperclip_paths.results[0].stat.exists or paperclip_paths.results[1].stat.exists
+        or (paperclip_auth_secret | length > 0 and paperclip_tool_signing_secret | length > 0)
     fail_msg: "Restore matching Paperclip secrets before using an existing data directory."
 
 - name: "Read persistent Paperclip authentication secrets"
@@ -125,6 +138,10 @@
     mode: "0700"
   become: true
 
+- name: "Keep the given secrets master key where Paperclip looks for it"
+  ansible.builtin.include_tasks: "configure/02_master_key.yml"
+  when: paperclip_secrets_master_key | length > 0
+
 - name: "Deploy fixed Paperclip ingress proxy configuration"
   ansible.builtin.template:
     src: "nginx.conf.j2"
@@ -133,6 +150,16 @@
     group: "root"
     mode: "0644"
   become: true
+
+- name: "Deploy the configuration of the model gateway's proxy"
+  ansible.builtin.template:
+    src: "model.conf.j2"
+    dest: "{{ paperclip_file.model }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  when: paperclip_model_socket_dir | length > 0
 
 - name: "Deploy private Paperclip Compose configuration"
   ansible.builtin.template:

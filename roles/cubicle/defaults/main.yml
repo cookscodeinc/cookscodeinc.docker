@@ -5,6 +5,9 @@ cubicle_container_engine: "docker"
 cubicle_state: "present"
 cubicle_debug_mode: false
 cubicle_deploy_approved: false
+# A Cubicle that is here already and carries no mark of this role: true stops it, keeps its folder under a dated
+# name and makes a new one; false names it and changes nothing.
+cubicle_replace_existing_approved: false
 cubicle_base_dir: "/opt/cubicle"
 cubicle_external_port: 3200
 # Host names that a TLS proxy of yours passes to this role's own front: the office server answers for them.

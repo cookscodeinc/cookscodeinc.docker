@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Cook's Code, Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A Paperclip that was changed by hand is never built over: the run names what it has and stops. With
+# paperclip_replace_existing_approved an installation without this role's mark is set aside whole and a new one is
+# made.
+- name: "Look at the Paperclip that is there"
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-B", "-c", "{{ __paperclip_existing.program }}", "look"]
+    stdin: "{{ __paperclip_existing.settings | to_json }}"
+  register: __paperclip_look
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Stop before a Paperclip that has more than this role makes"
+  ansible.builtin.assert:
+    that: __paperclip_found.state != "other" or paperclip_replace_existing_approved | bool
+    fail_msg: >-
+      There is a Paperclip in {{ paperclip_directory.base }} that this role did not make as it is. It also has:
+      {{ __paperclip_found.more | join("; ") }}. Nothing was changed. To set it aside whole, in a folder with the date
+      beside it, and make a new one, set paperclip_replace_existing_approved to true.
+    quiet: true
+  vars:
+    __paperclip_found: "{{ __paperclip_look.stdout | from_json }}"
+
+- name: "Set the old Paperclip aside"
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-B", "-c", "{{ __paperclip_existing.program }}", "replace"]
+    stdin: "{{ __paperclip_existing.settings | to_json }}"
+  register: __paperclip_aside
+  changed_when: true
+  become: true
+  when:
+    - paperclip_replace_existing_approved | bool
+    - (__paperclip_look.stdout | from_json).state in ["plain", "other"]
+
+- name: "Say where the old Paperclip is"
+  ansible.builtin.debug:
+    msg: >-
+      The old Paperclip is stopped and set aside in {{ __paperclip_was.aside }}. Nothing was deleted.
+      {{ "It also had: " ~ __paperclip_was.more | join("; ") ~ "." if __paperclip_was.more else "" }}
+      {{ "Its volumes stay under their names: " ~ __paperclip_was.volumes | join(", ") ~ "."
+         if __paperclip_was.volumes else "" }}
+  vars:
+    __paperclip_was: "{{ __paperclip_aside.stdout | from_json }}"
+  when: __paperclip_aside is not skipped and not ansible_check_mode
