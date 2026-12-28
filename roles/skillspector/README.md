@@ -32,7 +32,7 @@ service is required.
 | `skillspector_user` | `str` | Dedicated non-root account used by the scanner. | See role defaults |
 | `skillspector_group` | `str` | Dedicated group used by the scanner. | See role defaults |
 | `skillspector_user_home` | `path` | Home directory of the scanner account. | See role defaults |
-| `skillspector_workspace_dir` | `path` | Workspace containing scanner inputs and reports. | `{{ skillspector_user_home }}/workbench` |
+| `skillspector_workspace_dir` | `path` | Workspace containing scanner inputs and reports. | `{{ skillspector_user_home }}/workspace` |
 | `skillspector_scan_dir` | `path` | Directory mounted read-only for scanning. | `{{ skillspector_workspace_dir }}/skill-scans` |
 | `skillspector_reports_dir` | `path` | Directory containing generated reports. | `{{ skillspector_workspace_dir }}/skill-reports` |
 | **Runtime Security and Resource Controls** | | | |
@@ -128,7 +128,7 @@ Place skill files inside the configured `skillspector_scan_dir`.
 Example directory layout:
 
 ```text
-workbench/
+workspace/
 ├── skill-scans/
 │   └── example-skill/
 └── skill-reports/

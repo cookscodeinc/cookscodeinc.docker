@@ -23,10 +23,10 @@ skillspector_rebuild_image: false
 # ---------------------------------------------------------------------------
 skillspector_base_dir: "/opt/skillspector"
 skillspector_wrapper_path: "/usr/local/bin/skillspector-docker"
-skillspector_user: "agent"
-skillspector_group: "agent"
-skillspector_user_home: "/home/agent"
-skillspector_workspace_dir: "{{ skillspector_user_home }}/workbench"
+skillspector_user: "skillspector"
+skillspector_group: "skillspector"
+skillspector_user_home: "/home/skillspector"
+skillspector_workspace_dir: "{{ skillspector_user_home }}/workspace"
 skillspector_scan_dir: "{{ skillspector_workspace_dir }}/skill-scans"
 skillspector_reports_dir: "{{ skillspector_workspace_dir }}/skill-reports"
 
