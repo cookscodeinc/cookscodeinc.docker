@@ -32,6 +32,31 @@ On every run, for each image:
    `forgejo_file_mirror_credential`) is created if missing and added to the read-only team
    (`forgejo_file_mirror_team`, packages only) in each owner organization. The run proves it can read every image.
 
+## An image of your own, built here
+
+```yaml
+forgejo_image_mirrors:
+  - owner: example
+    name: tool
+    tag: "1.0.0-0123456"           # holds the first seven characters of the commit
+    build:
+      repository: example/tool-image                        # on this Forgejo
+      commit: "0123456789abcdef0123456789abcdef01234567"
+      python: "python3.12"                                 # optional; default python3
+```
+
+When the registry lacks the tag, the repository is fetched at that commit into a folder of its own, and
+`make build ENGINE=docker PYTHON=<python> IMAGE=... VERSION=<tag>` runs there **as root on this host, with internet access**: list only
+repositories you trust. The repository's Makefile has to make `IMAGE:VERSION` with that target; Docker, git, make and
+what the Makefile needs (for an execution environment: Python 3.11 or newer with venv, named in `python` when the
+host's own is older) have to be on the host. The result is
+copied into the registry and the folder is removed. A run that finds the tag builds nothing.
+
+For the newest code write its commit and a new tag. A build is not repeatable to the byte, so there is no digest to
+pin beforehand; the run reports the one it stored.
+
+## The sign-in
+
 Credentials reach skopeo in a file only its owner can read, inside a folder of `forgejo_file_mirror_work_dir`
 that is removed when the run ends; they are never on a command line or in the output.
 

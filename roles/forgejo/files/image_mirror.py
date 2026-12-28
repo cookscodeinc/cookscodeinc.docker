@@ -8,13 +8,18 @@ Reads one JSON object on stdin:
    "skopeo": "/usr/bin/skopeo", "work_dir": "/var/tmp/...", "timeout": 7200,
    "free_path": "/var/lib/docker", "min_free_gib": 10,
    "mirrors": [{"owner": "org", "name": "image", "tag": "1.0", "source": "registry.example/group/image",
-                "digest": "sha256:<64 hex>"}]}
+                "digest": "sha256:<64 hex>"},
+               {"owner": "org", "name": "tool", "tag": "1.0-0123456",
+                "build": {"repository": "org/tool-image", "commit": "<40 hex>"}}]}
 
 For each image: when the registry already holds <owner>/<name>:<tag> with the pinned digest, nothing changes; a
 different digest is an error (a tag is never overwritten). Otherwise the image is copied from its source by digest
 with skopeo (every platform, digests preserved, so the stored digest equals the published one) and read back. The
 restricted read-only account of the file mirror is kept and given read access to the packages of every owner listed,
-and must be able to read each image. Credentials go to skopeo in a 0600 file inside a 0700 folder that is removed
+and must be able to read each image.
+An entry with build instead of source is made here when the registry lacks its tag: the repository on this Forgejo is
+fetched at that commit, `make build ENGINE=docker PYTHON=<python> IMAGE=<local name> VERSION=<tag>` runs in it, and the result is copied.
+Its tag holds the first seven characters of the commit, so another commit always is another tag. Credentials go to skopeo in a 0600 file inside a 0700 folder that is removed
 afterwards, never on a command line.
 Prints {"changed": bool, "reader_changed": bool, "images": [...]}; never prints a password.
 """
@@ -47,12 +52,33 @@ PART = r"[a-z0-9]+(?:[._-][a-z0-9]+)*"
 NAME = re.compile(rf"^{PART}$")
 TAG = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
 SOURCE = re.compile(rf"^[a-z0-9]+(?:[.-][a-z0-9]+)*(?::[0-9]{{1,5}})?(?:/{PART})+$")
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+PYTHON = re.compile(r"^[A-Za-z0-9/._-]+$")
 ABSENT = ("manifest unknown", "name unknown", "not found")
 PASSED_ENVIRONMENT = ("PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy")
 
 
-def check_entry(entry: dict[str, Any]) -> dict[str, str]:
-    unknown = set(entry) - {"owner", "name", "tag", "source", "digest"}
+def check_build(label: str, tag: str, build: Any) -> dict[str, str]:
+    """The repository and the commit an image is made from."""
+    require(
+        isinstance(build, dict) and {"repository", "commit"} <= set(build) <= {"repository", "commit", "python"},
+        f"{label}: build needs repository and commit",
+    )
+    repository, commit = str(build["repository"]), str(build["commit"])
+    parts = repository.split("/")
+    require(len(parts) == 2, f"{label}: the repository is written OWNER/NAME")
+    for part in parts:
+        validate_name(part, f"{label}: repository")
+    require(COMMIT.fullmatch(commit) is not None, f"{label}: commit must be a whole commit of 40 characters")
+    require(commit[:7] in tag, f"{label}: the tag must hold the first seven characters of the commit, {commit[:7]}")
+    python = str(build.get("python", "python3"))
+    require(PYTHON.fullmatch(python) is not None, f"{label}: python is the name or the path of a program")
+    return {"repository": repository, "commit": commit, "python": python}
+
+
+def check_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    known = {"owner", "name", "tag"} | ({"build"} if "build" in entry else {"source", "digest"})
+    unknown = set(entry) - known
     require(not unknown, f"Unknown mirror settings {sorted(unknown)}")
     owner = validate_name(entry.get("owner"), "owner")
     name, tag = str(entry.get("name", "")), str(entry.get("tag", ""))
@@ -60,6 +86,9 @@ def check_entry(entry: dict[str, Any]) -> dict[str, str]:
     require(NAME.fullmatch(owner.lower()) is not None, f"{owner}: the registry needs a simple owner name")
     require(NAME.fullmatch(name) is not None, f"Invalid image name: {name!r}")
     require(TAG.fullmatch(tag) is not None, f"{name}: invalid tag {tag!r}")
+    if "build" in entry:
+        build = check_build(f"{name}:{tag}", tag, entry["build"])
+        return {"owner": owner, "name": name, "tag": tag, "build": build}
     require(SOURCE.fullmatch(source) is not None, f"{name}:{tag}: source must be registry/path without a tag")
     require(DIGEST.fullmatch(digest) is not None, f"{name}:{tag}: digest must be sha256:<64 hex characters>")
     return {"owner": owner, "name": name, "tag": tag, "source": source, "digest": digest}
@@ -87,14 +116,10 @@ class Skopeo:
 
     def run(self, *arguments: str) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(  # noqa: S603 - a fixed program with checked arguments
-            [self.program, *arguments],
-            capture_output=True,
-            timeout=self.timeout,
-            env=self.environment,
-            check=False,
+            [self.program, *arguments], capture_output=True, timeout=self.timeout, env=self.environment, check=False
         )
 
-    def stored_digest(self, authfile: Path, entry: dict[str, str]) -> str | None:
+    def stored_digest(self, authfile: Path, entry: dict[str, Any]) -> str | None:
         """The digest the registry holds for the tag (the hash of its manifest), or None when it holds nothing."""
         result = self.run(
             "inspect",
@@ -117,7 +142,21 @@ class Skopeo:
         result = self.run("copy", "--help")
         return result.returncode == 0 and b"--preserve-digests" in result.stdout
 
-    def copy(self, authfile: Path, entry: dict[str, str]) -> None:
+    def copy_archive(self, authfile: Path, entry: dict[str, Any], archive: Path) -> None:
+        """Put an image that was built here into the registry."""
+        result = self.run(
+            "copy",
+            "--dest-authfile",
+            str(authfile),
+            "--dest-tls-verify=false",
+            f"docker-archive:{archive}",
+            f"docker://{self.registry}/{entry['owner'].lower()}/{entry['name']}:{entry['tag']}",
+        )
+        if result.returncode != 0:
+            message = result.stderr.decode(errors="replace").strip()
+            raise ApiError(f"{entry['name']}:{entry['tag']}: skopeo copy failed: {message[-500:]}")
+
+    def copy(self, authfile: Path, entry: dict[str, Any]) -> None:
         # Without the option an old skopeo still copies each manifest as it is when nothing has to be converted;
         # either way the caller reads the tag back and stops unless its digest is the pinned one.
         strict = ["--preserve-digests"] if self.preserves_digests() else []
@@ -134,6 +173,66 @@ class Skopeo:
         if result.returncode != 0:
             message = result.stderr.decode(errors="replace").strip()
             raise ApiError(f"{entry['name']}:{entry['tag']}: skopeo copy failed: {message[-500:]}")
+
+
+def build_image(config: dict[str, Any], entry: dict[str, Any], folder: Path) -> Path:
+    """Make the image from its repository at its commit; the archive of the result, inside folder."""
+    label = f"{entry['name']}:{entry['tag']}"
+    made = f"image-mirror-build/{entry['name']}"
+    code, archive = folder / "code", folder / "image.tar"
+    timeout = int(config.get("timeout", 7200))
+    environment = {key: os.environ[key] for key in PASSED_ENVIRONMENT if key in os.environ}
+    environment |= {"HOME": str(folder), "TMPDIR": str(folder), "GIT_TERMINAL_PROMPT": "0"}
+    # The sign-in is in git's environment for the one fetch, never on a command line and never in the build.
+    token = base64.b64encode(f"{config['admin_username']}:{config['admin_password']}".encode()).decode()
+    origin = f"http://127.0.0.1:{int(config['port'])}/"
+    signed_in = {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"http.{origin}.extraHeader",
+        "GIT_CONFIG_VALUE_0": f"Authorization: Basic {token}",
+    }
+
+    def step(what: str, arguments: list[str], more: dict[str, str] | None = None) -> None:
+        result = subprocess.run(  # noqa: S603 - fixed programs with checked arguments
+            arguments, capture_output=True, timeout=timeout, env=environment | (more or {}), check=False
+        )
+        if result.returncode != 0:
+            said = (result.stdout + result.stderr).decode(errors="replace").strip()
+            raise ApiError(f"{label}: {what} failed: {said[-1500:]}")
+
+    build = entry["build"]
+    step("git init", ["git", "init", "-q", str(code)])
+    fetch = [
+        "git",
+        "-C",
+        str(code),
+        "fetch",
+        "-q",
+        "--depth",
+        "1",
+        f"{origin}{build['repository']}.git",
+        build["commit"],
+    ]
+    step("fetching the commit", fetch, signed_in)
+    step("git checkout", ["git", "-C", str(code), "checkout", "-q", "FETCH_HEAD"])
+    step(
+        "make build",
+        [
+            "make",
+            "-C",
+            str(code),
+            "build",
+            "ENGINE=docker",
+            f"PYTHON={build['python']}",
+            f"IMAGE={made}",
+            f"VERSION={entry['tag']}",
+        ],
+    )
+    try:
+        step("saving the image", ["docker", "save", "-o", str(archive), f"{made}:{entry['tag']}"])
+    finally:
+        step("removing the local name", ["docker", "image", "rm", f"{made}:{entry['tag']}"])
+    return archive
 
 
 def require_free_space(path: str, minimum_gib: int) -> None:
@@ -173,17 +272,26 @@ def mirror(config: dict[str, Any]) -> dict[str, Any]:
             label = f"{entry['owner']}/{entry['name']}:{entry['tag']}"
             found = skopeo.stored_digest(admin_auth, entry)
             copied = False
-            if found is not None:
+            if found is not None and "build" in entry:
+                pass  # The tag names the commit, and a tag is never overwritten.
+            elif found is not None:
                 require(
                     found == entry["digest"],
                     f"{label}: the registry holds a different image for this tag; never overwritten, use a new tag",
                 )
             else:
                 require_free_space(str(config.get("free_path", "/")), int(config.get("min_free_gib", 0)))
-                skopeo.copy(admin_auth, entry)
+                if "build" in entry:
+                    place = Path(tempfile.mkdtemp(prefix="image-mirror-build.", dir=work_dir))
+                    try:
+                        skopeo.copy_archive(admin_auth, entry, build_image(config, entry, place))
+                    finally:
+                        shutil.rmtree(place, ignore_errors=True)
+                else:
+                    skopeo.copy(admin_auth, entry)
                 found = skopeo.stored_digest(admin_auth, entry)
                 require(
-                    found == entry["digest"],
+                    found is not None and found == entry.get("digest", found),
                     f"{label}: the registry did not keep the image with its pinned digest "
                     f"(it holds {found or 'nothing'}); remove that tag in Forgejo before the next run",
                 )
@@ -192,8 +300,8 @@ def mirror(config: dict[str, Any]) -> dict[str, Any]:
                 seen = skopeo.stored_digest(reader_auth, entry)
             except ApiError as error:
                 raise ApiError(f"{label}: the reader account cannot read it ({error})") from error
-            require(seen == entry["digest"], f"{label}: the reader account cannot read it")
-            results.append({**entry, "copied": copied})
+            require(seen == found, f"{label}: the reader account cannot read it")
+            results.append({**entry, "digest": found, "copied": copied})
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     changed = reader_changed or any(item["copied"] for item in results)

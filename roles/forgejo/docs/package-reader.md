@@ -16,6 +16,7 @@ Run it on the host that runs Forgejo.
 forgejo_package_readers:
   - name: test-vm               # at most 20 letters, digits, dots, dashes, underscores
     owners: [example]           # the organizations whose packages it may read
+    repositories: [example/app] # optional: repositories whose code it may read, too
 ```
 
 - a restricted Forgejo account `<forgejo_package_reader_prefix><name>` (`pkg-test-vm`); restricted accounts see only
@@ -23,10 +24,12 @@ forgejo_package_readers:
 - membership of the read-only packages team (`forgejo_file_mirror_team`, the same team the mirrors use: packages
   only, read only) in **exactly** the listed organizations. On every run membership of that team in any other
   organization is removed;
+- with `repositories`: read access, as a collaborator, to the code of **exactly** those, for a client that also
+  fetches code (AWX, for example). A repository that is no longer listed is taken from it;
 - its password, a random value made on the host, in
   `<forgejo_package_reader_credential_dir>/<name>/password` (root only, 0600). It is never printed or logged.
 
-Every run proves the account is restricted and can list the packages of each listed organization, or the run stops.
+Every run proves the account is restricted, can list the packages of each listed organization and read each listed repository, or the run stops.
 
 ## Using it on a client
 

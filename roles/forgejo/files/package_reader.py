@@ -6,14 +6,17 @@ Reads one JSON object on stdin:
   {"port": 3300, "admin_username": ..., "admin_password": ..., "team": "mirror-readers",
    "prefix": "pkg-", "email_domain": "localhost.invalid", "credential_dir": "/etc/...",
    "reserved_usernames": ["forgejo-mirror"],
-   "readers": [{"name": "test-vm", "owners": ["org"], "state": "present"}]}
+   "readers": [{"name": "test-vm", "owners": ["org"], "repositories": ["org/app"], "state": "present"}]}
 
 For each reader with state present: a restricted account of its own, <prefix><name> (password in the root-only file
 <credential_dir>/<name>/password on this host; the folder <credential_dir>/<name> must exist), that is a member of the read-only packages team in exactly the listed owner organizations; membership of that team
 in any other organization is removed. The account must then be able to list the packages of every listed owner.
 One account per client, so one client's access can be withdrawn or replaced without touching the others or the
-mirror's own reader. State absent deletes the account and its credential file.
-Prints {"changed": bool, "readers": [{"name", "username", "owners", "state", "changed"}]}; never prints a password.
+mirror's own reader. A reader may also read the code of exactly the listed repositories (as a read collaborator, the way
+ci_read_credentials does it); every other repository is taken from it. State absent deletes the account and its credential
+file.
+Prints {"changed": bool, "readers": [{"name", "username", "owners", "repositories", "state", "changed"}]}; never prints a
+password.
 """
 
 import json
@@ -33,7 +36,7 @@ validate_name = FILE_MIRROR["validate_name"]
 enroll_reader = FILE_MIRROR["enroll_reader"]
 grant_packages = FILE_MIRROR["grant_packages"]
 
-KNOWN = {"name", "owners", "state"}
+KNOWN = {"name", "owners", "repositories", "state"}
 PAGE = 50
 DOMAIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
@@ -56,12 +59,24 @@ def check_reader(reader: dict[str, Any], config: dict[str, Any]) -> dict[str, An
     owners = [validate_name(owner, f"{name}: owner") for owner in owners]
     require(len(owners) == len({owner.lower() for owner in owners}), f"{name}: an owner is listed twice")
     require(state == "absent" or bool(owners), f"{name}: list at least one owner organization")
+    repositories = reader.get("repositories", [])
+    require(isinstance(repositories, list), f"{name}: repositories must be a list")
+    for repository in repositories:
+        parts = str(repository).split("/")
+        require(len(parts) == 2, f"{name}: a repository is written OWNER/NAME, not {repository!r}")
+        for part in parts:
+            validate_name(part, f"{name}: repository")
+    require(
+        len(repositories) == len({repository.lower() for repository in repositories}),
+        f"{name}: a repository is listed twice",
+    )
     return {
         "name": name,
         "username": username,
         "email": f"{username}@{domain}",
         "credential": str(folder / name / "password"),
         "owners": owners,
+        "repositories": repositories,
         "state": state,
     }
 
@@ -112,6 +127,40 @@ def remove(admin: Any, reader: dict[str, Any]) -> bool:
     return changed
 
 
+def keep_repositories(admin: Any, client: Any, reader: dict[str, Any]) -> bool:
+    """Let the account read the code of exactly the listed repositories, and prove it."""
+    changed = False
+    username = reader["username"]
+    for repository in reader["repositories"]:
+        path = f"/api/v1/repos/{repository}/collaborators/{username}"
+        status, found = admin.json("GET", f"{path}/permission", {200, 403, 404})
+        if status != 200 or (found or {}).get("permission") != "read":
+            admin.json("PUT", path, {204}, {"permission": "read"})
+            changed = True
+    listed = {repository.lower() for repository in reader["repositories"]}
+    page = 1
+    seen: list[str] = []
+    while True:
+        _, items = client.json("GET", f"/api/v1/user/repos?limit={PAGE}&page={page}", {200})
+        seen.extend(str(item["full_name"]) for item in items or [])
+        if len(items or []) < PAGE:
+            break
+        page += 1
+        require(page <= 200, "Too many repositories to check")
+    for repository in seen:
+        path = f"/api/v1/repos/{repository}/collaborators/{username}"
+        # The packages team can show a repository without its code; only a collaborator is taken away here.
+        if repository.lower() not in listed and admin.json("GET", path, {204, 404})[0] == 204:
+            admin.json("DELETE", path, {204})
+            changed = True
+    for repository in reader["repositories"]:
+        try:
+            client.json("GET", f"/api/v1/repos/{repository}/branches?limit=1", {200})
+        except ApiError as error:
+            raise ApiError(f"{reader['name']}: the account cannot read the code of {repository} ({error})") from error
+    return changed
+
+
 def keep(admin: Any, port: int, team: str, reader: dict[str, Any], every_owner: list[str]) -> bool:
     """Create or verify the account, give it exactly the listed owners, and prove it can read them."""
     password, changed = enroll_reader(admin, port, reader)
@@ -127,7 +176,7 @@ def keep(admin: Any, port: int, team: str, reader: dict[str, Any], every_owner: 
             client.json("GET", f"/api/v1/packages/{owner}?limit=1", {200})
         except ApiError as error:
             raise ApiError(f"{reader['name']}: the account cannot read the packages of {owner} ({error})") from error
-    return changed
+    return changed | keep_repositories(admin, client, reader)
 
 
 def run(config: dict[str, Any]) -> dict[str, Any]:
@@ -159,6 +208,7 @@ def run(config: dict[str, Any]) -> dict[str, Any]:
                 "name": reader["name"],
                 "username": reader["username"],
                 "owners": reader["owners"],
+                "repositories": reader["repositories"],
                 "state": reader["state"],
                 "changed": changed,
             }
