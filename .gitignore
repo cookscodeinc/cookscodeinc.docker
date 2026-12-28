@@ -98,8 +98,7 @@ importer_result.json
 ehthumbs.db
 Thumbs.db
 
-/vendor/*
-!/vendor/cspell-dictionary/
+/vendor/
 
 /docs/jekyll/tmp_readme/
 
