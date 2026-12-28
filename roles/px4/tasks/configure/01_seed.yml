@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Create the PX4 folders"
+  ansible.builtin.file:
+    path: "{{ directory }}"
+    state: "directory"
+    mode: "0755"
+  loop:
+    - "{{ px4_directory.base }}"
+    - "{{ px4_directory.workspace }}"
+    - "{{ px4_directory.ccache }}"
+  loop_control:
+    loop_var: directory
+    label: "{{ directory }}"
+  become: true
+
+# The extra environment can hold a secret.
+- name: "Write the Compose file"
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ px4_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
