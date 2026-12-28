@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    paperclip - the way to the workers' cluster takes 256 calls at once in place of 32, so tasks that start at the same
+    moment no longer lose theirs.
