@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    forgejo - guest_relay can lead to the SSH of another guest on the host (``forgejo_guest_relay_upstream`` with its
+    private address and port 22). Relays to a loopback front keep their files.

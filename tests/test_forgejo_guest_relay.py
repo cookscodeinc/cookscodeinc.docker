@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The forgejo role's guest_relay entry point: its guard helper, its units and its tasks, checked without a host."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -107,6 +108,10 @@ def test_the_guard_checks_every_argument(monkeypatch: pytest.MonkeyPatch, positi
         GUARD.main(args)
 
 
+# The unit of a relay to the loopback front, as it was before another upstream was possible: SHA-256 of the whole file.
+AS_BEFORE = "5ee1d7db8134465c7e40fb6f6ad84ff93002855b6e6070426c665f3d17cb4108"
+
+
 def render(name: str, **more: Any) -> str:
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)  # noqa: S701 - unit files
     environment.filters["regex_replace"] = lambda value, pattern, replacement: re.sub(pattern, replacement, value)
@@ -118,9 +123,8 @@ def render(name: str, **more: Any) -> str:
         "forgejo_guest_relay_upstream": "127.0.0.1:3300",
         "forgejo_guest_relay_guard_helper": "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py",
     }
-    return environment.from_string((ROLE / "templates/guest_relay" / name).read_text(encoding="utf-8")).render(
-        **values, **more
-    )
+    text = (ROLE / "templates/guest_relay" / name).read_text(encoding="utf-8")
+    return environment.from_string(text).render(**(values | more))
 
 
 def test_the_listener_is_bound_to_the_bridge_and_the_backend_reaches_only_loopback() -> None:
@@ -142,6 +146,13 @@ def test_the_networks_of_a_container_are_allowed_beside_the_loopback_and_only_wh
     named = render("relay.service.j2", __forgejo_guest_relay_subnets=["172.26.0.0/16", "192.168.32.0/20"])
     assert "IPAddressAllow=127.0.0.1/32 192.168.100.34/32 172.26.0.0/16 192.168.32.0/20\n" in named
     assert "systemd-socket-proxyd 127.0.0.1:3300\n" in named
+
+
+def test_a_relay_to_another_guest_reaches_its_ssh_and_not_the_host() -> None:
+    assert hashlib.sha256(render("relay.service.j2").encode()).hexdigest() == AS_BEFORE
+    unit = render("relay.service.j2", forgejo_guest_relay_upstream="192.168.200.98:22")
+    assert "systemd-socket-proxyd 192.168.200.98:22\n" in unit
+    assert "IPAddressAllow=192.168.200.98/32 192.168.100.34/32\n" in unit
 
 
 def test_the_backend_is_as_sandboxed_as_the_ci_relays() -> None:
@@ -422,3 +433,30 @@ def test_a_container_that_is_not_there_or_stopped_stops_the_run_before_a_change(
     said = " ".join(host.run("present", "a", container="gateway", ends=2).split())
     assert "The container gateway behind 127.0.0.1:3300 does not run" in said
     assert host.installed() == []
+
+
+@pytest.mark.parametrize(
+    ("upstream", "container", "good"),
+    [
+        ("127.0.0.1:3300", "", True),
+        ("127.0.0.1:3300", "gateway", True),
+        ("192.168.200.98:22", "", True),
+        ("10.11.12.13:22", "", True),
+        ("192.168.200.98:2222", "", False),  # a guest's SSH and nothing else in it
+        ("203.0.113.5:22", "", False),  # no way to the internet
+        ("0.0.0.0:22", "", False),
+        ("192.168.200.98:22", "gateway", False),  # a container is behind the loopback address only
+    ],
+)
+def test_where_a_relay_may_lead(tmp_path: Path, upstream: str, container: str, good: bool) -> None:
+    """The first check of tasks/guest_relay.yml, run by Ansible."""
+    check = yaml.safe_load((ROLE / "tasks/guest_relay.yml").read_text(encoding="utf-8"))[0]
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
+    values = {name: value for name, value in defaults.items() if name.startswith("forgejo_guest_relay")}
+    values |= {"forgejo_guest_relays": [RELAY], "forgejo_guest_relay_upstream": upstream}
+    values["forgejo_guest_relay_upstream_container"] = container
+    play = [{"hosts": "localhost", "gather_facts": False, "vars": values, "tasks": [check]}]
+    (tmp_path / "play.yml").write_text(yaml.safe_dump(play), encoding="utf-8")
+    command = [str(PLAYBOOK), "-i", "localhost,", "-c", "local", str(tmp_path / "play.yml")]
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert done.returncode == (0 if good else 2), done.stdout + done.stderr

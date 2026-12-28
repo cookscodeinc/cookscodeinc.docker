@@ -140,10 +140,7 @@ def test_bundled_proxy() -> None:
 
 
 def test_install_validates_each_setup() -> None:
-    checks = [
-        t["ansible.builtin.assert"] for t in load("tasks/preflight/03_settings.yml") if "ansible.builtin.assert" in t
-    ]
-    rules = "\n".join(rule for check in checks for rule in check["that"])
+    rules = " ".join(" ".join(rule["good"].split()) for rule in load("vars/main.yml")["guacamole_setting_rules"])
     assert "['ssl', 'starttls', 'none']" in rules
     assert "guacamole_ldap_search_bind_password | length > 0" in rules
     assert "guacamole_duo_client_secret | length >= 40" in rules

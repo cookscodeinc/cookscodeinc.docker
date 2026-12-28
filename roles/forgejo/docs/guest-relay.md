@@ -28,7 +28,7 @@ forgejo_guest_relays:
 | :--- | :--- | :--- |
 | `forgejo_guest_relay_state` | `present` | `absent` removes the units and the guard rules, and the helper only when no other installed unit calls it. |
 | `forgejo_guest_relays` | `[]` | The networks, as above. |
-| `forgejo_guest_relay_upstream` | `forgejo_bind_ip:forgejo_http_port` | Forgejo's loopback front. |
+| `forgejo_guest_relay_upstream` | `forgejo_bind_ip:forgejo_http_port` | Forgejo's loopback front, or the SSH of another guest, see below. |
 | `forgejo_guest_relay_upstream_container` | `""` | The Docker container that publishes the upstream's port, see below. |
 | `forgejo_guest_relay_unit_prefix` | `cookscodeinc-forgejo-guest-relay` | Prefix of the unit names. |
 | `forgejo_guest_relay_guard_helper` | `/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py` | The guard helper. |
@@ -53,8 +53,8 @@ share the guard helper. `absent` removes one set and keeps the helper while anot
 `forgejo_guest_relay_unit_dir` still calls it. The last set removed takes the helper and its empty folder with it.
 
 The helper refuses any table that is not an agent guard table with the bridge's drop rules, and never touches a
-rule that is not its own. The listener is confirmed by its socket (`ss`): the backend's IP filter refuses the host
-itself, so a test connection from the host would fail by design.
+rule that is not its own. The listener is confirmed by its socket (`ss`); the run makes no test connection from the
+host.
 
 ## A container behind the upstream
 
@@ -67,6 +67,13 @@ times out.
 IPv4 subnets too, so a container that is made anew with another address keeps working. When the container gets other networks,
 run it again. The backend still opens the one upstream only. The run stops when the container does not run. Without the setting
 nothing is asked, and the units stay as they are.
+
+## From one guest into another, by SSH
+
+Guests on guarded networks do not see each other. A relay whose upstream is the other guest's private address and port 22 is the one way
+between them: `forgejo_guest_relay_upstream: "192.168.100.98:22"`. The backend may then reach that guest and no longer the loopback
+address. It goes one way only, and the other guest still asks for a key. From the network only the relay's own guest gets in;
+programs on the host reach the listener too, as they reach the other guest's port 22 already.
 
 ## In the guest
 

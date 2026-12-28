@@ -144,6 +144,15 @@ elif call[:3] == ["container", "inspect", "--format"]:
     ]
     lines += [{"project": "", "ports": ports} for ports in state["exposed"]]
     print(*[json.dumps(lines[int(one)]) for one in call[4:]], sep="\\n")
+elif call == ["volume", "ls", "--quiet"]:
+    for name, project in state["projects"].items():
+        print(*[name + "_" + one for one in project["volumes"]], sep="\\n")
+    print(*state.get("loose_volumes", []), sep="\\n")
+elif call[:3] == ["container", "ls", "--all"] and "--filter" not in call:
+    for name, project in state["projects"].items():
+        for one in project["running"]:
+            print(name + "-" + one + "-1", one, name, sep="\\t")
+    print(*state.get("strangers", []), sep="\\n")
 elif call[:3] in (["container", "ls", "--all"], ["volume", "ls", "--quiet"]):
     name = call[call.index("--filter") + 1].removeprefix("label=com.docker.compose.project=")
     project = state["projects"].get(name, {"running": [], "volumes": []})
@@ -235,6 +244,12 @@ class Host:
             "guacamole_base_dir": str(self.base),
             "guacamole_db_password": "an example password",
             "guacamole_state": state,
+            # The looks that depend on this computer are off here; test_guacamole_looks.py switches them on.
+            "guacamole_preflight_refuse_other_installations": False,
+            "guacamole_preflight_min_free_disk_mb": 0,
+            "guacamole_preflight_min_free_memory_mb": 0,
+            "guacamole_preflight_registry_timeout": 0,
+            "guacamole_preflight_directory_timeout": 0,
             **settings,
         }
         machines = {name: {**values, **own} for name, own in (each or {"localhost": {}}).items()}
@@ -738,8 +753,8 @@ def test_a_refused_setting_is_named_and_no_value_is_shown(host: Host) -> None:
     assert sorted(said) == sorted(machines)
     for name in passwords:
         assert said[name].startswith("guacamole_db_password is missing or too short. Set it to at least 16 characters")
-    assert said["duo"].startswith("Check the Guacamole settings")
-    assert "guacamole_duo_client_secret | length >= 40" in output  # the rule that failed
+    assert said["duo"].startswith("Duo needs guacamole_duo.api_hostname")
+    assert "a guacamole_duo_client_secret of at least 40 characters" in said["duo"]
     for value in ("fifteen-letters", "987654321", "a-client-secret", "an example password"):
         assert value not in output
     assert not host.base.exists()
