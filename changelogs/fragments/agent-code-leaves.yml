@@ -4,7 +4,8 @@
 breaking_changes:
   - >-
     The playbooks ``agent_environment``, ``freellmapi_agent_acceptance``, ``freellmapi_agent_client_key``,
-    ``freellmapi_agent_discovery``, ``freellmapi_agent_review`` and ``paperclip_controller_acceptance`` and the
+    ``freellmapi_agent_discovery``, ``freellmapi_agent_review``, ``ollama_worker_acceptance`` and
+    ``paperclip_controller_acceptance`` and the
     programs only they used are removed: this collection holds the apps, not what connects AI agents to them.
   - >-
     desktop_commander - the host programs ``google_workspace_broker.py`` and ``operator_social_publish.py`` are removed.
@@ -26,7 +27,7 @@ breaking_changes:
     forgejo - ``ci_image``: the installer ``program-archive`` takes any program in a release tarball.
   - >-
     freellmapi - ``freellmapi_agent_network`` is ``freellmapi_client_network``, and ``freellmapi_controller_account``
-    is gone. The network keeps its place in the Compose file, so the container is not made again.
+    is gone. The network has another name in the Compose file, so the next run makes the container again once.
   - >-
     skillspector - the default account is ``skillspector`` with the folder ``/home/skillspector/workspace``.
   - >-

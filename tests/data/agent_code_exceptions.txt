@@ -8,3 +8,6 @@ path: roles/desktop_commander/tasks/configure/04_agent_tools.yml  # the containe
 variable: cubicle.cubicle_agents  # the virtual office's list of its figures, the cubicle app's own data
 variable: desktop_commander.desktop_commander_install_agent_tools  # the container app itself; container apps live in this collection
 variable: headscale.headscale_headplane_agent_enabled  # Headplane's own optional feature, not an AI agent
+# Two old names stay in tasks, because a run has to find them once on machines set up before:
+# roles/forgejo/tasks/pages.yml and flatpak_repo.yml remove the installed file agent_access.py, which is forgejo_client.py now.
+# roles/vikunja/vars/main.yml takes the token records over from the folder agent-tokens, which is service-tokens now.
