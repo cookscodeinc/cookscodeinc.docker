@@ -357,6 +357,18 @@ def test_a_build_that_fails_says_why_and_leaves_nothing(setup: Any, tmp_path: Pa
     assert stored(registry)["registry"] == {} and list((tmp_path / "work").iterdir()) == []
 
 
+def test_the_words_of_a_failed_build_hold_the_cause_and_the_end() -> None:
+    said = [
+        "#9 ERROR: No matching distribution found for tool",
+        *[f"line {number} " + "x" * 80 for number in range(500)],
+        "the end",
+    ]
+    words = IMAGES.last_words("\n".join(said))
+    assert words.startswith("#9 ERROR: No matching distribution") and words.endswith("the end")
+    assert len(words) < 6500
+    assert IMAGES.last_words("only this\n") == "only this"
+
+
 @pytest.mark.parametrize(
     ("broken", "message"),
     [("docker", "docker does not answer: no luck"), ("python3.12", "makes no virtual environment .*: no luck")]

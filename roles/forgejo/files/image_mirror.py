@@ -180,6 +180,17 @@ class Skopeo:
             raise ApiError(f"{entry['name']}:{entry['tag']}: skopeo copy failed: {message[-500:]}")
 
 
+def last_words(said: str) -> str:
+    """Of a long output what somebody needs to repair it without asking again: the lines with an error, and the end."""
+    lines = said.strip().splitlines()
+    end = "\n".join(lines)[-6000:]
+    errors = [
+        line.strip()[:300] for line in lines if re.search(r"error|not found|no matching|denied", line, re.IGNORECASE)
+    ]
+    errors = [line for line in dict.fromkeys(errors) if line not in end][:20]
+    return "\n".join([*errors, "[...]", end]) if errors else end
+
+
 def require_build_tools(label: str, python: str) -> None:
     """What `make build` needs on this host, named before anything is fetched."""
     missing = [name for name in ("git", "make", "docker", python) if shutil.which(name) is None]
@@ -229,8 +240,9 @@ def build_image(config: dict[str, Any], entry: dict[str, Any], folder: Path) -> 
             arguments, capture_output=True, timeout=timeout, env=environment | (more or {}), check=False
         )
         if result.returncode != 0:
-            said = (result.stdout + result.stderr).decode(errors="replace").strip()
-            raise ApiError(f"{label}: {what} failed: {said[-1500:]}")
+            raise ApiError(
+                f"{label}: {what} failed: {last_words((result.stdout + result.stderr).decode(errors='replace'))}"
+            )
 
     build = entry["build"]
     require_build_tools(label, build["python"])
