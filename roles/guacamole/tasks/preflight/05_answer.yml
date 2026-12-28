@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# What 03_settings.yml and 04_host.yml noted, in one stop.
+- name: Name everything that is in the way
+  ansible.builtin.assert:
+    that:
+      - guacamole_obstacles | length == 0
+    fail_msg: "{{ guacamole_obstacles | join(' ') }} Nothing was changed."
+    quiet: true

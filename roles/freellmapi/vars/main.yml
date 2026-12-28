@@ -46,6 +46,7 @@ __freellmapi_manage:
   email: "{{ freellmapi_admin_email }}"
   password: "{{ freellmapi_admin_password }}"
   keys: "{{ freellmapi_provider_keys }}"
+  chains: "{{ freellmapi_model_chains }}"
   profiles: "{{ freellmapi_client_profiles }}"
   unified_key: "{{ freellmapi_unified_api_key }}"
   key_folder: "{{ freellmapi_directory.base }}/client-keys"

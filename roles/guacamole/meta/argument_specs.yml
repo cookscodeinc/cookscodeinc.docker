@@ -188,3 +188,23 @@ argument_specs:
           Remake the self-signed certificate when it expires within this many days (or the name changes); 0 never
           remakes it.
         default: 30
+      guacamole_preflight_refuse_other_installations:
+        type: "bool"
+        description: "Stop a first installation when another Guacamole container or volume is in Docker."
+        default: true
+      guacamole_preflight_min_free_disk_mb:
+        type: "int"
+        description: "Least free room for Docker, in MiB, while an image is still missing; 0 turns the look off."
+        default: 5120
+      guacamole_preflight_min_free_memory_mb:
+        type: "int"
+        description: "Least available memory, in MiB, for a first installation; 0 turns the look off."
+        default: 1024
+      guacamole_preflight_registry_timeout:
+        type: "int"
+        description: "Seconds to reach a missing image's registry; 0: no look (Docker uses a proxy or mirror)."
+        default: 10
+      guacamole_preflight_directory_timeout:
+        type: "int"
+        description: "Seconds to reach an LDAPS directory and check its certificate; 0 turns the look off."
+        default: 10

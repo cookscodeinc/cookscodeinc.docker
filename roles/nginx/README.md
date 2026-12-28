@@ -360,7 +360,7 @@ nginx_public_enabled: true
 nginx_public_sites:
   headscale:
     enabled: true
-    server_name: "headscale.cookscodehq.com"
+    server_name: "headscale.example.com"
     upstream_host: "headscale"
     upstream_port: 8080
     websocket: true

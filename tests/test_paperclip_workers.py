@@ -39,6 +39,13 @@ def test_off_by_default() -> None:
     assert services["paperclip"]["volumes"] == ["/opt/paperclip/data:/paperclip"]
 
 
+def test_the_way_to_the_cluster_has_room_for_many_calls_at_once() -> None:
+    """A call holds two connections: Paperclip's and the one to the socket. 64 of them were too few for fifteen tasks; a
+    container starts with a limit of 1024 open files."""
+    (room,) = re.findall(r"worker_connections (\d+);", proxy(**SOCKETS))
+    assert 15 * 8 * 2 <= int(room) < 1000
+
+
 def test_the_way_to_the_cluster_brings_the_provider_read_only() -> None:
     mount = "/opt/paperclip/plugins:/plugins:ro"
     assert mount in with_workers(paperclip_cluster_socket_dir="/run/cluster-door")["paperclip"]["volumes"]

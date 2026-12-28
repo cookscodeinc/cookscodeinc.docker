@@ -12,7 +12,7 @@ import yaml
 
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "forgejo"
 ACCESS = runpy.run_path(str(ROLE / "files/agent_access.py"))
-ROOT = "/api/v1/repos/cookscodeinc/cookscodehq"
+ROOT = "/api/v1/repos/cookscodeinc/example-site"
 DATA: dict[str, Any] = {
     "integration_approved": True,
     "admin_username": "fixture-owner",
@@ -20,7 +20,7 @@ DATA: dict[str, Any] = {
     "integration_repositories": [
         {
             "namespace": "cookscodeinc",
-            "repository": "cookscodehq",
+            "repository": "example-site",
             "signature_writer": "fixture-signer",
             "coordinator": "fixture-coordinator",
         }
@@ -59,7 +59,7 @@ class Fixture:
         ):
             return 200, {"permission": "write"}
         if path == ROOT:
-            return 200, {"full_name": "cookscodeinc/cookscodehq", "private": True}
+            return 200, {"full_name": "cookscodeinc/example-site", "private": True}
         if path == ROOT + "/branch_protections":
             return 200, copy.deepcopy(self.rules)
         if path.startswith(ROOT + "/branches/"):

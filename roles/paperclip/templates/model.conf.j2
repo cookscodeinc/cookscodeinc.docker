@@ -4,7 +4,9 @@
 worker_processes 1;
 pid /tmp/nginx.pid;
 error_log stderr warn;
-events { worker_connections 64; }
+# Each call to the cluster holds two, and a worker's box has several calls open at a time: room for 256 calls. With 64,
+# fifteen tasks at once lost some of theirs. More than about 1000 would need a higher limit of open files.
+events { worker_connections 512; }
 {% if paperclip_cluster_socket_dir %}
 # The cluster's API, passed on as it is: Paperclip checks the cluster's certificate itself.
 stream {

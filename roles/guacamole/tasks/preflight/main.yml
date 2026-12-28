@@ -22,7 +22,12 @@
   ansible.builtin.include_tasks: "04_host.yml"
   when: guacamole_state == 'present'
 
-# ── PHASE 5: what a removal needs ─────────────────────────────────────────────
+# ── PHASE 5: the answer of 3 and 4, everything at once ────────────────────────
+- name: Answer for the settings and the host
+  ansible.builtin.include_tasks: "05_answer.yml"
+  when: guacamole_state == 'present'
+
+# ── PHASE 6: what a removal needs ─────────────────────────────────────────────
 - name: Check that the stack can be removed
-  ansible.builtin.include_tasks: "05_removal.yml"
+  ansible.builtin.include_tasks: "06_removal.yml"
   when: guacamole_state != 'present'
