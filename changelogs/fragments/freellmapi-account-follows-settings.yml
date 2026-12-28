@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    freellmapi - a refused sign-in no longer stops the run: FreeLLMAPI's own password reset brings the account to
+    ``freellmapi_admin_password`` and ``freellmapi_admin_email``. The address is trimmed, a password with a line break
+    at its end is refused, and a value that looks like a password hash is said.

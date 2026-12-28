@@ -89,7 +89,7 @@ External shared Docker networks are not owned or removed by this role.
 | `freellmapi_container_gid` | int | Persistent data owner GID for the official image. | `1000` |
 | `freellmapi_encryption_key` | str | Initial Vault-managed 64-character hex key; empty generates one. | `` |
 | `freellmapi_admin_email` | str | E-mail of the single account. | `""` |
-| `freellmapi_admin_password` | str | Its password, from a vault; without both nothing is managed. | `""` |
+| `freellmapi_admin_password` | str | Its password itself (not a hash), from a vault; without both nothing is managed. | `""` |
 | `freellmapi_provider_keys` | list | Provider keys, see "Managed by Ansible". | `[]` |
 | `freellmapi_client_profiles` | list | Client profile names. | `[]` |
 | `freellmapi_unified_api_key` | str | Compared with FreeLLMAPI's own unified key. | `""` |
@@ -134,8 +134,12 @@ freellmapi_client_profiles: ["controller"]
 
 With `freellmapi_state: present` the role talks to FreeLLMAPI's own API after the deployment (never in check mode).
 
-- **Account:** a new FreeLLMAPI gets the account (the one-time setup code is read from the container log); an existing
-  one is signed in to once. A wrong password stops the run: five wrong tries would lock the sign-in.
+- **Account:** the settings win, also over a password changed by hand on FreeLLMAPI's page. A new FreeLLMAPI gets
+  the account (the one-time setup code is read from the container log). An existing one is signed in to once; when that
+  is refused, FreeLLMAPI's own password reset (its code read from the log) sets the password of the settings, and the
+  address too when it differs. A locked sign-in (five wrong tries) stops the run.
+- **The password itself** goes into `freellmapi_admin_password`, from a vault, never a hash of it: FreeLLMAPI makes its
+  own hash. It needs 8 characters or more.
 - **Provider keys:** an entry is known by platform and label. A missing one is added, a changed value replaces the
   old one (FreeLLMAPI then enables that key again), `state: absent` removes it. A key typed in by hand with the same
   value is taken over and gets the label. Keys that no entry names are left alone and counted in the output. An empty

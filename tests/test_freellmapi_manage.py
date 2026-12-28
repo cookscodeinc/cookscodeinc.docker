@@ -3,6 +3,7 @@
 """FreeLLMAPI managed from the settings, against a stand-in FreeLLMAPI in this process."""
 
 import json
+import re
 import runpy
 import threading
 from collections.abc import Iterator
@@ -29,6 +30,9 @@ class Fake(HTTPServer):
         self.writes: list[str] = []
         self.next_id = 1
         self.logins = 0
+        self.resets = 0
+        self.code = ""
+        self.log: list[str] = []
 
     def add(self, platform: str, label: str, key: str) -> int:
         number, self.next_id = self.next_id, self.next_id + 1
@@ -95,13 +99,30 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/settings/api-key":
             self.answer(200, {"apiKey": UNIFIED})
 
-    def do_POST(self) -> None:
+    def do_POST(self) -> None:  # noqa: PLR0912 - one stand-in answers every route
         fake, body = self.server, self.body()
         if self.path == "/api/auth/setup":
             assert body["setupCode"] == "CODE234567"
             fake.users[body["email"]] = body["password"]
             fake.writes.append(self.path)
             self.answer(201, {"token": "session"})
+        elif self.path == "/api/auth/forgot-password":
+            fake.resets += 1
+            fake.code = f"RESET{fake.resets:05d}"
+            fake.log.append(f"  Password-reset code: {fake.code}")
+            self.answer(200, {"success": True})
+        elif self.path == "/api/auth/reset-password":
+            if body["resetCode"] != fake.code or len(body["newPassword"]) < 8:
+                self.answer(400 if len(body["newPassword"]) < 8 else 403, {})
+                return
+            (email,) = fake.users
+            fake.users[email] = body["newPassword"]
+            self.answer(200, {"token": "session", "email": email})
+        elif self.path == "/api/auth/change-email":
+            (email,) = fake.users
+            assert body["currentPassword"] == fake.users[email]
+            fake.users = {body["newEmail"].lower(): fake.users[email]}
+            self.answer(200, {})
         elif self.path == "/api/auth/login":
             fake.logins += 1
             good = fake.users.get(body["email"]) == body["password"]
@@ -146,6 +167,11 @@ def gateway(monkeypatch: pytest.MonkeyPatch) -> Iterator[Fake]:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setitem(
         M["sign_in"].__globals__, "setup_code", lambda container: "CODE234567"
+    )
+    monkeypatch.setitem(
+        M["sign_in"].__globals__,
+        "logged",
+        lambda container, code: code.findall("\n".join(server.log)),
     )
     try:
         yield server
@@ -196,11 +222,61 @@ def test_a_new_installation_and_a_second_run(gateway: Fake, tmp_path: Path) -> N
     assert len(gateway.writes) == writes
 
 
-def test_a_wrong_password_is_tried_once(gateway: Fake, tmp_path: Path) -> None:
-    gateway.users[EMAIL] = "another"
-    result = run(gateway, tmp_path, keys=[entry("groq", "gsk_aaaaaaaaaaaa")])
-    assert "refuses the sign-in" in result["error"]
-    assert gateway.logins == 1 and gateway.writes == []
+@pytest.mark.parametrize(
+    ("email", "password"),
+    [
+        (EMAIL, "another-password"),
+        ("old@example.com", PASSWORD),
+        ("old@example.com", "another-password"),
+    ],
+)
+def test_a_refused_sign_in_brings_the_account_to_the_settings(
+    gateway: Fake, tmp_path: Path, email: str, password: str
+) -> None:
+    gateway.users[email] = password
+    first = run(gateway, tmp_path, keys=[entry("groq", "gsk_aaaaaaaaaaaa")])
+    assert first["error"] == ""
+    said = ["account: password set to the one in the settings"]
+    if email != EMAIL:
+        said.append("account: address set to the one in the settings")
+    assert first["changed"] == [*said, "groq/vault added"]
+    assert gateway.users == {EMAIL: PASSWORD}
+    second = run(gateway, tmp_path, keys=[entry("groq", "gsk_aaaaaaaaaaaa")])
+    assert second == {"changed": [], "notes": [], "error": ""}
+    # One refused sign-in, one code, and the second run signs in.
+    assert (gateway.logins, gateway.resets) == (2, 1)
+
+
+def test_the_address_is_trimmed_and_a_hash_is_said(
+    gateway: Fake, tmp_path: Path
+) -> None:
+    gateway.users[EMAIL] = PASSWORD
+    assert run(gateway, tmp_path, email=f" {EMAIL}\n")["error"] == ""
+    assert gateway.resets == 0
+    value = "$2b$12$abcdefghijklmnopqrstuv"
+    result = run(gateway, tmp_path, password=value)
+    assert result["error"] == "" and value not in json.dumps(result)
+    assert "needs the password itself" in result["notes"][0]
+
+
+def test_a_short_password_stops_with_a_sentence(gateway: Fake, tmp_path: Path) -> None:
+    gateway.users[EMAIL] = PASSWORD
+    result = run(gateway, tmp_path, password="short")
+    assert "8 characters" in result["error"] and result["changed"] == []
+    assert gateway.users == {EMAIL: PASSWORD} and gateway.writes == []
+
+
+def test_a_password_with_a_line_break_at_its_end_is_refused() -> None:
+    main = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
+    (line,) = [
+        one
+        for task in main
+        for one in task.get("ansible.builtin.assert", {}).get("that", [])
+        if one.startswith("freellmapi_admin_password is match")
+    ]
+    written = line.split('match("')[1].rsplit('")', 1)[0]
+    pattern = re.compile(written.replace("\\\\", "\\"))
+    assert pattern.match("a password ") and not pattern.match("a password\n")
 
 
 def test_change_take_over_leave_alone_and_remove(gateway: Fake, tmp_path: Path) -> None:
