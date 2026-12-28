@@ -21,6 +21,7 @@
     - "{{ paperclip_directory.data }}"
     - "{{ paperclip_file.restored }}"
     - "{{ paperclip_file.compose }}"
+    - "{{ paperclip_file.secrets }}"
   register: __paperclip_restore_look
   become: true
 
@@ -31,6 +32,16 @@
       - __paperclip_restore_look.results[1].stat.isdir | default(false)
     fail_msg: >-
       {{ paperclip_backup_dir }}/{{ paperclip_restore_backup }} is not a backup of Paperclip; nothing was changed.
+    quiet: true
+
+- name: Require the sign-in keys on a new machine
+  ansible.builtin.assert:
+    that: >-
+      __paperclip_restore_look.results[5].stat.exists
+      or (paperclip_auth_secret | length > 0 and paperclip_tool_signing_secret | length > 0)
+    fail_msg: >-
+      {{ paperclip_file.secrets }} is not on this machine. Set paperclip_auth_secret and paperclip_tool_signing_secret
+      to the values of the machine the backup is from; nothing was changed.
     quiet: true
 
 - name: Read which backup was put back last
