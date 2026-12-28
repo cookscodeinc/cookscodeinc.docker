@@ -13,8 +13,9 @@ unless the config maps it). For each repository, in this order:
   3. Each chosen branch (default develop and the release branch, main or master) is pushed to GitHub, fast-forward only, and only if it changed.
      If GitHub has commits Forgejo lacks, nothing is pushed; a Forgejo pull request (github-sync-<branch>)
      brings them home instead.
-Before anything is pushed to GitHub, the config's check_command runs on each commit (--git-dir, --commit,
---repository are added); unless it exits 0, or the list is empty, nothing is pushed.
+Before anything is pushed to GitHub, the config's check_command runs on each commit (--git-dir, --commit and
+--repository are added). Unless it exits 0, nothing is pushed. An empty list means no check. A config without the
+setting is refused.
 Never force-pushes your branches. --dry-run prints every action and changes nothing on either side.
 
 GitHub access comes from your existing `gh auth login`, or from github_token_file in the config; Forgejo access from
