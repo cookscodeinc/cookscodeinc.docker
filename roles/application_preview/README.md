@@ -30,3 +30,47 @@ not the loss of the host's transient network; host provisioning is separate.
 | `application_preview_tmpfs` | list | `[]` | Private writable tmpfs directories (65534, 0700, 16 MiB, emptied on start) inside the read-only container. |
 | `application_preview_state` | str | `"present"` | Present or absent managed runtime. |
 
+## Building a preview from source
+
+`files/app_preview/stage_guest.py` builds an application's image from a source archive inside the guest and promotes it
+with the same runtime manager this role installs. Nothing is pulled: each application's Dockerfile must build `FROM`
+exactly the pinned base image already loaded in the guest. It keeps the last three revisions for a rollback.
+
+It works on any isolated guest with Docker. Install it as root with the runtime manager, from this role's `files/`, and
+list the applications in `/etc/cookscodeinc-app-preview/stage.json`:
+
+```sh
+install -d -m 0755 /opt/cookscodeinc-application-preview /opt/cookscodeinc-app-preview /etc/cookscodeinc-app-preview
+install -d -m 0700 /etc/cookscodeinc-application-preview /var/lib/cookscodeinc-app-preview
+install -m 0755 application_preview.py /opt/cookscodeinc-application-preview/
+install -m 0755 app_preview/stage_guest.py /opt/cookscodeinc-app-preview/
+```
+
+```json
+{
+  "base_reference": "python:3.11-slim@sha256:<digest>",
+  "base_tag": "python:3.11-slim",
+  "base_layers": ["sha256:<layer>"],
+  "apps": [
+    {"alias": "example-app", "image": "example-org/example-app", "port": 8080, "relay_port": 18080,
+     "health_path": "/", "health_status": 200, "args": []}
+  ]
+}
+```
+
+Send it one JSON line and then the source archive (`tar.gz` with one top folder) on standard input:
+
+```sh
+{ echo "{\"action\": \"deploy\", \"alias\": \"example-app\", \"revision\": \"$REVISION\", \"size\": $(stat -c %s source.tar.gz)}"
+  cat source.tar.gz; } | python3 -I /opt/cookscodeinc-app-preview/stage_guest.py
+```
+
+`{"action": "status"}` and `{"action": "rollback"}` take the same `alias`. An application may also set `dockerfile`
+(default `docker/Dockerfile`), `tmpfs`, `site_artifact: "pages"` (a built site sent after the source, unpacked to
+`_site/`) and `extra_paths` (more built sites, each unpacked to its own path). The program's own header describes the
+input.
+
+This role does not make the guest, its network or a timer that sends it every green revision: that is the work of
+whatever makes the machine.
+
+`tests/test_app_preview.py` tests the build program, `tests/test_application_preview.py` the runtime manager.

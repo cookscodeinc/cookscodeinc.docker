@@ -7,7 +7,6 @@ path: playbooks/freellmapi_agent_client_key.yml  # FreeLLMAPI agent key, discove
 path: playbooks/freellmapi_agent_discovery.yml  # FreeLLMAPI agent key, discovery and review; card 192
 path: playbooks/freellmapi_agent_review.yml  # FreeLLMAPI agent key, discovery and review; card 192
 path: playbooks/tasks/freellmapi_agent_client_key.yml  # FreeLLMAPI agent key, discovery and review; card 192
-path: roles/application_preview/tasks/vm/agent_transport.yml  # preview VM's agent transport (moved in 2026-12-13); card 820
 path: roles/desktop_commander/files/agent_tools  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
 path: roles/desktop_commander/files/agent_tools/agent_connect.py  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
 path: roles/desktop_commander/files/agent_tools/agent_mcp.mjs  # the agent container itself; where it lives is an open owner question (PRODUCT_LINE.md)
