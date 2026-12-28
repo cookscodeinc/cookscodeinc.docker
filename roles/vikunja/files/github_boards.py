@@ -1,15 +1,15 @@
 #!/usr/bin/python3
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The company's GitHub Projects and the Vikunja boards (Project Boards PB-20; the mirror PB-10 comes later).
+"""GitHub Projects as files, for a program that fills the Vikunja boards.
 
     github_boards.py export SETTINGS.json
 
-SETTINGS.json: {"owner": "cookscodeinc", "projects": [6, 5], "dest": "/var/lib/cookscodeinc/board-inbox"}.
+SETTINGS.json: {"owner": "example-org", "projects": [6, 5], "dest": "/srv/board-inbox"}.
 "projects" empty or missing means every open project of the organization.
 
 export reads each project (its title, its Status options, its items) and writes one file per project,
-<dest>/<owner>-<number>.json (mode 0640, replaced whole), in a plain shape the agent's board-import reads:
+<dest>/<owner>-<number>.json (mode 0640, replaced whole), in a plain shape that a program can read:
 
     {"format": "cookscodeinc-github-board/1", "owner": ..., "exported_at": ...,
      "project": {"id", "number", "title", "url", "description", "public", "closed"},
@@ -17,9 +17,9 @@ export reads each project (its title, its Status options, its items) and writes 
      "items": [{"id", "type" (Issue, PullRequest or DraftIssue), "title", "body", "url", "number", "state",
                 "repository", "labels", "assignees", "status"}]}
 
-Archived items are left out. It only reads GitHub (GraphQL queries, never a mutation) with the owner's token from
+Archived items are left out. It only reads GitHub (GraphQL queries, never a mutation) with the caller's token from
 GH_TOKEN (`gh auth token`, which needs the 'project' scope: gh auth refresh -s project), never printed. Exit
-status 0 only when every project was read and written. Runs under the owner's /usr/bin/python3 (3.10 or newer).
+status 0 only when every project was read and written. Runs with Python 3.10 or newer.
 """
 
 import json
@@ -172,7 +172,7 @@ def read_project(call: Call, owner: str, number: int) -> dict[str, Any]:
     return {
         "format": FORMAT,
         "owner": owner,
-        # time.gmtime: the owner's /usr/bin/python3 can be 3.10, which has no UTC alias in datetime.
+        # time.gmtime: the system's python3 can be 3.10, which has no UTC alias in datetime.
         "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "project": {
             "id": project["id"],
@@ -189,7 +189,7 @@ def read_project(call: Call, owner: str, number: int) -> dict[str, Any]:
 
 
 def write(dest: Path, owner: str, export: dict[str, Any]) -> Path:
-    """Replace <dest>/<owner>-<number>.json whole, readable by the folder's group (the agent), never others."""
+    """Replace <dest>/<owner>-<number>.json whole, readable by the folder's group, never others."""
     target = dest / f"{owner}-{export['project']['number']}.json"
     fd, temporary = tempfile.mkstemp(prefix=".export-", dir=dest)
     try:
@@ -208,9 +208,7 @@ def export(call: Call, settings: dict[str, Any]) -> int:
     owner = str(settings["owner"])
     dest = Path(settings["dest"])
     if not dest.is_dir():
-        raise ValueError(
-            f"No board inbox at {dest} (made by cookscodeinc.ai.vikunja_agent_access)"
-        )
+        raise ValueError(f"No folder at {dest}")
     numbers = [int(n) for n in settings.get("projects") or []] or open_projects(
         call, owner
     )

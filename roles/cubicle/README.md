@@ -66,11 +66,10 @@ Stop or teardown requires explicit approval and retains the downloaded
 assets and status directory.
 
 
-The Paperclip controller acceptance component includes a matching
-status publisher for explicitly labeled synthetic probes. Its local
-integration tests verify fresh and stale observations against this
-renderer. It does not yet publish to the deployed root-owned office
-status directory or report real worker activity.
+Two small programs on the host feed the office, because its container has no way to the network: the status relay
+copies the names and states that a program of yours writes, and the Paperclip reader writes them from Paperclip with
+a viewer account of its own ("The office shows a real Paperclip"). Both are off until you switch them on. They belong to
+the office only: nothing else uses the account, and they start, stop or change nothing outside it.
 
 
 ## Deployed office acceptance

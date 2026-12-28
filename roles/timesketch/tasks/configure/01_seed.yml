@@ -25,14 +25,35 @@
     mode: "0755"
   become: true
 
+# Made once and kept: a new key at every run would end every sign-in, and one made from a password is as weak as it.
+- name: Make the key of the web sessions
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.password', '/dev/null', length=64, chars=['ascii_letters', 'digits']) }}\n"
+    dest: "{{ timesketch_file.secret_key }}"
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+  become: true
+  no_log: true
+
+- name: Read the key of the web sessions
+  ansible.builtin.slurp:
+    src: "{{ timesketch_file.secret_key }}"
+  register: _timesketch_secret_key
+  become: true
+  no_log: true
+  when: not ansible_check_mode
+
 - name: Render dynamic application configurations from template
   ansible.builtin.template:
     src: "timesketch.conf.j2"
     dest: "{{ timesketch_file.config | default('/opt/timesketch/config/timesketch.conf') }}"
     owner: "1000"
     group: "1000"
-    mode: "0644"
+    mode: "0600"
   become: true
+  diff: false
 
 - name: Create persistent database directories with container access permissions
   ansible.builtin.file:
@@ -55,5 +76,6 @@
     dest: "{{ timesketch_file.compose | default('/opt/timesketch/compose.yml') }}"
     owner: root
     group: root
-    mode: "0644"
+    mode: "0600"
   become: true
+  diff: false

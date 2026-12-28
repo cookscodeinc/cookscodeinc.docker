@@ -3,7 +3,7 @@
 How software built on this Forgejo reaches the computers that install it, and how a new package format is added.
 The Flatpak mirror (way B) and the file mirror for pinned files (way A, Forgejo's generic registry) exist today.
 
-**Path forward (decided; being designed):** use Forgejo's built-in package registry for every format it
+**Path forward (being designed):** use Forgejo's built-in package registry for every format it
 supports, and build an own publisher, shaped like the Flatpak mirror, only for formats it lacks (Flatpak today).
 This page lays out both ways, so each new format is placed correctly before it is built.
 
@@ -19,7 +19,7 @@ This page lays out both ways, so each new format is placed correctly before it i
 | Upgrades | Follows Forgejo releases (formats and fixes come with Forgejo) | Ours to maintain |
 
 Both keep the CI side the same: builds on the CI guest, pinned images, internet only through the
-[CI package proxy](ci-package-proxy.md), a version tag per release.
+CI guest's package proxy (`cookscodeinc.utils.egress_proxy`), a version tag per release.
 
 The path forward is the middle path, and it changes nothing that exists: **A for every format Forgejo supports, B only
 for formats it lacks** (Flatpak now; possibly Snap or Ansible collections). With it, the work per new format shrinks to a CI
@@ -71,7 +71,7 @@ each is installed, proven, operated and removed the same way:
 
 If more than one own publisher is built, they move onto one shared publish core (read releases as the read-only
 account, download, check, remember imported tags, serve read-only) with a small backend per format, as the design
-proposes (item PM-19). Until then a new publisher reuses `pages_publish.py`'s helpers the way `flatpak_publish.py`
+proposes. Until then a new publisher reuses `pages_publish.py`'s helpers the way `flatpak_publish.py`
 does, so moving to the core is a refactor, not a rewrite.
 
 ## Formats

@@ -27,7 +27,7 @@ This Ansible role deploys and manages a containerized ROS 2 development environm
 | `ros2_static_peers` | string | Semicolon-separated addresses for static ROS 2 discovery peers. | `""` |
 | `ros2_devices` | list[string] | Additional host devices passed through to the container, such as serial or USB devices. | `[]` |
 | `ros2_extra_volumes` | list[string] | Additional volume or directory mappings mounted into the container. | `[]` |
-| `ros2_extra_environment` | dictionary | Additional environment variables passed into the container. | `{}
+| `ros2_extra_environment` | dictionary | Additional environment variables passed into the container. | `{}` |
 
 ## Helpful Links
 

@@ -1,6 +1,19 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Require both passwords
+  ansible.builtin.assert:
+    that:
+      - timesketch_admin_password | length > 0
+      - timesketch_db_password | length > 0
+      - timesketch_admin_password != "SetSecurePasswordHere"
+      - timesketch_db_password != "SetSecureDatabasePasswordHere"
+    fail_msg: >-
+      Set timesketch_admin_password and timesketch_db_password to passwords of your own (keep them in the Vault).
+      Nothing was changed.
+    quiet: true
+  when: timesketch_state == 'present'
+
 - name: Ensure timesketch is installed and configured
   ansible.builtin.include_tasks: state/install.yml
   when: timesketch_state | default('present') == 'present'

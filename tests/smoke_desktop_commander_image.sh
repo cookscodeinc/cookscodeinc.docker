@@ -61,7 +61,6 @@ if agent-connect cloudflare verify; then
     echo "Unexpected authorization" >&2
     exit 1
 fi
-python3 /opt/cookscodeinc/agent-tools/google_workspace_broker.py --help >/dev/null
 cd /opt/cookscodeinc/agent-tools
 node --input-type=module <<'JS'
 import assert from "node:assert/strict";

@@ -3,8 +3,8 @@
 ---
 # One host (guest or controller): remove only images an earlier run of this role recorded as created by it
 # (__retain_created) that neither the current list (__retain_keep) nor the previous run (__retain_previous) names. An
-# image this role never recorded is never touched, whatever repository it is in (manual run 2026-12-15: a hand-made
-# tag that workflows still used was removed by the earlier repository rule). Docker refuses an image a container still
+# image this role never recorded is never touched, whatever repository it is in: a hand-made tag
+# can still be in use. Docker refuses an image a container still
 # uses; that one is reported, not forced. Sets __forgejo_ci_image_still_created: the recorded images still there.
 - name: "List the {{ __retain_where }}'s images"
   ansible.builtin.command:

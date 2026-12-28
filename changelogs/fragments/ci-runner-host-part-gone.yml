@@ -1,0 +1,12 @@
+---
+removed_features:
+  - >-
+    forgejo, entry point ci_runner - the host part is gone (``forgejo_ci_runner_part: host``): it started and kept the
+    virtual machine of a CI guest, its network and an own relay, and this collection holds no code for virtual
+    machines. Whatever makes the machine also starts it, and gives it its way to Forgejo with the entry point
+    ``guest_relay`` of this role. The entry point ``ci_runner`` now always works on the guest. The setting
+    ``forgejo_ci_runner_part`` is gone, a value that is still given is ignored, and so are the settings of the host part:
+    ``forgejo_ci_runner_`` with ``guest_name``, ``guest_uuid``, ``host_uuid``, ``network_uuid``, ``bridge``,
+    ``subnet``, ``mac``, ``host_address``, ``guest_address``, ``disk_gib``, ``vcpus``, ``memory_mib``,
+    ``guest_autostart``, ``boot_timeout``, ``libvirt_uri``, ``guard_extra_comments``, ``forgejo_health_url``,
+    ``relay_*`` and ``proxy_*``.

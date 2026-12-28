@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Entry point team (Project Boards, owner decision D10): one company team in Vikunja. A board shared with the team is
+# Entry point team: one company team in Vikunja. A board shared with the team is
 # visible to everyone on it (the owner and the listed accounts, for example a read-only mirror). A dedicated service
 # account, made
 # with Vikunja's own command line like the service accounts, creates the team and adds its people; it signs in with a

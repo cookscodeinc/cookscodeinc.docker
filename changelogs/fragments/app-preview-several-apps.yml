@@ -3,7 +3,7 @@ minor_changes:
   - >-
     application_preview - the preview VM (play ``cookscodeinc.docker.app_preview``) serves several applications:
     ``app_preview_apps`` lists them (alias, repository, branch, contexts, host port 4100-4199, guest relay port,
-    app port, Dockerfile, health path and status, arguments, ``fixture`` sample-data or none, ``site_artifact``
+    app port, Dockerfile, health path and status, arguments, ``fixture``, ``site_artifact``
     pages for a built Jekyll site, ``tmpfs``). One relay unit forwards every host port; each application keeps its own
     state and history (the existing history moves to the first application). A site that still sets the single
     ``app_preview_*`` variables gets exactly that one application.

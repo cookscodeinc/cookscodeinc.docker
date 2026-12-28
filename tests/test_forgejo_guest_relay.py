@@ -26,16 +26,16 @@ GUARD = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(GUARD)
 
 RELAY = {
-    "name": "agent_mcp_test",
+    "name": "mcp_test",
     "bridge": "virbr-mcptest",
-    "guard_table": "cookscodeinc_agent_guard_virbr_mcptest",
+    "guard_table": "example_guard_virbr_mcptest",
     "listen_address": "192.168.100.33",
     "client": "192.168.100.34/32",
     "port": 13300,
 }
 ARGS = [
-    "agent_mcp_test",
-    "cookscodeinc_agent_guard_virbr_mcptest",
+    "mcp_test",
+    "example_guard_virbr_mcptest",
     "virbr-mcptest",
     "192.168.100.33",
     "192.168.100.34",
@@ -76,13 +76,13 @@ def test_the_guard_adds_exactly_two_tagged_rules_and_nothing_on_a_repeat(monkeyp
     assert len(inserts) == 2
     request = " ".join(inserts[0])
     assert 'iifname "virbr-mcptest" ip saddr 192.168.100.34 ip daddr 192.168.100.33 tcp dport 13300' in request
-    assert request.endswith('comment "guest-relay-agent_mcp_test-request"')
-    assert " ".join(inserts[1]).endswith('comment "guest-relay-agent_mcp_test-reply"')
+    assert request.endswith('comment "guest-relay-mcp_test-request"')
+    assert " ".join(inserts[1]).endswith('comment "guest-relay-mcp_test-reply"')
     assert GUARD.main([*ARGS, "apply"])["changed"] is False
 
 
 def test_the_guard_removes_only_its_own_rules(monkeypatch: pytest.MonkeyPatch) -> None:
-    other = {"chain": "input", "comment": "egress-proxy-agent_mcp_test-request", "handle": 7}
+    other = {"chain": "input", "comment": "egress-proxy-mcp_test-request", "handle": 7}
     nft = Nft(rules=[other])
     monkeypatch.setattr(GUARD, "run", nft)
     GUARD.main([*ARGS, "apply"])
@@ -98,7 +98,7 @@ def test_the_guard_refuses_a_table_without_the_bridge_drop_rules(monkeypatch: py
 
 @pytest.mark.parametrize(
     ("position", "value"),
-    [(0, "Bad Name"), (1, "filter"), (2, "eth0"), (3, "not-an-address"), (4, "192.168.100.0/24"), (5, "80")],
+    [(0, "Bad Name"), (1, "inet filter"), (2, "eth0"), (3, "not-an-address"), (4, "192.168.100.0/24"), (5, "80")],
 )
 def test_the_guard_checks_every_argument(monkeypatch: pytest.MonkeyPatch, position: int, value: str) -> None:
     monkeypatch.setattr(GUARD, "run", Nft())
@@ -109,7 +109,7 @@ def test_the_guard_checks_every_argument(monkeypatch: pytest.MonkeyPatch, positi
 
 
 # The unit of a relay to the loopback front, as it was before another upstream was possible: SHA-256 of the whole file.
-AS_BEFORE = "5ee1d7db8134465c7e40fb6f6ad84ff93002855b6e6070426c665f3d17cb4108"
+AS_BEFORE = "859611f75d9af5ddcabfb25329e8e3adb2f1a2cd1da1a50f8bb6fc2a7609c0d0"
 
 
 def render(name: str, **more: Any) -> str:
@@ -155,33 +155,35 @@ def test_a_relay_to_another_guest_reaches_its_ssh_and_not_the_host() -> None:
     assert "IPAddressAllow=192.168.200.98/32 192.168.100.34/32\n" in unit
 
 
-def test_the_backend_is_as_sandboxed_as_the_ci_relays() -> None:
-    def settings(text: str) -> set[str]:
-        section = text.split("[Service]", 1)[1]
-        return {line.split("=", 1)[0] for line in section.splitlines() if "=" in line}
-
-    ci = (ROLE / "templates/ci_runner/relay.service.j2").read_text(encoding="utf-8")
-    assert settings(ci) <= settings(render("relay.service.j2"))
+def test_the_backend_keeps_its_sandbox() -> None:
+    section = render("relay.service.j2").split("[Service]", 1)[1]
+    has = {line.split("=", 1)[0] for line in section.splitlines() if "=" in line}
+    assert has >= {
+        "DynamicUser", "NoNewPrivileges", "ProtectSystem", "ProtectHome", "PrivateTmp", "PrivateDevices",
+        "CapabilityBoundingSet", "RestrictAddressFamilies", "IPAddressDeny", "IPAddressAllow", "RestrictSUIDSGID",
+    }  # fmt: skip
 
 
 def test_the_boot_services_re_add_the_rules_and_wait_for_the_bridge() -> None:
-    guards = render("guards.service.j2")
-    assert "After=cookscodeinc-agent-guards.service" in guards
+    alone = render("guards.service.j2", forgejo_guest_relay_guard_service="")
+    assert "Requires=" not in alone and "After=\n" not in alone
+    guards = render("guards.service.j2", forgejo_guest_relay_guard_service="example-guards.service")
+    assert "After=example-guards.service\nRequires=example-guards.service\n" in guards
     assert guards.count("ExecStart=") == 1
     assert (
-        "guest_relay_guard.py agent_mcp_test cookscodeinc_agent_guard_virbr_mcptest virbr-mcptest 192.168.100.33 "
+        "guest_relay_guard.py mcp_test example_guard_virbr_mcptest virbr-mcptest 192.168.100.33 "
         "192.168.100.34 13300 apply" in guards
     )
     listeners = render("listeners.service.j2")
     assert "After=libvirtd.service" in listeners
     assert "ExecStart=-/bin/sh -c" in listeners  # one missing bridge must not stop the others
     assert "ip -4 -o addr show dev virbr-mcptest" in listeners
-    assert "systemctl restart cookscodeinc-forgejo-guest-relay-agent_mcp_test.socket" in listeners
+    assert "systemctl restart cookscodeinc-forgejo-guest-relay-mcp_test.socket" in listeners
     script = listeners.split("ExecStart=-/bin/sh -c '", 1)[1].rsplit("'", 1)[0]
     assert subprocess.run(["/bin/sh", "-n", "-c", script], check=False).returncode == 0
 
 
-def test_the_entry_point_is_declared_and_never_touches_the_ci_relay() -> None:
+def test_the_entry_point_is_declared_and_never_touches_the_ci_runners() -> None:
     specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text(encoding="utf-8"))["argument_specs"]
     assert "guest_relay" in specs
     options = specs["guest_relay"]["options"]
@@ -194,6 +196,7 @@ def test_the_entry_point_is_declared_and_never_touches_the_ci_relay() -> None:
         "forgejo_guest_relay_unit_prefix",
         "forgejo_guest_relay_unit_dir",
         "forgejo_guest_relay_guard_helper",
+        "forgejo_guest_relay_guard_service",
     ):
         assert name in options and name in defaults, name
     assert defaults["forgejo_guest_relays"] == []
@@ -201,8 +204,7 @@ def test_the_entry_point_is_declared_and_never_touches_the_ci_relay() -> None:
         path.read_text(encoding="utf-8")
         for path in [ROLE / "tasks/guest_relay.yml", *sorted((ROLE / "tasks/guest_relay").glob("*.yml"))]
     )
-    assert "ci_runner" not in text.replace("(ci_runner) is separate", "")
-    assert "forgejo_ci_runner" not in text
+    assert "ci_runner" not in text
     present = yaml.safe_load((ROLE / "tasks/guest_relay/present.yml").read_text(encoding="utf-8"))
     names = [task["name"] for task in present]
     assert names.index("Allow each guest, and only that guest, to reach its relay") < names.index(
@@ -234,7 +236,7 @@ args = sys.argv[1:]
 if args[:4] == ["-j", "list", "table", "inet"]:
     print(json.dumps({"nftables": [{"rule": rule} for rule in tables.get(args[4], [])]}))
 elif args[:3] == ["list", "table", "inet"]:
-    bridge = "virbr-" + args[3].removeprefix("cookscodeinc_agent_guard_").replace("_", "-")
+    bridge = "virbr-" + args[3].removeprefix("example_guard_").replace("_", "-")
     print(f'iifname "{bridge}" drop')
     print(f'oifname "{bridge}" drop')
 elif args[:3] == ["insert", "rule", "inet"]:
@@ -320,7 +322,7 @@ class Host:
                 {
                     "name": f"guest_{one}",
                     "bridge": f"virbr-guest-{one}",
-                    "guard_table": f"cookscodeinc_agent_guard_guest_{one}",
+                    "guard_table": f"example_guard_guest_{one}",
                     "listen_address": f"192.0.2.{host}",
                     "client": f"192.0.2.{host + 1}/32",
                     "port": 13300,

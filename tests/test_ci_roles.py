@@ -172,8 +172,8 @@ def test_rust_std_refuses_another_rust_version(tmp_path: Path) -> None:
     assert list(sysroot.iterdir()) == []
 
 
-def example-app_release(tmp: Path, file: str, members: dict[str, str]) -> tuple[Path, dict[str, str]]:
-    """A tarball shaped like a example-app release's command line, staged with the example-app installer."""
+def program_release(tmp: Path, file: str, members: dict[str, str]) -> tuple[Path, dict[str, str]]:
+    """A tarball shaped like a program's release, staged with the program-archive installer."""
     ctx = tmp / "ctx"
     (ctx / "installers").mkdir(parents=True)
     with tarfile.open(ctx / file, "w:xz") as archive:
@@ -181,21 +181,21 @@ def example-app_release(tmp: Path, file: str, members: dict[str, str]) -> tuple[
             data = text.encode()
             info = tarfile.TarInfo(name)
             info.size = len(data)
-            info.mode = 0o755 if name.endswith("/example-app") else 0o644
+            info.mode = 0o755 if name.endswith("/hello-tool") else 0o644
             archive.addfile(info, io.BytesIO(data))
     files = ROOT / "roles/forgejo/files/ci_image"
     shutil.copy(files / "install-toolchains.sh", ctx)
-    shutil.copy(files / "installers/example-app.sh", ctx / "installers")
-    (ctx / "toolchains.list").write_text(f"example-app {file}\n", encoding="utf-8")
+    shutil.copy(files / "installers/program-archive.sh", ctx / "installers")
+    (ctx / "toolchains.list").write_text(f"program-archive {file}\n", encoding="utf-8")
     env = dict(os.environ, CTX=str(ctx), BIN=str(tmp / "bin"), DOC=str(tmp / "doc"), WORK=str(tmp))
     return ctx, env
 
 
-def test_example-app_installs_the_program_and_its_licence_files(tmp_path: Path) -> None:
-    """The command line goes to BIN, its licence files to DOC/example-app-<version>, which the smoke check finds."""
-    top = "example-app-0.9.0-x86_64-linux-gnu"
-    ctx, env = example-app_release(tmp_path, f"{top}.tar.xz", {
-        f"{top}/example-app": "#!/bin/sh\necho example-app\n",
+def test_program_archive_installs_the_program_and_its_licence_files(tmp_path: Path) -> None:
+    """The command line goes to BIN, its licence files to DOC/<program>-<version>, which the smoke check finds."""
+    top = "hello-tool-0.9.0-x86_64-linux-gnu"
+    ctx, env = program_release(tmp_path, f"{top}.tar.xz", {
+        f"{top}/hello-tool": "#!/bin/sh\necho hello-tool\n",
         f"{top}/LICENSE.md": "licence",
         f"{top}/THIRD-PARTY-NOTICES.md": "notices",
     })
@@ -203,26 +203,27 @@ def test_example-app_installs_the_program_and_its_licence_files(tmp_path: Path) 
         ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    program = tmp_path / "bin/example-app"
+    program = tmp_path / "bin/hello-tool"
     assert program.is_file() and os.access(program, os.X_OK)
-    doc = tmp_path / "doc/example-app-0.9.0"
+    doc = tmp_path / "doc/hello-tool-0.9.0"
     assert sorted(p.name for p in doc.iterdir()) == ["LICENSE.md", "THIRD-PARTY-NOTICES.md"]
-    check = load(ROOT / "roles/forgejo/vars/main.yml")["__forgejo_ci_image_installers"]["example-app"]
-    assert "example-app-{version}" in check["expect"] and "ls /usr/local/share/doc" in check["command"]
+    check = load(ROOT / "roles/forgejo/vars/main.yml")["__forgejo_ci_image_installers"]["program-archive"]
+    assert "-{version}" in check["expect"] and "ls /usr/local/share/doc" in check["command"]
 
 
 @pytest.mark.parametrize("file, members", [
-    ("example-app-0.9.0-x86_64-linux-gnu.tar.xz", {"example-app-0.9.0-x86_64-linux-gnu/README.md": "no program"}),
-    ("other-0.9.0.tar.xz", {"other-0.9.0/example-app": "#!/bin/sh\n"}),
+    ("hello-tool-0.9.0-x86_64-linux-gnu.tar.xz", {"hello-tool-0.9.0-x86_64-linux-gnu/README.md": "no program"}),
+    ("other-0.9.0.tar.xz", {"other-0.9.0/hello-tool": "#!/bin/sh\n"}),
+    ("other-0.9.0-x86_64-linux-gnu.tar.xz", {"other-0.9.0-x86_64-linux-gnu/hello-tool": "#!/bin/sh\n"}),
 ])
-def test_example-app_refuses_an_archive_without_its_program(tmp_path: Path, file: str, members: dict[str, str]) -> None:
-    """A tarball that is not a example-app command-line release installs nothing."""
-    ctx, env = example-app_release(tmp_path, file, members)
+def test_program_archive_refuses_an_archive_without_its_program(tmp_path: Path, file: str, members: dict[str, str]) -> None:
+    """A tarball without its program, or with another name inside, installs nothing."""
+    ctx, env = program_release(tmp_path, file, members)
     result = subprocess.run(
         ["sh", str(ctx / "install-toolchains.sh")], env=env, capture_output=True, text=True, check=False
     )
     assert result.returncode != 0
-    assert not (tmp_path / "bin/example-app").exists()
+    assert not (tmp_path / "bin/hello-tool").exists()
 
 
 def test_private_toolchains_download_with_the_read_only_account() -> None:

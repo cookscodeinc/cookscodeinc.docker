@@ -709,29 +709,3 @@ argument_specs:
         type: "str"
         description: "Docker network of a standalone Open WebUI that the Ollama container joins (empty: none)."
         default: ""
-  worker_acceptance:
-    short_description: "Verify bounded synthetic local model tasks without executing generated code."
-    options:
-      ollama_worker_acceptance_approved:
-        type: "bool"
-        default: false
-        description: "Explicit local model inference approval."
-      ollama_worker_acceptance_model:
-        type: "str"
-        required: true
-        description: "Exact already-installed local model tag."
-      ollama_worker_acceptance_digest:
-        type: "str"
-        required: true
-        description: "Reviewed local model manifest SHA256 digest."
-      ollama_worker_acceptance_count:
-        type: "int"
-        default: 1
-        choices:
-          - 1
-          - 2
-        description: "Number of bounded synthetic tasks; two may share one model server."
-      ollama_backend_container_name:
-        type: "str"
-        default: "ollama"
-        description: "Running local Ollama container to inspect before acceptance."

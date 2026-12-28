@@ -8,3 +8,7 @@ desktop_commander_directory:
 desktop_commander_file:
   compose: "{{ desktop_commander_directory.base | default('/opt/desktop_commander') }}/compose.yml"
   dockerfile: "{{ desktop_commander_directory.build | default('/opt/desktop_commander/build') }}/Dockerfile"
+
+# The dedicated account as Docker writes it; the preflight looks the account up.
+desktop_commander_identity: >-
+  {{ getent_passwd[desktop_commander_system_user][1] }}:{{ getent_passwd[desktop_commander_system_user][2] }}

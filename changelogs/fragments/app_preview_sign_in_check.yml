@@ -1,6 +1,5 @@
 ---
 bugfixes:
   - >-
-    application_preview - the protection check asks /api/archive without credentials for 401. The app has served
-    its sign-in page at / with 200 since example-app #30 (2026-12-12), so the old check at / failed recovery
-    of a working, protected preview (2026-12-14).
+    application_preview - the check of a preview with a sign-in asks a protected page without credentials for 401. An
+    application may serve its sign-in page at / with 200, and then the old check at / failed a working preview.

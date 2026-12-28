@@ -325,7 +325,7 @@ argument_specs:
       headscale_headplane_host_bind_ip:
         type: str
         required: false
-        default: "0.0.0.0"
+        default: "127.0.0.1"
         description:
           - Host interface binding for the Headplane browser dashboard.
       headscale_headplane_external_port:

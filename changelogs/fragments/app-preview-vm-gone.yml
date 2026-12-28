@@ -1,0 +1,7 @@
+---
+removed_features:
+  - >-
+    application_preview - the virtual machine of the previews is no longer made here, because this collection holds no
+    code for virtual machines: the ``app_preview`` play, ``tasks/vm``, the launcher, the host's staging program, the
+    package script and the three systemd units are gone, with the ``app_preview_*`` settings. This role keeps the
+    containers: the runtime manager and the program that builds previews inside the guest, at the same paths.

@@ -8,7 +8,7 @@ Optional feature of the `cookscodeinc.docker.forgejo` role, enabled with
 
 ## Publish on demand (recommended): `github_publish.py`
 
-Nothing goes to GitHub on a timer. You, or an agent you ask, publish a repository
+Nothing goes to GitHub on a timer. You publish a repository
 when you decide it is ready, so GitHub Actions runs once per publish instead of on
 every local commit. `files/github_publish.py` runs the same safe steps as the
 sync below, for the repositories you name:
@@ -24,8 +24,8 @@ It never force-pushes your branches.
 Always look at `--dry-run` first: it prints every action and changes nothing.
 
 ```sh
-python3 roles/forgejo/files/github_publish.py cookscodeinc/cookscodeinc.docker --dry-run
-python3 roles/forgejo/files/github_publish.py cookscodeinc/cookscodeinc.docker
+python3 roles/forgejo/files/github_publish.py example-owner/example-repo --dry-run
+python3 roles/forgejo/files/github_publish.py example-owner/example-repo
 python3 roles/forgejo/files/github_publish.py example-owner/example-repo --branch develop
 ```
 
@@ -45,17 +45,17 @@ One-time setup to publish yourself (no sudo):
   List repositories under `repositories` only to use `--all` or to map a
   different GitHub name: `{"owner/repo": {"github": "other-owner/repo"}}`.
 
-Agents publish only when you ask, with their existing `cookscodeinc-bot` GitHub
-login and their Forgejo socket (config `{"forgejo": "agent-socket", ...}`).
+A program that reaches Forgejo another way loads the file with `runpy` and calls `main(arguments, way)`; `token_way`
+in the file shows what `way` returns.
 If GitHub requires pull requests on `develop` or `main`, add the publishing
 account (or a ruleset bypass for it) so its fast-forward push is accepted.
 
 ## Repositories match the Forgejo list: `github_repos.py`
 
-`files/github_repos.py` makes the set of GitHub repositories match the Forgejo repository list (ansible-config's
-`forgejo_repositories`, without `forgejo_repositories_not_on_github`). It changes repositories, never their
+`files/github_repos.py` makes the set of GitHub repositories match a list of your Forgejo
+repositories. It changes repositories, never their
 contents: publishing stays with `github_publish.py`, so it starts no GitHub Actions run. Plan by default; `--apply`
-changes. Run it through ansible-config's `bin/example-repos [plan|apply]`, which uses the owner's `gh auth login`.
+changes. The token comes from `GH_TOKEN`, for example from `gh auth token`.
 
 | On GitHub | What apply does |
 | --- | --- |
@@ -66,8 +66,8 @@ changes. Run it through ansible-config's `bin/example-repos [plan|apply]`, which
 | Under the listed name, private, and named in `public` | Makes it public |
 | Under the listed name and also under a previous name or owner | Stops for that repository and changes nothing |
 
-`public` (a list of `owner/repo` names in the settings) is how a repository is shared: the owner adds its name to
-ansible-config's list of public repositories and runs `bin/example-repos apply`. A repository is never made private by
+`public` (a list of `owner/repo` names in the settings) is how a repository is shared: add its name and run
+the program with `--apply`. A repository is never made private by
 this program, so taking a name off the list changes nothing on GitHub.
 
 It never deletes a repository, never makes one private, never changes an existing repository's settings other than
@@ -75,8 +75,8 @@ making a repository named in `public` public, and never pushes. Every applied st
 the next.
 
 
-Local Forgejo is the private workshop: you and the AI agents create feature
-branches, open pull requests, run CI on the isolated local runner and merge
+Local Forgejo is the private workshop: your team creates feature
+branches, opens pull requests, runs CI on the isolated local runner and merges
 there. GitHub is the public front door: it shows what you choose to publish
 and is where outside people fork, open pull requests and sign the CLA.
 
@@ -128,8 +128,8 @@ is safe for a repository that receives changes on both sides.
 | `cookscodeinc-forgejo-github-sync.timer` | systemd | Runs every `forgejo_github_sync_interval` (default `5min`). |
 
 The service runs on the Forgejo host, which has internet access. The isolated
-CI runner and the AI agents never hold GitHub credentials and never contact
-GitHub; they only use Forgejo.
+CI runner never holds GitHub credentials and never contacts
+GitHub; it only uses Forgejo.
 
 ## Credentials
 

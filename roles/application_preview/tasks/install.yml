@@ -10,6 +10,15 @@
       - application_preview_relay_port | int >= 1024 and application_preview_relay_port | int <= 65535
       - application_preview_health_path is match('^/[^\r\n]*$')
       - application_preview_health_status | int >= 200 and application_preview_health_status | int <= 499
+- name: Require a plain path and a value for every secret file
+  ansible.builtin.assert:
+    that:
+      - >-
+        application_preview_secret_files | map(attribute="path")
+        | reject("match", "^(/[a-z0-9][a-z0-9_-]{0,62}){1,4}$") | list | length == 0
+      - application_preview_secret_files | rejectattr("value") | list | length == 0
+    fail_msg: "Every entry of application_preview_secret_files needs a plain path and a value."
+    quiet: true
 - name: Create protected guest runtime configuration directory
   ansible.builtin.file:
     path: "/etc/cookscodeinc-application-preview"
@@ -34,6 +43,28 @@
     group: "root"
     mode: "0755"
   become: true
+# On standard input, and with pipelining: the value is on no command line and in no temporary file on either side.
+- name: Write the application's secret files, for the container's user in a folder of root's
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "/opt/cookscodeinc-application-preview/application_preview.py"
+      - "write-secret"
+      - "{{ application_preview_alias }}"
+      - "{{ application_preview_secret_file.path }}"
+    stdin: "{{ application_preview_secret_file.value }}"
+    stdin_add_newline: false
+  loop: "{{ application_preview_secret_files }}"
+  loop_control:
+    loop_var: application_preview_secret_file
+    label: "{{ application_preview_secret_file.path }}"
+  register: application_preview_written
+  changed_when: (application_preview_written.stdout | from_json).changed
+  vars:
+    ansible_pipelining: true
+  become: true
+  no_log: true
 - name: Deploy reviewed application and durable guest endpoint
   ansible.builtin.command:
     argv:
@@ -47,6 +78,8 @@
           "relay_port": application_preview_relay_port, "path": application_preview_health_path,
           "status": application_preview_health_status, "args": application_preview_args}
          | combine({"tmpfs": application_preview_tmpfs} if application_preview_tmpfs | length > 0 else {})
+         | combine({"secrets": application_preview_secret_files | map(attribute="path") | list}
+                   if application_preview_secret_files | length > 0 else {})
          | to_json }}
   register: application_preview_result
   changed_when: (application_preview_result.stdout | from_json).changed

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Shared state of the fake libvirt host (virsh, nft, ss, sysctl, systemctl): one JSON file in $FAKE_STATE."""
+"""Shared state of the fake host (ss, systemctl): one JSON file in $FAKE_STATE."""
 
 import json
 import os

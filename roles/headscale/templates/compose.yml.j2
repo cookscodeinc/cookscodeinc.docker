@@ -92,7 +92,7 @@ services:
       headscale:
         condition: service_healthy
     ports:
-      - {{ ((headscale_headplane_host_bind_ip | default('0.0.0.0')) ~ ':' ~
+      - {{ ((headscale_headplane_host_bind_ip | default('127.0.0.1')) ~ ':' ~
           (headscale_headplane_external_port | default(3001) | string) ~ ':' ~
           (headscale_headplane_internal_port | default(3000) | string) ~ '/tcp') | to_json }}
     volumes:

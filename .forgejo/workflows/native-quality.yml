@@ -62,6 +62,6 @@ jobs:
           useradd --create-home --uid 10001 --shell /bin/bash ci
           chown -R ci:ci .
           # Two workers (pytest-xdist), one for each processor a job is planned with. "--dist loadfile" has to stay:
-          # it keeps each test file whole on one worker, and tests/test_forgejo_ci_runner_host.py listens on one fixed
-          # address and port, which two workers cannot do at once.
+          # it keeps each test file whole on one worker, and in several files all tests share one long run
+          # (scope="module"), which every other worker would do again.
           runuser -u ci -- env HOME=/home/ci PYTEST_ADDOPTS="-n 2 --dist loadfile" make CI=1 test

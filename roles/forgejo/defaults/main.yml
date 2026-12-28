@@ -31,8 +31,8 @@ forgejo_cookie_secure: "{{ forgejo_external_url is match('https://') }}"
 # an addition to Forgejo's page templates, which a new Forgejo version may refuse: the role then takes it away again
 # and ends with an error. Does nothing while both addresses are the same.
 forgejo_send_browsers_on: false
-# client entry point: directory to install the Forgejo client (agent_access.py) and the CLA check (integration_cla.py)
-# in, for cookscodeinc.ai's strict merge.
+# client entry point: directory to install the Forgejo client (forgejo_client.py) and the CLA check
+# (integration_cla.py) in, for a program of yours.
 forgejo_client_dir: ""
 forgejo_client_owner: "root"
 forgejo_client_group: "root"
@@ -49,7 +49,7 @@ forgejo_transport_group: "cookscodeinc-forgejo-proxy"
 forgejo_transport_unit: "cookscodeinc-forgejo-http"
 # The container's user ID (compose.yml runs Forgejo as 1000:1000); it owns the backend socket.
 forgejo_transport_owner_uid: 1000
-# Native Forgejo Actions (CI). On in production since 2026-12-05; false disables CI.
+# Native Forgejo Actions (CI); false disables CI.
 forgejo_actions_enabled: true
 forgejo_teardown_confirm: false
 # Going back to an older forgejo_image: true puts back the database copy made before that version was replaced, and
@@ -63,11 +63,13 @@ forgejo_admin_reconcile_password: false
 forgejo_admin_username: ""
 forgejo_admin_email: ""
 forgejo_admin_password: ""
-forgejo_agent_access_approved: false
-forgejo_agent_username: ""
-forgejo_agent_repositories: []
+# integration_policy entry point (docs/integration_policy.md): branch rules on the listed private repositories. The
+# checks a pull request must pass (none: []), and the everyday writer (optional), which then can be neither the
+# coordinator nor the signature writer.
 forgejo_integration_approved: false
 forgejo_integration_repositories: []
+forgejo_integration_checks: []
+forgejo_integration_writer: ""
 forgejo_github_sync_enabled: false
 forgejo_github_sync_host_user: "forgejo-github-sync"
 forgejo_github_sync_interval: "5min"
@@ -75,6 +77,9 @@ forgejo_github_sync_forgejo_token: ""
 forgejo_github_sync_github_token: ""
 forgejo_github_sync_github_known_hosts: []
 forgejo_github_sync_repositories: []
+# A command, as a list of arguments, that must exit 0 before a commit is pushed to GitHub (see
+# forgejo_github_publish_check_command). Empty: no check.
+forgejo_github_sync_check_command: []
 forgejo_github_sync_default_publish:
   - "main"
 forgejo_github_sync_default_copy_from_github:
@@ -82,17 +87,6 @@ forgejo_github_sync_default_copy_from_github:
 forgejo_github_sync_default_intake_bases:
   - "develop"
 forgejo_github_sync_remove_cache: false
-forgejo_ci_package_proxy_enabled: false
-forgejo_ci_package_proxy_guest_uuid: ""
-forgejo_ci_package_proxy_port: 3128
-forgejo_ci_package_proxy_allowed_hosts:
-  - "pypi.org"
-  - "files.pythonhosted.org"
-  - "registry.npmjs.org"
-  - "rubygems.org"
-  - "index.rubygems.org"
-forgejo_ci_package_proxy_max_clients: 64
-forgejo_ci_package_proxy_idle_timeout: 300
 forgejo_pages_enabled: false
 forgejo_pages_port: 4000
 forgejo_pages_username: "forgejo-pages"
@@ -180,6 +174,9 @@ forgejo_guest_relay_upstream: "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}"
 forgejo_guest_relay_upstream_container: ""
 forgejo_guest_relay_unit_prefix: "cookscodeinc-forgejo-guest-relay"
 forgejo_guest_relay_unit_dir: "/etc/systemd/system"
+# The systemd service that loads the networks' guards at boot; the relays' two rules are added after it. Empty: there
+# is none, and the guards have to be there by themselves before the relays start.
+forgejo_guest_relay_guard_service: ""
 forgejo_guest_relay_guard_helper: "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py"
 
 # backup entry point (docs/backup.md): a full backup of Forgejo every day. present installs the timer; absent and
@@ -203,44 +200,14 @@ forgejo_backup_longest_stop_minutes: 30
 # prints them. Any other makes backup_accept fail, because what is behind it is not in the backup.
 forgejo_backup_accepted_links: []
 
-# ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
+# ci_runner entry point.
 # present | absent | teardown (README.md). Every option is described in meta/argument_specs.yml.
 forgejo_ci_runner_state: "present"
-# host: the libvirt host (guest, network, relay, listeners). guest: the CI guest (runner services).
-forgejo_ci_runner_part: "host"
-# With state absent and part guest: take only the registrations of this guest's runners out of Forgejo and run nothing
+# With state absent: take only the registrations of this guest's runners out of Forgejo and run nothing
 # in the guest, for one that is off, gone or broken inside. Give it to the run that needs it, never in the inventory.
 forgejo_ci_runner_registrations_only: false
 
-# --- The guest and its isolated network (host part) ---
-forgejo_ci_runner_guest_name: ""
-forgejo_ci_runner_guest_uuid: ""
-forgejo_ci_runner_host_uuid: ""
-forgejo_ci_runner_network_uuid: ""
-forgejo_ci_runner_bridge: ""
-forgejo_ci_runner_subnet: ""
-forgejo_ci_runner_mac: ""
-forgejo_ci_runner_host_address: ""
-forgejo_ci_runner_guest_address: ""
-forgejo_ci_runner_disk_gib: 0
-forgejo_ci_runner_vcpus: 0
-forgejo_ci_runner_memory_mib: 0
-forgejo_ci_runner_guest_autostart: true
-forgejo_ci_runner_boot_timeout: 240
-forgejo_ci_runner_libvirt_uri: "qemu:///system"
-forgejo_ci_runner_guard_extra_comments: []
-
-# --- Relay from the guest to Forgejo, and the package proxy listener (host part) ---
-forgejo_ci_runner_forgejo_health_url: ""
-forgejo_ci_runner_relay_unit: "forgejo-ci-relay"
-forgejo_ci_runner_unit_dir: "/etc/systemd/system"
-forgejo_ci_runner_relay_port: 0
-forgejo_ci_runner_relay_upstream: ""
-forgejo_ci_runner_proxy_unit: ""
-forgejo_ci_runner_proxy_port: 0
-forgejo_ci_runner_proxy_guard: ""
-
-# --- Runners on the guest (guest part) ---
+# --- Runners on the guest ---
 forgejo_ci_runner_capacity: 1
 forgejo_ci_runner_runners: []
 forgejo_ci_runner_labels: []
@@ -273,8 +240,9 @@ forgejo_ci_runner_cleanup_build_cache_age: "72h"
 forgejo_ci_runner_cleanup_trim: true
 forgejo_ci_runner_cleanup_docker_cli: "/usr/bin/docker"
 forgejo_ci_runner_cleanup_fstrim_cli: "/usr/sbin/fstrim"
+forgejo_ci_runner_unit_dir: "/etc/systemd/system"
 
-# --- Forgejo administration for registration and the online proof (guest part, delegated) ---
+# --- Forgejo administration for registration and the online proof (delegated) ---
 forgejo_ci_runner_forgejo_host: ""
 forgejo_ci_runner_forgejo_url: ""
 forgejo_ci_runner_admin_cli: []
@@ -288,7 +256,7 @@ forgejo_ci_runner_render_connection:
   uuid: "00000000-0000-0000-0000-000000000000"
   token: "render-placeholder"
 
-# ci_image entry point (moved from cookscodeinc.ai.ci_image).
+# ci_image entry point.
 # ---------------------------------------------------------------------------
 # Lifecycle
 # ---------------------------------------------------------------------------
@@ -347,7 +315,7 @@ forgejo_ci_image_docker_command: "/usr/bin/docker"
 # Docker CLI on the controller (only used for images with from_pull) and whether it needs become there.
 forgejo_ci_image_controller_docker_command: "/usr/bin/docker"
 forgejo_ci_image_controller_docker_become: true
-# Keep only what the list needs (decided, option B): after every present run, the guest and the controller
+# Keep only what the list needs: after every present run, the guest and the controller
 # keep the images and bases of the current list plus those of the previous run (one rollback version each), and
 # remove the older tags of the images it builds and of the bases it imported (from_pull). A base it did not import, and
 # every other repository, is never touched.
@@ -356,7 +324,7 @@ forgejo_ci_image_retain: true
 # Root-only directory, on the guest and on the controller, that holds the list applied by the previous run.
 forgejo_ci_image_record_dir: "/var/lib/cookscodeinc-ci-images/record"
 
-# ci_guest_identity entry point (moved from cookscodeinc.ai.ci_guest_identity).
+# ci_guest_identity entry point.
 # ---------------------------------------------------------------------------
 # Lifecycle
 # ---------------------------------------------------------------------------
@@ -414,7 +382,7 @@ forgejo_ci_guest_identity_ansible_command: >-
   {{ (ansible_playbook_python | dirname) ~ '/ansible'
      if ((ansible_playbook_python | dirname) ~ '/ansible') is file else 'ansible' }}
 
-# ci_read_credentials entry point (moved from cookscodeinc.ai.forgejo_ci_read_credentials).
+# ci_read_credentials entry point.
 # present: each listed repository's CI gets a read-only credential for the repositories listed for it, stored as an
 # Actions secret, rotated when due and proven. absent: every listed credential is revoked and removed.
 # teardown: absent, and the Ansible administrator account (forgejo_admin_session) is deleted.
@@ -441,7 +409,7 @@ forgejo_ci_read_credentials_email_domain: "noreply.localhost"
 forgejo_ci_read_credentials_rotate_days: 30
 forgejo_ci_read_credentials_rotate: false
 
-# admin_session entry point (moved from cookscodeinc.ai.forgejo_admin_session).
+# admin_session entry point.
 # present opens a session (fresh password, kept only in memory for this run); absent closes it (the password is
 # replaced by an unknown one); teardown closes it and deletes the administrator account.
 forgejo_admin_session_state: "present"
@@ -464,6 +432,11 @@ forgejo_github_publish_token_name: "github-publish"
 forgejo_github_publish_token_scopes: ["write:repository", "write:issue", "read:user"]
 forgejo_github_publish_acceptance_repository: ""
 forgejo_github_publish_repositories: []
+# A command, as a list of arguments, that decides whether a commit may be pushed to GitHub. It is called with
+# --git-dir DIR --commit SHA --repository OWNER/NAME added; unless it exits 0 (also when it cannot be run) nothing
+# of that repository is pushed. Empty: no check. files/check_from_ref.py, installed beside the programs, runs a
+# check as it stands on a branch of a repository's remote.
+forgejo_github_publish_check_command: []
 # (Empty without gathered facts: the argument check of every entry point reads these defaults.)
 forgejo_github_publish_home: "{{ ansible_facts['user_dir'] | default('') }}"
 forgejo_github_publish_config_dir: "{{ forgejo_github_publish_home }}/.config/github-publish"

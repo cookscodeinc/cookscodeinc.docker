@@ -13,12 +13,13 @@ unless the config maps it). For each repository, in this order:
   3. Each chosen branch (default develop and the release branch, main or master) is pushed to GitHub, fast-forward only, and only if it changed.
      If GitHub has commits Forgejo lacks, nothing is pushed; a Forgejo pull request (github-sync-<branch>)
      brings them home instead.
+Before anything is pushed to GitHub, the config's check_command runs on each commit (--git-dir, --commit and
+--repository are added). Unless it exits 0, nothing is pushed. An empty list means no check. A config without the
+setting is refused.
 Never force-pushes your branches. --dry-run prints every action and changes nothing on either side.
 
-Who can run it:
-  * The owner: GitHub access comes from your existing `gh auth login`; Forgejo access from the token file in
-    the config (create it once in Forgejo: Settings -> Applications).
-  * An agent: GitHub access from the token file you gave it; Forgejo access through its managed socket.
+GitHub access comes from your existing `gh auth login`, or from github_token_file in the config; Forgejo access from
+the token file in the config (create it once in Forgejo: Settings -> Applications).
 Config: ~/.config/github-publish/config.json (see README.md).
 """
 
@@ -29,6 +30,7 @@ import os
 import runpy
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -36,27 +38,15 @@ HERE = Path(__file__).resolve().parent
 sync = runpy.run_path(str(HERE / "github_sync.py"))
 RepoSync, Api, Git, SyncError = sync["RepoSync"], sync["Api"], sync["Git"], sync["SyncError"]
 CONFIG = Path.home() / ".config" / "github-publish" / "config.json"
-AGENT_TOOLS = Path.home() / ".forgejo-agent"
 
 
-class SocketApi:
-    """Forgejo API through the agent's managed socket (agents never hold a Forgejo token)."""
-
-    def __init__(self) -> None:
-        self.ns = runpy.run_path(str(AGENT_TOOLS / "forgejo-pr"), run_name="publish")
-        self.client = self.ns["Client"]()
-
-    def call(self, method, path, payload=None, ok=(200,)):
-        conn = self.ns["LocalConnection"]("localhost", timeout=60)
-        body = None if payload is None else json.dumps(payload)
-        conn.request(method, "/api/v1" + path, body=body,
-                     headers={"Authorization": self.client.auth, "Content-Type": "application/json"})
-        resp = conn.getresponse()
-        raw = resp.read()
-        conn.close()
-        if resp.status not in ok:
-            raise SyncError(f"{method} {path} -> HTTP {resp.status}")
-        return json.loads(raw) if raw.strip() else None
+def token_way(config: dict[str, Any]) -> tuple[Any, str, list[tuple[str, str]], Callable[[str], str]]:
+    """Forgejo with the token file: its API, the PATH and settings for git, and the git address of a repository."""
+    server = config.get("forgejo_git", "http://127.0.0.1:3300")
+    token = Path(os.path.expanduser(config["forgejo_token_file"])).read_text(encoding="utf-8").strip()
+    api = Api(config.get("forgejo_api", "http://127.0.0.1:3300/api/v1"), token, "token")
+    header = (f"http.{server}/.extraHeader", f"Authorization: token {token}")
+    return api, "/usr/bin:/bin", [header], lambda name: f"{server}/{name}.git"
 
 
 class DryRun(RepoSync):
@@ -101,7 +91,7 @@ def github_token(config: dict[str, Any]) -> str:
     return value
 
 
-def main(argv=None) -> int:
+def main(argv=None, way=token_way) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("repositories", nargs="*", help="Forgejo owner/repo names")
     parser.add_argument("--all", action="store_true", help="every repository in the config")
@@ -119,17 +109,7 @@ def main(argv=None) -> int:
     token = github_token(config)
     github = Api(config.get("github_api", "https://api.github.com"), token, "Bearer")
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-    agent = config.get("forgejo") == "agent-socket"
-    if agent:
-        forgejo = SocketApi()
-        path_env = f"{AGENT_TOOLS}:/usr/bin:/bin"
-        fj_header = []
-    else:
-        fj_token = Path(os.path.expanduser(config["forgejo_token_file"])).read_text(encoding="utf-8").strip()
-        forgejo = Api(config.get("forgejo_api", "http://127.0.0.1:3300/api/v1"), fj_token, "token")
-        path_env = "/usr/bin:/bin"
-        fj_header = [(f"http.{config.get('forgejo_git', 'http://127.0.0.1:3300')}/.extraHeader",
-                      f"Authorization: token {fj_token}")]
+    forgejo, path_env, fj_header, address = way(config)
     headers = [*fj_header, ("http.https://github.com/.extraHeader", f"Authorization: Basic {basic}")]
     state = Path(os.path.expanduser(config.get("cache_dir", "~/.cache/github-publish")))
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -148,14 +128,14 @@ def main(argv=None) -> int:
             "copy_from_github": entry.get("copy_from_github", ["cla-signatures"]),
             "intake_pull_requests": not args.no_intake and entry.get("intake_pull_requests", True),
             "intake_bases": entry.get("intake_bases", ["develop"]),
+            "check_command": config.get("check_command"),
         }
         try:
             sync["validate"]({"repositories": [spec]})
             cache = state / (name.replace("/", "__") + ".git")
             if not cache.exists():
                 subprocess.run(["git", "init", "-q", "--bare", str(cache)], check=True)
-            fj_remote = f"forgejo::{name}" if agent else f"{config.get('forgejo_git', 'http://127.0.0.1:3300')}/{name}.git"
-            remotes = (fj_remote, f"https://github.com/{spec['github']}.git")
+            remotes = (address(name), f"https://github.com/{spec['github']}.git")
             cls = DryRun if args.dry_run else RepoSync
             cls(spec, Git(cache, env), (forgejo, github), remotes,
                 lambda record: print(json.dumps(record), flush=True)).run()

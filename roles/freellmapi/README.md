@@ -98,7 +98,7 @@ External shared Docker networks are not owned or removed by this role.
 | `freellmapi_external_port` | int | Published host port. | `3001` |
 | `freellmapi_internal_port` | int | Application port inside the container. | `3001` |
 | `freellmapi_shared_network` | str | Optional existing Docker network for private service connections. | `""` |
-| `freellmapi_agent_network` | str | Optional existing dedicated network for trusted AI agents. | `""` |
+| `freellmapi_client_network` | str | Optional second existing network, for clients kept apart from the first one. | `""` |
 | `freellmapi_proxy_rate_limit_rpm` | int | Per-IP proxy requests per minute; zero disables. | `120` |
 | `freellmapi_admin_rate_limit_rpm` | int | Per-IP dashboard requests per minute; zero disables. | `600` |
 | `freellmapi_stream_keepalive_ms` | int | SSE heartbeat interval; zero disables, otherwise minimum `1000`. | `0` |
@@ -192,19 +192,19 @@ The gateway can optionally join two existing external Docker networks.
 Use `freellmapi_shared_network` for reverse proxy or other trusted service
 connections.
 
-Use `freellmapi_agent_network` for a separate network dedicated to trusted
-AI agents.
+Use `freellmapi_client_network` for a second network with clients that must
+not share the first one.
 
 ```yaml
 freellmapi_shared_network: "shared_proxy"
-freellmapi_agent_network: "desktop_commander_ai"
+freellmapi_client_network: "gateway_clients"
 ```
 
 Each configured external network must exist before deployment.
 
 When both network variables reference the same network, the Compose
 template attaches the network only once. Use distinct network names to
-maintain the intended separation between agents and proxy services.
+maintain the intended separation between clients and proxy services.
 
 The default private Compose network remains attached for upstream provider
 connectivity.
@@ -214,7 +214,7 @@ port.
 
 ## Desktop Commander integration
 
-Configure Desktop Commander to create the dedicated agent network:
+Configure Desktop Commander to create its dedicated network:
 
 ```yaml
 desktop_commander_shared_network: "desktop_commander_ai"
@@ -225,7 +225,7 @@ Deploy Desktop Commander before FreeLLMAPI.
 Configure FreeLLMAPI to join the same network:
 
 ```yaml
-freellmapi_agent_network: "desktop_commander_ai"
+freellmapi_client_network: "desktop_commander_ai"
 ```
 
 Desktop Commander can then reach the gateway at:
@@ -247,11 +247,11 @@ The shared network provides connectivity to the application, including its
 dashboard. Application authentication is still required for protected
 endpoints.
 
-Do not grant agents access to the FreeLLMAPI encryption key, database, or
+Do not grant clients access to the FreeLLMAPI encryption key, database, or
 provider credentials.
 
-For reviewed controller requests, use a dedicated client-profile key as
-described below, not the unified key. Administrative operations require the
+Give each client a client-profile key of its own as described below, not the
+unified key. Administrative operations require the
 application's appropriate administrative credentials.
 
 ## Ollama integration
@@ -295,121 +295,21 @@ and acceptable-use terms still apply when FreeLLMAPI proxies requests.
 Maintained as part of the core infrastructure and container management
 ecosystem. Licensed under AGPL-3.0-or-later.
 
-### Manual controller credential setup
+## A key for one client, by hand
 
-The account, the provider keys and the client profile can be managed by the role (above). Obtaining provider
-accounts and reviewing their billing stays with the operator. By hand:
+The account, the provider keys and the client profiles can be managed by the role (above). Obtaining provider accounts
+and reviewing their billing stays with you. By hand:
 
-1. Open the gateway's configured local dashboard and sign in. The default port is 3001.
-2. Add API keys of each authorized provider. Review each account's billing settings, free allowance, usage limits and
-   data-use terms. A payment method or enabled paid fallback requires separate review.
-3. In the v0.16.42 dashboard, open **Keys**, expand **Client Profiles**, enter
-   a unique controller name, leave the optional system prompt empty, enable
-   the profile, and create it. Save the generated `sk-cp-` key when shown;
-   the secret is displayed only once. If lost, rotate that profile rather
-   than unrelated provider keys.
-4. Store the dedicated key using the private inventory's Ansible Vault or
-   equivalent secret-management workflow. For example, from the private
-   inventory repository, use `ansible-vault edit group_vars/all/vault.yml`
-   if that is its configured encrypted variables file. Map the secret to
-   `agent_environment_gateway_client_key`. Never put the key on a command
-   line, in a public inventory, or in logs.
-5. Verify the exact collection archives and dependency closure. Review
-   `--list-hosts` and `--syntax-check` before provisioning the dedicated
-   existing account. The credential-only playbook is opt-in and does not
-   deploy or restart services.
+1. Open the gateway's dashboard and sign in. The default port is 3001.
+2. Add the API keys of each authorized provider. Look at each account's billing settings, free allowance, usage limits
+   and data-use terms first.
+3. Open **Keys**, expand **Client Profiles**, enter a name of its own for the client, leave the system prompt empty,
+   enable the profile and create it. Save the `sk-cp-` key when it is shown; it is shown once. If it is lost, renew that
+   profile and leave the provider keys alone.
+4. Keep the key in your secret store. Never put it on a command line, in a public inventory or in logs.
 
-Example from a configured private inventory controller; replace the inventory
-file and limit with the intended existing host:
-
-```bash
-ansible-playbook -i inventory.yml cookscodeinc.docker.freellmapi_agent_client_key \
-    --limit controller.example --list-hosts
-ansible-playbook -i inventory.yml cookscodeinc.docker.freellmapi_agent_client_key \
-    --limit controller.example \
-    -e '{"freellmapi_agent_client_key_approved":true}'
-```
-
-Use the inventory's normal Vault authentication. If the playbook rejects
-directory ownership or permissions, inspect the reported metadata and resolve
-only the identified issue; do not recursively change ownership, grant worker
-access, or relax validation. The credential must be a regular owner-only file
-(mode 0600) in the private controller environment. Verify metadata without
-printing the secret. For key rotation, verify the replacement before revoking
-the old key.
-
-Client profiles do not provide independent provider allowlists or billing
-limits in the pinned version. Provider-key monthly usage caps are not exact
-spending limits. Keep the client credential with the trusted controller,
-not with independent workers. Use reviewed provider-qualified selectors
-rather than automatic, fusion, or bare unified-model routing for bounded
-acceptance. Disable or exclude routes whose cost policy is not established.
-
-### Agent model discovery
-
-Run the collection playbook `cookscodeinc.docker.freellmapi_agent_discovery`
-inside the existing unprivileged engineering agent environment on the private
-gateway network. It defaults to no action. Set
-`freellmapi_agent_discovery_approved: true` for read-only discovery.
-It uses the existing dedicated client-profile key installed by the
-`agent_environment` playbook at
-`~/.config/cookscodeinc/agent-worker/freellmapi.key` (owner-only mode 0600).
-For credential-only provisioning on an existing agent host, use
-`cookscodeinc.docker.freellmapi_agent_client_key` with the same Vault variable
-`agent_environment_gateway_client_key` and explicit
-`freellmapi_agent_client_key_approved: true`. This playbook checks the
-existing account and path metadata, writes the key as the agent user without
-logging it, and does not redeploy any services. Review the client profile and
-provider free-tier policy before installing the key.
-
-Discovery does not deploy or restart services, accept a caller-defined endpoint,
-follow redirects, use a proxy, read upstream provider credentials, or perform
-inference. Discovery excludes automatic and fusion routing aliases. Ready
-models do not establish a free-only billing policy or authorize an agent;
-verify the provider account, route policy, quotas, and applicable data-use
-terms before any inference.
-
-### Synthetic gateway acceptance
-
-The optional `cookscodeinc.docker.freellmapi_agent_acceptance` playbook
-runs one fixed arithmetic task through a provider-qualified model selector.
-Run only in the existing trusted, unprivileged controller environment,
-as the account in `freellmapi_controller_account` (default `agent`),
-not inside an independent worker. It never accepts arbitrary prompts,
-executes model output, or authorizes unrestricted workers. It requires the
-dedicated client-profile credential and a controller-owned review manifest
-`~/.config/cookscodeinc/agent-worker/freellmapi-pilot-review.json` (mode 0600
-in a mode 0700 directory). The operator must independently verify **all**
-eligible upstream keys on the reviewed route are free-only, provider data
-terms, and current gateway configuration before creating the manifest.
-The fingerprint is an operator attestation, not live gateway inspection.
-A review expires within one hour. Install the reviewed attestation via
-`cookscodeinc.docker.freellmapi_agent_review`, with
-`freellmapi_agent_review_approved: true`, the review mapping in
-`freellmapi_agent_review`, and the reviewed configuration fingerprint.
-The review playbook does not read the key, make inference calls, or reset
-the request ledger. Review fields are `schema` (1),
-`model` (provider:model), `route` (provider/model), `reviewed_at` and
-`expires_at` (Unix seconds), `provider_policy_sha256`,
-`gateway_configuration_sha256`, and three explicit booleans:
-`all_reachable_routes_free_only`, `provider_data_use_approved`,
-`synthetic_request_approved`.
-
-Set `freellmapi_agent_acceptance_approved: true`, a unique
-`freellmapi_agent_acceptance_run_id`, and the freshly reviewed
-`freellmapi_agent_acceptance_configuration_sha256` to run the pilot.
-Without approval or in check mode it does nothing. The pilot has a
-two-request lifetime budget in a private durable ledger; failures and
-interruption consume a reservation. Each invocation permits one request
-with a 128-token output limit. It rejects unexpected routes, fallback
-evidence, cache hits, invalid results and tool calls. These response
-checks cannot undo provider usage or enforce billing limits. The local
-acceptance command reports fixed rejection categories for rate limits,
-HTTP errors, routing, cache, malformed responses, usage and evidence.
-It never prints provider response bodies or credentials. The Ansible
-playbook retains its protected output. Do not
-reset the ledger or retry automatically. Keep existing workers isolated
-from the controller credential and state.
+Client profiles have no provider lists or billing limits of their own in the pinned version, and the monthly caps of the
+provider keys are not exact spending limits.
 
 ## Shared network
 

@@ -31,7 +31,7 @@
     quiet: true
   vars:
     __guard_keys: ["runner.capacity", "runner.labels", "runner.timeout", "runner.shutdown_timeout", "runner.envs",
-                   "log.level", "server.connections", "unit", "relay"]
+                   "log.level", "server.connections", "unit"]
 
 - name: "Start a fresh plan"
   ansible.builtin.set_fact:

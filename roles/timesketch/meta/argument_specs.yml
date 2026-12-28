@@ -70,6 +70,11 @@ argument_specs:
         default: "/opt/timesketch/opensearch_data"
         description: "Target location mapping persistent structural document stores for search records."
 
+      timesketch_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Host address of the web page. It speaks plain http: another address only behind a TLS proxy."
+
       timesketch_listen_port:
         type: "int"
         default: 5000
@@ -87,9 +92,9 @@ argument_specs:
 
       timesketch_admin_password:
         type: "str"
-        default: "SetSecurePasswordHere"
+        default: ""
         no_log: true
-        description: "The primary administrative control profile login pass phrase token authorization key string."
+        description: "Required. The primary administrative control profile login pass phrase token authorization key string."
 
       timesketch_db_user:
         type: "str"
@@ -98,9 +103,9 @@ argument_specs:
 
       timesketch_db_password:
         type: "str"
-        default: "SetSecureDatabasePasswordHere"
+        default: ""
         no_log: true
-        description: "Relational database platform structural schema authentication token encryption access key pass."
+        description: "Required. Relational database platform structural schema authentication token encryption access key pass."
 
       timesketch_db_name:
         type: "str"

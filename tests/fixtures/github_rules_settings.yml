@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# One branch ruleset for every public GitHub repository (owner decision 2026-12-06), the GitHub side of the
+# One branch ruleset for every public GitHub repository, the GitHub side of the
 # Forgejo rule: develop and the release branch change only by pull request; no force-push, no deletion.
 # Repositories come from files/github_publish/settings.yml. Private ones are skipped (no rulesets on the free plan;
 # Forgejo enforces), and so are the exceptions below.

@@ -10,8 +10,8 @@ run alone. A typical order on a fresh host:
 1. `main` (server), then `initialize` (the authorized administrator), then `transport` if Forgejo is served from a
    Unix socket.
 2. `integration_policy` for the repositories that need protected branches.
-3. CI: `ci_guest_identity`, `ci_runner` (host part on the runner host, guest part on the CI guest), `ci_image`,
-   `ci_package_proxy`, `ci_read_credentials`.
+3. CI: `ci_guest_identity`, `ci_runner` (on the CI guest), `ci_image`,
+   `ci_read_credentials`.
 4. Publishers, each between `admin_session` (open) and `admin_session` with `forgejo_admin_session_state: absent`
    (close, in an `always` block): `pages` then `pages_accept`; `flatpak_repo` then `flatpak_repo_accept`.
 5. Optional: `github_sync`; `backup` then `backup_accept` (no administrator session needed).
@@ -43,10 +43,9 @@ first where the entry point supports it, and limit runs to the host you mean (`-
 | Transport | `cookscodeinc-forgejo-http` | `journalctl -u cookscodeinc-forgejo-http` |
 | Pages | `cookscodeinc-forgejo-pages-publish.{service,timer}`, `cookscodeinc-forgejo-pages-serve` | `journalctl -u cookscodeinc-forgejo-pages-publish` |
 | Flatpak mirror | `cookscodeinc-forgejo-flatpak-publish.{service,timer}`, `cookscodeinc-forgejo-flatpak-serve` | `journalctl -u cookscodeinc-forgejo-flatpak-publish` |
-| CI package proxy | `cookscodeinc-forgejo-ci-package-proxy` | `journalctl -u cookscodeinc-forgejo-ci-package-proxy` |
 | Daily backup | `cookscodeinc-forgejo-backup.{service,timer}`, `cookscodeinc-forgejo-backup-start-again` | `journalctl -u cookscodeinc-forgejo-backup`; [backup.md](backup.md) |
 | GitHub sync | `cookscodeinc-forgejo-github-sync.{service,timer}` | `journalctl -u cookscodeinc-forgejo-github-sync`; [github-sync.md](github-sync.md) |
-| CI runner | see [ci_runner.md](ci_runner.md) | on the runner host and the CI guest |
+| CI runner | see [ci_runner.md](ci_runner.md) | on the CI guest |
 
 A publisher's timer can be run now with `systemctl start <unit>.service`; its `*_accept` entry point does the same
 and proves the result.
@@ -54,7 +53,7 @@ and proves the result.
 ## Rules that keep the host healthy
 
 - **systemd reload only on change.** Every part runs `daemon-reload` only when one of its unit files changed. An
-  unconditional reload once stalled PID 1 long enough for logind to stop and end the desktop session; a test in
+  unconditional reload can stall PID 1 long enough for logind to stop and end the desktop session; a test in
   this collection forbids it.
 - **Accounts are enrolled once.** A publisher's restricted account and password are created on the first run and
   reused; normal runs never rotate them. Removing a publisher keeps them unless its remove-data setting is set.
@@ -69,7 +68,7 @@ and proves the result.
 | --- | --- |
 | A release did not reach the Flatpak mirror | The release is not a draft or pre-release and has each bundle and its `.sha256`; the app is listed; the publish log names the refused file. See [flatpak-mirror.md](flatpak-mirror.md). |
 | A site stopped updating | A renamed repository still listed under its old name stops the publisher at that site; update `forgejo_pages_sites`. See [pages.md](pages.md). |
-| CI jobs cannot download packages | The registry host is not on the proxy's allowlist. See [ci-package-proxy.md](ci-package-proxy.md). |
+| CI jobs cannot download packages | The registry host is not on the allowlist of the guest's package proxy (`cookscodeinc.utils.egress_proxy`). |
 | A run fails at the administrator session | The session account exists but is not an administrator (never promoted on purpose); see [admin_session.md](admin_session.md). |
 | Forgejo is down and `/var/lib/cookscodeinc-forgejo-backup/stopped` exists | A backup stopped it and could not start it. `cookscodeinc-forgejo-backup-start-again` tries every minute and succeeds once Docker works; `journalctl -u cookscodeinc-forgejo-backup-start-again` says what is wrong. |
 | Data is lost or damaged | [How to restore](backup.md#how-to-restore) a daily backup. |
@@ -98,5 +97,4 @@ lost; the Git repositories themselves are not touched. Set it to `false` again a
 this does not work, a daily backup brings everything back:
 [After an upgrade that went wrong](backup.md#after-an-upgrade-that-went-wrong) says which way is for which case.
 
-The role's default stays on Forgejo's long-term version. Starting a finished CI run again through the API
-(`cookscodeinc.ai.forgejo_agent_access`, `ci-rerun`) needs 17.0 or newer.
+The role's default stays on Forgejo's long-term version. Starting a finished CI run again through the API needs 17.0 or newer.

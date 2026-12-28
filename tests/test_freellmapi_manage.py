@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 import yaml
+from jinja2 import Environment
 
 ROLE = Path(__file__).resolve().parents[1] / "roles/freellmapi"
 M = runpy.run_path(str(ROLE / "files/manage.py"))
@@ -500,3 +501,29 @@ def test_the_role_passes_secrets_only_on_stdin() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
     assert defaults["freellmapi_provider_keys"] == []
     assert defaults["freellmapi_admin_password"] == ""
+
+
+@pytest.mark.parametrize(
+    ("changed", "runs"),
+    [
+        ({}, False),
+        ({"freellmapi_admin_email": "a@example.com"}, False),
+        (
+            {
+                "freellmapi_admin_email": "a@example.com",
+                "freellmapi_admin_password": "p",
+            },
+            True,
+        ),
+        ({"freellmapi_provider_keys": [{"platform": "example"}]}, True),
+    ],
+)
+def test_the_account_alone_is_a_reason_to_manage(
+    changed: dict[str, object], runs: bool
+) -> None:
+    """The account was not made when only its email address and password were set."""
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    task = next(t for t in tasks if "02_manage.yml" in str(t))
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    condition = Environment().compile_expression(task["when"][1])
+    assert bool(condition(**{**defaults, **changed})) is runs

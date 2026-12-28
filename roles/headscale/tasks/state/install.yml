@@ -32,6 +32,7 @@
     container_engine_desired_state: present
     container_engine_trigger_condition: true
     container_engine_config_paths: "{{ headscale_mounted_configuration }}"
+  become: true
 
 # Headplane restarts Headscale after it changed config.yaml, so what the containers were last started with can equal
 # what the role just wrote again: the checksum above then sees no change. Headplane mounts the single file.

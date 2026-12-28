@@ -73,6 +73,15 @@
   become: true
   notify: "Restart Forgejo GitHub sync timer"
 
+- name: "Install the program that runs a check from a branch"
+  ansible.builtin.copy:
+    src: "check_from_ref.py"
+    dest: "{{ forgejo_github_sync_paths.install }}/check_from_ref.py"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
 - name: "Install the Forgejo and GitHub tokens"
   ansible.builtin.copy:
     content: "{{ forgejo_github_sync_secret.value }}\n"
@@ -173,6 +182,6 @@
     enabled: true
     state: started
     # Reload systemd only when a unit file changed: on some hosts a daemon-reload stalls PID 1 long enough for
-    # D-Bus to drop it, and logind (and every desktop session) goes with it (manual run 2026-12-08).
+    # D-Bus to drop it, and logind (and every desktop session) goes with it.
     daemon_reload: "{{ forgejo_github_sync_units is changed }}"
   become: true

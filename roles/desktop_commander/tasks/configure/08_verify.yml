@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Inspect the running container"
+  community.docker.docker_container_info:
+    name: "{{ desktop_commander_container_name }}"
+  register: desktop_commander_running
+  become: true
+  no_log: true
+
+- name: "Require the container"
+  ansible.builtin.assert:
+    that: desktop_commander_running.exists
+    fail_msg: "The container {{ desktop_commander_container_name }} does not exist."
+    quiet: true
+
+- name: "Verify its isolation without publishing raw metadata"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/verify_runtime.py') }}"
+    stdin: >-
+      {{ {"container": desktop_commander_running.container, "home": desktop_commander_host_home,
+          "identity": desktop_commander_identity} | to_json }}
+  register: desktop_commander_isolation
+  changed_when: false
+  failed_when: false
+  become: false
+  no_log: true
+
+- name: "Require it"
+  ansible.builtin.assert:
+    that: desktop_commander_isolation.rc == 0
+    fail_msg: "{{ desktop_commander_isolation.stderr | default('The check did not run.') }}"
+    quiet: true
+
+- name: "Verify its account and the kernel's restrictions from inside"
+  community.docker.docker_container_exec:
+    container: "{{ desktop_commander_container_name }}"
+    user: "{{ desktop_commander_identity }}"
+    argv:
+      - "node"
+      - "-e"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/verify_identity.js') }}"
+      - "{{ desktop_commander_identity }}"
+  changed_when: false
+  become: true

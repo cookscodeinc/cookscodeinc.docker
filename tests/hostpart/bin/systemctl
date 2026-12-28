@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Fake systemctl for the units of the host part: show, is-enabled, start, restart, stop, enable, disable, reset-failed."""
+"""Fake systemctl: show, is-enabled, start, restart, stop, enable, disable, reset-failed."""
 
 import os
 import sys

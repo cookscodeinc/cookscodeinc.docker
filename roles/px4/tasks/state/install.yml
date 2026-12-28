@@ -1,60 +1,15 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Install baseline system utilities
-  ansible.builtin.package:
-    name: "{{ px4_dependency_pkgs }}"
-    state: present
+- name: "Configure PX4"
+  ansible.builtin.include_tasks: "configure/main.yml"
 
-- name: Clone PX4 Autopilot repository with submodules
-  ansible.builtin.git:
-    repo: "{{ px4_git_repo }}"
-    dest: "{{ px4_dest_dir }}"
-    recursive: yes
-    version: "{{ px4_version }}"
+- name: "Start the PX4 containers"
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ px4_directory.base }}"
+    container_engine_platform_type: "{{ px4_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
   become: true
-  become_user: "{{ sudo_user }}"
-  when: sudo_user != "root"
-
-- name: Deploy docker-compose.yml template to PX4 directory
-  ansible.builtin.template:
-    src: docker-compose.yml.j2
-    dest: "{{ px4_dest_dir }}/compose.yml"
-    mode: "0644"
-  become: true
-  become_user: "{{ sudo_user }}"
-  when: sudo_user != "root"
-
-- name: Create .env file for dynamic user permission mapping
-  ansible.builtin.copy:
-    dest: "{{ px4_dest_dir }}/.env"
-    content: |
-      UID={{ sudo_user_uid }}
-      GID={{ sudo_user_gid }}
-    mode: "0644"
-  become: true
-  become_user: "{{ sudo_user }}"
-  when: sudo_user != "root"
-
-- name: Create an alias to start the headless PX4 container stack
-  ansible.builtin.lineinfile:
-    path: "{{ px4_bash_alias_file }}"
-    line: "alias px4-up='docker compose -f {{ px4_dest_dir }}/docker-compose.yml up -d'"
-    create: yes
-    mode: "0644"
-    state: present
-  become: true
-  become_user: "{{ sudo_user }}"
-  when:
-  - sudo_user != "root"
-
-- name: Create an alias to stop the headless PX4 container stack
-  ansible.builtin.lineinfile:
-    path: "{{ px4_bash_alias_file }}"
-    line: "alias px4-down='docker compose -f {{ px4_dest_dir }}/docker-compose.yml down'"
-    create: yes
-    mode: "0644"
-    state: present
-  become: true
-  become_user: "{{ sudo_user }}"
-  when: sudo_user != "root"

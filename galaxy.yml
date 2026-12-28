@@ -50,6 +50,7 @@ build_ignore:
   - "collections"
   - ".gitignore"
   - ".gitattributes"
+  - ".gitmodules"
   - ".git"
   - ".github"
   - ".ansible-lint*"

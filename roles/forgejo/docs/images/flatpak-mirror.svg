@@ -3,12 +3,12 @@
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1F7F99"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6B7785"/></marker></defs>
 <rect width="1200" height="590" fill="#FFFFFF"/>
 <text x="30" y="44" font-size="26" font-weight="bold" fill="#1F7F99">Flatpak mirror: how a release reaches a computer</text>
-<text x="30" y="72" font-size="16" fill="#6B7785">As built (cookscodeinc.docker forgejo role, flatpak_repo part; example-app-2 and example-app-3 CI)</text>
+<text x="30" y="72" font-size="16" fill="#6B7785">The flatpak_repo part of the forgejo role, with the CI of each app</text>
 <rect x="30" y="100" width="360" height="150" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
 <circle cx="52" cy="124" r="13" fill="#1F7F99"/><text x="52" y="129" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
 <text x="74" y="130" font-size="18" font-weight="bold" fill="#1F7F99">Tag a version</text>
 <text x="46" y="158" font-size="15" fill="#2B3A42">git tag v0.2.1 in the app repo</text>
-<text x="46" y="180" font-size="15" fill="#2B3A42">(cookscodeinc/example-app-2)</text>
+<text x="46" y="180" font-size="15" fill="#2B3A42">(example-org/example-app)</text>
 <text x="46" y="202" font-size="15" fill="#2B3A42">push to the local Forgejo</text>
 <rect x="420" y="100" width="360" height="150" rx="10" fill="#E6F4F8" stroke="#1F7F99" stroke-width="2"/>
 <circle cx="442" cy="124" r="13" fill="#1F7F99"/><text x="442" y="129" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
@@ -51,5 +51,5 @@
 <text x="46" y="424" font-size="15" fill="#2B3A42">flatpak remote-add / install / update</text>
 <line x1="418" y1="390" x2="392" y2="390" stroke="#1F7F99" stroke-width="2.5" marker-end="url(#a)"/>
 <rect x="30" y="515" width="1140" height="48" rx="10" fill="#F3F5F8" stroke="#6B7785" stroke-width="2"/>
-<text x="46" y="545" font-size="18" font-weight="bold" fill="#6B7785">List of apps: ansible-config group_vars/ai_forgejo_flatpak_repo.yml</text>
+<text x="46" y="545" font-size="18" font-weight="bold" fill="#6B7785">List of apps: forgejo_flatpak_repo_apps</text>
 </svg>

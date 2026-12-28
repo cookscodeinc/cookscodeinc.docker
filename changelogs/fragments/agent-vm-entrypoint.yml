@@ -1,3 +1,0 @@
----
-minor_changes:
-  - Expose a fixture-only agent VM provisioning entry point using verified images and guarded networks.

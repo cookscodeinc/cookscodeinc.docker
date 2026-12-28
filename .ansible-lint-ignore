@@ -1,14 +1,1 @@
 # See https://ansible.readthedocs.io/projects/lint/configuring/#ignoring-rules-for-entire-files
-# The app preview play and its task files moved unchanged from ansible-config on 2026-12-13: their variable names and
-# long lines go when they are folded into the role's own tasks.
-roles/application_preview/tasks/vm/base_archive.yml var-naming[no-role-prefix]
-roles/application_preview/tasks/vm/create_guest.yml var-naming[no-role-prefix]
-roles/application_preview/tasks/vm/forgejo_access.yml var-naming[no-role-prefix]
-roles/application_preview/tasks/vm/guest_ready.yml var-naming[no-role-prefix]
-roles/application_preview/tasks/vm/guest_runtime.yml var-naming[no-role-prefix]
-roles/application_preview/tasks/vm/guest_runtime.yml yaml[line-length]
-roles/application_preview/tasks/vm/host_identity.yml var-naming[no-role-prefix]
-roles/application_preview/tasks/vm/host_services.yml var-naming[no-role-prefix]
-roles/application_preview/tasks/vm/host_services.yml yaml[line-length]
-roles/application_preview/tasks/vm/stage_docker_debs.yml var-naming[no-role-prefix]
-roles/application_preview/tasks/vm/stage_docker_debs.yml yaml[line-length]

@@ -54,27 +54,27 @@ argument_specs:
         description: "Path to the on-demand guarded scanner launcher."
       skillspector_user:
         type: "str"
-        default: "agent"
+        default: "skillspector"
         description: "Non-root sandbox identity."
       skillspector_group:
         type: "str"
-        default: "agent"
+        default: "skillspector"
         description: "Sandbox group identity."
       skillspector_user_home:
         type: "path"
-        default: "/home/agent"
+        default: "/home/skillspector"
         description: "Dedicated sandbox account home directory."
       skillspector_workspace_dir:
         type: "path"
-        default: "/home/agent/workbench"
+        default: "/home/skillspector/workspace"
         description: "Sandbox directory containing scan and report folders."
       skillspector_scan_dir:
         type: "path"
-        default: "/home/agent/workbench/skill-scans"
+        default: "/home/skillspector/workspace/skill-scans"
         description: "Only read-only host directory mounted as /scan."
       skillspector_reports_dir:
         type: "path"
-        default: "/home/agent/workbench/skill-reports"
+        default: "/home/skillspector/workspace/skill-reports"
         description: "Only writable host directory mounted as /reports."
       skillspector_network_mode:
         type: "str"

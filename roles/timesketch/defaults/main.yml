@@ -18,14 +18,17 @@ timesketch_postgres_data_dir: "{{ timesketch_base_dir }}/postgres_data"
 timesketch_opensearch_data_dir: "{{ timesketch_base_dir }}/opensearch_data"
 
 # Networking Configuration
+# The web page speaks plain http: another address only behind a TLS proxy.
+timesketch_bind_ip: "127.0.0.1"
 timesketch_listen_port: 5000
 timesketch_network_name: "timesketch_net"
 
 # Application Security Credentials
 timesketch_admin_user: "admin"
-timesketch_admin_password: "SetSecurePasswordHere"
+# Both passwords are required; keep them in the Vault.
+timesketch_admin_password: ""
 timesketch_db_user: "timesketch"
-timesketch_db_password: "SetSecureDatabasePasswordHere"
+timesketch_db_password: ""
 timesketch_db_name: "timesketch"
 
 # Resource and Engine Controls

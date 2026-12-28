@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Runs inside the base CI image with --network none (role cookscodeinc.ai.ci_image). CTX holds the
+# Runs inside the base CI image with --network none (entry point ci_image). CTX holds the
 # checksum-verified downloads, installers/<name>.sh and toolchains.list ("name file" per line).
 # OPT, BIN and WORK can be overridden only to test without root.
 set -eu

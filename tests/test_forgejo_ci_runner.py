@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""forgejo_ci_runner: takeover proof by rendering, change listing and the relay guard helper.
+"""forgejo_ci_runner: takeover proof by rendering, and change listing.
 
 The role must take over a guest enrolled by the earlier one-off playbooks without changing it. These tests render
 the role's files (entry point "render") and the files those playbooks installed (their content expressions, copied
@@ -22,17 +22,6 @@ ROLE = ROOT / "roles/forgejo"
 
 # Values of the kind the earlier playbooks used (example addresses, names and paths).
 VALUES = {
-    "guest_name": "agent-ci-runner",
-    "guest_uuid": "11111111-2222-4333-8444-555555555555",
-    "host_uuid": "66666666-7777-4888-9999-000000000000",
-    "network_uuid": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-    "bridge": "virbr-ci",
-    "subnet": "192.0.2.64/28",
-    "mac": "52:54:00:00:00:01",
-    "host_address": "192.0.2.65",
-    "guest_address": "192.0.2.66",
-    "relay_port": 13300,
-    "upstream": "127.0.0.1:3000",
     "server_url": "http://192.0.2.65:13300/",
     "labels": ["ci-bootstrap:docker://example.invalid/forgejo:15-rootless"],
     "user": "ci-runner",
@@ -42,14 +31,13 @@ VALUES = {
     "unit_description": "Example dedicated Forgejo CI runner",
 }
 
-# The earlier one-off playbooks' content expressions, verbatim (runner enrollment and CI relay), with their inputs
+# The earlier one-off playbooks' content expressions, verbatim (runner enrollment), with their inputs
 # mapped to VALUES.
 ORIGINAL = r"""
 - hosts: localhost
   gather_facts: false
   vars:
     runner_registration: {json: {uuid: "00000000-0000-0000-0000-000000000000", token: "render-placeholder"}}
-    guard: {stdout: '{"host_ip": "192.0.2.65", "guest_ip": "192.0.2.66"}'}
   tasks:
     - ansible.builtin.copy:
         dest: "{{ out }}/runner.json"
@@ -76,57 +64,12 @@ ORIGINAL = r"""
           UMask=0077
           [Install]
           WantedBy=multi-user.target
-    - ansible.builtin.copy:
-        dest: "{{ out }}/relay.socket"
-        content: |
-          [Unit]
-          Description=Dedicated CI guest Forgejo relay
-          [Socket]
-          ListenStream={{ (guard.stdout | from_json).host_ip }}:13300
-          BindToDevice=virbr-ci
-          Backlog=64
-          [Install]
-          WantedBy=sockets.target
-    - ansible.builtin.copy:
-        dest: "{{ out }}/relay.service"
-        content: |
-          [Unit]
-          Description=Dedicated CI guest Forgejo relay backend
-          Requires=example-ci-relay.socket
-          After=example-ci-relay.socket
-          [Service]
-          ExecStart=/lib/systemd/systemd-socket-proxyd 127.0.0.1:3000
-          DynamicUser=yes
-          NoNewPrivileges=yes
-          ProtectSystem=strict
-          ProtectHome=yes
-          PrivateTmp=yes
-          PrivateDevices=yes
-          CapabilityBoundingSet=
-          RestrictAddressFamilies=AF_INET AF_UNIX
-          IPAddressDeny=any
-          IPAddressAllow=127.0.0.1/32 {{ (guard.stdout | from_json).guest_ip }}/32
-          RestrictSUIDSGID=yes
 """
 
 
 def role_vars(capacity: int) -> dict:
     v = VALUES
     return {
-        "forgejo_ci_runner_guest_name": v["guest_name"],
-        "forgejo_ci_runner_guest_uuid": v["guest_uuid"],
-        "forgejo_ci_runner_host_uuid": v["host_uuid"],
-        "forgejo_ci_runner_network_uuid": v["network_uuid"],
-        "forgejo_ci_runner_bridge": v["bridge"],
-        "forgejo_ci_runner_subnet": v["subnet"],
-        "forgejo_ci_runner_mac": v["mac"],
-        "forgejo_ci_runner_host_address": v["host_address"],
-        "forgejo_ci_runner_guest_address": v["guest_address"],
-        "forgejo_ci_runner_disk_gib": 80,
-        "forgejo_ci_runner_forgejo_health_url": "http://127.0.0.1:3000/api/healthz",
-        "forgejo_ci_runner_relay_unit": "example-ci-relay",
-        "forgejo_ci_runner_relay_port": v["relay_port"],
-        "forgejo_ci_runner_relay_upstream": v["upstream"],
         "forgejo_ci_runner_capacity": capacity,
         "forgejo_ci_runner_labels": v["labels"],
         "forgejo_ci_runner_server_url": v["server_url"],
@@ -166,8 +109,7 @@ def render(tmp: Path, capacity: int) -> Path:
     out = tmp / f"role-{capacity}"
     out.mkdir()
     text = yaml.safe_dump([{"hosts": "localhost", "gather_facts": False, "tasks": [
-        {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_runner/render"},
-         "vars": {"forgejo_ci_runner_part": part}} for part in ("host", "guest")]}])
+        {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_runner/render"}}]}])
     playbook(tmp, f"render-{capacity}", text, dict(role_vars(capacity), forgejo_ci_runner_render_dir=str(out)))
     return out
 
@@ -185,8 +127,7 @@ def test_takeover_renders_the_installed_files_byte_for_byte(tmp_path: Path) -> N
     playbook(tmp_path, "original", ORIGINAL, {
         "out": str(original), "forgejo_ci_labels": VALUES["labels"], "forgejo_ci_server_url": VALUES["server_url"]})
     role = render(tmp_path, 1)
-    pairs = {"runner.json": "example-ci-runner.json", "runner.service": "example-ci-runner.service",
-             "relay.socket": "example-ci-relay.socket", "relay.service": "example-ci-relay.service"}
+    pairs = {"runner.json": "example-ci-runner.json", "runner.service": "example-ci-runner.service"}
     for old, new in pairs.items():
         assert (role / new).read_bytes() == (original / old).read_bytes(), new
 
@@ -194,8 +135,7 @@ def test_takeover_renders_the_installed_files_byte_for_byte(tmp_path: Path) -> N
 def test_capacity_changes_one_line_only(tmp_path: Path) -> None:
     setup(tmp_path)
     one, two = render(tmp_path, 1), render(tmp_path, 2)
-    for name in ("example-ci-runner.service", "example-ci-relay.socket", "example-ci-relay.service"):
-        assert (one / name).read_bytes() == (two / name).read_bytes(), name
+    assert (one / "example-ci-runner.service").read_bytes() == (two / "example-ci-runner.service").read_bytes()
     before = (one / "example-ci-runner.json").read_text().splitlines()
     after = (two / "example-ci-runner.json").read_text().splitlines()
     assert [(a, b) for a, b in zip(before, after, strict=True) if a != b] == [('        "capacity": 1,', '        "capacity": 2,')]
@@ -209,7 +149,7 @@ def test_change_listing_names_only_the_capacity(tmp_path: Path) -> None:
     report = tmp_path / "changes.json"
     tasks = [
         {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_runner/render"},
-         "vars": {"forgejo_ci_runner_part": "guest", "forgejo_ci_runner_render_dir": str(tmp_path)}},
+         "vars": {"forgejo_ci_runner_render_dir": str(tmp_path)}},
         {"ansible.builtin.set_fact": {"__forgejo_ci_runner_live_config": live,
                                       "__runner": "{{ __forgejo_ci_runner_plan[0] }}"}},
         {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo",
@@ -234,7 +174,7 @@ def test_job_env_adds_runner_envs_and_is_listed_as_a_change(tmp_path: Path) -> N
     config = tmp_path / "config.json"
     tasks = [
         {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_runner/render"},
-         "vars": {"forgejo_ci_runner_part": "guest", "forgejo_ci_runner_render_dir": str(tmp_path)}},
+         "vars": {"forgejo_ci_runner_render_dir": str(tmp_path)}},
         {"ansible.builtin.set_fact": {"__forgejo_ci_runner_live_config": live,
                                       "__runner": "{{ __forgejo_ci_runner_plan[0] }}"}},
         {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo",
@@ -252,16 +192,6 @@ def test_job_env_adds_runner_envs_and_is_listed_as_a_change(tmp_path: Path) -> N
     assert {k: v for k, v in runner.items() if k != "envs"} == live["runner"]
 
 
-def test_relay_guard_helper_is_parameterized() -> None:
-    """The helper carries no host, bridge, address or port of its own and refuses bad usage."""
-    text = (ROLE / "files/ci_runner/relay_guard.py").read_text(encoding="utf-8")
-    for word in ("virbr-forgejoci", "192.168.", "13300", "agent-forgejo-ci-runner"):
-        assert word not in text
-    result = subprocess.run([sys.executable, "-I", str(ROLE / "files/ci_runner/relay_guard.py")], capture_output=True,
-                            text=True, check=False)
-    assert result.returncode != 0 and "Usage" in result.stderr
-
-
 FLATPAK_RUNNER = {"name": "example-flatpak-ci", "privileged": True, "capacity": 1,
                   "labels": ["example-flatpak:docker://example.invalid/flatpak:50"],
                   "config": "/etc/example-flatpak-runner.json", "home": "/var/lib/example-flatpak-runner",
@@ -272,8 +202,7 @@ def render_with(tmp: Path, name: str, runners: list, ok: bool = True) -> tuple[P
     out = tmp / name
     out.mkdir()
     text = yaml.safe_dump([{"hosts": "localhost", "gather_facts": False, "tasks": [
-        {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_runner/render"},
-         "vars": {"forgejo_ci_runner_part": "guest"}}]}])
+        {"ansible.builtin.include_role": {"name": "cookscodeinc.docker.forgejo", "tasks_from": "ci_runner/render"}}]}])
     extra = dict(role_vars(2), forgejo_ci_runner_render_dir=str(out),
                  forgejo_ci_runner_runners=role_vars(2)["forgejo_ci_runner_runners"] + runners)
     return out, playbook(tmp, name, text, extra, ok)

@@ -34,4 +34,4 @@
           'Containers: ' ~ (_live_site_status_containers.stdout_lines | default([]) | join('; ') or 'none'),
           'http://127.0.0.1:' ~ live_site_port ~ live_site_probe_path ~ ': ' ~ _live_site_status_probe.status]
          + ([] if live_site_host == 'localhost'
-            else ['Public: https://' ~ live_site_host ~ ' (through Cloudflare Access)']) }}
+            else ['Public: https://' ~ live_site_host ~ ' (a sign-in in front of it is not checked here)']) }}

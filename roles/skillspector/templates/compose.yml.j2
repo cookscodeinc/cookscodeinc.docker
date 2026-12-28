@@ -18,8 +18,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #}
 {%- macro compose() -%}
-{%- set scanner_user = skillspector_user | default('agent') -%}
-{%- set scanner_group = skillspector_group | default('agent') -%}
+{%- set scanner_user = skillspector_user | default('skillspector') -%}
+{%- set scanner_group = skillspector_group | default('skillspector') -%}
 {%- set scanner_uid = ansible_facts.getent_passwd[scanner_user][1] -%}
 {%- set scanner_gid = ansible_facts.getent_group[scanner_group][1] -%}
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
@@ -68,14 +68,14 @@ services:
 {% endif %}
     volumes:
       - type: "bind"
-        source: {{ skillspector_directory.scans | default('/home/agent/workbench/skill-scans') | to_json }}
+        source: {{ skillspector_directory.scans | default('/home/skillspector/workspace/skill-scans') | to_json }}
         target: "/scan"
         read_only: true
         bind:
           create_host_path: false
           propagation: "rprivate"
       - type: "bind"
-        source: {{ skillspector_directory.reports | default('/home/agent/workbench/skill-reports') | to_json }}
+        source: {{ skillspector_directory.reports | default('/home/skillspector/workspace/skill-reports') | to_json }}
         target: "/reports"
         read_only: false
         bind:

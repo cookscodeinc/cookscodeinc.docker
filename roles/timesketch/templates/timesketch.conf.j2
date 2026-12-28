@@ -24,7 +24,7 @@
 
 # Timesketch Application Configuration
 # Core Settings
-SECRET_KEY = "{{ timesketch_admin_password | password_hash('sha256') | b64encode }}"
+SECRET_KEY = "{{ _timesketch_secret_key.content | default('') | b64decode | trim }}"
 
 # Database (PostgreSQL) Configuration
 SQLALCHEMY_DATABASE_URI = "postgresql://{{ timesketch_db_user }}:{{ timesketch_db_password }}@timesketch-postgres:5432/{{ timesketch_db_name }}"
