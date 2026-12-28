@@ -460,6 +460,12 @@ argument_specs:
         type: "str"
         default: "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}"
         description: "Where every relay sends its connections: Forgejo's loopback front."
+      forgejo_guest_relay_upstream_container:
+        type: "str"
+        default: ""
+        description: >-
+          The Docker container that publishes the upstream's port, when there is no other program in front of it. The
+          relays may then also reach the networks of this container. Empty: the loopback address alone.
       forgejo_guest_relay_unit_prefix:
         type: "str"
         default: "cookscodeinc-forgejo-guest-relay"
