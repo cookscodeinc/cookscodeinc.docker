@@ -192,7 +192,7 @@ Docker integration is disabled by default. Enabling it mounts the Docker socket 
 | `headscale_manage_headplane` | bool | Manage the optional Headplane dashboard. | `false` |
 | `headscale_headplane_image` | str | Headplane image. | `ghcr.io/tale/headplane:0.8.1` |
 | `headscale_headplane_container_name` | str | Headplane container name. | `headplane` |
-| `headscale_headplane_host_bind_ip` | str | Dashboard host bind IP. | `0.0.0.0` |
+| `headscale_headplane_host_bind_ip` | str | Dashboard host bind IP. It speaks plain http: use another address only behind a TLS proxy. | `127.0.0.1` |
 | `headscale_headplane_external_port` | int | Dashboard host TCP port. | `3001` |
 | `headscale_headplane_internal_port` | int | Dashboard container TCP port. | `3000` |
 | `headscale_headplane_base_url` | str | Dashboard base URL; empty derives the host FQDN and port. | `""` |
