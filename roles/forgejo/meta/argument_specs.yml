@@ -407,8 +407,9 @@ argument_specs:
         default: []
         description: >-
           Container images kept in the container registry: owner (organization), name, tag, source (registry/path
-          without a tag) and digest (sha256:<64 hex>). Or build (repository on this Forgejo, commit and optionally python) instead of
-          source and digest: the image is made here with the repository's own `make build`. A tag is never overwritten.
+          without a tag) and digest (sha256:<64 hex>). Or build (repository on this Forgejo, commit and optionally
+          python) instead of source and digest: the image is made here with the repository's own `make build`. A tag
+          is never overwritten.
       forgejo_image_mirror_skopeo:
         type: "str"
         default: "/usr/bin/skopeo"
@@ -427,7 +428,8 @@ argument_specs:
         default: []
         description: >-
           Clients that read packages from the registry: name, owners (organizations whose packages the client may
-          read), optionally repositories (OWNER/NAME, whose code it may read) and state (present or absent). Each gets a restricted account of its own.
+          read), optionally repositories (OWNER/NAME, whose code it may read) and state (present or absent). Each
+          gets a restricted account of its own.
       forgejo_package_reader_prefix:
         type: "str"
         default: "pkg-"
