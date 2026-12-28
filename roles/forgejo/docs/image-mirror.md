@@ -43,14 +43,18 @@ forgejo_image_mirrors:
       repository: example/tool-image                        # on this Forgejo
       commit: "0123456789abcdef0123456789abcdef01234567"
       python: "python3.12"                                 # optional; default python3
+      files: "{{ forgejo_file_mirrors | selectattr('package', 'match', 'example-') | list }}"   # optional
 ```
 
 When the registry lacks the tag, the repository is fetched at that commit into a folder of its own, and
 `make build ENGINE=docker PYTHON=<python> IMAGE=... VERSION=<tag>` runs there **as root on this host, with internet access**: list only
 repositories you trust. The repository's Makefile has to make `IMAGE:VERSION` with that target; Docker, git, make and
 what the Makefile needs (for an execution environment: Python 3.11 or newer with venv, named in `python` when the
-host's own is older) have to be on the host. The result is
+host's own is older) have to be on the host; the run names what is missing before it fetches anything. The result is
 copied into the registry and the folder is removed. A run that finds the tag builds nothing.
+
+`files` are entries of the [file mirror](file-mirror.md). The build then gets them from this Forgejo, checked against their SHA-256, in a folder that
+`make` is told as `FILES=<folder>`, and what the repository fetches itself from there needs no other site.
 
 For the newest code write its commit and a new tag. A build is not repeatable to the byte, so there is no digest to
 pin beforehand; the run reports the one it stored.
