@@ -31,9 +31,13 @@
       - live_site_isolation_open | selectattr('host', 'defined') | selectattr('port', 'defined') | list | length
         == live_site_isolation_open | length
       - live_site_tunnel_ip_deny | length == 0 or 'localhost' in live_site_tunnel_ip_allow
+      - >-
+        live_site_tunnel_ip_deny | length == 0 or
+        live_site_isolation_outside_network is match('^[a-z0-9][a-z0-9_-]*$')
     fail_msg: >-
       live_site_isolation_service needs both network keys and at least one blocked {host, port}; every entry needs
-      host and port. With live_site_tunnel_ip_deny, live_site_tunnel_ip_allow must keep localhost.
+      host and port. With live_site_tunnel_ip_deny, live_site_tunnel_ip_allow must keep localhost and
+      live_site_isolation_outside_network must name the network the site is published on.
 
 - name: "Require the site's host, port and source (to start it)"
   ansible.builtin.assert:

@@ -19,6 +19,15 @@
         state: "started"
         enabled: true
 
+- name: "Start again the connector that was stopped for this release (the probe has passed)"
+  ansible.builtin.systemd_service:
+    name: "{{ live_site_tunnel_unit }}"
+    state: "started"
+    enabled: true
+  when:
+    - live_site_tunnel_state == "unchanged"
+    - _live_site_tunnel_was_running | default(false)
+
 - name: "Stop the tunnel connector"
   ansible.builtin.systemd_service:
     name: "{{ live_site_tunnel_unit }}"

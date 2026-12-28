@@ -20,6 +20,9 @@
   ansible.builtin.include_tasks: "configure/07_isolation.yml"
   when: live_site_isolation_service | length > 0
 
+- name: "Write the tunnel connector's unit"
+  ansible.builtin.include_tasks: "configure/08_unit.yml"
+
 - name: "Start the tunnel connector now and at boot"
   ansible.builtin.systemd_service:
     name: "{{ live_site_tunnel_unit }}"

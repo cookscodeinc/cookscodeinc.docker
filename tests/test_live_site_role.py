@@ -456,6 +456,7 @@ def test_tunnel_entry_point_publishes_without_fetching_or_building() -> None:
     assert order == [
         "ansible.builtin.uri",
         "ansible.builtin.include_tasks",
+        "ansible.builtin.include_tasks",
         "ansible.builtin.systemd_service",
         "ansible.builtin.debug",
     ]
@@ -639,3 +640,70 @@ def test_an_open_address_must_answer_as_expected(
     assert PROBE["main"](["--open", "mail.example.com", "587", "220"]) == 0
     monkeypatch.setattr(socket, "create_connection", lambda *a, **k: _Connection(b""))
     assert PROBE["main"](["--open", "mail.example.com", "587", "220"]) == 1
+
+
+def test_the_fenced_connector_may_reach_the_published_network_and_only_that() -> None:
+    """Userland proxy off: the call to 127.0.0.1:PORT arrives at the filter with the container's address."""
+    text = (ROLE / "templates" / "tunnel.service.j2").read_text(encoding="utf-8")
+    rendered = (
+        jinja2.Environment(trim_blocks=True)
+        .from_string(text)
+        .render(
+            live_site_tunnel_ip_deny=["172.16.0.0/12"],
+            live_site_tunnel_ip_allow=["localhost"],
+            _live_site_tunnel_subnets=["172.19.0.0/16"],
+        )
+    )
+    assert "IPAddressAllow=localhost 172.19.0.0/16\n" in rendered
+    look = (ROLE / "tasks/configure/08_unit.yml").read_text(encoding="utf-8")
+    assert (
+        "{{ live_site_compose_project }}_{{ live_site_isolation_outside_network }}"
+        in look
+    )
+    assert '"Restart a running tunnel connector"' in look
+
+
+def test_the_unit_is_written_after_the_start_and_before_the_tunnel() -> None:
+    names = [
+        task.get("ansible.builtin.include_tasks")
+        for task in load("tasks/configure/main.yml")
+    ]
+    assert (
+        names.index("05_start.yml")
+        < names.index("08_unit.yml")
+        < names.index("06_tunnel.yml")
+    )
+    assert "tunnel.service.j2" not in (
+        ROLE / "tasks/configure/02_account.yml"
+    ).read_text(encoding="utf-8")
+    entry = (ROLE / "tasks/tunnel.yml").read_text(encoding="utf-8")
+    assert entry.index("configure/08_unit.yml") < entry.index('state: "started"')
+
+
+def test_a_running_connector_is_off_while_a_release_is_proven() -> None:
+    start = [task["name"] for task in load("tasks/configure/05_start.yml")]
+    stop = next(
+        i
+        for i, name in enumerate(start)
+        if name.startswith("Stop the running connector")
+    )
+    up = next(
+        i for i, name in enumerate(start) if name.startswith("Build and start the site")
+    )
+    assert stop < up
+    again = [
+        task
+        for task in load("tasks/configure/06_tunnel.yml")
+        if task["name"].startswith("Start again")
+    ]
+    assert (
+        again and "_live_site_tunnel_was_running | default(false)" in again[0]["when"]
+    )
+
+
+def test_docker_older_than_28_stops_in_the_preflight() -> None:
+    included = load("tasks/preflight/main.yml")[-1]
+    assert included["ansible.builtin.include_tasks"] == "03_docker.yml"
+    assert "live_site_isolation_service | length > 0" in included["when"]
+    version = load("tasks/preflight/03_docker.yml")[-1]["ansible.builtin.assert"]
+    assert version["that"] == ["_live_site_docker.stdout | trim is version('28', '>=')"]

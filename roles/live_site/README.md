@@ -70,6 +70,11 @@ live_site_isolation_open:
   - {host: "smtp.example.com", port: 587, expect: "220"}
 ```
 
+Docker 28 or newer is required. While a release is started and probed, a running tunnel connector is stopped; it starts
+again after the probe passed. With an address limit the connector is also allowed the subnet of
+`live_site_isolation_outside_network`, which the role reads from Docker on every run: Docker rewrites calls to the
+published loopback port to the container's address (userland proxy off) before the filter sees them.
+
 `live_site_tunnel_ip_deny` fences the tunnel connector, which runs on the computer itself; `localhost` stays allowed,
 so a route in the dashboard can still point at any loopback port.
 

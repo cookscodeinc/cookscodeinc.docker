@@ -28,17 +28,3 @@
   loop:
     - "{{ live_site_state_dir }}"
     - "{{ live_site_data_dir }}"
-
-- name: "Install the tunnel connector unit"
-  ansible.builtin.template:
-    src: "tunnel.service.j2"
-    dest: "/etc/systemd/system/{{ live_site_tunnel_unit }}"
-    mode: "0644"
-    owner: "root"
-    group: "root"
-  notify:
-    - "Reload systemd"
-    - "Restart a running tunnel connector"
-
-- name: "Apply a changed unit before the tunnel state is set"
-  ansible.builtin.meta: flush_handlers
