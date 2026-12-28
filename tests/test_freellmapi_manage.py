@@ -1,0 +1,298 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Cook's Code, Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""FreeLLMAPI managed from the settings, against a stand-in FreeLLMAPI in this process."""
+
+import json
+import runpy
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROLE = Path(__file__).resolve().parents[1] / "roles/freellmapi"
+M = runpy.run_path(str(ROLE / "files/manage.py"))
+PASSWORD = "admin-password-secret"
+EMAIL = "owner@example.com"
+UNIFIED = "freellmapi-unified-secret"
+
+
+class Fake(HTTPServer):
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.users: dict[str, str] = {}
+        self.keys: dict[int, dict[str, str]] = {}
+        self.profiles: dict[str, str] = {}
+        self.writes: list[str] = []
+        self.next_id = 1
+        self.logins = 0
+
+    def add(self, platform: str, label: str, key: str) -> int:
+        number, self.next_id = self.next_id, self.next_id + 1
+        self.keys[number] = {"platform": platform, "label": label, "key": key}
+        return number
+
+    def values(self) -> set[tuple[str, str, str]]:
+        return {(r["platform"], r["label"], r["key"]) for r in self.keys.values()}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: Fake
+
+    def log_message(self, message_format: str, *args: Any) -> None:
+        return
+
+    def answer(self, status: int, value: Any) -> None:
+        body = json.dumps(value).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self) -> Any:
+        return json.loads(
+            self.rfile.read(int(self.headers["Content-Length"] or 0)) or b"{}"
+        )
+
+    def signed_in(self) -> bool:
+        if self.headers.get("Authorization") == "Bearer session":
+            return True
+        self.answer(401, {})
+        return False
+
+    def do_GET(self) -> None:
+        fake = self.server
+        if self.path == "/api/ping":
+            self.answer(200, {})
+        elif self.path == "/api/auth/status":
+            self.answer(200, {"needsSetup": not fake.users})
+        elif not self.signed_in():
+            return
+        elif self.path == "/api/keys":
+            self.answer(
+                200,
+                [
+                    {
+                        "id": number,
+                        "platform": row["platform"],
+                        "label": row["label"],
+                        "maskedKey": M["mask"](row["key"]),
+                    }
+                    for number, row in fake.keys.items()
+                ],
+            )
+        elif self.path == "/api/client-profiles":
+            self.answer(
+                200,
+                [
+                    {"name": name, "maskedKey": M["mask"](key)}
+                    for name, key in fake.profiles.items()
+                ],
+            )
+        elif self.path == "/api/settings/api-key":
+            self.answer(200, {"apiKey": UNIFIED})
+
+    def do_POST(self) -> None:
+        fake, body = self.server, self.body()
+        if self.path == "/api/auth/setup":
+            assert body["setupCode"] == "CODE234567"
+            fake.users[body["email"]] = body["password"]
+            fake.writes.append(self.path)
+            self.answer(201, {"token": "session"})
+        elif self.path == "/api/auth/login":
+            fake.logins += 1
+            good = fake.users.get(body["email"]) == body["password"]
+            self.answer(200 if good else 401, {"token": "session"})
+        elif not self.signed_in():
+            return
+        elif self.path.endswith("/reveal"):
+            assert self.headers["X-Reauth-Password"] == PASSWORD
+            self.answer(200, {"key": fake.keys[int(self.path.split("/")[3])]["key"]})
+        elif self.path == "/api/keys":
+            fake.writes.append(self.path)
+            if body["platform"] == "nosuch":
+                self.answer(400, {"error": {"message": body["key"]}})
+            else:
+                number = fake.add(body["platform"], body["label"], body["key"])
+                self.answer(201, {"id": number})
+        elif self.path == "/api/client-profiles":
+            fake.writes.append(self.path)
+            key = f"sk-cp-{body['name']}-{len(fake.writes):04d}abcdef"
+            fake.profiles[body["name"]] = key
+            self.answer(201, {"key": key})
+        else:
+            self.answer(200, {})
+
+    def do_PATCH(self) -> None:
+        body = self.body()
+        if self.signed_in():
+            self.server.writes.append(self.path)
+            self.server.keys[int(self.path.rsplit("/", 1)[1])].update(body)
+            self.answer(200, {})
+
+    def do_DELETE(self) -> None:
+        if self.signed_in():
+            self.server.writes.append(self.path)
+            del self.server.keys[int(self.path.rsplit("/", 1)[1])]
+            self.answer(200, {})
+
+
+@pytest.fixture
+def gateway(monkeypatch: pytest.MonkeyPatch) -> Iterator[Fake]:
+    server = Fake()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setitem(
+        M["sign_in"].__globals__, "setup_code", lambda container: "CODE234567"
+    )
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def entry(platform: str, key: str, **more: str) -> dict[str, str]:
+    return {"platform": platform, "label": "vault", "key": key, **more}
+
+
+def run(gateway: Fake, tmp_path: Path, **settings: Any) -> dict[str, Any]:
+    want = {
+        "url": f"http://127.0.0.1:{gateway.server_address[1]}",
+        "email": EMAIL,
+        "password": PASSWORD,
+        "keys": [],
+        "profiles": [],
+        "unified_key": "",
+        "key_folder": str(tmp_path / "client-keys"),
+        "container": "freellmapi",
+    } | settings
+    result = M["manage"](want)
+    said = json.dumps(result)
+    secrets = [PASSWORD, UNIFIED, *(one.get("key", "") for one in want["keys"])]
+    secrets += gateway.profiles.values()
+    assert not [s for s in secrets if s and s in said]
+    return result
+
+
+def test_a_new_installation_and_a_second_run(gateway: Fake, tmp_path: Path) -> None:
+    wanted = [entry("groq", "gsk_aaaaaaaaaaaa"), entry("google", "AIzaBBBBBBBBBB")]
+    first = run(gateway, tmp_path, keys=wanted, profiles=["worker"])
+    assert first["error"] == ""
+    assert first["changed"] == [
+        "account made",
+        "groq/vault added",
+        "google/vault added",
+        "client profile worker made",
+    ]
+    path = tmp_path / "client-keys/worker.key"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.read_text() == gateway.profiles["worker"]
+    writes = len(gateway.writes)
+    second = run(gateway, tmp_path, keys=wanted, profiles=["worker"])
+    assert second == {"changed": [], "notes": [], "error": ""}
+    assert len(gateway.writes) == writes
+
+
+def test_a_wrong_password_is_tried_once(gateway: Fake, tmp_path: Path) -> None:
+    gateway.users[EMAIL] = "another"
+    result = run(gateway, tmp_path, keys=[entry("groq", "gsk_aaaaaaaaaaaa")])
+    assert "refuses the sign-in" in result["error"]
+    assert gateway.logins == 1 and gateway.writes == []
+
+
+def test_change_take_over_leave_alone_and_remove(gateway: Fake, tmp_path: Path) -> None:
+    gateway.users[EMAIL] = PASSWORD
+    gateway.add("groq", "vault", "gsk_old_old_old_")
+    typed = gateway.add("google", "", "AIzaTYPEDBYHAND")
+    gateway.add("google", "second", "AIzaOTHERONEOWN")
+    gateway.add("mistral", "", "mistral-typed-key")
+    gone = gateway.add("cohere", "vault", "cohere-key-value")
+    result = run(
+        gateway,
+        tmp_path,
+        keys=[
+            entry("groq", "gsk_new_new_new_"),
+            entry("google", "AIzaTYPEDBYHAND"),
+            entry("cohere", "", state="absent"),
+        ],
+    )
+    assert result["changed"] == [
+        "groq/vault updated",
+        "google/vault taken over (it was typed in by hand)",
+        "cohere/vault removed",
+    ]
+    assert result["notes"] == [
+        "Keys that the settings do not name are left alone: google 1, mistral 1."
+    ]
+    assert gateway.keys[typed]["label"] == "vault" and gone not in gateway.keys
+    assert ("groq", "vault", "gsk_new_new_new_") in gateway.values()
+
+
+def test_cloudflare_forms_empty_values_and_a_refused_key(
+    gateway: Fake, tmp_path: Path
+) -> None:
+    result = run(
+        gateway,
+        tmp_path,
+        keys=[
+            entry("cloudflare", "token-only-value"),
+            entry("cerebras", ""),
+            entry("nosuch", "refused-key-value"),
+            entry("groq", "gsk_aaaaaaaaaaaa"),
+        ],
+    )
+    assert result["error"] == ""
+    assert result["changed"] == ["account made", "groq/vault added"]
+    assert len(result["notes"]) == 3
+    assert "account_id" in result["notes"][0]
+    assert "no value" in result["notes"][1] and "HTTP 400" in result["notes"][2]
+    for given, stored in (
+        (
+            entry("cloudflare", "token-only-value", account_id="acc1"),
+            "acc1:token-only-value",
+        ),
+        (entry("cloudflare", "acc2:whole-value"), "acc2:whole-value"),
+    ):
+        run(gateway, tmp_path, keys=[given])
+        assert ("cloudflare", "vault", stored) in gateway.values()
+
+
+def test_a_profile_without_its_key_file_stops_with_what_to_do(
+    gateway: Fake, tmp_path: Path
+) -> None:
+    gateway.users[EMAIL] = PASSWORD
+    gateway.profiles["worker"] = "sk-cp-made-by-hand-before"
+    result = run(
+        gateway,
+        tmp_path,
+        keys=[entry("groq", "gsk_aaaaaaaaaaaa")],
+        profiles=["worker"],
+    )
+    assert "remove that profile" in result["error"]
+    assert result["changed"] == ["groq/vault added"]
+    assert not (tmp_path / "client-keys/worker.key").exists()
+
+
+def test_another_unified_key_is_said_and_stops_nothing(
+    gateway: Fake, tmp_path: Path
+) -> None:
+    result = run(gateway, tmp_path, unified_key="freellmapi-stale")
+    assert result["error"] == "" and "vault_freellmapi_unified_api_key" in str(
+        result["notes"]
+    )
+    assert run(gateway, tmp_path, unified_key=UNIFIED)["notes"] == []
+
+
+def test_the_role_passes_secrets_only_on_stdin() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/configure/02_manage.yml").read_text())
+    step = tasks[1]["block"][1]
+    assert step["no_log"] is True and "stdin" in step["ansible.builtin.command"]
+    assert "freellmapi_admin_password" not in str(
+        step["ansible.builtin.command"]["argv"]
+    )
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    assert defaults["freellmapi_provider_keys"] == []
+    assert defaults["freellmapi_admin_password"] == ""

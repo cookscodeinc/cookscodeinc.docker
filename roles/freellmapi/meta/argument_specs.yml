@@ -71,6 +71,33 @@ argument_specs:
         default: ""
         description: "Initial 64-character hexadecimal key; empty generates and persists one on first deployment."
         no_log: true
+      freellmapi_admin_email:
+        type: "str"
+        default: ""
+        description: "E-mail of the single account; made when missing, used to sign in otherwise."
+      freellmapi_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "The account's password, from a vault. Without e-mail and password nothing is managed."
+      freellmapi_provider_keys:
+        type: "list"
+        elements: "dict"
+        default: []
+        no_log: true
+        description: >-
+          Provider keys: entries with platform (FreeLLMAPI's name), label, key, state (present or absent) and, for
+          Cloudflare, account_id.
+      freellmapi_client_profiles:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Client profiles to keep; each key is stored root-only below freellmapi_base_dir/client-keys."
+      freellmapi_unified_api_key:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "The unified key that others use; the run says when FreeLLMAPI's own differs."
       freellmapi_bind_ip:
         type: "str"
         default: "127.0.0.1"
