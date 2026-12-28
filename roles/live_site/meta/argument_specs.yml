@@ -119,6 +119,38 @@ argument_specs:
         elements: "int"
         default: [200]
         description: "Accepted status codes of the probe."
+      live_site_isolation_service:
+        type: "str"
+        default: ""
+        description: "Compose service with python3 to probe for isolation after each start (empty: no check)."
+      live_site_isolation_inside_network:
+        type: "str"
+        default: ""
+        description: "Compose network key of the internal network the probed service sits on."
+      live_site_isolation_outside_network:
+        type: "str"
+        default: ""
+        description: "Compose network key of the network with a way out."
+      live_site_isolation_blocked:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Addresses the probed service must not reach, each {host, port}."
+      live_site_isolation_open:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Addresses the probed service must reach, each {host, port, expect}."
+      live_site_tunnel_ip_deny:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "systemd IPAddressDeny of the tunnel connector (empty: no limit)."
+      live_site_tunnel_ip_allow:
+        type: "list"
+        elements: "str"
+        default: ["localhost"]
+        description: "systemd IPAddressAllow of the tunnel connector, used with live_site_tunnel_ip_deny."
       live_site_user:
         type: "str"
         default: "{{ live_site_name }}-live"

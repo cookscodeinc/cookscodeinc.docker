@@ -17,6 +17,24 @@
       Set live_site_name (lower-case letters, digits and dashes). The secrets directory must be under /etc, the
       state and data directories under /var/lib, with the data directory inside the state directory.
 
+- name: "Require complete isolation and tunnel limit settings"
+  ansible.builtin.assert:
+    that:
+      - live_site_isolation_service == '' or live_site_isolation_service is match('^[a-z0-9][a-z0-9_-]*$')
+      - >-
+        live_site_isolation_service == '' or
+        (live_site_isolation_inside_network is match('^[a-z0-9][a-z0-9_-]*$')
+         and live_site_isolation_outside_network is match('^[a-z0-9][a-z0-9_-]*$')
+         and live_site_isolation_blocked | length > 0)
+      - live_site_isolation_blocked | selectattr('host', 'defined') | selectattr('port', 'defined') | list | length
+        == live_site_isolation_blocked | length
+      - live_site_isolation_open | selectattr('host', 'defined') | selectattr('port', 'defined') | list | length
+        == live_site_isolation_open | length
+      - live_site_tunnel_ip_deny | length == 0 or 'localhost' in live_site_tunnel_ip_allow
+    fail_msg: >-
+      live_site_isolation_service needs both network keys and at least one blocked {host, port}; every entry needs
+      host and port. With live_site_tunnel_ip_deny, live_site_tunnel_ip_allow must keep localhost.
+
 - name: "Require the site's host, port and source (to start it)"
   ansible.builtin.assert:
     that:

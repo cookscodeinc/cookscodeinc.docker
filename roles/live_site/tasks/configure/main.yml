@@ -17,6 +17,12 @@
   ansible.builtin.include_tasks: "05_start.yml"
   when: _live_site_owner_files_ready | bool
 
+- name: "Prove what the running site can reach"
+  ansible.builtin.include_tasks: "07_isolation.yml"
+  when:
+    - _live_site_owner_files_ready | bool
+    - live_site_isolation_service | length > 0
+
 - name: "Set the tunnel connector state"
   ansible.builtin.include_tasks: "06_tunnel.yml"
   when: live_site_tunnel_state != "unchanged"

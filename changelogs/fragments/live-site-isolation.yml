@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    live_site - ``live_site_isolation_service`` probes from inside the running site and stops tunnel and site when a
+    forbidden address is reachable; ``live_site_tunnel_ip_deny`` fences the tunnel connector. Both are off by default.

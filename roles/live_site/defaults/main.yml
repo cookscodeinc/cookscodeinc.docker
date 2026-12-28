@@ -68,6 +68,30 @@ live_site_probe_path: "/"
 live_site_probe_status: [200]
 
 # -------------------------------------------------------------------------
+# Isolation
+# -------------------------------------------------------------------------
+# A compose service with python3 that must be cut off from your networks ("": no check). After each start the role
+# probes from inside it; a forbidden address that is reachable, or an allowed one that does not answer, stops the
+# tunnel and the site and fails the play. The compose file makes the isolation, the role proves it.
+live_site_isolation_service: ""
+# The compose network keys: the internal one the service sits on, and the one of the container that publishes it.
+live_site_isolation_inside_network: ""
+live_site_isolation_outside_network: ""
+# Addresses the service must not reach, each {host, port}. The role adds this computer's addresses on both networks
+# and the containers of the outside network.
+live_site_isolation_blocked: []
+# Addresses it must reach, each {host, port, expect}; expect is how the first bytes start ("": connect only).
+live_site_isolation_open: []
+
+# -------------------------------------------------------------------------
+# Tunnel limits
+# -------------------------------------------------------------------------
+# Addresses the connector may not call (systemd IPAddressDeny; empty: no limit), and exceptions to that list
+# (IPAddressAllow). Keep "localhost", where the site listens; add your DNS server when it has a denied address.
+live_site_tunnel_ip_deny: []
+live_site_tunnel_ip_allow: ["localhost"]
+
+# -------------------------------------------------------------------------
 # Paths and names (derived from live_site_name)
 # -------------------------------------------------------------------------
 live_site_user: "{{ live_site_name }}-live"
