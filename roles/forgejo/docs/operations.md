@@ -10,7 +10,7 @@ run alone. A typical order on a fresh host:
 1. `main` (server), then `initialize` (the authorized administrator), then `transport` if Forgejo is served from a
    Unix socket.
 2. `integration_policy` for the repositories that need protected branches.
-3. CI: `ci_guest_identity`, `ci_runner` (host part on the runner host, guest part on the CI guest), `ci_image`,
+3. CI: `ci_guest_identity`, `ci_runner` (on the CI guest), `ci_image`,
    `ci_package_proxy`, `ci_read_credentials`.
 4. Publishers, each between `admin_session` (open) and `admin_session` with `forgejo_admin_session_state: absent`
    (close, in an `always` block): `pages` then `pages_accept`; `flatpak_repo` then `flatpak_repo_accept`.
@@ -46,7 +46,7 @@ first where the entry point supports it, and limit runs to the host you mean (`-
 | CI package proxy | `cookscodeinc-forgejo-ci-package-proxy` | `journalctl -u cookscodeinc-forgejo-ci-package-proxy` |
 | Daily backup | `cookscodeinc-forgejo-backup.{service,timer}`, `cookscodeinc-forgejo-backup-start-again` | `journalctl -u cookscodeinc-forgejo-backup`; [backup.md](backup.md) |
 | GitHub sync | `cookscodeinc-forgejo-github-sync.{service,timer}` | `journalctl -u cookscodeinc-forgejo-github-sync`; [github-sync.md](github-sync.md) |
-| CI runner | see [ci_runner.md](ci_runner.md) | on the runner host and the CI guest |
+| CI runner | see [ci_runner.md](ci_runner.md) | on the CI guest |
 
 A publisher's timer can be run now with `systemctl start <unit>.service`; its `*_accept` entry point does the same
 and proves the result.

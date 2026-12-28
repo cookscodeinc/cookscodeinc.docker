@@ -155,13 +155,13 @@ def test_a_relay_to_another_guest_reaches_its_ssh_and_not_the_host() -> None:
     assert "IPAddressAllow=192.168.200.98/32 192.168.100.34/32\n" in unit
 
 
-def test_the_backend_is_as_sandboxed_as_the_ci_relays() -> None:
-    def settings(text: str) -> set[str]:
-        section = text.split("[Service]", 1)[1]
-        return {line.split("=", 1)[0] for line in section.splitlines() if "=" in line}
-
-    ci = (ROLE / "templates/ci_runner/relay.service.j2").read_text(encoding="utf-8")
-    assert settings(ci) <= settings(render("relay.service.j2"))
+def test_the_backend_keeps_its_sandbox() -> None:
+    section = render("relay.service.j2").split("[Service]", 1)[1]
+    has = {line.split("=", 1)[0] for line in section.splitlines() if "=" in line}
+    assert has >= {
+        "DynamicUser", "NoNewPrivileges", "ProtectSystem", "ProtectHome", "PrivateTmp", "PrivateDevices",
+        "CapabilityBoundingSet", "RestrictAddressFamilies", "IPAddressDeny", "IPAddressAllow", "RestrictSUIDSGID",
+    }  # fmt: skip
 
 
 def test_the_boot_services_re_add_the_rules_and_wait_for_the_bridge() -> None:
@@ -181,7 +181,7 @@ def test_the_boot_services_re_add_the_rules_and_wait_for_the_bridge() -> None:
     assert subprocess.run(["/bin/sh", "-n", "-c", script], check=False).returncode == 0
 
 
-def test_the_entry_point_is_declared_and_never_touches_the_ci_relay() -> None:
+def test_the_entry_point_is_declared_and_never_touches_the_ci_runners() -> None:
     specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text(encoding="utf-8"))["argument_specs"]
     assert "guest_relay" in specs
     options = specs["guest_relay"]["options"]
@@ -201,8 +201,7 @@ def test_the_entry_point_is_declared_and_never_touches_the_ci_relay() -> None:
         path.read_text(encoding="utf-8")
         for path in [ROLE / "tasks/guest_relay.yml", *sorted((ROLE / "tasks/guest_relay").glob("*.yml"))]
     )
-    assert "ci_runner" not in text.replace("(ci_runner) is separate", "")
-    assert "forgejo_ci_runner" not in text
+    assert "ci_runner" not in text
     present = yaml.safe_load((ROLE / "tasks/guest_relay/present.yml").read_text(encoding="utf-8"))
     names = [task["name"] for task in present]
     assert names.index("Allow each guest, and only that guest, to reach its relay") < names.index(

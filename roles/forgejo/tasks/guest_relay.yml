@@ -3,8 +3,8 @@
 ---
 # Forgejo for guarded guest networks (docs/guest-relay.md). Each entry of forgejo_guest_relays gets a listener on
 # the host's address on that network's bridge, a sandboxed backend that can only open Forgejo's loopback front, and
-# two tagged rules in the network's guard for its one guest. Forgejo still asks for a sign-in on every call. The CI
-# guest's relay (ci_runner) is separate and is not touched. Runs on the host that runs Forgejo and the guests.
+# two tagged rules in the network's guard for its one guest. Forgejo still asks for a sign-in on every call.
+# Runs on the host that runs Forgejo and the guests.
 - name: Validate guest relay settings
   ansible.builtin.assert:
     that:

@@ -206,41 +206,11 @@ forgejo_backup_accepted_links: []
 # ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
 # present | absent | teardown (README.md). Every option is described in meta/argument_specs.yml.
 forgejo_ci_runner_state: "present"
-# host: the libvirt host (guest, network, relay, listeners). guest: the CI guest (runner services).
-forgejo_ci_runner_part: "host"
-# With state absent and part guest: take only the registrations of this guest's runners out of Forgejo and run nothing
+# With state absent: take only the registrations of this guest's runners out of Forgejo and run nothing
 # in the guest, for one that is off, gone or broken inside. Give it to the run that needs it, never in the inventory.
 forgejo_ci_runner_registrations_only: false
 
-# --- The guest and its isolated network (host part) ---
-forgejo_ci_runner_guest_name: ""
-forgejo_ci_runner_guest_uuid: ""
-forgejo_ci_runner_host_uuid: ""
-forgejo_ci_runner_network_uuid: ""
-forgejo_ci_runner_bridge: ""
-forgejo_ci_runner_subnet: ""
-forgejo_ci_runner_mac: ""
-forgejo_ci_runner_host_address: ""
-forgejo_ci_runner_guest_address: ""
-forgejo_ci_runner_disk_gib: 0
-forgejo_ci_runner_vcpus: 0
-forgejo_ci_runner_memory_mib: 0
-forgejo_ci_runner_guest_autostart: true
-forgejo_ci_runner_boot_timeout: 240
-forgejo_ci_runner_libvirt_uri: "qemu:///system"
-forgejo_ci_runner_guard_extra_comments: []
-
-# --- Relay from the guest to Forgejo, and the package proxy listener (host part) ---
-forgejo_ci_runner_forgejo_health_url: ""
-forgejo_ci_runner_relay_unit: "forgejo-ci-relay"
-forgejo_ci_runner_unit_dir: "/etc/systemd/system"
-forgejo_ci_runner_relay_port: 0
-forgejo_ci_runner_relay_upstream: ""
-forgejo_ci_runner_proxy_unit: ""
-forgejo_ci_runner_proxy_port: 0
-forgejo_ci_runner_proxy_guard: ""
-
-# --- Runners on the guest (guest part) ---
+# --- Runners on the guest ---
 forgejo_ci_runner_capacity: 1
 forgejo_ci_runner_runners: []
 forgejo_ci_runner_labels: []
@@ -273,8 +243,9 @@ forgejo_ci_runner_cleanup_build_cache_age: "72h"
 forgejo_ci_runner_cleanup_trim: true
 forgejo_ci_runner_cleanup_docker_cli: "/usr/bin/docker"
 forgejo_ci_runner_cleanup_fstrim_cli: "/usr/sbin/fstrim"
+forgejo_ci_runner_unit_dir: "/etc/systemd/system"
 
-# --- Forgejo administration for registration and the online proof (guest part, delegated) ---
+# --- Forgejo administration for registration and the online proof (delegated) ---
 forgejo_ci_runner_forgejo_host: ""
 forgejo_ci_runner_forgejo_url: ""
 forgejo_ci_runner_admin_cli: []

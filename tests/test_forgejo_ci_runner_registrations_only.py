@@ -67,7 +67,7 @@ class World:
             (tmp / folder).mkdir()
         for name, text in (("sudo", SUDO), ("forgejo", CLI)):
             self.program(name, text)
-        # systemctl is the fake one of the host part, unless a test puts another in bin.
+        # systemctl is the fake one of tests/hostpart, unless a test puts another in bin.
         systemd = {"unit_dir": f"{tmp}/units", "units": {}, "unit_ports": {}, "listening": []}
         (tmp / "state.json").write_text(json.dumps(systemd))
         role = tmp / "roles/forgejo"
@@ -121,7 +121,6 @@ class World:
             for name in MINE
         ]
         given = {
-            "forgejo_ci_runner_part": "guest",
             "forgejo_ci_runner_state": "absent",
             "forgejo_ci_runner_runners": runners,
             "forgejo_ci_runner_server_url": "http://192.0.2.65:13300/",
@@ -211,8 +210,7 @@ def test_two_registrations_of_one_name_stop_it_before_the_first_removal(world: W
     assert world.api.calls == []
 
 
-@pytest.mark.parametrize("wrong", [{"forgejo_ci_runner_state": "present"}, {"forgejo_ci_runner_part": "host"}])
-def test_it_only_ever_takes_runners_out(world: World, wrong: dict[str, str]) -> None:
-    code, out = world.run(reachable=False, forgejo_ci_runner_registrations_only=True, **wrong)
+def test_it_only_ever_takes_runners_out(world: World) -> None:
+    code, out = world.run(reachable=False, forgejo_ci_runner_registrations_only=True, forgejo_ci_runner_state="present")
     assert code != 0 and "forgejo_ci_runner_registrations_only takes runners out of Forgejo" in out, out[-3000:]
     assert world.api.calls == []

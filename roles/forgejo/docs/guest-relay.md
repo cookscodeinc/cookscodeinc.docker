@@ -9,8 +9,7 @@ It adds no way around Forgejo's sign-in: every call still needs an account. Give
 account of the [file mirror](file-mirror.md) and [image mirror](image-mirror.md), never an agent's or an
 administrator's.
 
-The CI guest has its own relay, kept by the [`ci_runner`](ci_runner.md) entry point. This entry point does not
-touch it; do not list the CI network here.
+The CI guests use it too, with one unit prefix per guest (`forgejo_guest_relay_unit_prefix`).
 
 ## Settings
 

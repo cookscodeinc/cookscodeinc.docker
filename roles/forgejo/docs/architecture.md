@@ -43,7 +43,7 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | `integration_policy` | Protected `main`, `develop` and `cla-signatures` branches with required checks | Forgejo settings only | [integration_policy.md](integration_policy.md) |
 | `admin_session` | A one-run administrator login with a fresh password | nothing stored | [admin_session.md](admin_session.md) |
 | `client` | Installs this role's Forgejo client and CLA check for another program | the files, where the caller says | below |
-| `ci_runner` | The CI runner guest VM (host part) and its registered runners (guest part) | VM, relay, listeners, runners | [ci_runner.md](ci_runner.md) |
+| `ci_runner` | The registered runners on a CI guest | Runner services, their configurations and registrations, the clean-up timer | [ci_runner.md](ci_runner.md) |
 | `ci_image` | Offline CI images built on the CI guest from pinned, verified sources | images on the guest | [ci_image.md](ci_image.md) |
 | `ci_guest_identity` (`/connect`) | The CI guest's administrator SSH key | key on the controller (`~/.ssh/cookscodeinc/<guest>/`) | [ci_guest_identity.md](ci_guest_identity.md) |
 | `ci_read_credentials` | Read-only credentials so CI can clone listed private repositories | restricted Forgejo accounts and Actions secrets | [ci_read_credentials.md](ci_read_credentials.md) |

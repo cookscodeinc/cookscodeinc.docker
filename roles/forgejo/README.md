@@ -215,7 +215,7 @@ CI/CD is part of the Forgejo package. Each part is an entry point (`tasks_from`)
 
 | Entry point | What it manages | Guide |
 | --- | --- | --- |
-| `ci_runner` | The CI runner guest VM (host part) and its registered runners (guest part) | [docs/ci_runner.md](docs/ci_runner.md) |
+| `ci_runner` | The registered runners on a CI guest | [docs/ci_runner.md](docs/ci_runner.md) |
 | `ci_image` | The offline CI images on the CI guest | [docs/ci_image.md](docs/ci_image.md) |
 | `ci_guest_identity` | The CI guest's Ansible-managed administrator key (`ci_guest_identity/connect` connects with it) | [docs/ci_guest_identity.md](docs/ci_guest_identity.md) |
 | `ci_read_credentials` | Read-only credentials that let CI clone the listed private repositories | [docs/ci_read_credentials.md](docs/ci_read_credentials.md) |

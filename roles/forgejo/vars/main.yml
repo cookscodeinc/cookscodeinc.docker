@@ -59,23 +59,6 @@ __forgejo_backup_git_check: >-
   git -C "$folder" fsck --connectivity-only --no-dangling --no-progress < /dev/null
   || { echo "git refuses $folder" >&2; exit 1; }; done
 
-# ci_runner entry point (moved from cookscodeinc.ai.forgejo_ci_runner).
-# Tags of the relay's two accept rules in the guest's guard (files/relay_guard.py).
-__forgejo_ci_runner_relay_tags: ["forgejo-ci-relay-request", "forgejo-ci-relay-reply"]
-# The guest's guard table, named as cookscodeinc.utils.libvirt_network names it for the bridge scope.
-__forgejo_ci_runner_guard_table: "{{ 'cookscodeinc_agent_guard_' ~ (forgejo_ci_runner_bridge | replace('-', '_')) }}"
-# Every accept rule other helpers may add to the guard: kept when the guard is saved for reboots.
-__forgejo_ci_runner_extra_comments: "{{ __forgejo_ci_runner_relay_tags + forgejo_ci_runner_guard_extra_comments }}"
-# Ports that must listen on the host's bridge address: the relay, and the package proxy when it is managed.
-__forgejo_ci_runner_ports: >-
-  {{ [forgejo_ci_runner_relay_port] + ([forgejo_ci_runner_proxy_port] if forgejo_ci_runner_proxy_guard else []) }}
-# Message for a change that needs the host's libvirt lifecycle transaction (lock held by the caller).
-__forgejo_ci_runner_lock_message: >-
-  This change to {{ forgejo_ci_runner_guest_name }} (start, network recovery, or saving its network and guard for
-  reboots) runs only inside the host's libvirt lifecycle transaction, which holds the lock
-  /run/cookscodeinc-libvirt-lifecycle/host.lock (the boot-time VM recovery does). Nothing was changed. Run the
-  host's VM recovery for this guest, then run this play again.
-
 # ci_image entry point (moved from cookscodeinc.ai.ci_image).
 # Toolchains this role can install (files/installers/<name>.sh) and how each one is proven in the new image.
 # "{version}" is replaced with the toolchain's version.
