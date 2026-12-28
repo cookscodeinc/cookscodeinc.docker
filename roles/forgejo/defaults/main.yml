@@ -176,6 +176,8 @@ forgejo_guest_relay_state: "present"
 forgejo_guest_relays: []
 # Where the relays send every connection: Forgejo's loopback front.
 forgejo_guest_relay_upstream: "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}"
+# Only when Docker itself publishes that port: the container's name (docs/guest-relay.md, "A container behind the upstream").
+forgejo_guest_relay_upstream_container: ""
 forgejo_guest_relay_unit_prefix: "cookscodeinc-forgejo-guest-relay"
 forgejo_guest_relay_unit_dir: "/etc/systemd/system"
 forgejo_guest_relay_guard_helper: "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py"

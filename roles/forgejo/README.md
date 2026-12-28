@@ -456,3 +456,4 @@ and two tagged rules in the network's guard. Entry point (`tasks_from`): `guest_
 | `forgejo_guest_relay_state` | str | `present` or `absent`. | `"present"` |
 | `forgejo_guest_relays` | list | `name`, `bridge`, `guard_table`, `listen_address`, `client` (/32) and `port`. | `[]` |
 | `forgejo_guest_relay_upstream` | str | Forgejo's loopback front. | `forgejo_bind_ip:forgejo_http_port` |
+| `forgejo_guest_relay_upstream_container` | str | The Docker container that publishes the upstream's port itself. | `""` |
