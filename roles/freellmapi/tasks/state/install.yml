@@ -29,4 +29,4 @@
     - not ansible_check_mode
     - >-
       freellmapi_provider_keys | length > 0 or freellmapi_client_profiles | length > 0
-      or freellmapi_unified_api_key | length > 0
+      or freellmapi_unified_api_key | length > 0 or freellmapi_model_chains | length > 0

@@ -426,6 +426,22 @@ def test_a_chain_holds_its_classes_and_follows_the_catalog(
     assert gateway.chain_models[2] == [{"model_db_id": 1, "enabled": True}]
 
 
+def test_an_entry_without_an_order_is_balanced(gateway: Fake, tmp_path: Path) -> None:
+    """The default in the argument spec of a list's entry is documentation: Ansible does not fill it in."""
+    gateway.models = [model(2, "Large", 5)]
+    plain = {word: STRONG[word] for word in ("name", "sizes")}
+    assert run(gateway, tmp_path, chains=[plain])["error"] == ""
+    assert [c["routing_strategy"] for c in gateway.chains.values()] == ["balanced"]
+
+
+def test_chains_alone_are_managed_too() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    (step,) = [
+        t for t in tasks if "02_manage" in str(t.get("ansible.builtin.include_tasks"))
+    ]
+    assert "freellmapi_model_chains | length > 0" in " ".join(step["when"])
+
+
 @pytest.mark.parametrize(
     "models", [[], [model(1, "Small", 1)], [model(2, "Large", 1, keyCount=0)]]
 )

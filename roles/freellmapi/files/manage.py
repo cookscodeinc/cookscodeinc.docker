@@ -362,7 +362,10 @@ def chains(app: Gateway, wanted: list[dict[str, Any]], changed: list[str]) -> No
         need(status, (200,), f"The models of the chain {name} cannot be read")
         steps: list[tuple[str, Any]] = []
         # A model that FreeLLMAPI gets later would otherwise join the chain, whatever its class.
-        settings = {"routing_strategy": chain["strategy"], "auto_include_new_models": 0}
+        settings = {
+            "routing_strategy": chain.get("strategy", "balanced"),
+            "auto_include_new_models": 0,
+        }
         if any(one.get(word) != value for word, value in settings.items()):
             steps.append((path, settings | {"auto_include_new_models": False}))
         if [(m["model_db_id"], m["enabled"]) for m in there] != [
