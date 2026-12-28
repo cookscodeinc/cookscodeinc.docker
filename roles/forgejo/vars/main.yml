@@ -139,7 +139,7 @@ __forgejo_ci_guest_identity_dir: "{{ forgejo_ci_guest_identity_dir | expanduser 
 __forgejo_ci_guest_identity_key: "{{ __forgejo_ci_guest_identity_dir }}/{{ forgejo_ci_guest_identity_key_name }}"
 __forgejo_ci_guest_identity_next_key: "{{ __forgejo_ci_guest_identity_key }}.next"
 __forgejo_ci_guest_identity_known_hosts: "{{ __forgejo_ci_guest_identity_dir }}/known_hosts"
-# Exactly one key, this guest's pinned host key, no agent, no user ssh config, never prompt.
+# Exactly one key, this guest's pinned host key, no ssh-agent, no user ssh config, never prompt.
 __forgejo_ci_guest_identity_ssh_options:
   - "-F"
   - "/dev/null"

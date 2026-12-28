@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+breaking_changes:
+  - >-
+    timesketch - ``timesketch_admin_password`` and ``timesketch_db_password`` have no default any more and are required.
+    The web page listens on this machine alone; ``timesketch_bind_ip`` is new.
+  - >-
+    headscale - the Headplane dashboard listens on this machine alone by default (``headscale_headplane_host_bind_ip``).
+bugfixes:
+  - >-
+    px4 - ``present`` and ``absent`` work: the role writes its Compose file and starts and removes the containers.
+    ``absent`` keeps the workspace.
+  - "ros2 - the role writes its Compose file and folders; nothing was started without them."
+  - "skillspector - the role makes the scanner's account when it is missing and leaves an existing one as it is."
+  - "paperclip - ``restore`` on a new machine stops before anything changes when the two sign-in keys are not set."
+  - "live_site - ``status`` no longer says that a sign-in is in front of the site; it never looked."
+security_fixes:
+  - "headscale - only root reads the Compose file, which can hold secrets of ``headscale_extra_environment``."
+  - >-
+    timesketch - only root and the container read the files with the passwords, and the key of the web sessions is random
+    and stays the same.

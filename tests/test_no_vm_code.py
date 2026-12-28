@@ -107,6 +107,7 @@ def tracked(root: Path) -> list[str]:
         cwd=root,
         capture_output=True,
         text=True,
+        check=False,
     )
     listed = [path for path in run.stdout.split("\0") if path]
     assert run.returncode == 0 and listed, f"Git lists no files in {root}: {run.stderr}"
