@@ -459,7 +459,9 @@ argument_specs:
       forgejo_guest_relay_upstream:
         type: "str"
         default: "{{ forgejo_bind_ip }}:{{ forgejo_http_port }}"
-        description: "Where every relay sends its connections: Forgejo's loopback front."
+        description: >-
+          Where every relay sends its connections: Forgejo's loopback front, or another program's (127.0.0.1:port), or the
+          SSH of another guest on this host (its private address, port 22).
       forgejo_guest_relay_upstream_container:
         type: "str"
         default: ""
