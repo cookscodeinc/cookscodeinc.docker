@@ -91,6 +91,7 @@ External shared Docker networks are not owned or removed by this role.
 | `freellmapi_admin_email` | str | E-mail of the single account. | `""` |
 | `freellmapi_admin_password` | str | Its password itself (not a hash), from a vault; without both nothing is managed. | `""` |
 | `freellmapi_provider_keys` | list | Provider keys, see "Managed by Ansible". | `[]` |
+| `freellmapi_model_chains` | list | Model chains, see "Managed by Ansible". | `[]` |
 | `freellmapi_client_profiles` | list | Client profile names. | `[]` |
 | `freellmapi_unified_api_key` | str | Compared with FreeLLMAPI's own unified key. | `""` |
 | `freellmapi_bind_ip` | str | Published host address; loopback is strongly recommended. | `127.0.0.1` |
@@ -129,6 +130,8 @@ freellmapi_provider_keys:
     key: "{{ vault_freellmapi_cloudflare | default('') }}"
     account_id: "0123456789abcdef0123456789abcdef"
   - {platform: "cohere", label: "vault", state: "absent"}
+freellmapi_model_chains:
+  - {name: "strong", sizes: ["Frontier", "Large"], strategy: "smartest"}
 freellmapi_client_profiles: ["controller"]
 ```
 
@@ -144,6 +147,13 @@ With `freellmapi_state: present` the role talks to FreeLLMAPI's own API after th
   old one (FreeLLMAPI then enables that key again), `state: absent` removes it. A key typed in by hand with the same
   value is taken over and gets the label. Keys that no entry names are left alone and counted in the output. An empty
   value is skipped.
+- **Model chains:** a client that asks for the model `auto` or `auto:smart` can get any model that is switched on, also a
+  small one when the others are at their limits. `auto:NAME` keeps to one chain and answers with an error when none of
+  its models has room. An entry names the classes (`sizes`: Frontier, Large, Medium, Small, as FreeLLMAPI rates its
+  models) and the order (`strategy`). Each run fills the chain with the models of these classes that are switched on and
+  can use tools; the settings win over changes by hand. For each request FreeLLMAPI itself leaves out a model without a
+  key, at its limits, or too small for the request. When no provider with a key has such a model, the run stops and says
+  so. Chains that no entry names are left alone.
 - **Client profiles:** FreeLLMAPI shows a profile's key once. The role stores it in
   `/opt/freellmapi/client-keys/NAME.key` (root, 0600). A profile whose key this host does not have stops the run:
   remove it in FreeLLMAPI (Keys, Client Profiles) and run again. Unlisted profiles are left alone.

@@ -321,6 +321,69 @@ def profiles(app: Gateway, names: list[str], folder: Path, changed: list[str]) -
         )
 
 
+def chains(app: Gateway, wanted: list[dict[str, Any]], changed: list[str]) -> None:
+    """A chain holds the models of its classes that can use tools; a client that asks for auto:NAME gets no other one."""
+    if not wanted:
+        return
+    status, models = app.ask("GET", "/api/models")
+    need(status, (200,), "The models cannot be read")
+    status, found = app.ask("GET", "/api/profiles")
+    need(status, (200,), "The model chains cannot be read")
+    known = {one["name"].lower(): one for one in found}
+    for chain in wanted:
+        name, sizes = chain["name"], chain["sizes"]
+        fits = [
+            m
+            for m in models
+            if m["enabled"] and m["supportsTools"] and m["sizeLabel"] in sizes
+        ]
+        if not any(m["keyCount"] for m in fits):
+            raise StopError(
+                f"The model chain {name} would be empty: no provider with a key has a model of the classes "
+                f"{', '.join(sizes)} that is switched on and can use tools. The chain was not changed."
+            )
+        fits.sort(
+            key=lambda m: (sizes.index(m["sizeLabel"]), m["intelligenceRank"], m["id"])
+        )
+        done = "changed"
+        if name not in known:
+            status, answer = app.ask(
+                "POST", "/api/profiles", {"name": name, "empty": True}
+            )
+            need(status, (201,), f"The model chain {name} was not made")
+            known[name], done = answer, "made"
+        one = known[name]
+        if one["type"] != "custom":
+            raise StopError(
+                f"FreeLLMAPI has a chain {name} of its own: give yours another name."
+            )
+        path = f"/api/profiles/{one['id']}"
+        status, there = app.ask("GET", f"{path}/models")
+        need(status, (200,), f"The models of the chain {name} cannot be read")
+        steps: list[tuple[str, Any]] = []
+        # A model that FreeLLMAPI gets later would otherwise join the chain, whatever its class.
+        settings = {"routing_strategy": chain["strategy"], "auto_include_new_models": 0}
+        if any(one.get(word) != value for word, value in settings.items()):
+            steps.append((path, settings | {"auto_include_new_models": False}))
+        if [(m["model_db_id"], m["enabled"]) for m in there] != [
+            (m["id"], True) for m in fits
+        ]:
+            steps.append(
+                (
+                    f"{path}/reorder",
+                    [
+                        {"modelDbId": m["id"], "priority": place, "enabled": True}
+                        for place, m in enumerate(fits, 1)
+                    ],
+                )
+            )
+        for where, body in steps:
+            status, _ = app.ask("PUT", where, body)
+            need(status, (200,), f"The model chain {name} was not changed")
+        if steps:
+            changed.append(f"model chain {name} {done}: {len(fits)} models")
+
+
 def unified(app: Gateway, expected: str, notes: list[str]) -> None:
     """FreeLLMAPI makes its unified key itself and takes none: the settings can only be compared with it."""
     if not expected:
@@ -349,6 +412,7 @@ def manage(want: dict[str, Any]) -> dict[str, Any]:
         sign_in(app, want, changed)
         try:
             keys(app, want["keys"], changed, notes)
+            chains(app, want["chains"], changed)
             unified(app, want["unified_key"], notes)
             profiles(app, want["profiles"], Path(want["key_folder"]), changed)
         finally:

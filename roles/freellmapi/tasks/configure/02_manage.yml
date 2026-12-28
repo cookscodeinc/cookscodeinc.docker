@@ -23,7 +23,7 @@
       retries: 30
       delay: 2
 
-    - name: Keep the account, the provider keys and the client profiles
+    - name: Keep the account, the provider keys, the model chains and the client profiles
       ansible.builtin.command:
         argv:
           - "/usr/bin/python3"
