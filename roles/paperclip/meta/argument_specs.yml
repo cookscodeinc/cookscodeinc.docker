@@ -219,13 +219,9 @@ argument_specs:
         type: "path"
         default: "/var/backups/cookscodeinc-paperclip"
         description: "Folder of the backups."
-  controller_acceptance:
-    short_description: "Validate the packaged controller without deploying workers."
+  restore:
+    short_description: "Put a backup back."
     options:
-      paperclip_controller_acceptance_approved:
-        type: "bool"
-        default: false
-        description: "Explicit approval to exercise the local controller with temporary state."
       paperclip_restore_backup:
         type: "str"
         default: ""
