@@ -41,7 +41,12 @@
 
 - name: "Give the office its Paperclip viewer account and key"
   ansible.builtin.command:
-    argv: ["/usr/bin/python3", "-I", "-B", "-c", "{{ lookup('ansible.builtin.file', role_path + '/files/paperclip_account.py') }}"]
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/paperclip_account.py') }}"
     stdin: "{{ cubicle_account_request | to_json }}"
   vars:
     cubicle_account_request:

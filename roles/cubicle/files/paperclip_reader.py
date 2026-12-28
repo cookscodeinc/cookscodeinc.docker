@@ -46,7 +46,7 @@ RUN_STATES = {
 }
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     """Paperclip answered, and not with what a viewer's key may read."""
 
 
@@ -69,7 +69,7 @@ def ask(url: str, path: str, key: str) -> Any:
     finally:
         connection.close()
     if answer.status in (401, 403):
-        raise Refused(REFUSED)
+        raise RefusedError(REFUSED)
     if answer.status != 200 or len(text) > MAX_ANSWER:
         raise OSError(UNREACHABLE)
     return json.loads(text)
@@ -113,7 +113,7 @@ def read_office(url: str, key: str, now: int) -> tuple[dict[str, Any], dict[str,
     """The registry and the observations, from what Paperclip says now."""
     companies = ask(url, "/api/companies", key)
     if not companies:
-        raise Refused(NO_COMPANY)
+        raise RefusedError(NO_COMPANY)
     agents: dict[str, Any] = {}
     observations: dict[str, Any] = {}
     for company in companies:
@@ -166,7 +166,7 @@ def run(url: str, folder: Path, key: str, now: int) -> str:
     try:
         registry, observations = read_office(url, key, now)
         trouble = ""
-    except Refused as error:
+    except RefusedError as error:
         trouble = str(error)
     except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
         trouble = UNREACHABLE

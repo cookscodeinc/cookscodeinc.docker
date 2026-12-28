@@ -39,7 +39,12 @@
 
 - name: "Revoke the office's key and end its Paperclip membership"
   ansible.builtin.command:
-    argv: ["/usr/bin/python3", "-I", "-B", "-c", "{{ lookup('ansible.builtin.file', role_path + '/files/paperclip_account.py') }}"]
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/paperclip_account.py') }}"
     stdin: "{{ cubicle_account_request | to_json }}"
   vars:
     cubicle_account_request:
@@ -91,6 +96,5 @@
 
 - name: "Forget the removed units"
   ansible.builtin.systemd_service:
-    daemon_reload: true
-  when: cubicle_reader_removed is changed
+    daemon_reload: "{{ cubicle_reader_removed is changed }}"
   become: true
