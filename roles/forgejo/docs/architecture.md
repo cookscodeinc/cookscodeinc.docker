@@ -27,7 +27,7 @@ The diagram shows the reference installation; every address and port is a settin
 
 Every service binds to loopback unless a setting opens it, every account the services use is a restricted
 read-only Forgejo account made for that service, and the only process that talks to GitHub is the GitHub sync,
-with credentials from Ansible Vault. CI jobs never reach the internet except through the package proxy's allowlist.
+with credentials from Ansible Vault. CI jobs never reach the internet except through the package proxy that the guest's network has (for example `cookscodeinc.utils.egress_proxy`).
 
 ## Entry points
 
@@ -47,7 +47,6 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | `ci_image` | Offline CI images built on the CI guest from pinned, verified sources | images on the guest | [ci_image.md](ci_image.md) |
 | `ci_guest_identity` (`/connect`) | The CI guest's administrator SSH key | key on the controller (`~/.ssh/cookscodeinc/<guest>/`) | [ci_guest_identity.md](ci_guest_identity.md) |
 | `ci_read_credentials` | Read-only credentials so CI can clone listed private repositories | restricted Forgejo accounts and Actions secrets | [ci_read_credentials.md](ci_read_credentials.md) |
-| `ci_package_proxy` (`_remove`) | The allowlisted package proxy for CI jobs | `cookscodeinc-forgejo-ci-package-proxy` | [ci-package-proxy.md](ci-package-proxy.md) |
 | `pages`, `pages_accept`, `pages_remove` | Local static site previews | `cookscodeinc-forgejo-pages-*` | [pages.md](pages.md) |
 | `flatpak_repo`, `flatpak_repo_accept`, `flatpak_repo_remove` | The signed Flatpak repository for apps built here | `cookscodeinc-forgejo-flatpak-*` | [flatpak-mirror.md](flatpak-mirror.md) |
 | `file_mirror` | Pinned files in the generic package registry and their restricted read-only account | registry packages, `/etc/cookscodeinc-forgejo-mirror/password`, `/opt/cookscodeinc-forgejo-api` | [file-mirror.md](file-mirror.md) |

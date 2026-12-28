@@ -19,7 +19,7 @@ This page lays out both ways, so each new format is placed correctly before it i
 | Upgrades | Follows Forgejo releases (formats and fixes come with Forgejo) | Ours to maintain |
 
 Both keep the CI side the same: builds on the CI guest, pinned images, internet only through the
-[CI package proxy](ci-package-proxy.md), a version tag per release.
+CI guest's package proxy (`cookscodeinc.utils.egress_proxy`), a version tag per release.
 
 The path forward is the middle path, and it changes nothing that exists: **A for every format Forgejo supports, B only
 for formats it lacks** (Flatpak now; possibly Snap or Ansible collections). With it, the work per new format shrinks to a CI
