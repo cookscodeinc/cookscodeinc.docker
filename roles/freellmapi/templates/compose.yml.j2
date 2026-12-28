@@ -101,7 +101,7 @@ services:
       - "shared"
 {% endif %}
 {% if client_network_enabled %}
-      - "agent"
+      - "clients"
 {% endif %}
     logging:
       driver: "json-file"
@@ -118,7 +118,7 @@ networks:
     external: true
 {% endif %}
 {% if client_network_enabled %}
-  agent:
+  clients:
     name: {{ freellmapi_client_network | to_json }}
     external: true
 {% endif %}

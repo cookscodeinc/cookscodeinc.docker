@@ -366,11 +366,11 @@ def test_desktop_commander_shared_network(
     [
         ("", "", {"freellmapi"}),
         ("shared_proxy", "", {"freellmapi", "shared"}),
-        ("", "desktop_commander_ai", {"freellmapi", "agent"}),
+        ("", "desktop_commander_ai", {"freellmapi", "clients"}),
         (
             "shared_proxy",
             "desktop_commander_ai",
-            {"freellmapi", "shared", "agent"},
+            {"freellmapi", "shared", "clients"},
         ),
         (
             "shared_proxy",
@@ -413,9 +413,9 @@ def test_freellmapi_client_network_preserves_existing_configuration(
         assert compose["networks"]["shared"]["name"] == shared_network
         assert compose["networks"]["shared"]["external"] is True
 
-    if "agent" in expected_networks:
-        assert compose["networks"]["agent"]["name"] == client_network
-        assert compose["networks"]["agent"]["external"] is True
+    if "clients" in expected_networks:
+        assert compose["networks"]["clients"]["name"] == client_network
+        assert compose["networks"]["clients"]["external"] is True
 
 
 def test_github_authentication_does_not_log_credentials() -> None:
