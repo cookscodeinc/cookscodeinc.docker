@@ -21,7 +21,9 @@ import urllib.parse
 def run(*argv):
     """What a command printed, or None when it is not there or did not succeed."""
     try:
-        done = subprocess.run(argv, capture_output=True, check=False, text=True, timeout=60)
+        done = subprocess.run(
+            argv, capture_output=True, check=False, text=True, timeout=60
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -32,7 +34,11 @@ def lines(*argv):
 
 
 def missing_images(ask):
-    return [image for image in ask["images"] if run("docker", "image", "inspect", image) is None]
+    return [
+        image
+        for image in ask["images"]
+        if run("docker", "image", "inspect", image) is None
+    ]
 
 
 def containers(ask):
@@ -56,7 +62,9 @@ def volumes(ask):
     ours = f"{ask['project']}_database"
     # While containers of the project exist, this run is the way back to a folder that was deleted by hand.
     label = f"label=com.docker.compose.project={ask['project']}"
-    recovering = bool(lines("docker", "container", "ls", "--all", "--quiet", "--filter", label))
+    recovering = bool(
+        lines("docker", "container", "ls", "--all", "--quiet", "--filter", label)
+    )
     for volume in lines("docker", "volume", "ls", "--quiet"):
         if volume == ours:
             if recovering:
@@ -95,7 +103,9 @@ def directory(ask):
             f"(guacamole_ldap_ca_certificate_file): {error.reason}. Every directory login would fail."
         )
     except OSError as error:
-        if not ask["installed"]:  # an installed stack is not held up by a directory that is away for a moment
+        if not ask[
+            "installed"
+        ]:  # an installed stack is not held up by a directory that is away for a moment
             yield f"The directory at {host}:{port} (guacamole_ldap) cannot be reached: {error}."
 
 
@@ -139,7 +149,14 @@ def memory(ask):
     if ask["installed"] or not needed:
         return
     with open("/proc/meminfo", encoding="ascii") as handle:
-        available = next(int(line.split()[1]) for line in handle if line.startswith("MemAvailable:")) // 1024
+        available = (
+            next(
+                int(line.split()[1])
+                for line in handle
+                if line.startswith("MemAvailable:")
+            )
+            // 1024
+        )
     if available < needed:
         yield (
             f"Only {available} MiB of memory are available; Guacamole needs {needed} MiB "
@@ -153,8 +170,12 @@ def main():
     for look in (containers, volumes, directory, registries, disk, memory):
         try:
             found.extend(look(ask))
-        except Exception as error:  # one look that breaks must not hide what the others find
-            found.append(f"The look at '{look.__name__}' failed: {type(error).__name__}: {error}.")
+        except (
+            Exception
+        ) as error:  # one look that breaks must not hide what the others find
+            found.append(
+                f"The look at '{look.__name__}' failed: {type(error).__name__}: {error}."
+            )
     print(json.dumps(found))
 
 

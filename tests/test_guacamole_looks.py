@@ -42,7 +42,9 @@ def directory(certificate: Path, key: Path) -> Iterator[int]:
             try:
                 plain, _ = server.accept()
                 context.wrap_socket(plain, server_side=True).close()
-            except OSError:  # a client that refuses the certificate, or the end of the test
+            except (
+                OSError
+            ):  # a client that refuses the certificate, or the end of the test
                 continue
 
     threading.Thread(target=answer, daemon=True).start()
@@ -74,7 +76,9 @@ def test_every_obstacle_is_named_in_one_stop_and_nothing_is_changed(host: Host) 
     for name in ("directory", "other"):
         self_signed_pair(host.tmp, name)
     host.base.mkdir()
-    host.change_docker(strangers=[STRANGER], loose_volumes=["fork_guacamole_db", f"{PROJECT}_database"])
+    host.change_docker(
+        strangers=[STRANGER], loose_volumes=["fork_guacamole_db", f"{PROJECT}_database"]
+    )
     before = host.docker()
     with (
         socket.create_server(("127.0.0.1", 0)) as holder,

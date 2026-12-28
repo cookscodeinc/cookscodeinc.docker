@@ -260,9 +260,10 @@ checked first and stop at once: the looks depend on them.) A run stops when
   `guacamole_preflight_min_free_disk_mb` free.
 
 Where the role has not installed Guacamole yet, it also stops when another Guacamole container or volume is in Docker,
-when the role's own database volume is there without its folder and without a container of the stack, when the directory cannot be reached, or when less
-than `guacamole_preflight_min_free_memory_mb` is available. An installed stack is not held up by these. Docker itself
-does not have to be there: the role installs it after the looks. What a stopped Docker holds cannot be seen.
+when the role's own database volume is there without its folder and without a container of the stack, when the directory
+cannot be reached, or when less than `guacamole_preflight_min_free_memory_mb` is available. An installed stack is not
+held up by these. Docker itself does not have to be there: the role installs it after the looks. What a stopped Docker
+holds cannot be seen.
 
 ```yaml
 guacamole_preflight_refuse_other_installations: false   # run beside another Guacamole
@@ -284,9 +285,10 @@ What nobody can know before it happens, and what the host looks like when the ru
 | the database volume of an earlier installation has another `guacamole_db_password` | a stack that runs and lets nobody in. Without `guacamole_admin_password` the run ends well |
 | Guacamole does not answer, or its administrator's password cannot be set | a new database answers this host alone; the message says so |
 
-When the cause is gone, the next run of the role finishes it in each case. Apart from the look above, the run does not notice a
-directory that does not answer or refuses the settings: it ends well, and the logins fail. The look at the ports counts running containers,
-so a container that is stopped now can still take a port later. The four images take about 1.3 GB.
+When the cause is gone, the next run of the role finishes it in each case. Apart from the look above, the run does not
+notice a directory that does not answer or refuses the settings: it ends well, and the logins fail. The look at the
+ports counts running containers, so a container that is stopped now can still take a port later. The four images take
+about 1.3 GB.
 
 `absent` and `teardown` install nothing. When the stack is there and Docker does not answer, they stop and say what is
 left.
