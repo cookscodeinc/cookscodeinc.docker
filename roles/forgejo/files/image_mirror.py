@@ -19,6 +19,7 @@ restricted read-only account of the file mirror is kept and given read access to
 and must be able to read each image.
 An entry with build instead of source is made here when the registry lacks its tag: the repository on this Forgejo is
 fetched at that commit, `make build ENGINE=docker PYTHON=<python> IMAGE=<local name> VERSION=<tag>` runs in it, and the result is copied.
+With files in build (entries as in forgejo_file_mirrors) it also gets FILES=<folder with them>, from this Forgejo's file mirror.
 Its tag holds the first seven characters of the commit, so another commit always is another tag. Credentials go to skopeo in a 0600 file inside a 0700 folder that is removed
 afterwards, never on a command line.
 Prints {"changed": bool, "reader_changed": bool, "images": [...]}; never prints a password.
@@ -34,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +47,7 @@ require = FILE_MIRROR["require"]
 validate_name = FILE_MIRROR["validate_name"]
 enroll_reader = FILE_MIRROR["enroll_reader"]
 grant_packages = FILE_MIRROR["grant_packages"]
+check_file = FILE_MIRROR["check_entry"]
 
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 # Registry rules: lower-case path parts, a tag of at most 128 characters.
@@ -58,10 +61,11 @@ ABSENT = ("manifest unknown", "name unknown", "not found")
 PASSED_ENVIRONMENT = ("PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy")
 
 
-def check_build(label: str, tag: str, build: Any) -> dict[str, str]:
-    """The repository and the commit an image is made from."""
+def check_build(label: str, tag: str, build: Any) -> dict[str, Any]:
+    """The repository and the commit an image is made from, and the mirrored files its build gets."""
+    known = {"repository", "commit", "python", "files"}
     require(
-        isinstance(build, dict) and {"repository", "commit"} <= set(build) <= {"repository", "commit", "python"},
+        isinstance(build, dict) and {"repository", "commit"} <= set(build) <= known,
         f"{label}: build needs repository and commit",
     )
     repository, commit = str(build["repository"]), str(build["commit"])
@@ -73,7 +77,8 @@ def check_build(label: str, tag: str, build: Any) -> dict[str, str]:
     require(commit[:7] in tag, f"{label}: the tag must hold the first seven characters of the commit, {commit[:7]}")
     python = str(build.get("python", "python3"))
     require(PYTHON.fullmatch(python) is not None, f"{label}: python is the name or the path of a program")
-    return {"repository": repository, "commit": commit, "python": python}
+    files = {"files": [check_file(file) for file in build["files"]]} if build.get("files") else {}
+    return {"repository": repository, "commit": commit, "python": python} | files
 
 
 def check_entry(entry: dict[str, Any]) -> dict[str, Any]:
@@ -175,6 +180,33 @@ class Skopeo:
             raise ApiError(f"{entry['name']}:{entry['tag']}: skopeo copy failed: {message[-500:]}")
 
 
+def require_build_tools(label: str, python: str) -> None:
+    """What `make build` needs on this host, named before anything is fetched."""
+    missing = [name for name in ("git", "make", "docker", python) if shutil.which(name) is None]
+    require(not missing, f"{label} cannot be built here, not installed: {', '.join(missing)}")
+    checks = {"docker does not answer": ["docker", "version"]}
+    checks[f"{python} makes no virtual environment (its venv package)"] = [python, "-c", "import ensurepip, venv"]
+    for what, command in checks.items():
+        result = subprocess.run(command, capture_output=True, timeout=60, check=False)  # noqa: S603 - fixed programs
+        said = (result.stdout + result.stderr).decode(errors="replace").strip()
+        require(result.returncode == 0, f"{label} cannot be built here, {what}: {said[-500:]}")
+
+
+def mirrored_files(origin: str, token: str, files: list[dict[str, Any]], folder: Path) -> None:
+    """The files of a build from this Forgejo's file mirror, checked, so the build needs no sign-in and no other site."""
+    folder.mkdir()
+    for file in files:
+        path = f"api/packages/{file['owner']}/generic/{file['package']}/{file['version']}/{file['file']}"
+        request = urllib.request.Request(origin + path, headers={"Authorization": f"Basic {token}"})  # noqa: S310
+        try:
+            with urllib.request.urlopen(request, timeout=600) as answer:  # noqa: S310 - this host's own Forgejo
+                data = answer.read()
+        except OSError as error:
+            raise ApiError(f"{file['file']}: not in the file mirror (tag forgejo_file_mirror): {error}") from error
+        require(hashlib.sha256(data).hexdigest() == file["sha256"], f"{file['file']}: the mirror holds another file")
+        (folder / file["file"]).write_bytes(data)
+
+
 def build_image(config: dict[str, Any], entry: dict[str, Any], folder: Path) -> Path:
     """Make the image from its repository at its commit; the archive of the result, inside folder."""
     label = f"{entry['name']}:{entry['tag']}"
@@ -201,6 +233,7 @@ def build_image(config: dict[str, Any], entry: dict[str, Any], folder: Path) -> 
             raise ApiError(f"{label}: {what} failed: {said[-1500:]}")
 
     build = entry["build"]
+    require_build_tools(label, build["python"])
     step("git init", ["git", "init", "-q", str(code)])
     fetch = [
         "git",
@@ -214,6 +247,8 @@ def build_image(config: dict[str, Any], entry: dict[str, Any], folder: Path) -> 
         build["commit"],
     ]
     step("fetching the commit", fetch, signed_in)
+    if "files" in build:
+        mirrored_files(origin, token, build["files"], folder / "files")
     step("git checkout", ["git", "-C", str(code), "checkout", "-q", "FETCH_HEAD"])
     step(
         "make build",
@@ -226,6 +261,7 @@ def build_image(config: dict[str, Any], entry: dict[str, Any], folder: Path) -> 
             f"PYTHON={build['python']}",
             f"IMAGE={made}",
             f"VERSION={entry['tag']}",
+            *([f"FILES={folder / 'files'}"] if "files" in build else []),
         ],
     )
     try:

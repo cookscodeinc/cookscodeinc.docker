@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    freellmapi - the role manages the account, the provider keys (``freellmapi_provider_keys``) and client profiles
+    (``freellmapi_client_profiles``) through FreeLLMAPI's own API.

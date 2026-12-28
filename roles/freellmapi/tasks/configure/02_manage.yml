@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Cook's Code, Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Through FreeLLMAPI's own API, on the host, by files/manage.py. Secrets go in on stdin and are never printed.
+- name: Say that the sign-in is missing
+  ansible.builtin.debug:
+    msg: >-
+      FreeLLMAPI is deployed; nothing was managed because freellmapi_admin_email or freellmapi_admin_password is
+      not set.
+  when: freellmapi_admin_email | length == 0 or freellmapi_admin_password | length == 0
+
+- name: Manage FreeLLMAPI through its API
+  when: freellmapi_admin_email | length > 0 and freellmapi_admin_password | length > 0
+  block:
+    - name: Wait for FreeLLMAPI to answer
+      ansible.builtin.uri:
+        url: "{{ __freellmapi_url }}/api/ping"
+        use_proxy: false
+        status_code: 200
+        timeout: 5
+      register: __freellmapi_ping
+      until: __freellmapi_ping.status | default(0) == 200
+      retries: 30
+      delay: 2
+
+    - name: Keep the account, the provider keys and the client profiles
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-I"
+          - "-B"
+          - "-c"
+          - "{{ lookup('ansible.builtin.file', role_path + '/files/manage.py') }}"
+        stdin: "{{ __freellmapi_manage | to_json }}"
+      register: __freellmapi_managed
+      changed_when: >-
+        __freellmapi_managed.rc == 0 and (__freellmapi_managed.stdout | from_json).changed | length > 0
+      failed_when: false
+      become: true
+      no_log: true
+
+    - name: Say what FreeLLMAPI's settings did
+      ansible.builtin.debug:
+        msg: >-
+          {{ (__freellmapi_managed.stdout | from_json).changed
+             + (__freellmapi_managed.stdout | from_json).notes }}
+      when: __freellmapi_managed.rc == 0
+
+    - name: Stop with the reason
+      ansible.builtin.fail:
+        msg: >-
+          {{ (__freellmapi_managed.stdout | from_json).error if __freellmapi_managed.rc == 0
+             else 'The program that manages FreeLLMAPI ended with an error: '
+                  ~ (__freellmapi_managed.stderr_lines | default([''], true) | last).split(':')[0] }}
+      when: >-
+        __freellmapi_managed.rc != 0 or (__freellmapi_managed.stdout | from_json).error | length > 0

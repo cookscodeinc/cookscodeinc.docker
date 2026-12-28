@@ -88,6 +88,11 @@ External shared Docker networks are not owned or removed by this role.
 | `freellmapi_container_uid` | int | Persistent data owner UID for the official image. | `1000` |
 | `freellmapi_container_gid` | int | Persistent data owner GID for the official image. | `1000` |
 | `freellmapi_encryption_key` | str | Initial Vault-managed 64-character hex key; empty generates one. | `` |
+| `freellmapi_admin_email` | str | E-mail of the single account. | `""` |
+| `freellmapi_admin_password` | str | Its password, from a vault; without both nothing is managed. | `""` |
+| `freellmapi_provider_keys` | list | Provider keys, see "Managed by Ansible". | `[]` |
+| `freellmapi_client_profiles` | list | Client profile names. | `[]` |
+| `freellmapi_unified_api_key` | str | Compared with FreeLLMAPI's own unified key. | `""` |
 | `freellmapi_bind_ip` | str | Published host address; loopback is strongly recommended. | `127.0.0.1` |
 | `freellmapi_external_port` | int | Published host port. | `3001` |
 | `freellmapi_internal_port` | int | Application port inside the container. | `3001` |
@@ -111,6 +116,36 @@ External shared Docker networks are not owned or removed by this role.
 
 When changing `freellmapi_image`, verify the image's runtime UID/GID and update
 `freellmapi_container_uid` and `freellmapi_container_gid` together.
+
+## Managed by Ansible
+
+```yaml
+freellmapi_admin_email: "owner@example.com"
+freellmapi_admin_password: "{{ vault_freellmapi_admin_password }}"
+freellmapi_provider_keys:
+  - {platform: "groq", label: "vault", key: "{{ vault_freellmapi_groq | default('') }}"}
+  - platform: "cloudflare"
+    label: "vault"
+    key: "{{ vault_freellmapi_cloudflare | default('') }}"
+    account_id: "0123456789abcdef0123456789abcdef"
+  - {platform: "cohere", label: "vault", state: "absent"}
+freellmapi_client_profiles: ["controller"]
+```
+
+With `freellmapi_state: present` the role talks to FreeLLMAPI's own API after the deployment (never in check mode).
+
+- **Account:** a new FreeLLMAPI gets the account (the one-time setup code is read from the container log); an existing
+  one is signed in to once. A wrong password stops the run: five wrong tries would lock the sign-in.
+- **Provider keys:** an entry is known by platform and label. A missing one is added, a changed value replaces the
+  old one (FreeLLMAPI then enables that key again), `state: absent` removes it. A key typed in by hand with the same
+  value is taken over and gets the label. Keys that no entry names are left alone and counted in the output. An empty
+  value is skipped.
+- **Client profiles:** FreeLLMAPI shows a profile's key once. The role stores it in
+  `/opt/freellmapi/client-keys/NAME.key` (root, 0600). A profile whose key this host does not have stops the run:
+  remove it in FreeLLMAPI (Keys, Client Profiles) and run again. Unlisted profiles are left alone.
+- **Unified key:** FreeLLMAPI makes it itself; the run says when it differs from `freellmapi_unified_api_key`.
+
+No value is printed; the output names platforms, labels and counts.
 
 ## Example playbook
 
@@ -220,9 +255,8 @@ they run on the same host.
 
 ## Client configuration and verification
 
-After deployment, open `http://127.0.0.1:3001`, create the first dashboard
-account, add provider credentials, and create a unified `freellmapi-...` client
-key. OpenAI-compatible clients use `http://127.0.0.1:3001/v1` as the base URL.
+The account and the provider keys come from the settings above ("Managed by Ansible"). The unified `freellmapi-...`
+key is on the dashboard's Keys page. OpenAI-compatible clients use `http://127.0.0.1:3001/v1` as the base URL.
 
 Verify readiness locally:
 
@@ -249,17 +283,12 @@ ecosystem. Licensed under AGPL-3.0-or-later.
 
 ### Manual controller credential setup
 
-Complete these steps after the private gateway and dedicated agent environment
-are healthy. Ansible cannot create external provider accounts or replace the
-operator's authenticated browser session.
+The account, the provider keys and the client profile can be managed by the role (above). Obtaining provider
+accounts and reviewing their billing stays with the operator. By hand:
 
-1. Open the gateway's configured local dashboard. Create and verify its initial
-   administrator account if necessary. The default port is 3001; use the actual
-   inventory override if it differs.
-2. Add API keys obtained from each authorized provider. Reuse existing keys
-   instead of rotating them without reason. Review each account's billing
-   settings, applicable free allowance, usage limits, and data-use terms.
-   A payment method or enabled paid fallback requires separate review.
+1. Open the gateway's configured local dashboard and sign in. The default port is 3001.
+2. Add API keys of each authorized provider. Review each account's billing settings, free allowance, usage limits and
+   data-use terms. A payment method or enabled paid fallback requires separate review.
 3. In the v0.16.42 dashboard, open **Keys**, expand **Client Profiles**, enter
    a unique controller name, leave the optional system prompt empty, enable
    the profile, and create it. Save the generated `sk-cp-` key when shown;
