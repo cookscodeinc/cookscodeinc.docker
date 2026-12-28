@@ -79,7 +79,9 @@ argument_specs:
         type: "str"
         default: ""
         no_log: true
-        description: "The account's password, from a vault. Without e-mail and password nothing is managed."
+        description: >-
+          The password itself, from a vault, not a hash of it: FreeLLMAPI makes its own hash. The account is set
+          to it.
       freellmapi_provider_keys:
         type: "list"
         elements: "dict"
