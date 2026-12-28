@@ -362,7 +362,7 @@ def test_desktop_commander_shared_network(
 
 
 @pytest.mark.parametrize(
-    ("shared_network", "agent_network", "expected_networks"),
+    ("shared_network", "client_network", "expected_networks"),
     [
         ("", "", {"freellmapi"}),
         ("shared_proxy", "", {"freellmapi", "shared"}),
@@ -379,9 +379,9 @@ def test_desktop_commander_shared_network(
         ),
     ],
 )
-def test_freellmapi_agent_network_preserves_existing_configuration(
+def test_freellmapi_client_network_preserves_existing_configuration(
     shared_network: str,
-    agent_network: str,
+    client_network: str,
     expected_networks: set[str],
 ) -> None:
     """Keep existing networking, storage, and host publication unchanged."""
@@ -389,7 +389,7 @@ def test_freellmapi_agent_network_preserves_existing_configuration(
         **load_defaults(FREELLMAPI_ROLE),
         "inventory_hostname": "localhost",
         "freellmapi_shared_network": shared_network,
-        "freellmapi_agent_network": agent_network,
+        "freellmapi_client_network": client_network,
         "freellmapi_external_port": 3002,
         "freellmapi_file": {
             "secrets": "/opt/freellmapi/.env",
@@ -414,7 +414,7 @@ def test_freellmapi_agent_network_preserves_existing_configuration(
         assert compose["networks"]["shared"]["external"] is True
 
     if "agent" in expected_networks:
-        assert compose["networks"]["agent"]["name"] == agent_network
+        assert compose["networks"]["agent"]["name"] == client_network
         assert compose["networks"]["agent"]["external"] is True
 
 

@@ -239,8 +239,8 @@ RUN apt-get update \
 {% endif %}
 
 {% if desktop_commander_install_gtk_dev | default(false) | bool %}
-# GTK 4 and libadwaita development files for building the Rust desktop apps
-# (gtk4-rs with v4_8 and libadwaita with v1_2, the Debian Bookworm versions).
+# GTK 4 and libadwaita development files, for building desktop programs against the
+# versions of Debian Bookworm (GTK 4.8, libadwaita 1.2).
 RUN . /etc/os-release \
     && test "${VERSION_CODENAME:-}" = "bookworm" \
     && apt-get update \
