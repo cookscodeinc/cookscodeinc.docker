@@ -49,6 +49,13 @@ paperclip_ingress_extra_networks: []
 paperclip_model_socket_dir: ""
 paperclip_model_port: 3188
 
+# Workers in Kubernetes: the folder on this host that holds a Unix socket, cluster.sock, which leads to the cluster's
+# API. The small proxy then answers on this port of Paperclip's own network, for Paperclip alone, and the provider
+# @paperclipai/plugin-kubernetes, of the same release as the image, is put beside Paperclip at /plugins; it still has
+# to be switched on in Paperclip (README.md, "Workers in Kubernetes"). Empty: there are none.
+paperclip_cluster_socket_dir: ""
+paperclip_cluster_port: 6443
+
 # The owner's account, which becomes the first administrator, and the company. The role makes them right after the first
 # start, because Paperclip gives the administration to whoever claims it first. Empty address: you do it in the browser.
 paperclip_owner_email: ""

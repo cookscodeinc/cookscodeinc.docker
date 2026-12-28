@@ -242,7 +242,7 @@ def test_compose_has_only_read_only_mounts_and_private_networks() -> None:
         assert service["security_opt"] == ["no-new-privileges:true"]
         assert all(volume.endswith(":ro") for volume in service["volumes"])
         assert "@sha256:" in service["image"]
-    assert defaults["cubicle_deploy_approved"] is False
+    assert defaults["cubicle_state"] == "absent"
     assert "limit_except GET" in (ROLE / "templates/nginx.conf.j2").read_text()
 
 

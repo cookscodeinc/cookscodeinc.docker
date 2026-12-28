@@ -15,10 +15,19 @@ cubicle_file:
   status_relay: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/status_relay.py' }}"
   status_relay_service: "/etc/systemd/system/cookscodeinc-cubicle-status-relay.service"
   status_relay_timer: "/etc/systemd/system/cookscodeinc-cubicle-status-relay.timer"
+  paperclip_reader: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/paperclip_reader.py' }}"
+  paperclip_reader_service: "/etc/systemd/system/cookscodeinc-cubicle-paperclip-reader.service"
+  paperclip_reader_timer: "/etc/systemd/system/cookscodeinc-cubicle-paperclip-reader.timer"
+  paperclip_password: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/.paperclip-reader-password' }}"
+  paperclip_key: "{{ (cubicle_base_dir | default('/opt/cubicle')) ~ '/.paperclip-reader-key' }}"
+
+# The reader's account (no login) and the folder that only it writes; the status relay copies from there.
+cubicle_paperclip_reader:
+  user: "cubicle-reader"
+  folder: "/var/lib/cookscodeinc-cubicle-reader"
 
 # What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
-# The office server reads the registry and the assets once; the archive stands for the assets that come from it. The
-# observations beside the registry change all the time and are read for every request.
+# The office server reads the assets once; the archive stands for the assets that come from it. The registry and the
+# observations are read for every request (a change of cubicle_company or cubicle_agents shows in a label).
 cubicle_mounted_configuration:
-  - "{{ cubicle_file.registry }}"
   - "{{ cubicle_file.archive }}"

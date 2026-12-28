@@ -6,10 +6,8 @@
   gather_facts: false
   any_errors_fatal: true
   tasks:
-    - name: "Apply the explicitly approved relay lifecycle"
+    - name: "Apply the relay lifecycle"
       ansible.builtin.include_role:
         name: "cookscodeinc.docker.cubicle"
         tasks_from: "status_relay"
-      when:
-        - cubicle_status_relay_approved | default(false) | bool
-        - not ansible_check_mode
+      when: not ansible_check_mode

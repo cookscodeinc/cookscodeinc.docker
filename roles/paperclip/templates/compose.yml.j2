@@ -26,6 +26,9 @@ services:
       PAPERCLIP_ALLOWED_HOSTNAMES: {{ paperclip_allowed_hostnames | join(",") | to_json }}
     volumes:
       - {{ (paperclip_directory.data ~ ':/paperclip') | to_json }}
+{% if paperclip_cluster_socket_dir %}
+      - {{ (paperclip_directory.plugins ~ ':/plugins:ro') | to_json }}
+{% endif %}
     pids_limit: {{ paperclip_pids_limit | int }}
     mem_limit: {{ paperclip_memory_limit | to_json }}
     cpus: {{ paperclip_cpu_limit | to_json }}
@@ -82,8 +85,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-{% if paperclip_model_socket_dir %}
-  # The one way from Paperclip to a model: it listens in Paperclip's own network, for Paperclip alone.
+{% if paperclip_model_socket_dir or paperclip_cluster_socket_dir %}
+  # The one way from Paperclip to a model and to its workers' cluster: it listens in Paperclip's own network, for
+  # Paperclip alone.
   model:
     image: {{ paperclip_ingress_image | to_json }}
     pull_policy: {{ ("always" if paperclip_pull_images | bool else "missing") | to_json }}
@@ -101,7 +105,12 @@ services:
       - "/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777"
     volumes:
       - {{ (paperclip_file.model ~ ':/etc/nginx/nginx.conf:ro') | to_json }}
+{% if paperclip_model_socket_dir %}
       - {{ (paperclip_model_socket_dir ~ ':/run/model-gateway:ro') | to_json }}
+{% endif %}
+{% if paperclip_cluster_socket_dir %}
+      - {{ (paperclip_cluster_socket_dir ~ ':/run/cluster:ro') | to_json }}
+{% endif %}
     depends_on:
       paperclip:
         condition: "service_healthy"

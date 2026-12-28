@@ -4,7 +4,19 @@
 worker_processes 1;
 pid /tmp/nginx.pid;
 error_log stderr warn;
-events { worker_connections 32; }
+events { worker_connections 64; }
+{% if paperclip_cluster_socket_dir %}
+# The cluster's API, passed on as it is: Paperclip checks the cluster's certificate itself.
+stream {
+    server {
+        listen 127.0.0.1:{{ paperclip_cluster_port }};
+        proxy_pass unix:/run/cluster/cluster.sock;
+        proxy_connect_timeout 10s;
+        proxy_timeout 1h;
+    }
+}
+{% endif %}
+{% if paperclip_model_socket_dir %}
 http {
     access_log off;
     client_body_temp_path /tmp/client;
@@ -38,3 +50,4 @@ http {
         location / { return 404; }
     }
 }
+{% endif %}
