@@ -1,3 +1,0 @@
----
-minor_changes:
-  - Expose reviewed Ubuntu LTS selection and trusted nested CPU policy in the agent VM playbook.

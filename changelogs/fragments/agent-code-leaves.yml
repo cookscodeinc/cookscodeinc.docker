@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+breaking_changes:
+  - >-
+    The playbooks ``agent_environment``, ``freellmapi_agent_acceptance``, ``freellmapi_agent_client_key``,
+    ``freellmapi_agent_discovery``, ``freellmapi_agent_review`` and ``paperclip_controller_acceptance`` and the
+    programs only they used are removed: this collection holds the apps, not what connects AI agents to them.
+  - >-
+    desktop_commander - the host programs ``google_workspace_broker.py`` and ``operator_social_publish.py`` are removed.
+    The container keeps its side: the read-only MCP client and the drafts.
+  - >-
+    forgejo - the client module is ``forgejo_client.py`` (was ``agent_access.py``); the ``pages`` and ``flatpak_repo``
+    entry points remove the old file from the host.
+  - >-
+    forgejo - ``integration_policy``: the settings ``forgejo_agent_access_approved``, ``forgejo_agent_username`` and
+    ``forgejo_agent_repositories`` are gone. ``forgejo_integration_writer`` names an account that must not be able to
+    administer a protected repository, and ``forgejo_integration_checks`` the checks a merge needs; both are empty by
+    default.
+  - >-
+    forgejo - ``guest_relay`` starts after a guard service only when ``forgejo_guest_relay_guard_service`` names one.
+  - >-
+    forgejo - ``github_publish``: the program reads its own token file only. Another way to the token is a small
+    program that calls its ``main`` with that way.
+  - >-
+    forgejo - ``ci_image``: the ``example-app`` installer is ``program-archive``, for any program in a release tarball.
+  - >-
+    freellmapi - ``freellmapi_agent_network`` is ``freellmapi_client_network``, and ``freellmapi_controller_account``
+    is gone. The network keeps its place in the Compose file, so the container is not made again.
+  - >-
+    skillspector - the default account is ``skillspector`` with the folder ``/home/skillspector/workspace``.
+  - >-
+    vikunja - ``files/github_boards.py`` no longer names a site's own folder.
+minor_changes:
+  - >-
+    desktop_commander - after every install the role checks the isolation of its running container, from Docker and
+    from inside.
+  - >-
+    vikunja - ``github_boards`` makes its folder when it is not there.
+bugfixes:
+  - >-
+    forgejo - ``github_rules`` reads ``forgejo_github_rules_repositories``; it asked for a setting that does not
+    exist and stopped.
+  - >-
+    freellmapi - the account is made when only its email address and password are set.

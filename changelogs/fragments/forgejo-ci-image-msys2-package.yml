@@ -4,4 +4,3 @@ minor_changes:
     forgejo - ci_image has a new toolchain installer, msys2-package, that unpacks one checksum-verified MSYS2
     package (for example from UCRT64) under /opt/msys2 for cross-building Windows programs on Linux. It refuses a
     package with files outside an MSYS2 environment folder and records each package in /opt/msys2/packages.list.
-    First use: the Windows GTK 4 / libadwaita CI image for example-app, example-app-3 and example-app-2.
