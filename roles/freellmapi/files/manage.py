@@ -21,6 +21,9 @@ from urllib.parse import urlsplit
 
 Row = dict[str, Any]
 SETUP_CODE = re.compile(r"First-run setup code: ([A-Z0-9]{6,})")
+RESET_CODE = re.compile(r"Password-reset code: ([A-Za-z0-9-]{6,})")
+# How a stored hash starts: scrypt, bcrypt, the crypt(3) forms, argon2 and PBKDF2.
+PASSWORD_HASH = re.compile(r"^(scrypt\$|\$2[abxy]\$|\$[156y]\$|\$argon2|pbkdf2)")
 
 
 class StopError(Exception):
@@ -87,17 +90,64 @@ def mask(key: str) -> str:
     return key[:4] + "..." + key[-4:]
 
 
-def setup_code(container: str) -> str:
-    """The one-time code that a FreeLLMAPI without an account writes to its log at every start."""
+def logged(container: str, code: re.Pattern[str]) -> list[str]:
+    """The one-time codes of one kind that FreeLLMAPI has written to its log."""
     log = subprocess.run(
         ["docker", "logs", container], capture_output=True, text=True, check=False
     )
-    found = SETUP_CODE.findall(log.stdout + log.stderr)
+    return list(code.findall(log.stdout + log.stderr))
+
+
+def setup_code(container: str) -> str:
+    """The one-time code that a FreeLLMAPI without an account writes to its log at every start."""
+    found = logged(container, SETUP_CODE)
     return found[-1] if found else ""
 
 
+def reset_account(app: Gateway, want: dict[str, Any], changed: list[str]) -> None:
+    """The settings win: FreeLLMAPI's own reset by a code from its log, once. It asks for no old password."""
+    before = logged(want["container"], RESET_CODE)
+    status, _ = app.ask("POST", "/api/auth/forgot-password", {})
+    if status == 429:
+        raise StopError(
+            "FreeLLMAPI gave a reset code a moment ago; run again in a minute. Nothing was managed."
+        )
+    need(status, (200,), "FreeLLMAPI did not give a reset code")
+    found = before
+    for _ in range(10):
+        found = logged(want["container"], RESET_CODE)
+        if len(found) > len(before):
+            break
+        time.sleep(1)
+    if len(found) <= len(before):
+        raise StopError(
+            "The reset code is not in FreeLLMAPI's log. Nothing was managed."
+        )
+    status, answer = app.ask(
+        "POST",
+        "/api/auth/reset-password",
+        {"resetCode": found[-1], "newPassword": want["password"]},
+    )
+    if status == 400:
+        raise StopError(
+            "FreeLLMAPI takes no password shorter than 8 characters. Nothing was managed."
+        )
+    need(status, (200,), "FreeLLMAPI did not set the password")
+    app.token = answer["token"]
+    changed.append("account: password set to the one in the settings")
+    # FreeLLMAPI keeps addresses in lower case.
+    if answer["email"] != want["email"].lower():
+        status, _ = app.ask(
+            "POST",
+            "/api/auth/change-email",
+            {"currentPassword": want["password"], "newEmail": want["email"]},
+        )
+        need(status, (200,), "FreeLLMAPI did not take the address of the settings")
+        changed.append("account: address set to the one in the settings")
+
+
 def sign_in(app: Gateway, want: dict[str, Any], changed: list[str]) -> None:
-    """Make the account of a new FreeLLMAPI, or sign in once: five wrong tries would lock it."""
+    """Make the account of a new FreeLLMAPI, or sign in once; a refused sign-in resets the account to the settings."""
     status, state = app.ask("GET", "/api/auth/status")
     need(status, (200,), "FreeLLMAPI's own state cannot be read")
     login = {"email": want["email"], "password": want["password"]}
@@ -109,10 +159,8 @@ def sign_in(app: Gateway, want: dict[str, Any], changed: list[str]) -> None:
     else:
         status, answer = app.ask("POST", "/api/auth/login", login)
         if status == 401:
-            raise StopError(
-                "FreeLLMAPI refuses the sign-in: freellmapi_admin_email or freellmapi_admin_password is not the "
-                "account's. Nothing was managed."
-            )
+            reset_account(app, want, changed)
+            return
         if status == 429:
             raise StopError(
                 "FreeLLMAPI has locked this sign-in after wrong tries; wait 15 minutes. Nothing was managed."
@@ -290,7 +338,13 @@ def manage(want: dict[str, Any]) -> dict[str, Any]:
     changed: list[str] = []
     notes: list[str] = []
     result: dict[str, Any] = {"changed": changed, "notes": notes, "error": ""}
+    want = want | {"email": want["email"].strip()}
     app = Gateway(want["url"], want["password"])
+    if PASSWORD_HASH.match(want["password"]):
+        notes.append(
+            "freellmapi_admin_password looks like a password hash: FreeLLMAPI needs the password itself, because it "
+            "makes its own hash."
+        )
     try:
         sign_in(app, want, changed)
         try:
