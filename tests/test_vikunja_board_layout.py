@@ -202,7 +202,7 @@ def test_an_existing_board_of_this_account_is_kept_and_only_gets_missing_columns
 
 
 def test_a_group_board_somebody_else_made_keeps_its_own_columns_and_view() -> None:
-    """manual run 2026-12-12: HTTP 403 to POST /projects/10/views/40 on the board imported from GitHub."""
+    """Vikunja answered HTTP 403 to POST /projects/10/views/40 on a board another account had made."""
     fake = FakeVikunja()
     theirs = fake.add_project("Ansible", owner=2)
     view = next(v for v in fake.views[theirs["id"]] if v["view_kind"] == "kanban")
@@ -232,7 +232,7 @@ def test_a_new_project_joins_the_main_board_and_the_mode_can_change() -> None:
             "projects": [
                 {"title": "cookscodeinc.docker"},
                 {"title": "cookscodeinc.pkgs"},
-                {"title": "cookscodeinc.ai"},
+                {"title": "cookscodeinc.source"},
             ],
         }
     ]

@@ -37,4 +37,4 @@ def test_no_agent_setting_or_wording() -> None:
     for name in ("defaults/main.yml", "vars/main.yml"):
         text = (ROLE / name).read_text(encoding="utf-8")
         assert "headscale_agent_" not in text, name
-        assert "cookscodeinc.ai" not in text, name
+        assert not re.search(r"cookscodeinc[.]ai\b", text), name

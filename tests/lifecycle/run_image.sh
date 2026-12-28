@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# The guest play of ansible-config playbooks/ai_forgejo_ci.yml (identity + ci_image, present then absent) against fake
+# A play for CI guests (identity + ci_image, present then absent) against fake
 # guests: fake ssh (authorized_keys enforced), fake sudo, fake docker (images are directory trees).
 #   agent-ci-guest  goes through the whole life of a guest, ten runs one after the other
 #   the others      copies of it that build one image each, all in one run (machines.sh)
@@ -78,7 +78,7 @@ ROS="{\"name\": \"$ROSNEW\", \"from\": \"$ROSBASE\", \"from_pull\": \"$PIN\",
   \"smoke_checks\": [{\"command\": \"echo ros ok\", \"expect\": [\"ros ok\"]}]}"
 mkdir "$T/group_vars"
 cat > "$T/group_vars/guests.yml" <<EOF
-ai_forgejo_ci_state: "present"
+example_ci_state: "present"
 forgejo_ci_guest_identity_bootstrap_key_file: "$T/bootstrap"
 forgejo_ci_image_docker_command: "$H/bin/fake-docker"
 forgejo_ci_image_cache_dir: "$T/cache"
@@ -98,12 +98,12 @@ cat > "$T/play.yml" <<'EOF'
   strategy: "{{ 'free' if side_by_side | default(false) else 'linear' }}"
   any_errors_fatal: "{{ not side_by_side | default(false) }}"
   vars:
-    forgejo_ci_guest_identity_state: "{{ ai_forgejo_ci_state }}"
-    forgejo_ci_image_state: "{{ ai_forgejo_ci_state }}"
+    forgejo_ci_guest_identity_state: "{{ example_ci_state }}"
+    forgejo_ci_image_state: "{{ example_ci_state }}"
   tasks:
     - ansible.builtin.include_role:
         name: "cookscodeinc.docker.forgejo"
-        tasks_from: "{{ 'ci_guest_identity' if ai_forgejo_ci_state == 'present' and not key_in_place | default(false)
+        tasks_from: "{{ 'ci_guest_identity' if example_ci_state == 'present' and not key_in_place | default(false)
                         else 'ci_guest_identity/connect' }}"
     - ansible.builtin.include_role:
         name: "cookscodeinc.docker.forgejo"
@@ -111,7 +111,7 @@ cat > "$T/play.yml" <<'EOF'
     - ansible.builtin.include_role:
         name: "cookscodeinc.docker.forgejo"
         tasks_from: "ci_guest_identity"
-      when: ai_forgejo_ci_state != "present"
+      when: example_ci_state != "present"
 EOF
 # Imported with a condition, as ansible-config's site.yml imports apps.yml (`when: apps | bool`): that condition
 # reaches every task, so a meta: reset_connection anywhere in the roles would warn.
@@ -123,15 +123,14 @@ clean() {  # no staged file and no build container left on a machine
 }
 
 # Leftovers for the cleanup (option B, 2026-12-15): an older tag an earlier run recorded as created goes; a tag in the
-# same repository the role never recorded (made by hand, as cookscodeinc/ci-python311:...-jq171 was in the manual run
-# of 2026-12-15), another repository (even with the same owner) and a base the role did not import
+# same repository the role never recorded (made by hand), another repository (even with the same owner) and a base the role did not import
 # (example/ci-thin:1, used later) stay.
 mkdir -p "$G/docker/images/example_ci-base@0-old" "$G/docker/images/example_ci-base@0-handmade" \
   "$G/docker/images/other_thing@1" "$G/docker/images/example_unrelated@1" "$G/record"
 printf '{"names": [], "bases": [], "repos": [], "created": ["example/ci-base:0-old"]}\n' > "$G/record/applied.json"
 echo "== 1. present: key bootstrapped, image built offline and proven, staging cleaned"
-# The guest's image store gives the loaded base another ID than the controller (classic vs containerd store,
-# as in the manual run of 2026-12-07); the import must still pass on equal content.
+# The guest's image store gives the loaded base another ID than the controller (classic vs containerd store); the
+# import must still pass on equal content.
 ask agent-ci-guest
 FAKE_DOCKER_LOAD_NEW_ID=1 run
 ok agent-ci-guest
@@ -200,7 +199,7 @@ said failing-toolchain 'example/ci-base:1 is unchanged'
 img failing-toolchain 'example_ci-base@1' || fail "base touched"
 clean failing-toolchain
 echo "= every required command is checked on its own: a base without the second one gives no image"
-# The manual run of 2026-12-07 failed on `command -v python3 useradd runuser`: dash printed only the first name.
+# `command -v python3 useradd runuser` in dash prints only the first name.
 # Scenario 1 already proved that two names that both exist pass on this /bin/sh.
 failed missing-command
 said missing-command 'failed at \"Prove every toolchain works offline in the new image\"'
@@ -217,7 +216,7 @@ said md5-checksum 'sha256:, sha384: or sha512:'
 ! img md5-checksum 'example_ci-base@1-md5' || fail "built with md5"
 
 echo "== 4. absent: tags and imported base removed, own base kept, key revoked and removed"
-ask agent-ci-guest '{"ai_forgejo_ci_state": "absent"}'
+ask agent-ci-guest '{"example_ci_state": "absent"}'
 run
 ok agent-ci-guest
 ! img agent-ci-guest 'example_ci-base@1-rust' || fail "tag left"
@@ -275,7 +274,7 @@ ok agent-ci-guest
 img agent-ci-guest 'example_ci-ros@lyrical-ab' || fail "re-added image not rebuilt"
 
 echo "== 10. teardown: also the controller downloads of the listed toolchains"
-ask agent-ci-guest '{"ai_forgejo_ci_state": "teardown"}'
+ask agent-ci-guest '{"example_ci_state": "teardown"}'
 run
 ok agent-ci-guest
 ! img agent-ci-guest 'example_ci-base@1-rust' || fail "tag left"

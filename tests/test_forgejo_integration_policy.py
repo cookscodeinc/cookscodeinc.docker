@@ -90,7 +90,7 @@ def test_convergence_and_protections() -> None:
 
 
 def test_without_a_coordinator_any_writer_merges() -> None:
-    """'Only the coordinator may merge' is a setting: strict merge names the coordinator; without one, no merge list."""
+    """'Only the coordinator may merge' is a setting; without a coordinator there is no merge list."""
     data = copy.deepcopy(DATA)
     del data["integration_repositories"][0]["coordinator"]
     api = Fixture()

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""vikunja: github_boards.py export, the company's GitHub Projects for the board import (PB-20)."""
+"""vikunja: github_boards.py export, GitHub Projects as files."""
 
 import ast
 import json

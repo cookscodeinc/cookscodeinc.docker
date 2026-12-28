@@ -35,7 +35,7 @@
 <text x="876" y="180" font-size="18" font-weight="bold" fill="#8A5A00">CI package proxy</text>
 <text x="876" y="208" font-size="15" fill="#2B3A42">the only way out of the guest</text>
 <text x="876" y="230" font-size="15" fill="#2B3A42">allowed hosts listed in</text>
-<text x="876" y="252" font-size="15" fill="#2B3A42">ai_forgejo_ci_package_registries</text>
+<text x="876" y="252" font-size="15" fill="#2B3A42">the proxy's settings</text>
 <rect x="860" y="330" width="290" height="170" rx="10" fill="#F3F5F8" stroke="#6B7785" stroke-width="2"/>
 <text x="876" y="360" font-size="18" font-weight="bold" fill="#6B7785">Upstream</text>
 <text x="876" y="388" font-size="15" fill="#2B3A42">crates.io, PyPI, npm, ...</text>

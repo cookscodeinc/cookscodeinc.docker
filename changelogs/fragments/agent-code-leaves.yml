@@ -23,7 +23,7 @@ breaking_changes:
     forgejo - ``github_publish``: the program reads its own token file only. Another way to the token is a small
     program that calls its ``main`` with that way.
   - >-
-    forgejo - ``ci_image``: the ``example-app`` installer is ``program-archive``, for any program in a release tarball.
+    forgejo - ``ci_image``: the installer ``program-archive`` takes any program in a release tarball.
   - >-
     freellmapi - ``freellmapi_agent_network`` is ``freellmapi_client_network``, and ``freellmapi_controller_account``
     is gone. The network keeps its place in the Compose file, so the container is not made again.

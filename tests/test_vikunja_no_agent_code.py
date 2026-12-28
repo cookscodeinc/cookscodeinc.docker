@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Vikunja role is the server only (decided): agents' accounts and access live in cookscodeinc.ai."""
+"""The Vikunja role is the server only: it makes no agent's account and no agent's access."""
 
 from pathlib import Path
 from typing import Any
