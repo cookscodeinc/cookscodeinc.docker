@@ -407,7 +407,7 @@ argument_specs:
         default: []
         description: >-
           Container images kept in the container registry: owner (organization), name, tag, source (registry/path
-          without a tag) and digest (sha256:<64 hex>). Or build (repository on this Forgejo, commit and optionally python) instead of
+          without a tag) and digest (sha256:<64 hex>). Or build (repository on this Forgejo, commit and optionally python and files of the file mirror) instead of
           source and digest: the image is made here with the repository's own `make build`. A tag is never overwritten.
       forgejo_image_mirror_skopeo:
         type: "str"

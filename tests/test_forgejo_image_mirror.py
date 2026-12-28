@@ -106,6 +106,11 @@ class RegistryStand(STAND.Stand):
     """The stand-in Forgejo plus one route that says whether an account may read an owner's packages."""
 
     def do_GET(self) -> None:
+        if self.path == "/api/packages/example/generic/part/1.0/part.tar.gz" and self.user() == ADMIN[0]:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"a part")
+            return None
         if self.path.startswith("/registry-read/"):
             who = self.user()
             owner = self.path.rsplit("/", 1)[1]
@@ -259,13 +264,18 @@ BUILT |= {"build": {"repository": "example/tool-image", "commit": COMMIT, "pytho
 def builders(tools: Path, broken: str = "") -> Path:
     """Small git, make and docker that note how they were called and what they had in their environment."""
     notes = tools / "notes"
-    for name in ("git", "make", "docker"):
+    for name in ("git", "make", "docker", "python3.12"):
         text = f"""#!/usr/bin/env python3
 import json, os, sys
+if {name!r} != {broken!r} and sys.argv[1] in ("version", "-c"):
+    sys.exit()
 with open({str(notes)!r}, "a") as file:
     file.write(json.dumps([{name!r}, sys.argv[1:], dict(os.environ)]) + "\\n")
 if {name!r} == {broken!r}:
     sys.exit("no luck")
+if sys.argv[-1].startswith("FILES="):
+    with open({str(notes)!r}, "a") as file:
+        file.write(json.dumps(["ls", os.listdir(sys.argv[-1][6:]), {{}}]) + "\\n")
 if sys.argv[1:3] == ["init", "-q"]:
     os.mkdir(sys.argv[3])
 if sys.argv[1] == "save":
@@ -306,12 +316,59 @@ def test_an_image_is_built_once_from_its_commit(setup: Any, tmp_path: Path) -> N
     assert again["changed"] is False and len(notes.read_text(encoding="utf-8").splitlines()) == len(calls)
 
 
+def part(text: bytes = b"a part", **changes: str) -> dict[str, str]:
+    file = {
+        "owner": "example",
+        "package": "part",
+        "version": "1.0",
+        "file": "part.tar.gz",
+        "url": "https://example.org/p",
+    }
+    return file | {"sha256": hashlib.sha256(text).hexdigest()} | changes
+
+
+def test_a_build_gets_files_of_the_mirror(setup: Any) -> None:
+    _, _, registry, config = setup
+    notes = builders(registry.parent)
+    IMAGES.mirror(config([BUILT | {"build": BUILT["build"] | {"files": [part()]}}]))
+    calls = [json.loads(line) for line in notes.read_text(encoding="utf-8").splitlines()]
+    (made,) = [words for name, words, _ in calls if name == "make"]
+    assert made[-1].startswith("FILES=") and made[-1].endswith("/files")
+    assert [words for name, words, _ in calls if name == "ls"] == [["part.tar.gz"]]
+
+
+@pytest.mark.parametrize(
+    ("file", "message"),
+    [(part(b"other"), "the mirror holds another file"), (part(version="2.0"), "not in the file mirror")],
+)
+def test_a_wrong_or_missing_file_stops_before_the_build(setup: Any, file: dict[str, str], message: str) -> None:
+    _, _, registry, config = setup
+    notes = builders(registry.parent)
+    with pytest.raises(ValueError, match=f"part.tar.gz: {message}"):
+        IMAGES.mirror(config([BUILT | {"build": BUILT["build"] | {"files": [file]}}]))
+    assert '["make"' not in notes.read_text(encoding="utf-8")
+
+
 def test_a_build_that_fails_says_why_and_leaves_nothing(setup: Any, tmp_path: Path) -> None:
     _, _, registry, config = setup
     builders(registry.parent, broken="make")
     with pytest.raises(ValueError, match="make build failed: no luck"):
         IMAGES.mirror(config([BUILT]))
     assert stored(registry)["registry"] == {} and list((tmp_path / "work").iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    [("docker", "docker does not answer: no luck"), ("python3.12", "makes no virtual environment .*: no luck")]
+    + [("", "not installed: python3.99")],
+)
+def test_what_a_build_needs_is_named_before_anything_is_fetched(setup: Any, broken: str, message: str) -> None:
+    _, _, registry, config = setup
+    notes = builders(registry.parent, broken=broken)
+    built = BUILT if broken else BUILT | {"build": BUILT["build"] | {"python": "python3.99"}}
+    with pytest.raises(ValueError, match=message):
+        IMAGES.mirror(config([built]))
+    assert '["git"' not in (notes.read_text(encoding="utf-8") if notes.exists() else "")
 
 
 @pytest.mark.parametrize(
