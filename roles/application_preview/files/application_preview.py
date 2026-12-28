@@ -1,6 +1,13 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Promote an already staged container in an isolated preview guest."""
+"""Promote an already staged container in an isolated preview guest.
+
+deploy                          the application's settings as JSON on standard input
+remove ALIAS
+write-secret ALIAS PATH         the value of the secret file PATH of the container, on standard input
+look-for-secret ALIAS PATH      only when it was written
+relay ALIAS                     (the systemd unit)
+"""
 
 import fcntl
 import hashlib
@@ -8,6 +15,7 @@ import http.client
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -22,6 +30,8 @@ LABEL = "inc.cookscode.preview"
 # A writable private scratch directory inside the read-only container (emptied on every start).
 TMPFS = re.compile(r"/[a-z0-9][a-z0-9_/-]{0,62}")
 TMPFS_OPTIONS = "rw,noexec,nosuid,nodev,size=16m,uid=65534,gid=65534,mode=0700"
+# A secret file of the application, mounted read only at this path in the container.
+SECRET = re.compile(r"(/[a-z0-9][a-z0-9_-]{0,62}){1,4}")
 
 
 def run(*argv: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -45,11 +55,13 @@ def alias_name(alias: str) -> str:
     return "cookscodeinc-preview-" + alias
 
 
-def atomic(path: Path, data: str, mode: int = 0o600) -> None:
+def atomic(path: Path, data: str, mode: int = 0o600, owner: int | None = None) -> None:
     fd, name = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(fd, "w") as stream:
             os.fchmod(stream.fileno(), mode)
+            if owner is not None:
+                os.fchown(stream.fileno(), owner, owner)
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
@@ -60,6 +72,15 @@ def atomic(path: Path, data: str, mode: int = 0o600) -> None:
 
 def state_path(alias: str) -> Path:
     return ROOT / (alias_name(alias) + ".json")
+
+
+def secrets_folder(name: str) -> Path:
+    return ROOT / (name + ".secrets")
+
+
+def secret_source(name: str, path: str) -> Path:
+    """Where the guest keeps the file that the container sees at `path`: /run/app/password is run.app.password."""
+    return secrets_folder(name) / path[1:].replace("/", ".")
 
 
 def network(name: str) -> dict[str, Any] | None:
@@ -81,7 +102,13 @@ def container(name: str, network_name: str) -> dict[str, Any] | None:
         or not host["ReadonlyRootfs"]
         or host.get("Binds")
         or host.get("PortBindings")
-        or info["Mounts"]
+        or any(
+            mount["Type"] != "bind"
+            or mount["RW"]
+            or Path(mount["Source"])
+            != secret_source(network_name, mount["Destination"])
+            for mount in info["Mounts"]
+        )
         or info["Config"]["User"] != "65534:65534"
         or host["CapDrop"] != ["ALL"]
         or not any(
@@ -147,6 +174,82 @@ def unit_files(name: str, config: dict[str, Any]) -> dict[Path, str]:
     }
 
 
+def validate_secrets(config: dict[str, Any]) -> None:
+    """Secret files: root's folder, and in it one read-only file of the container's user for each path."""
+    paths = config.get("secrets", [])
+    if (
+        not isinstance(paths, list)
+        or len(paths) > 4
+        or not all(isinstance(path, str) and SECRET.fullmatch(path) for path in paths)
+        or len(set(paths)) != len(paths)
+    ):
+        raise ValueError("Invalid secret file paths")
+    if not paths:
+        return
+    name = alias_name(config["alias"])
+    folder = secrets_folder(name)
+    meta = folder.lstat() if folder.is_dir() else None
+    if meta is None or (meta.st_uid, stat.S_IMODE(meta.st_mode)) != (
+        os.geteuid(),
+        0o700,
+    ):
+        raise ValueError("The folder of the secret files must be root's, mode 0700")
+    for path in paths:
+        source = secret_source(name, path)
+        meta = source.lstat() if source.is_file() else None
+        if (
+            meta is None
+            or not stat.S_ISREG(meta.st_mode)
+            or not meta.st_size
+            or (meta.st_uid, stat.S_IMODE(meta.st_mode)) != (65534, 0o400)
+        ):
+            raise ValueError(
+                f"The secret file for {path} is missing, empty or not 65534's, mode 0400"
+            )
+
+
+def written(name: str, path: str) -> int | None:
+    """When the secret file was written, or None when there is none."""
+    source = secret_source(name, path)
+    return source.stat().st_mtime_ns if source.is_file() else None
+
+
+def write_secret(alias: str, path: str, value: str) -> bool:
+    """Write one secret file, for the container's user (65534) in a folder that only root can open."""
+    if not SECRET.fullmatch(path) or not value:
+        raise ValueError("A secret file needs a plain path and a value")
+    name = alias_name(alias)
+    folder = secrets_folder(name)
+    folder.mkdir(mode=0o700, exist_ok=True)
+    source = secret_source(name, path)
+    if written(name, path) is not None and source.read_text() == value:
+        return False
+    atomic(source, value, 0o400, 65534)
+    return True
+
+
+def identity(config: dict[str, Any]) -> str:
+    """What tells one container from another. A secret file counts by its time of writing, never by its value."""
+    known: dict[str, Any] = dict(config)
+    if config.get("secrets"):
+        name = alias_name(config["alias"])
+        known["secrets"] = [[path, written(name, path)] for path in config["secrets"]]
+    return hashlib.sha256(json.dumps(known, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def forget_secrets(name: str, keep: list[str]) -> None:
+    """Remove the secret files that no setting names any more, and the folder with the last one."""
+    folder = secrets_folder(name)
+    if not folder.is_dir():
+        return
+    kept = {secret_source(name, path) for path in keep}
+    for path in folder.iterdir():
+        if path not in kept:
+            path.unlink()
+    if not kept:
+        folder.rmdir()
+
+
 def validate_config(config: dict[str, Any]) -> None:
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", config["image"]):
         raise ValueError("Expected immutable local image ID")
@@ -169,6 +272,7 @@ def validate_config(config: dict[str, Any]) -> None:
         or not all(isinstance(path, str) and TMPFS.fullmatch(path) for path in tmpfs)
     ):
         raise ValueError("Invalid tmpfs paths")
+    validate_secrets(config)
     docker("info")
     image = inspect("image", config["image"])
     if image is None or image["Id"] != config["image"]:
@@ -194,6 +298,14 @@ def launch(config: dict[str, Any], candidate: str, name: str) -> bool:
                 argument
                 for path in config.get("tmpfs", [])
                 for argument in ("--tmpfs", f"{path}:{TMPFS_OPTIONS}")
+            ],
+            *[
+                argument
+                for path in config.get("secrets", [])
+                for argument in (
+                    "--mount",
+                    f"type=bind,source={secret_source(name, path)},target={path},readonly",
+                )
             ],
             "--cap-drop",
             "ALL",
@@ -275,8 +387,7 @@ def deploy(config: dict[str, Any]) -> bool:
             raise ValueError("Refusing unexpected systemd unit")
         if unit.exists() and previous is None:
             raise ValueError("Refusing unowned systemd unit")
-    digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
-    candidate = name + "-" + digest[:16]
+    candidate = name + "-" + identity(config)
     next_state = dict(config, container=candidate)
     existing_network = network(name)
     if existing_network is None:
@@ -302,6 +413,7 @@ def deploy(config: dict[str, Any]) -> bool:
     if previous and previous["container"] != candidate:
         if container(previous["container"], name):
             docker("stop", previous["container"])
+    forget_secrets(name, config.get("secrets", []))
     return changed
 
 
@@ -342,6 +454,7 @@ def remove(alias: str) -> bool:
         docker("network", "rm", name)
     for unit in units:
         unit.unlink(missing_ok=True)
+    forget_secrets(name, [])
     path.unlink()
     run("systemctl", "daemon-reload")
     return True
@@ -351,6 +464,13 @@ def main() -> None:
     mode = sys.argv[1]
     if mode == "relay":
         relay(sys.argv[2])
+        return
+    if mode in ("write-secret", "look-for-secret"):
+        # The value comes on standard input: it is on no command line and in no message.
+        alias, path = sys.argv[2:4]
+        new = mode == "write-secret" and write_secret(alias, path, sys.stdin.read())
+        when = written(alias_name(alias), path)
+        print(json.dumps({"changed": new, "written": when}))
         return
     config = json.load(sys.stdin) if mode == "deploy" else {"alias": sys.argv[2]}
     alias = config["alias"]

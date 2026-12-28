@@ -51,6 +51,21 @@ argument_specs:
         default: []
         description: "Private writable tmpfs directories (65534, 0700, 16 MiB, emptied on start) in the read-only container."
         elements: "str"
+      application_preview_secret_files:
+        type: "list"
+        default: []
+        description: "Files with a secret, mounted read only in the container; never in the image or on a command line."
+        elements: "dict"
+        options:
+          path:
+            type: "str"
+            required: true
+            description: "Absolute path in the container: lower-case letters, digits, - and _, four parts at most."
+          value:
+            type: "str"
+            required: true
+            no_log: true
+            description: "The file's contents."
       application_preview_state:
         type: "str"
         default: "present"

@@ -12,4 +12,6 @@ application_preview_health_path: "/"
 application_preview_health_status: 200
 application_preview_args: []
 application_preview_tmpfs: []
+# Files with a secret, mounted read only in the container: [{path: "/run/app/password", value: "{{ vault_example }}"}]
+application_preview_secret_files: []
 application_preview_state: "present"
