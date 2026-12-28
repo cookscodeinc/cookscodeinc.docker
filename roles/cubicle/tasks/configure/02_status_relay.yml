@@ -62,6 +62,8 @@
     # it, and logind (with every desktop session) goes with it (manual run 2026-12-08).
     daemon_reload: "{{ cubicle_relay_units is changed }}"
     state: "started"
+  # A one-shot unit is never "started" already; only a new or changed unit is a change.
+  changed_when: cubicle_relay_units is changed
   become: true
 
 - name: "Enable periodic data-only relay publication"
