@@ -225,7 +225,7 @@ def test_the_version_pattern_reads_images_and_the_command_line() -> None:
 def test_the_server_entry_point_leaves_the_optional_parts_alone() -> None:
     """A host whose parts have their own plays can upgrade the server without main removing a part it does not name."""
     text = (ROLE / "tasks/server.yml").read_text("utf-8")
-    for part in ("pages", "github_sync", "ci_package_proxy", "initialize.yml"):
+    for part in ("pages", "github_sync", "initialize.yml"):
         assert part not in text
     first = tasks("state/install.yml")[0]
     assert first["ansible.builtin.include_tasks"].endswith("/tasks/server.yml")

@@ -297,7 +297,7 @@ def an_addition_that_forgejo_refuses_is_taken_away_again(forgejo: Forgejo) -> Sc
 def an_old_program_stops_an_https_address_before_anything_changes(
     forgejo: Forgejo,
 ) -> Scenario:
-    """The three places on this host where a program of this collection that signs in to Forgejo's pages is installed."""
+    """The three places on this host where a program that signs in to Forgejo's pages is installed."""
     programs = [
         forgejo.top / name
         for name in (
@@ -309,14 +309,10 @@ def an_old_program_stops_an_https_address_before_anything_changes(
     for program in programs:
         program.parent.mkdir(exist_ok=True)
         program.write_text("import http\njar = CookieJar(LocalCookies(base))\n")
-    template = (
-        ROOT
-        / "roles/application_preview/templates/app_preview/cookscodeinc-app-preview-stage.service.j2"
+    # The staging service as the role that makes the previews' machine writes it: only this line counts.
+    (forgejo.top / "stage.service").write_text(
+        f"[Service]\nExecStart=/usr/bin/python3 -I {programs[2]} run\n"
     )
-    service = template.read_text().replace(
-        "{{ app_preview_opt }}", str(programs[2].parent)
-    )
-    (forgejo.top / "stage.service").write_text(service)
     code, said = yield forgejo.run()
     assert code == 0, said
     before = (forgejo.base / "compose.yml").read_bytes()
@@ -356,8 +352,12 @@ def test_every_program_that_signs_in_keeps_a_secure_cookie() -> None:
     texts = {path.name: path.read_text("utf-8") for path in files}
     found = {name for name, text in texts.items() if "/user/login" in text}
     assert all("LocalCookies" in texts[name] for name in found)
-    # extra_artifact.py is never installed: live_site runs the one of this collection.
-    assert found == {*role_vars()["__forgejo_program_names"], "extra_artifact.py"}
+    # extra_artifact.py is never installed: live_site runs the one of this collection. stage_host.py is not of this
+    # collection: the role that makes the previews' machine installs it on the host.
+    assert found | {"stage_host.py"} == {
+        *role_vars()["__forgejo_program_names"],
+        "extra_artifact.py",
+    }
 
 
 def test_the_check_looks_where_the_programs_are_installed() -> None:
@@ -369,14 +369,10 @@ def test_the_check_looks_where_the_programs_are_installed() -> None:
         assert f'dest: "{folder}/{{{{' in (ROLE / f"tasks/{entry}.yml").read_text(
             "utf-8"
         )
-    preview = ROOT / "roles/application_preview/tasks/vm/host_services.yml"
-    units = {
-        task["ansible.builtin.template"]["dest"].replace("{{ app_preview_unit }}", unit)
-        for task in yaml.safe_load(preview.read_text("utf-8"))
-        if "ansible.builtin.template" in task
-        for unit in task["loop"]
-    }
-    assert given["__forgejo_stage_service"] in units
+    assert (
+        given["__forgejo_stage_service"]
+        == "/etc/systemd/system/cookscodeinc-app-preview-stage.service"
+    )
 
 
 def an_addition_of_the_sites_own_is_never_hidden(forgejo: Forgejo) -> Scenario:

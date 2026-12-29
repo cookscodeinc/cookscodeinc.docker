@@ -19,7 +19,7 @@ def settings(**extra: Any) -> dict[str, Any]:
     base = {
         "url": "http://127.0.0.1:3456/",
         "token": "session",
-        "team": "Cook's Code",
+        "team": "Cook's Code, Inc.",
         "columns": COLUMNS,
         "done_column": "Done",
         "groups": [
@@ -42,7 +42,7 @@ class FakeVikunja:
         self.buckets: dict[int, list[dict[str, Any]]] = {}
         self.shares: dict[int, list[dict[str, Any]]] = {}
         self.filters: dict[int, dict[str, Any]] = {}
-        self.teams = [{"id": 3, "name": "Cook's Code"}]
+        self.teams = [{"id": 3, "name": "Cook's Code, Inc."}]
         self.me = 7  # the account the layout signs in as
         self.writes: list[tuple[str, str]] = []
         self.next = 100
@@ -202,7 +202,7 @@ def test_an_existing_board_of_this_account_is_kept_and_only_gets_missing_columns
 
 
 def test_a_group_board_somebody_else_made_keeps_its_own_columns_and_view() -> None:
-    """manual run 2026-12-12: HTTP 403 to POST /projects/10/views/40 on the board imported from GitHub."""
+    """Vikunja answered HTTP 403 to POST /projects/10/views/40 on a board another account had made."""
     fake = FakeVikunja()
     theirs = fake.add_project("Ansible", owner=2)
     view = next(v for v in fake.views[theirs["id"]] if v["view_kind"] == "kanban")
@@ -232,7 +232,7 @@ def test_a_new_project_joins_the_main_board_and_the_mode_can_change() -> None:
             "projects": [
                 {"title": "cookscodeinc.docker"},
                 {"title": "cookscodeinc.pkgs"},
-                {"title": "cookscodeinc.ai"},
+                {"title": "cookscodeinc.source"},
             ],
         }
     ]

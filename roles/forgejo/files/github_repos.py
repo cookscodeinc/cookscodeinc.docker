@@ -6,8 +6,8 @@
     github_repos.py SETTINGS.json [--apply]
 
 SETTINGS.json: {"repositories": [...], "only": ["owner/repo", ...], "create_private": true, "public":
-["owner/repo", ...]}. "repositories" is
-ansible-config's forgejo_repositories as is ({namespace, repository, previous_names, previous_owner}; {"name":
+["owner/repo", ...]}. A row of "repositories" is
+{namespace, repository, previous_names, previous_owner} ({"name":
 "owner/repo", ...} works too); "only", when given, limits the run to those names (the ones published to GitHub).
 For each listed repository:
   * already on GitHub under its listed owner and name: nothing;
@@ -185,7 +185,7 @@ def main(argv: list[str]) -> int:
     settings = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
     token = os.environ.get("GH_TOKEN", "")
     if not token:
-        print("GH_TOKEN is not set (run through bin/example-repos, which uses your gh login).", file=sys.stderr)
+        print('GH_TOKEN is not set (for example GH_TOKEN="$(gh auth token)").', file=sys.stderr)
         return 2
     return run(http_call(token), settings, "--apply" in argv[1:])
 

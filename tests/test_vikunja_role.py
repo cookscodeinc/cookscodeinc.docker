@@ -161,7 +161,7 @@ def test_data_removal_requires_a_dedicated_directory() -> None:
     assert defaults["vikunja_state"] == "present"
 
 
-# --- Sign in with Forgejo, set up with no manual steps (decided; design D5, D6) ---
+# --- Sign in with Forgejo, set up with no manual steps ---
 
 
 def tasks_of(name: str) -> list[dict[str, Any]]:
@@ -328,7 +328,7 @@ def test_every_run_proves_vikunja_answers_with_the_asked_sign_in() -> None:
 
 
 def test_issuer_matches_what_forgejo_reports() -> None:
-    """manual run 2026-12-09: Forgejo's discovery says "issuer": "http://127.0.0.1:3300" (no slash), and Vikunja
+    """Forgejo's discovery says "issuer": "http://127.0.0.1:3300" (no slash), and Vikunja
     requires an exact match, so the slash in vikunja_forgejo_url must not reach the issuer.
     """
     provider = render_config(vikunja_forgejo_url="http://127.0.0.1:3300/")["auth"][
@@ -341,7 +341,7 @@ def test_issuer_matches_what_forgejo_reports() -> None:
     assert custom["forgejo"]["authurl"] == "https://git.example.invalid/"
 
 
-# --- Agent accounts (PB-05; owner decision D7: the server makes them, cookscodeinc.ai only uses the token) ---
+# --- Service accounts: the server makes them, the caller uses the token ---
 
 
 def service_account_tasks() -> list[dict[str, Any]]:
@@ -448,7 +448,7 @@ def test_service_accounts_entry_point_is_documented() -> None:
     assert "service_accounts" in (ROLE / "README.md").read_text("utf-8")
 
 
-# --- Read-only accounts and the company team (GitHub mirror design D9, D10) ---
+# --- Read-only accounts and the team ---
 
 
 def test_read_accounts_get_only_read_permissions() -> None:

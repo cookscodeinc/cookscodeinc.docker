@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Keep the company's board layout in Vikunja (Project Boards PB-24).
+"""Keep a board layout in Vikunja.
 
 One group project per group, one project board per listed project under it, the
 same columns on every board, the group shared with the company team, and one

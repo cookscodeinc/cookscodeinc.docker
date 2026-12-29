@@ -6,7 +6,7 @@
 # Docker refuses an image that a container still uses: that one is reported and kept.
 # Only what this role created and recorded is ever removed: the images it built and the bases it imported (from_pull).
 # A base it did not import, a tag made by hand or by anything else, and every other repository are never touched,
-# even in a repository this role builds into (manual run 2026-12-15).
+# even in a repository this role builds into.
 - name: "Work out the current images, bases and the repositories this role owns"
   ansible.builtin.set_fact:
     __forgejo_ci_image_current:

@@ -45,6 +45,7 @@ NOT_FOR_A_CONTAINER = {
     "paperclip_file.restored": "notes which backup is in place",
     "solidinvoice_onboarding_temp.path": "run by the role, then removed",
     "solidinvoice_existing_temp.path": "run by the role, then removed",
+    "timesketch_file.secret_key": "read by the role; its value is in timesketch.conf",
     "vikunja_file.board_layout": "a program of the host",
     "vikunja_file.forgejo_client": "a note of the role; its values are in config.yml",
     "vikunja_github_boards_tmp.path": "run by the role, then removed",

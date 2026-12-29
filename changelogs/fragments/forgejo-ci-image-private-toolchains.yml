@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    forgejo - ci_image has a program-archive installer (one program from a release tarball into /usr/local/bin; its
+    name and its place in the archive are settings of the toolchain) and private toolchains: private: true downloads a private Forgejo release
+    file as a read-only account (forgejo_ci_image_private_host, _username and _password_file; the password is read
+    with become and never logged), the only case where a toolchain URL may be the local Forgejo over http on
+    loopback.

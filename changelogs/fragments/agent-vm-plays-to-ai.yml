@@ -1,6 +1,0 @@
----
-removed_features:
-  - >-
-    agent_vm, agent_vm_inner, agent_vm_lab, agent_vm_lifecycle, agent_vm_prepare_offline - the disposable agent VM
-    plays and their guide moved to cookscodeinc.ai (run them as ``cookscodeinc.ai.<play>``); they used no role of
-    this collection (card 192).

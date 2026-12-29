@@ -1,0 +1,12 @@
+---
+removed_features:
+  - >-
+    forgejo - the entry points ``ci_package_proxy`` and ``ci_package_proxy_remove`` are gone, with the proxy, its rules helper,
+    its service and the settings ``forgejo_ci_package_proxy_*``. They were written for one virtual machine, whose name
+    and bridge stood in the program. ``cookscodeinc.utils.egress_proxy`` does this for any guarded guest network. A host
+    that still has the old proxy: run this role once in the version before with ``forgejo_ci_package_proxy_enabled: false``,
+    which removes it.
+minor_changes:
+  - >-
+    tests - ``tests/test_no_vm_code.py`` refuses code that makes, starts, recovers or removes a virtual machine in this
+    collection. It has no list of exceptions.

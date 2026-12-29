@@ -18,7 +18,7 @@ from typing import Any
 
 
 def enroll(config: dict[str, Any]) -> bool:
-    helper = runpy.run_path(str(Path(__file__).with_name("agent_access.py")))
+    helper = runpy.run_path(str(Path(__file__).with_name("forgejo_client.py")))
     client = helper["Client"]
     username = helper["validate_name"](config["username"])
     admin = client.basic(

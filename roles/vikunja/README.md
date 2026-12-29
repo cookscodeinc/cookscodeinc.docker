@@ -107,8 +107,7 @@ Service accounts get local accounts and API tokens made by an administrator;
 ## Service accounts (entry point `service_accounts`)
 
 Services that work on the boards without a person (a read-only mirror, a sync job) get local Vikunja accounts with
-one scoped API token each. This role holds nothing about AI agents: an agent's own account and token are made by
-`cookscodeinc.ai.vikunja_agent_access`. Nothing is done by hand:
+one scoped API token each. Nothing is done by hand:
 
 1. Each account in `vikunja_service_accounts` (`{username, email}`) is looked up and, if missing, created with Vikunja's
    own command line in the running container (`vikunja user create`). Vikunja has no admin API for users.
@@ -139,21 +138,21 @@ one scoped API token each. This role holds nothing about AI agents: an agent's o
 The Vikunja command line receives the one-run password as an argument inside the container for a moment; it is
 replaced before the run ends.
 
-`access: read` on an account (the GitHub mirror, design D9) gives its token only the read permissions of those
+`access: read` on an account (a mirror, for example) gives its token only the read permissions of those
 groups. Each token record keeps its access and `vikunja_service_token_policy`; when either changes, the token is
 replaced on the next run (policy 2, 2026-12-10: tokens also never take a board's sharing away; policy 3, 2026-12-10:
 tokens also read the company team).
 
 ## The company team (entry point `team`)
 
-One team in Vikunja (design D10): a board shared with it is visible to everyone on it, the owner and the listed
+One team in Vikunja: a board shared with it is visible to everyone on it, the owner and the listed
 accounts (for example a read-only GitHub mirror). A dedicated service account, `vikunja_team_service_account` (`cookscodeinc-ansible`),
 made with Vikunja's command line like the service accounts, creates the team and adds the people; it signs in with a
 one-run password replaced at the end, so no other account ever administers the team. People are only ever added, never
 removed. A person must have signed in to Vikunja once (Log in with Forgejo) before joining; service
 accounts come from `service_accounts`, so run that first. `vikunja_team_optional_members` lists accounts that join
 once they exist and are skipped, without failing, while they do not: accounts another role makes after this one has
-run, such as an agent's own account. The run proves every listed person and admin is on the
+run. The run proves every listed person and admin is on the
 team and sets the fact `vikunja_team_id`.
 
 ```yaml
@@ -162,10 +161,10 @@ team and sets the fact `vikunja_team_id`.
     tasks_from: "team"
   vars:
     vikunja_team:
-      name: "Cook's Code"
+      name: "Cook's Code, Inc."
       admins: ["admin"]
       members: ["cookscodeinc-board-mirror"]
-    vikunja_team_optional_members: ["cookscodeinc-local-agent"]
+    vikunja_team_optional_members: ["example-later-account"]
 ```
 
 ## Board layout: groups, project boards and main boards (entry point `boards`)
@@ -191,7 +190,7 @@ cards in one place. The layout comes from a list, so adding a project is one lin
     name: "cookscodeinc.docker.vikunja"
     tasks_from: "boards"
   vars:
-    vikunja_team: {name: "Cook's Code"}
+    vikunja_team: {name: "Cook's Code, Inc."}
     vikunja_board_groups:
       - title: "Ansible"
         mode: "watch"
@@ -209,27 +208,21 @@ In Vikunja each board keeps its own columns: a card in `In progress` on its proj
 
 | | `watch` | `sync` |
 | :--- | :--- | :--- |
-| Who it is for | Someone who watches while agents or a team move the cards | Someone who plans by moving cards on the main board |
+| Who it is for | Someone who watches while programs or a team move the cards | Someone who plans by moving cards on the main board |
 | What you do | Open the main board and read it | Drag a card on the main board or on its project board |
 | To change a card yourself | Change it on its project board | Drag it on either board |
 | If both boards change at once | The project board is right | The project board wins, and it is logged |
 
 The `mode` is recorded on the main board by this entry point. The service that copies column moves is not in this
-role yet (Project Boards PB-26); until it is, a main board shows every card but new cards appear in its first column.
+role yet; until it is, a main board shows every card but new cards appear in its first column.
 
 ## GitHub Projects (`files/github_boards.py`)
 
-The program that connects the company's GitHub Projects with the Vikunja boards (design "Project Boards", D8 to
-D13). It runs on the owner's machine with the owner's own `gh` login, only through ansible-config's
-`bin/example-boards`, never as an agent. The GitHub login needs the Projects permission once:
-`gh auth refresh -s project` (finish the sign-in in the browser; `gh auth status` lists `project` among the scopes).
-
-- `export` (PB-20): reads every open project of the organization (or the listed ones) with read-only GraphQL
-  queries and writes one file per project, `<board inbox>/<owner>-<number>.json` (mode 0640), with the project,
-  its Status options and its items (archived items left out). The board inbox is made by
-  `cookscodeinc.ai.vikunja_agent_access`: the owner writes, the agent's group reads. The agent's `board-import
-  --github` then makes or updates one Vikunja board per project, which from then on owns it (D13).
-- The one-way mirror back to the same GitHub projects (plan and apply, PB-10 to PB-12) comes next in this program.
+`export` reads every open project of an organization (or the listed ones) with read-only GraphQL queries and writes one
+file per project, `<folder>/<owner>-<number>.json` (mode 0640), with the project, its Status options and its items
+(archived items left out). A program that fills boards can read these files. It runs as a person with that person's own
+`gh` login, which needs the Projects permission once: `gh auth refresh -s project` (finish the sign-in in the browser;
+`gh auth status` lists `project` among the scopes). Settings: "GitHub Projects export" below.
 
 ## Daily backup (entry points `backup` and `backup_accept`)
 
@@ -446,7 +439,7 @@ dedicated to this role.
 | `vikunja_transport_unit` | str | Name of the systemd units. | `cookscodeinc-vikunja-http` |
 | `vikunja_timezone` | str | Timezone for due dates and reminders. | `UTC` |
 | `vikunja_enable_registration` | bool | Let anyone who can reach the page sign up with a local password. Off; accounts come from Forgejo sign-in. | `false` |
-| `vikunja_local_login_enabled` | bool | Allow local username and password sign-in (accounts made by an administrator, for example agents). | `true` |
+| `vikunja_local_login_enabled` | bool | Allow local username and password sign-in (accounts made by an administrator, for example for a program). | `true` |
 | `vikunja_host_network` | bool | Share the host's network instead of publishing a port, so Vikunja can reach a Forgejo on the host's loopback address. | `false` |
 | `vikunja_forgejo_login_enabled` | bool | Add a Log in with Forgejo button (OAuth2 application registered in Forgejo, OpenID Connect provider in Vikunja). | `false` |
 | `vikunja_forgejo_url` | str | Where this role calls Forgejo's API, ending in a slash. | `http://127.0.0.1:3300/` |
@@ -499,6 +492,6 @@ folder, run as `vikunja_github_boards_writer` with that person's own `gh auth lo
 | `vikunja_github_boards_mode` | `"export"` | Entry point github_boards: export (reads GitHub only). |
 | `vikunja_github_boards_owner` | `""` | GitHub organization or user whose Projects are read. |
 | `vikunja_github_boards_projects` | `[]` | Project numbers; empty means every open project. |
-| `vikunja_github_boards_dest` | `""` | Existing folder that gets one file per project. |
+| `vikunja_github_boards_dest` | `""` | Folder that gets one file per project; made when it is not there (mode 0750). |
 | `vikunja_github_boards_writer` | `""` | The account that may write into that folder and runs the export. |
 | `vikunja_github_boards_program` | `"{{ role_path }}/files/github_boards.py"` | The program. |

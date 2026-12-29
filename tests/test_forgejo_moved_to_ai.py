@@ -1,10 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The AI hooks live in cookscodeinc.ai, with no copy left in this role.
+"""This role is Forgejo alone: no agent's account or tools and no program that merges by itself.
 
-The agent's setup and tools (cookscodeinc.ai.forgejo_agent_access) and the strict merge: coordinator, independent
-verifier and automation identity (cookscodeinc.ai.forgejo_strict_merge). This role keeps one Forgejo client
-(files/agent_access.py, installed for others with tasks_from: client) and the CLA check.
+It keeps one Forgejo client (files/forgejo_client.py, installed for others with tasks_from: client) and the CLA check.
 """
 
 from pathlib import Path
@@ -13,6 +11,7 @@ import yaml
 
 ROLE = Path(__file__).resolve().parents[1] / "roles" / "forgejo"
 GONE = (
+    "files/agent_access.py",
     "tasks/agent_access.yml",
     "tasks/agent_tools.yml",
     "files/git-remote-forgejo",
@@ -41,6 +40,6 @@ def test_ai_hooks_are_not_in_this_role() -> None:
 
 
 def test_the_client_keeps_no_identity_code() -> None:
-    text = (ROLE / "files/agent_access.py").read_text(encoding="utf-8")
+    text = (ROLE / "files/forgejo_client.py").read_text(encoding="utf-8")
     for name in ("reconcile_identity", "identity_snapshot", "exact_email_search"):
         assert f"def {name}" not in text, name

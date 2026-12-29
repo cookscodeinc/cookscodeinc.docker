@@ -6,8 +6,8 @@ The role's own tasks (ci_runner/guest/list.yml, runner.yml and runner_absent.yml
 stand-in for Forgejo's administrator runner API. A registration that was never used (offline, no version, no labels) is
 what a run leaves that stopped before it wrote the configuration: it is removed by its id and the runner is registered
 again. Every other registration of the name stops the run with nothing changed; state absent takes it away, also from a
-guest without the runner's service. sudo is a small script, systemctl the fake one of the host part (tests/hostpart/bin:
-a unit without a file is "not-found", as systemd says it), and the unit folder in the copied role is a temporary one.
+guest without the runner's service. sudo is a small script, systemctl the fake one in tests/hostpart/bin (a unit
+without a file is "not-found", as systemd says it), and the unit folder in the copied role is a temporary one.
 Never skips.
 """
 

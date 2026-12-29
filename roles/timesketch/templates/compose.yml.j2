@@ -35,7 +35,7 @@ services:
       - "{{ timesketch_directory.upload }}:/usr/share/timesketch/upload"
       - "{{ timesketch_directory.log }}:/var/log/timesketch"
     ports:
-      - "{{ timesketch_listen_port | default(5000) }}:5000"
+      - "{{ timesketch_bind_ip }}:{{ timesketch_listen_port | default(5000) }}:5000"
     depends_on:
       timesketch-opensearch:
         condition: service_healthy

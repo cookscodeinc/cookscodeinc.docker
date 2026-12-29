@@ -81,14 +81,13 @@ at `https://127.0.0.1:6443`, and nothing else of the network the cluster is in. 
 fetches them from registry.npmjs.org, because Paperclip's container has no way out. The role changes one thing in the
 provider: it names the work folder of its boxes, `/workspace`, which Paperclip 2026.1117.0 needs and it leaves out;
 without that every task stops. A release where those lines look different stops the run. The socket, and switching the
-provider on in Paperclip, are the work of whoever makes the cluster (`cookscodeinc.ai.paperclip_worker`).
+provider on in Paperclip, are the work of whoever makes the cluster.
 
 ## The model gateway
 
 With `paperclip_model_socket_dir` a small Nginx container joins Paperclip's own network and passes three addresses
 (`/v1/models`, `/v1/responses`, `/v1/chat/completions`) to the gateway's Unix socket on the host. It listens on
-`127.0.0.1:3188` inside that network, so only Paperclip reaches it. The gateway itself is not part of this role
-(`cookscodeinc.ai.paperclip_gateway`).
+`127.0.0.1:3188` inside that network, so only Paperclip reaches it. The gateway itself is not part of this role.
 
 ## Role Variables
 
@@ -177,54 +176,10 @@ migration test on a supported Docker host. Repeat the acceptance checks on
 your own deployment. Administrator authentication, backup restoration,
 restart behavior, optional external proxy access and worker isolation require
 separate acceptance.
-The role does not deploy the VM controller or the optional virtual offices.
+The role does not deploy workers or the optional virtual offices.
 
 ![Private management architecture](docs/architecture.svg)
 
-
-## Controller acceptance
-
-The packaged Python 3.11 controller component implements registered
-agent scope, authenticated local probes, durable run transitions,
-immutable terminal results, duplicate handling and restart recovery.
-The independent acceptance playbook uses private temporary SQLite
-state and an ephemeral test token without opening a network listener
-or connecting to Paperclip:
-
-```bash
-ansible-playbook cookscodeinc.docker.paperclip_controller_acceptance \
-  -e '{"paperclip_controller_acceptance_approved":true}'
-```
-
-Run as an unprivileged local controller user. Approval defaults to false;
-check mode also skips the acceptance. No real database, VM, worker,
-provider credentials or application deployment is touched. The separate
-HTTP service module has loopback-only probe integration tests in CI.
-It is a development component, not a production worker adapter.
-Do not expose it through a proxy or configure real assignments against
-it. The fixed integrity probe checks the controller's own SQLite state,
-not successful completion of a worker task. The worker executor,
-per-worker authorization and actual Paperclip adapter acceptance remain
-required before integration with the deployed service.
-
-
-### Controller probe status publication
-
-The local acceptance playbook also verifies the packaged office-status
-publisher. It writes only explicitly mapped `probe-` aliases, committed
-probe states and observation timestamps using atomic replacement and
-an exclusive publisher lock. Replaying a terminal result does not renew
-its display freshness, and starting a new publisher clears its old
-observations. The output includes no private agent or project identifiers,
-run identifiers, task data or evidence digests. The tests exercise the
-same feed transformation as the Cubicle renderer.
-
-This is a local integration test, not a deployed worker status feed.
-The publisher requires a dedicated directory owned by the trusted
-controller user. Do not run the controller as root, change the deployed
-Cubicle status directory ownership, or grant a worker write access.
-Production publication across those separate trust boundaries requires
-a separately reviewed deployment integration.
 
 ## Behind a TLS proxy by name
 

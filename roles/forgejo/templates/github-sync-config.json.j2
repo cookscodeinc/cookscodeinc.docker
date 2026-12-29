@@ -13,6 +13,7 @@
   "github_token_file": {{ (forgejo_github_sync_paths.config ~ '/github-token') | to_json }},
   "known_hosts": {{ (forgejo_github_sync_paths.config ~ '/known_hosts') | to_json }},
   "state_dir": {{ forgejo_github_sync_paths.state | to_json }},
+  "check_command": {{ forgejo_github_sync_check_command | to_json }},
   "repositories": [
 {% for repo in forgejo_github_sync_repositories %}
     {{ {

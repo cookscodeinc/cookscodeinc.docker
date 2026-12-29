@@ -9,3 +9,4 @@
     container_engine_platform_type: "{{ timesketch_container_engine | default('docker') }}"
     container_engine_desired_state: teardown
     container_engine_trigger_condition: true
+  become: true

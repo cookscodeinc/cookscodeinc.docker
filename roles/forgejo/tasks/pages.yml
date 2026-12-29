@@ -76,10 +76,16 @@
     - "pages_publish.py"
     - "pages_serve.py"
     - "pages_identity.py"
-    - "agent_access.py"
+    - "forgejo_client.py"
   loop_control:
     loop_var: forgejo_pages_program
     label: "{{ forgejo_pages_program }}"
+  become: true
+
+- name: Remove the client's file under its former name
+  ansible.builtin.file:
+    path: "/opt/cookscodeinc-forgejo-pages/agent_access.py"
+    state: "absent"
   become: true
 
 - name: Install protected publisher configuration
@@ -129,7 +135,7 @@
   ansible.builtin.systemd_service:
     name: "{{ forgejo_pages_service }}"
     # Reload systemd only when a unit file changed: on some hosts a daemon-reload stalls PID 1 long enough for
-    # D-Bus to drop it, and logind (and every desktop session) goes with it (manual run 2026-12-08).
+    # D-Bus to drop it, and logind (and every desktop session) goes with it.
     daemon_reload: "{{ forgejo_pages_units is changed }}"
     enabled: true
     state: "{{ 'restarted' if forgejo_pages_units.changed else 'started' }}"

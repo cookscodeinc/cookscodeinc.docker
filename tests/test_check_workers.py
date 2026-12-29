@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_the_check_keeps_each_test_file_whole_on_one_worker() -> None:
-    # Without it two workers can both listen on the fixed address and port of tests/test_forgejo_ci_runner_host.py,
-    # and that fails only now and then: nothing else would notice.
+    # Without it the long runs that all tests of a file share (scope="module") are done once more by every worker that
+    # gets one of them. The check then only takes longer: nothing else would notice.
     workflow = yaml.safe_load(
         (ROOT / ".forgejo/workflows/native-quality.yml").read_text(encoding="utf-8")
     )

@@ -4,8 +4,8 @@
 # Forgejo's HTTP transport on the host (forgejo_http_transport: unix): the private backend socket directory (kept at
 # boot by systemd-tmpfiles, shared with the container's user and the proxy group) and the loopback front
 # 127.0.0.1:<forgejo_http_port>, a socket-activated systemd-socket-proxyd that only reaches that Unix socket.
-# Forgejo itself listens on <backend dir>/http.sock (compose.yml, PROTOCOL http+unix). Every client, including
-# cookscodeinc.ai's agent API socket, signs in to Forgejo: the transport adds no authentication of its own.
+# Forgejo itself listens on <backend dir>/http.sock (compose.yml, PROTOCOL http+unix). Every client signs
+# in to Forgejo: the transport adds no authentication of its own.
 # systemd is reloaded only when a unit file changed (a reload can stall PID 1 long enough to drop logind).
 - name: "Transport: require usable settings"
   ansible.builtin.assert:

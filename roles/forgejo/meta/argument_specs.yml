@@ -81,7 +81,7 @@ argument_specs:
       forgejo_client_dir:
         type: "str"
         default: ""
-        description: "client entry point: existing directory to install agent_access.py (the Forgejo client) and
+        description: "client entry point: existing directory to install forgejo_client.py (the Forgejo client) and
           integration_cla.py (the CLA check) in."
       forgejo_client_owner:
         type: "str"
@@ -162,19 +162,6 @@ argument_specs:
         default: ""
         no_log: true
         description: "Initial administrator password supplied by the caller."
-      forgejo_agent_access_approved:
-        type: "bool"
-        default: false
-        description: "Explicit owner approval for the integration entries that act on the agent account."
-      forgejo_agent_username:
-        type: "str"
-        default: ""
-        description: "Separate local non-administrator service account."
-      forgejo_agent_repositories:
-        type: "list"
-        elements: "dict"
-        default: []
-        description: "Explicit local private repositories, by namespace and repository."
       forgejo_integration_approved:
         type: "bool"
         default: false
@@ -183,8 +170,17 @@ argument_specs:
         type: "list"
         elements: "dict"
         default: []
-        description: "Exact private repositories and a separate signature writer; an optional coordinator (set by
-          cookscodeinc.ai's strict merge) makes it the only account that may merge into main and develop."
+        description: "Exact private repositories and a separate signature writer; an optional coordinator is then the
+          only account that may merge into main and develop."
+      forgejo_integration_checks:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Names of the checks a pull request into main and develop must pass; empty: none."
+      forgejo_integration_writer:
+        type: "str"
+        default: ""
+        description: "Optional everyday writer; it can then be neither coordinator nor signature writer."
       forgejo_github_sync_enabled:
         type: "bool"
         default: false
@@ -212,6 +208,11 @@ argument_specs:
         elements: "str"
         default: []
         description: "Pinned github.com known_hosts lines; empty reads GitHub's published keys over HTTPS."
+      forgejo_github_sync_check_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Command that must exit 0 before a commit is pushed to GitHub; empty, no check."
       forgejo_github_sync_repositories:
         type: "list"
         elements: "dict"
@@ -236,36 +237,6 @@ argument_specs:
         type: "bool"
         default: false
         description: "Also delete the local git cache when the sync is turned off."
-      forgejo_ci_package_proxy_enabled:
-        type: "bool"
-        default: false
-        description: "Install the allowlisted package proxy for the isolated CI guest; false removes it."
-      forgejo_ci_package_proxy_guest_uuid:
-        type: "str"
-        default: ""
-        description: "libvirt UUID of the dedicated CI guest; the guard refuses any other guest."
-      forgejo_ci_package_proxy_port:
-        type: "int"
-        default: 3128
-        description: "Proxy port on the host side of the isolated CI bridge."
-      forgejo_ci_package_proxy_allowed_hosts:
-        type: "list"
-        elements: "str"
-        default:
-          - "pypi.org"
-          - "files.pythonhosted.org"
-          - "registry.npmjs.org"
-          - "rubygems.org"
-          - "index.rubygems.org"
-        description: "Exact registry host names CI jobs may reach over HTTPS; no wildcards."
-      forgejo_ci_package_proxy_max_clients:
-        type: "int"
-        default: 64
-        description: "Maximum concurrent proxied connections."
-      forgejo_ci_package_proxy_idle_timeout:
-        type: "int"
-        default: 300
-        description: "Seconds before an idle tunnel is closed."
       forgejo_pages_enabled:
         type: "bool"
         default: false
@@ -476,6 +447,10 @@ argument_specs:
         type: "str"
         default: "/etc/systemd/system"
         description: "Folder of the systemd units."
+      forgejo_guest_relay_guard_service:
+        type: "str"
+        default: ""
+        description: "guest_relay: systemd service that loads the networks' guards at boot; empty: none."
       forgejo_guest_relay_guard_helper:
         type: "str"
         default: "/opt/cookscodeinc-forgejo-guest-relay/guest_relay_guard.py"
@@ -485,147 +460,21 @@ argument_specs:
         choices: ["present", "absent", "teardown"]
         default: "present"
         description: >-
-          present: take over (or recover) the guest, keep the relay and every listed runner registered,
-          configured and online. absent: remove the relay, the runners, their registrations, binary and
-          account; the guest, its disk and network stay. teardown: the same as absent (README.md,
+          present: keep every listed runner registered, configured and online. absent: remove the runners, their
+          registrations, binary and account; the guest itself stays. teardown: the same as absent (README.md,
           Removal).
-      forgejo_ci_runner_part:
-        type: "str"
-        choices: ["host", "guest"]
-        default: "host"
-        description: >-
-          host: the libvirt host (guest, network, relay, listeners). guest: the CI guest itself (runner
-          services).
       forgejo_ci_runner_registrations_only:
         type: "bool"
         default: false
         description: >-
-          With state absent and part guest: take only the registrations of this guest's runners out of Forgejo
+          With state absent: take only the registrations of this guest's runners out of Forgejo
           and run nothing in the guest, for a guest that is off, gone or broken inside. Stops when Forgejo has
           two registrations of one name.
-      forgejo_ci_runner_guest_name:
-        type: "str"
-        default: ""
-        description: >-
-          Libvirt name of the guest and of its network (agent-...). Required for the host part.
-      forgejo_ci_runner_guest_uuid:
-        type: "str"
-        default: ""
-        description: >-
-          The guest's libvirt UUID. The run stops on any other guest of that name.
-      forgejo_ci_runner_host_uuid:
-        type: "str"
-        default: ""
-        description: >-
-          The libvirt host's UUID (virsh sysinfo), checked by cookscodeinc.utils.libvirt_network.
-      forgejo_ci_runner_network_uuid:
-        type: "str"
-        default: ""
-        description: >-
-          The network's UUID. A network of that name with another UUID stops the run.
-      forgejo_ci_runner_bridge:
-        type: "str"
-        default: ""
-        description: >-
-          Bridge of the isolated network (virbr-..., at most 15 characters).
-      forgejo_ci_runner_subnet:
-        type: "str"
-        default: ""
-        description: >-
-          The network's private /28 (host .1, guest .2).
-      forgejo_ci_runner_mac:
-        type: "str"
-        default: ""
-        description: >-
-          The guest's MAC address (52:54:00:...).
-      forgejo_ci_runner_host_address:
-        type: "str"
-        default: ""
-        description: >-
-          The host's address on the bridge; the relay and the package proxy listen there.
-      forgejo_ci_runner_guest_address:
-        type: "str"
-        default: ""
-        description: >-
-          The guest's address on the bridge.
-      forgejo_ci_runner_disk_gib:
-        type: "int"
-        default: 0
-        description: >-
-          The guest's disk size in GiB (checked when the guest is started).
-      forgejo_ci_runner_vcpus:
-        type: "int"
-        default: 0
-        description: >-
-          vCPUs the guest must have (0: not checked). The role never resizes the guest; a mismatch stops
-          the run.
-      forgejo_ci_runner_memory_mib:
-        type: "int"
-        default: 0
-        description: >-
-          Memory in MiB the guest must have (0: not checked). A mismatch stops the run.
-      forgejo_ci_runner_guest_autostart:
-        type: "bool"
-        default: true
-        description: >-
-          Start the guest with libvirt at host boot.
-      forgejo_ci_runner_boot_timeout:
-        type: "int"
-        default: 240
-        description: >-
-          Seconds to wait for the guest's SSH port.
-      forgejo_ci_runner_libvirt_uri:
-        type: "str"
-        default: "qemu:///system"
-        description: >-
-          Libvirt connection URI.
-      forgejo_ci_runner_guard_extra_comments:
-        type: "list"
-        elements: "str"
-        default: []
-        description: >-
-          Comments of tagged accept rules that other roles add to the guest's guard (for example the
-          package proxy); kept when the guard is saved. The relay's own tags are always kept.
-      forgejo_ci_runner_forgejo_health_url:
-        type: "str"
-        default: ""
-        description: >-
-          Forgejo's health URL on the host (for example http://127.0.0.1:3000/api/healthz).
-      forgejo_ci_runner_relay_unit:
-        type: "str"
-        default: "forgejo-ci-relay"
-        description: >-
-          Name of the relay's socket and service units.
       forgejo_ci_runner_unit_dir:
         type: "str"
         default: "/etc/systemd/system"
         description: >-
-          Directory of the relay's unit files on the host (host part). Only the tests change it.
-      forgejo_ci_runner_relay_port:
-        type: "int"
-        default: 0
-        description: >-
-          Port of the relay on the host's bridge address.
-      forgejo_ci_runner_relay_upstream:
-        type: "str"
-        default: ""
-        description: >-
-          Forgejo's loopback address and port the relay forwards to (for example 127.0.0.1:3000).
-      forgejo_ci_runner_proxy_unit:
-        type: "str"
-        default: ""
-        description: >-
-          Service unit of the package proxy (restarted when its listener is missing).
-      forgejo_ci_runner_proxy_port:
-        type: "int"
-        default: 0
-        description: >-
-          Port of the package proxy on the bridge address.
-      forgejo_ci_runner_proxy_guard:
-        type: "str"
-        default: ""
-        description: >-
-          Path of the package proxy's guard helper on the host (empty: no package proxy).
+          Directory of the clean-up timer's unit files on the guest. Only the tests change it.
       forgejo_ci_runner_capacity:
         type: "int"
         default: 1
@@ -728,7 +577,7 @@ argument_specs:
         default: []
         description: >-
           Settings an existing runner's configuration may change in this run (names such as
-          runner.capacity, runner.labels, runner.envs, unit, relay). Empty: any change. Anything else that differs
+          runner.capacity, runner.labels, runner.envs, unit). Empty: any change. Anything else that differs
           stops the run before a change (takeover safety).
       forgejo_ci_runner_cleanup:
         type: "bool"
@@ -797,7 +646,7 @@ argument_specs:
         type: "str"
         default: ""
         description: >-
-          Forgejo account reserved for Ansible (cookscodeinc.ai.forgejo_admin_session).
+          Forgejo account reserved for Ansible (entry point admin_session).
       forgejo_ci_runner_admin_email:
         type: "str"
         default: ""
@@ -864,8 +713,8 @@ argument_specs:
               name:
                 type: "str"
                 required: true
-                choices: ["actionlint", "example-app", "debian-package", "flatpak-source", "git-cliff", "hadolint",
-                          "mingw-autotools", "msys2-package", "rust", "rust-std"]
+                choices: ["actionlint", "debian-package", "flatpak-source", "git-cliff", "hadolint",
+                          "mingw-autotools", "msys2-package", "program-archive", "rust", "rust-std"]
                 description: "Installer to use (files/installers/<name>.sh)."
               version:
                 type: "str"
@@ -889,7 +738,7 @@ argument_specs:
                 type: "bool"
                 default: false
                 description: >-
-                  The download is a private release file on the local Forgejo (for example example-app's): the controller
+                  The download is a private release file on the local Forgejo: the controller
                   signs in with forgejo_ci_image_private_username, whose password it reads from
                   forgejo_ci_image_private_password_file on forgejo_ci_image_private_host. The checksum still decides.
           smoke_checks:
@@ -1242,6 +1091,11 @@ argument_specs:
         type: "str"
         description: "OWNER/REPO of the dry run that proves the setup."
         default: ""
+      forgejo_github_publish_check_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Command that must exit 0 before a commit is pushed to GitHub; empty, no check."
       forgejo_github_publish_repositories:
         type: "list"
         description: "Every OWNER/REPO that may be published."
@@ -1336,9 +1190,6 @@ argument_specs:
   github_sync:
     short_description: "Install or update the optional GitHub publish and contribution sync."
     options: *forgejo_options
-  ci_package_proxy:
-    short_description: "Install or update the allowlisted package proxy for the isolated CI guest."
-    options: *forgejo_options
   pages:
     short_description: "Install the optional local static preview publisher."
     options: *forgejo_options
@@ -1373,7 +1224,7 @@ argument_specs:
     short_description: "Forgejo for guarded guest networks: a relay on each bridge and two tagged guard rules."
     options: *forgejo_options
   ci_runner:
-    short_description: "Forgejo Actions CI runner guest: guest, relay, listeners and runners (capacity, count)."
+    short_description: "Forgejo Actions CI runners on a guest that exists (capacity, count)."
     options: *forgejo_options
   ci_image:
     short_description: "Build a list of offline CI images on a CI guest from pinned bases and verified toolchains."
@@ -1391,7 +1242,7 @@ argument_specs:
     short_description: "Ansible-managed Forgejo administrator identity with a fresh password per run."
     options: *forgejo_options
   client:
-    short_description: "Install the Forgejo client and the CLA check for another program (cookscodeinc.ai's strict merge)."
+    short_description: "Install the Forgejo client and the CLA check for a program of yours."
     options: *forgejo_options
   backup:
     short_description: "A full backup of Forgejo every day (systemd timer); off by default (forgejo_backup_state)."

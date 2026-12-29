@@ -227,7 +227,7 @@ argument_specs:
       - >-
         Makes each listed account with Vikunja's own command line in the running container and one API token, kept
         root-only on the host and reused until it nears its end. Sets the fact vikunja_service_tokens ({username:
-        token}) for the caller to pass on (cookscodeinc.ai). Never logged.
+        token}) for the caller to pass on. Never logged.
     author:
       - "Jared W. Cook"
     options:
@@ -475,7 +475,7 @@ argument_specs:
         default: []
       vikunja_github_boards_dest:
         type: "str"
-        description: "Existing folder that gets one file per project."
+        description: "Folder that gets one file per project; made when it is not there."
         default: ""
       vikunja_github_boards_writer:
         type: "str"

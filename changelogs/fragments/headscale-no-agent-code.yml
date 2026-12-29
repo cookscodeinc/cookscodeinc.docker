@@ -2,5 +2,4 @@
 breaking_changes:
   - >-
     headscale - the entry point ``agent_access`` and the ``headscale_agent_*`` settings are removed. The role is a
-    plain Headscale app; the agents' API key is made by ``cookscodeinc.ai.headscale_agent_access``, which takes over
-    the record this role left in ``<headscale_base_dir>/agents``.
+    plain Headscale app; a record this role left in ``<headscale_base_dir>/agents`` is not touched.

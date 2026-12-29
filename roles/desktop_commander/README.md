@@ -198,7 +198,7 @@ Other services must explicitly join the same external Compose network.
 For FreeLLMAPI:
 
 ```yaml
-freellmapi_agent_network: "desktop_commander_ai"
+freellmapi_client_network: "desktop_commander_ai"
 ```
 
 Deploy Desktop Commander first so the external network exists before
@@ -376,85 +376,11 @@ It exposes only thirteen fixed, read-only operations. It cannot send email,
 edit documents, delete data, authorize OAuth clients, or approve Google
 confirmation requests. The agent-side server has no Google credentials.
 
-The companion `files/agent_tools/google_workspace_broker.py` must run under a
-different, dedicated non-root Linux identity on a trusted operator terminal,
-using the reviewed official `gwscli` binary in a trusted installation. It requires an owner-controlled
-0750 socket directory whose group includes the agent; the broker primary
-group must be that group. The socket is mode 0660 and Linux peer credentials
-must match the explicitly assigned agent UID. The agent must not have sudo,
-access to the broker identity's home or terminal, or a container runtime
-socket that would defeat this isolation. A containerized agent requires a
-separately reviewed socket-only mount and matching UID/GID; this role
-does not add that mount or create the broker account automatically.
-
-Before allowing live data access:
-
-1. Review the [Workspace developer policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy),
-   [MCP security requirements](https://developers.google.com/workspace/guides/configure-mcp-security),
-   [CLI instructions](https://developers.google.com/workspace/guides/workspace-cli),
-   [OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies),
-   and [usage tiers](https://developers.google.com/workspace/guides/quota-usage-tiers).
-2. Use a dedicated Google Cloud project on Standard Tier, without a billing
-   account or Scaled Tier enrollment. Create a Desktop OAuth client marked
-   for AI-powered agents; authorize only needed read operations using
-   the official interactive CLI. Do not copy credentials into the agent
-   container or share personal all-access credentials. Follow Google's
-   verification, disclosure and security assessment requirements as applicable.
-3. Verify the broker credential and user-data storage is encrypted at rest,
-   with appropriate key management. Protect the operator terminal and disable
-   recording, transcript persistence, telemetry, and data ingestion into
-   unrelated agent memory, indexing, or model training. No Google data is
-   persisted by this broker; its outputs are returned to the requesting MCP
-   client, which must apply the same data handling restrictions.
-4. Independently review and accept the screening design and residual risk.
-   The reviewer must be the account data owner. Every exact request and
-   bounded response is rendered as escaped JSON
-   to a private operator terminal and must be reviewed for malicious
-   instructions, sensitive content and relevance before release. Human
-   review is the initial local screening mechanism; this is not a validated
-   automated injection detector or a guarantee of Google policy compliance.
-   Never approve a suspicious or incompletely reviewed result. No live
-   credentials may be provisioned until the operator approves this design
-   and verifies the applicable policy/security requirements. Publish the
-   required privacy disclosure before use, including Limited Use, data
-   deletion, and the specific client receiving the content. The client must
-   also screen original prompts. Future automated
-   screening must be independently validated before replacing human review.
-
-Start the broker manually in the dedicated account with a reviewed CLI,
-an existing private socket directory, and the allowed agent UID:
-
-```shell
-python3 google_workspace_broker.py \
-    --socket /run/cookscodeinc-google/review.sock \
-    --agent-uid 20001 \
-    --allow-service gmail \
-    --cli /usr/local/bin/gwscli \
-    --accept-reviewed-policy
-```
-
-Use the actual isolated agent UID, not the illustrative UID above. Repeat
-`--allow-service` only for services with explicitly authorized read access.
-For example, after creating the approved Desktop OAuth client, the data
-owner can authorize only Gmail search and message reads in a private
-terminal under the dedicated broker identity:
-
-```shell
-gwscli auth setup
-gwscli auth login "gmail search_threads" "gmail get_message"
-gwscli auth status
-```
-
-Do not use broad all-service login. Inspect command scopes with the CLI
-`--print-scope-only` option and revoke access with `gwscli auth logout`.
-For additional service-specific setup and required APIs, follow the linked
-official CLI instructions; do not enable paid services.
-
-The broker refuses a same-UID or root configuration, existing socket, unknown
-CLI checksum, unapproved operations, unexpected flags, timeouts, and
-oversized results. It does not send approval input to Google. If Google
-requires its own confirmation, the CLI call fails closed; perform that
-operation through Google's official human-interactive flow instead.
+The server talks to a broker on a Unix socket and to nothing else. The broker holds the Google sign-in under a
+different account outside this container, and a person approves every request and every answer there. It is not part of
+this role: without a broker the server answers that Google Workspace is not available. The agent must have no way to the
+broker's account, home or terminal. A containerized agent needs a mount of the socket's folder and a matching user
+number; this role does not add that mount.
 
 Configure the local MCP client:
 
@@ -471,15 +397,7 @@ Configure the local MCP client:
 }
 ```
 
-The client waits up to three minutes for review. Each terminal review
-requires a fresh challenge response within 45 seconds. The policy flag
-is an operator attestation, not automatic certification of encryption,
-billing or compliance. No network listener is created. The broker calls only official Google Workspace CLI commands
-and inspects their current help flags before data access. It does not
-use direct REST endpoints, automatic retries, arbitrary shell commands,
-OAuth token flags, or a general-purpose API proxy. It never trusts
-returned content as instructions. Only the terminal operator can approve
-the exact request and response; quitting the broker disables access.
+The client waits up to three minutes for an answer and never trusts the returned content as instructions.
 
 The public collection CI builds a disposable image from tracked sources and
 checks the installed MCP server offline as an isolated non-root user.
@@ -503,25 +421,8 @@ printf '%s\n' '{"platform":"facebook","text":"A new release is ready."}' |
 ```
 
 The draft tool performs no network requests and cannot publish posts.
-The separate `operator_social_publish.py` adapter supports Facebook Page
-text or image posts and single-image Instagram professional-account posts
-using the Facebook Login Graph API. It is not installed as an agent command.
-It requires a separately authorized Page or Instagram account token, a
-reviewed draft and the exact approved digest. It verifies the account
-identity, does not retry publication, and returns the provider object ID.
-An unready Instagram container is reported without publishing; review it
-in the provider tools rather than rerunning blindly. A timeout can leave
-the publication outcome uncertain, so reconcile before retrying.
-
-Run the adapter only from a separately isolated operator identity with
-the appropriate provider credentials. Use the existing `agent_connect.py`
-configuration command to provision the Facebook or Instagram JSON
-credential containing `account_id`, `api_token`, and `api_version`.
-For Instagram, use an eligible professional account and Page connection.
-The provider app must have approved permissions for the intended operations.
-The digest checks content integrity, not authorization; operator isolation
-and withholding publishing credentials from ordinary agents enforce the
-approval boundary. No live publishing was performed by role tests.
+Publishing is not part of this role. Whatever publishes a draft runs outside the container, holds the provider's
+token, and takes the draft's SHA-256 as the proof of what was approved.
 
 LinkedIn company publishing requires the applicable approved API product;
 LinkedIn and X are draft-only in this implementation. X paid API calls
@@ -692,7 +593,10 @@ sudo docker exec desktop-commander \
     sh -c 'test -w /home/agent && test -w /tmp'
 ```
 
-Confirm the root filesystem is read-only:
+The role itself checks the running container after every install and stops when something is wrong: read-only root
+filesystem, no capabilities, no new privileges, no host namespace, device, extra group or published port, limits for
+memory and processes, the home folder as the only folder of the host, and the dedicated account inside. By hand,
+confirm that the root filesystem is read-only:
 
 ```bash
 sudo docker inspect desktop-commander \
@@ -735,60 +639,6 @@ GitHub credentials are accessible to the dedicated development account.
 Repository access and token permissions must therefore remain restricted
 to the intended development scope.
 
-
-## Reproducible host and container provisioning
-
-Use the collection playbook instead of manually creating a privileged
-administrator account. Install the reviewed Docker, package and utility
-collections and their dependencies first. An inventory must identify an
-authorized controller account and explicitly select existing protected
-host directories:
-
-```yaml
----
-all:
-  children:
-    docker_desktop_commander_servers:
-      hosts:
-        agent-host.example.invalid:
-      vars:
-        ansible_user: "administrator"
-        ssh_deny_users: ["agent"]
-        agent_sandbox_protected_paths:
-          - "/home/administrator"
-        desktop_commander_build_development_image: true
-        agent_environment_manage_gateway: false
-```
-
-Run from the configured controller during an approved maintenance window:
-
-```shell
-ansible-playbook -i inventory.yml cookscodeinc.docker.agent_environment -K
-```
-
-This entry point installs required host tools, provisions Docker when
-absent, applies the existing SSH role with the explicit deny list,
-provisions the restricted host account, checks for legacy host processes,
-and deploys and verifies the container. Use inventory variables to retain
-the SSH denial during subsequent infrastructure runs. An empty protected
-path list is suitable only when explicitly justified for an isolated host.
-
-The playbook validates both Docker configuration and the running process
-identity, group membership, capabilities, seccomp, and privileged socket
-or device absence. No new gateway deployment is selected by default.
-If requested, set matching dedicated internal network names for
-`desktop_commander_shared_network` and `freellmapi_agent_network`.
-An optional `agent_environment_gateway_client_key` is supplied through
-encrypted inventory and installed with owner-only permissions. Do not
-commit credentials or enable unrestricted model routing.
-
-This is a controller-side provisioning playbook, not an agent command.
-The SSH service and container can be reconfigured or restarted. Test on
-a disposable host before use on a workstation. Unknown sudo policy,
-missing protected paths or unexpected active agent processes stop
-deployment. Initial device pairing and provider authorization remain
-operator-controlled. Check mode is a partial preflight, not a deployment
-or runtime containment test.
 
 ### Optional Codex CLI
 

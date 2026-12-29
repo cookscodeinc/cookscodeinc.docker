@@ -9,19 +9,19 @@ This Ansible role deploys and manages a containerized PX4 development environmen
 Setup **PX4-Autopilot** and install:
 
 ```shell
-$ ansible-playbook cookscodeinc.docker.px4.yml -K
+$ ansible-playbook cookscodeinc.docker.px4 -K
 ```
 
 Remove **PX4-Autopilot** containers without deleting persistent application data:
 
 ```shell
-$ ansible-playbook cookscodeinc.docker.px4.yml -K -e "px4_state=absent"
+$ ansible-playbook cookscodeinc.docker.px4 -K -e "px4_state=absent"
 ```
 
 Remove **PX4-Autopilot** containers and persistent application data:
 
 ```shell
-$ ansible-playbook cookscodeinc.docker.px4.yml -K -e "px4_state=teardown"
+$ ansible-playbook cookscodeinc.docker.px4 -K -e "px4_state=teardown"
 ```
 
 **Warning:** The `teardown` lifecycle is intended to remove the deployment and its persistent data. Back up important PX4 source code and workspaces before executing it.
@@ -81,7 +81,11 @@ The role uses `/opt/px4` as its default deployment directory.
 └── ccache/
 ```
 
-The PX4-Autopilot source directory is populated separately when the project is cloned into the workspace.
+The role does not fetch the source. Clone it into the workspace once:
+
+```shell
+sudo git clone --recursive https://github.com/PX4/PX4-Autopilot.git /opt/px4/workspace/PX4-Autopilot
+```
 
 Persistent storage allows the development workspace, source files, and compiler cache to survive container recreation.
 

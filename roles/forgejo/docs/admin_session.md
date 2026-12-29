@@ -2,9 +2,9 @@
 
 An administrator session for Ansible on a Forgejo server, with nothing stored anywhere. The caller (for example a
 site playbook) opens it at the start of a run and closes it at the end in an `always` block, so also after a
-failure. `ci_read_credentials`, `pages` and `flatpak_repo` use it; so does `cookscodeinc.ai`'s
-`forgejo_agent_access`, which receives the password as `forgejo_agent_access_admin_password` and never opens a
-session itself (see [architecture.md](architecture.md), "The interface cookscodeinc.ai uses").
+failure. `ci_read_credentials`, `pages` and `flatpak_repo` use it, and a role
+of yours can too: hand it the password and never let it open a session itself (see
+[architecture.md](architecture.md), "The interface other programs use").
 
 - `present` (open): runs the Forgejo CLI (`forgejo_admin_session_cli`, with `become`) to create the dedicated
   administrator account `forgejo_admin_session_user` when it is missing, or to give it a fresh random password.
@@ -23,7 +23,8 @@ one-run value, replaced at the end of the same run.
 
 ```yaml
 - ansible.builtin.include_role:
-    name: the admin_session entry point
+    name: "cookscodeinc.docker.forgejo"
+    tasks_from: "admin_session"
   vars:
     forgejo_admin_session_url: "http://127.0.0.1:3000"
     forgejo_admin_session_cli: ["docker", "exec", "forgejo", "forgejo", "--config", "/data/gitea/conf/app.ini"]

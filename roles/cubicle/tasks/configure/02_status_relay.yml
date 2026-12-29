@@ -59,7 +59,7 @@
   ansible.builtin.systemd_service:
     name: "cookscodeinc-cubicle-status-relay.service"
     # Reload systemd only when a unit file changed: a daemon-reload can stall PID 1 long enough for D-Bus to drop
-    # it, and logind (with every desktop session) goes with it (manual run 2026-12-08).
+    # it, and logind (with every desktop session) goes with it.
     daemon_reload: "{{ cubicle_relay_units is changed }}"
     state: "started"
   # A one-shot unit is never "started" already; only a new or changed unit is a change.

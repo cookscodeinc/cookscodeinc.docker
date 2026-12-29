@@ -172,7 +172,8 @@
               "cache_dir": forgejo_github_publish_cache_dir,
               "forgejo_api": forgejo_github_publish_api,
               "forgejo_git": forgejo_github_publish_forgejo_url,
-              "repositories": dict(forgejo_github_publish_repositories | product([{}]))}
+              "repositories": dict(forgejo_github_publish_repositories | product([{}])),
+              "check_command": forgejo_github_publish_check_command}
              | to_nice_json }}
         dest: "{{ forgejo_github_publish_config_dir }}/config.json"
         mode: "0600"
@@ -186,6 +187,7 @@
       loop:
         - "github_publish.py"
         - "github_sync.py"
+        - "check_from_ref.py"
       loop_control:
         loop_var: "forgejo_github_publish_file"
 

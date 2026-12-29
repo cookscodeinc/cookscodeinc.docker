@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""ci_image keeps the current list plus the previous run's images and removes the rest (decided, option B).
+"""ci_image keeps the current list plus the previous run's images and removes the rest.
 
 Runs retain_host.yml against a stand-in docker: only images an earlier run recorded as created by this role are
 removed; a tag in the same repository that the role never recorded (made by hand) stays, as do other repositories and

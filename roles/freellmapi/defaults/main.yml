@@ -66,9 +66,8 @@ freellmapi_internal_port: 3001
 # Optional Shared Docker Networking
 # ---------------------------------------------------------------------------
 freellmapi_shared_network: ""
-freellmapi_agent_network: ""
-# The account the acceptance and review playbooks must run as (the reviewed controller account).
-freellmapi_controller_account: "agent"
+# A second existing network, for clients that must not share the first one.
+freellmapi_client_network: ""
 
 # ---------------------------------------------------------------------------
 # API Limits and Analytics Retention

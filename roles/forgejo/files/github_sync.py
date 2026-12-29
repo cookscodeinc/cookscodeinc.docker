@@ -121,6 +121,7 @@ class RepoSync:
         self.fj_remote, self.gh_remote = remotes
         self.fj_api = "/repos/" + spec["forgejo"]
         self.gh_api = "/repos/" + spec["github"]
+        self.checked: set[str] = set()
 
     def event(self, action: str, **detail: Any) -> None:
         """Record one action as a JSON log line."""
@@ -161,6 +162,42 @@ class RepoSync:
         pr = self.forgejo.call("POST", f"{self.fj_api}/pulls", payload, ok=(201,))
         return int(pr["number"])
 
+    def pending(self, branch: str) -> str | None:
+        """The commit that publishing this branch would push to GitHub, if any."""
+        local, public = self.git.rev(f"refs/forgejo/{branch}"), self.git.rev(
+            f"refs/github/{branch}"
+        )
+        if local is None or local == public:
+            return None
+        if public is None or self.git.is_ancestor(public, local):
+            return str(local)
+        return None
+
+    def check(self, sha: str) -> None:
+        """Ask the configured command whether this commit may go to GitHub; only exit status 0 is a yes.
+
+        An empty command means no check. A configuration without the setting is refused, so that an old
+        configuration never publishes unchecked. The command gets no token.
+        """
+        command = self.spec.get("check_command")
+        if command is None:
+            raise SyncError("The configuration has no check_command; nothing is pushed")
+        if not command or sha in self.checked:
+            return
+        argv = [*command, "--git-dir", str(self.git.cache), "--commit", sha]
+        argv += ["--repository", self.spec["forgejo"]]
+        env = {key: self.git.env[key] for key in ("PATH", "HOME") if key in self.git.env}
+        try:
+            proc = subprocess.run(
+                argv, env=env, capture_output=True, text=True, timeout=1800, check=False
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise SyncError(f"The check could not run; nothing is pushed: {error}") from error
+        if proc.returncode:
+            report = (proc.stdout + proc.stderr)[-4000:]
+            raise SyncError(f"The check refused {sha}; nothing is pushed.\n{report}")
+        self.checked.add(sha)
+
     def publish(self, branch: str) -> None:
         """Fast-forward GitHub to Forgejo, or open a Forgejo pull request for GitHub-only commits."""
         local, public = self.git.rev(f"refs/forgejo/{branch}"), self.git.rev(
@@ -169,6 +206,7 @@ class RepoSync:
         if local is None or local == public:
             return
         if public is None or self.git.is_ancestor(public, local):
+            self.check(local)
             self.push(self.gh_remote, local, branch)
             self.event("published", branch=branch, sha=local)
             return
@@ -266,7 +304,12 @@ class RepoSync:
             self.copy_from_github(branch)
         if self.spec.get("intake_pull_requests", True):
             self.intake_pull_requests()
-        for branch in self.spec.get("publish", ["main"]):
+        branches = self.spec.get("publish", ["main"])
+        # Every branch is checked before the first one is pushed.
+        for branch in branches:
+            if sha := self.pending(branch):
+                self.check(sha)
+        for branch in branches:
             self.publish(branch)
 
 
@@ -331,7 +374,7 @@ def run_all(config: dict[str, Any], only: str | None, state: Path) -> int:
             f"git@github.com:{spec['github']}.git",
         )
         sync = RepoSync(
-            spec,
+            {**spec, "check_command": config.get("check_command")},
             Git(cache, git_env(config, spec, forgejo_token)),
             (forgejo, github),
             remotes,

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # One private key and one self-signed certificate: the place where this collection makes such a pair for a proxy.
-# configure/02_public.yml still makes the placeholder of each public site itself (card 1143 brings it here).
+# configure/02_public.yml still makes the placeholder of each public site itself.
 # configure/01_seed.yml includes it for this role's own bootstrap certificate; another role calls it with include_role
 # and tasks_from: self_signed_certificate (README, "A self-signed certificate for another role").
 # An existing key is never replaced. An existing certificate is replaced only when the caller sets

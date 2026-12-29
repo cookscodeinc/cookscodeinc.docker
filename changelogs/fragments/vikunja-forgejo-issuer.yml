@@ -3,5 +3,5 @@ bugfixes:
   - >-
     vikunja - Forgejo sign-in now gives Vikunja Forgejo's issuer without the trailing slash, exactly as Forgejo's
     ``/.well-known/openid-configuration`` reports it (``http://127.0.0.1:3300``). With the slash, Vikunja refused the
-    provider ("issuer URL ... did not match") and the login page had no Forgejo button (manual run 2026-12-09). New
+    provider ("issuer URL ... did not match") and the login page had no Forgejo button. New
     option ``vikunja_forgejo_issuer`` for a Forgejo that reports something else.

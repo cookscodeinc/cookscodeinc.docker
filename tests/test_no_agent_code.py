@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""AI management lives in cookscodeinc.ai, never in this collection (decided).
+"""AI management lives in cookscodeinc.ai, never in this collection.
 
 Someone with no AI setup must be able to use this collection unchanged. So no role variable, entry point, file or
 playbook here is about agents, and no task, setting, template, file or playbook uses cookscodeinc.ai (a README or

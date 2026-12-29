@@ -32,7 +32,7 @@ service is required.
 | `skillspector_user` | `str` | Dedicated non-root account used by the scanner. | See role defaults |
 | `skillspector_group` | `str` | Dedicated group used by the scanner. | See role defaults |
 | `skillspector_user_home` | `path` | Home directory of the scanner account. | See role defaults |
-| `skillspector_workspace_dir` | `path` | Workspace containing scanner inputs and reports. | `{{ skillspector_user_home }}/workbench` |
+| `skillspector_workspace_dir` | `path` | Workspace containing scanner inputs and reports. | `{{ skillspector_user_home }}/workspace` |
 | `skillspector_scan_dir` | `path` | Directory mounted read-only for scanning. | `{{ skillspector_workspace_dir }}/skill-scans` |
 | `skillspector_reports_dir` | `path` | Directory containing generated reports. | `{{ skillspector_workspace_dir }}/skill-reports` |
 | **Runtime Security and Resource Controls** | | | |
@@ -51,11 +51,10 @@ service is required.
 - Docker Engine with Docker Compose support.
 - Ansible with the `community.docker` collection installed.
 - Git installed on the managed host.
-- A dedicated non-root scanner account and group.
-- An existing home directory owned by the scanner account.
 - Network access to the upstream source repository during installation.
 
-The scanner account must exist before executing the role.
+The role makes the scanner account when it is missing: a system account that cannot sign in, with a home of its own. An
+account that exists already is used as it is; `skillspector_group` and `skillspector_user_home` then name its group and home.
 
 ## Installation
 
@@ -75,7 +74,7 @@ Include the role in an Ansible playbook:
 
 The role performs the following operations:
 
-1. Resolves the configured scanner account and group.
+1. Makes the scanner account when it is missing.
 2. Creates the required deployment and scanner directories.
 3. Deploys the Docker Compose configuration.
 4. Checks out the configured upstream Git revision.
@@ -128,7 +127,7 @@ Place skill files inside the configured `skillspector_scan_dir`.
 Example directory layout:
 
 ```text
-workbench/
+workspace/
 ├── skill-scans/
 │   └── example-skill/
 └── skill-reports/

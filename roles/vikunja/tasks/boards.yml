@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Entry point `boards`: groups, one project board per listed project, and a main board per group (Project Boards PB-24).
+# Entry point `boards`: groups, one project board per listed project, and a main board per group.
 - name: "Boards: require usable settings"
   ansible.builtin.assert:
     that:

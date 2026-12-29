@@ -3,6 +3,7 @@
 """Offline tests for the uniform GitHub branch ruleset program (roles/forgejo/files/github_rules.py)."""
 
 import copy
+import re
 import runpy
 from pathlib import Path
 from typing import Any
@@ -174,3 +175,14 @@ def test_plan_output_never_carries_backup_payloads() -> None:
     out: list[dict[str, Any]] = []
     RULES["run"](fake, SETTINGS, False, out.append)
     assert all("previous" not in record for record in out)
+
+
+def test_the_entry_point_asks_only_for_settings_the_role_has() -> None:
+    """It asked for github_publish_repositories, which nothing sets, and stopped."""
+    role = ROOT / "roles/forgejo"
+    tasks = (role / "tasks/github_rules.yml").read_text(encoding="utf-8")
+    known = set(yaml.safe_load((role / "defaults/main.yml").read_text(encoding="utf-8")))
+    asked = set(re.findall(r"\b(?:forgejo_)?github_[a-z_]+\b", tasks))
+    registered = set(re.findall(r"register: (\w+)", tasks))
+    assert asked - known - registered <= {"github_rules"}
+    assert "forgejo_github_rules_repositories" in asked

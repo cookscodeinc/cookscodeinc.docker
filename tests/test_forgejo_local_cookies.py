@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Where the programs that sign in to Forgejo's web pages send its cookies back to (LocalCookies)."""
 
-import ast
 import email.message
 import http.cookiejar
 import runpy
@@ -13,13 +12,7 @@ from typing import Any
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAMS = {
-    name: runpy.run_path(str(ROOT / "roles" / name))
-    for name in (
-        "forgejo/files/pages_client.py",
-        "application_preview/files/app_preview/stage_host.py",
-    )
-}
+PROGRAM = runpy.run_path(str(ROOT / "roles/forgejo/files/pages_client.py"))
 FORGEJO = "http://127.0.0.1:3300"
 
 
@@ -44,19 +37,17 @@ def sent(program: dict[str, Any], base: str, url: str, cookie: str) -> str | Non
     return request.get_header("Cookie")
 
 
-@pytest.mark.parametrize("name", PROGRAMS)
 @pytest.mark.parametrize("mark", ["", "; Secure"])
 @pytest.mark.parametrize(
     "base", [FORGEJO, "http://localhost:3300", "http://[::1]:3300"]
 )
 def test_the_server_on_the_loopback_address_gets_its_cookie(
-    name: str, mark: str, base: str
+    mark: str, base: str
 ) -> None:
     cookie = "session=reader; Path=/; HttpOnly" + mark
-    assert sent(PROGRAMS[name], base, base + "/a", cookie) == "session=reader"
+    assert sent(PROGRAM, base, base + "/a", cookie) == "session=reader"
 
 
-@pytest.mark.parametrize("name", PROGRAMS)
 @pytest.mark.parametrize("mark", ["", "; Secure"])
 @pytest.mark.parametrize(
     "url",
@@ -68,28 +59,15 @@ def test_the_server_on_the_loopback_address_gets_its_cookie(
         "https://forgejo.example.com/a",
     ],
 )
-def test_nobody_else_gets_it(name: str, mark: str, url: str) -> None:
+def test_nobody_else_gets_it(mark: str, url: str) -> None:
     cookie = "session=reader; Path=/; HttpOnly" + mark
-    assert sent(PROGRAMS[name], FORGEJO, url, cookie) is None
+    assert sent(PROGRAM, FORGEJO, url, cookie) is None
 
 
-@pytest.mark.parametrize("name", PROGRAMS)
-def test_elsewhere_a_secure_cookie_needs_an_encrypted_connection(name: str) -> None:
-    program = PROGRAMS[name]
+def test_elsewhere_a_secure_cookie_needs_an_encrypted_connection() -> None:
     plain, secure = "session=reader; Path=/", "session=reader; Path=/; Secure"
     for base in ("http://192.0.2.7:3300", "http://forgejo.example.com"):
-        assert sent(program, base, base + "/a", secure) is None
-        assert sent(program, base, base + "/a", plain) == "session=reader"
+        assert sent(PROGRAM, base, base + "/a", secure) is None
+        assert sent(PROGRAM, base, base + "/a", plain) == "session=reader"
     base = "https://forgejo.example.com"
-    assert sent(program, base, base + "/a", secure) == "session=reader"
-
-
-def test_both_places_hold_the_same_rule() -> None:
-    """The staging program is one file on its own; the class it carries stays the shared one."""
-    classes = {
-        ast.unparse(node)
-        for name in PROGRAMS
-        for node in ast.parse((ROOT / "roles" / name).read_text()).body
-        if isinstance(node, ast.ClassDef) and node.name == "LocalCookies"
-    }
-    assert len(classes) == 1
+    assert sent(PROGRAM, base, base + "/a", secure) == "session=reader"

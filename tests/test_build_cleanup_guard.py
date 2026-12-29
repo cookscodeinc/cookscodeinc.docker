@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Every role cleans up what it creates (decided; card 906): the creator removes what it no longer needs.
+"""Every role cleans up what it creates: the creator removes what it no longer needs.
 
 - A one-off container (detach: false) is removed when it ends (cleanup: true, or auto_remove: true).
 - A role that builds an image (docker_image with source: build, or docker_image_build) also removes the builds it
