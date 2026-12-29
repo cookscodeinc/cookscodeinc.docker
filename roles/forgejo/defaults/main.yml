@@ -409,6 +409,29 @@ forgejo_ci_read_credentials_email_domain: "noreply.localhost"
 forgejo_ci_read_credentials_rotate_days: 30
 forgejo_ci_read_credentials_rotate: false
 
+# maintenance_token entry point.
+# present: every run revokes the maintenance tokens of the Ansible administrator account, issues one new token and
+# writes its value to forgejo_maintenance_token_file. absent: the tokens are revoked and the file is removed.
+# teardown: absent, and the Ansible administrator account (forgejo_admin_session) is deleted.
+forgejo_maintenance_token_state: "absent"
+# Forgejo base URL as reached from the managed host.
+forgejo_maintenance_token_url: ""
+# argv that runs the Forgejo CLI on the managed host (used for the administrator session).
+forgejo_maintenance_token_cli: []
+# Options after each `admin user <command>` of that CLI (for example --work-path and --config).
+forgejo_maintenance_token_cli_options: []
+# Dedicated administrator account Ansible uses, and its e-mail address (admin_session entry point).
+forgejo_maintenance_token_admin_user: ""
+forgejo_maintenance_token_admin_email: ""
+# The token's name starts with this; every token of that account whose name starts with it is managed here.
+forgejo_maintenance_token_name: "maintenance"
+# Scopes of the token (all repositories).
+forgejo_maintenance_token_scopes: ["write:repository"]
+# Absolute path of the file that receives the token's value (mode 0600), and the user who owns it. Both are
+# required for present.
+forgejo_maintenance_token_file: ""
+forgejo_maintenance_token_owner: ""
+
 # admin_session entry point.
 # present opens a session (fresh password, kept only in memory for this run); absent closes it (the password is
 # replaced by an unknown one); teardown closes it and deletes the administrator account.

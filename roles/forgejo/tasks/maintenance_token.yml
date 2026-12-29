@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs on the host that runs Forgejo (the administrator session uses the Forgejo CLI with become). See README.md.
+- name: "Require usable settings"
+  ansible.builtin.assert:
+    that:
+      - forgejo_maintenance_token_state in ["present", "absent", "teardown"]
+      - forgejo_maintenance_token_name is match("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
+      - forgejo_maintenance_token_scopes | length > 0
+      - forgejo_maintenance_token_scopes | select("match", "^[a-z]+(:[a-z-]+)?$") | list | length
+        == forgejo_maintenance_token_scopes | length
+      - forgejo_maintenance_token_state != "present" or forgejo_maintenance_token_file is match("^/.+[^/]$")
+      - forgejo_maintenance_token_state != "present" or forgejo_maintenance_token_owner | length > 0
+      - forgejo_maintenance_token_file | length == 0 or forgejo_maintenance_token_file is match("^/.+[^/]$")
+    fail_msg: >-
+      The token name uses A-Z, a-z, 0-9, dot, _ and - (at most 40 characters); at least one scope is listed; present
+      needs forgejo_maintenance_token_file (an absolute path of a file) and forgejo_maintenance_token_owner.
+    quiet: true
+
+- name: "Open the administrator session"
+  ansible.builtin.include_tasks:
+    file: "admin_session.yml"
+  vars:
+    forgejo_admin_session_state: "present"
+    forgejo_admin_session_url: "{{ forgejo_maintenance_token_url }}"
+    forgejo_admin_session_cli: "{{ forgejo_maintenance_token_cli }}"
+    forgejo_admin_session_cli_options: "{{ forgejo_maintenance_token_cli_options }}"
+    forgejo_admin_session_user: "{{ forgejo_maintenance_token_admin_user }}"
+    forgejo_admin_session_email: "{{ forgejo_maintenance_token_admin_email }}"
+
+- name: "Manage the token, then always close the session"
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: "{{ forgejo_maintenance_token_admin_user }}"
+      url_password: "{{ forgejo_admin_session_password }}"
+      force_basic_auth: true
+      use_proxy: false
+  block:
+    - name: "Issue a fresh token and write its file"
+      ansible.builtin.include_tasks: "maintenance_token/state/install.yml"
+      when: forgejo_maintenance_token_state == "present"
+
+    - name: "Revoke the token and remove its file"
+      ansible.builtin.include_tasks: "maintenance_token/state/uninstall.yml"
+      when: forgejo_maintenance_token_state in ["absent", "teardown"]
+  always:
+    - name: "Forget the token"
+      ansible.builtin.set_fact:
+        __forgejo_maintenance_token_issued: {}
+      no_log: true
+
+    - name: "Close the administrator session"
+      ansible.builtin.include_tasks:
+        file: "admin_session.yml"
+      vars:
+        forgejo_admin_session_state: >-
+          {{ 'teardown' if forgejo_maintenance_token_state == 'teardown' else 'absent' }}
+        forgejo_admin_session_url: "{{ forgejo_maintenance_token_url }}"
+        forgejo_admin_session_cli: "{{ forgejo_maintenance_token_cli }}"
+        forgejo_admin_session_cli_options: "{{ forgejo_maintenance_token_cli_options }}"
+        forgejo_admin_session_user: "{{ forgejo_maintenance_token_admin_user }}"
+        forgejo_admin_session_email: "{{ forgejo_maintenance_token_admin_email }}"

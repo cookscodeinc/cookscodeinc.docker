@@ -191,6 +191,14 @@ __forgejo_ci_read_credentials_probe: "read-probe"
 __forgejo_ci_read_credentials_now: >-
   {{ ((now(utc=true) - ('1970-01-01' | to_datetime('%Y-%m-%d'))).total_seconds()) | int }}
 
+# maintenance_token entry point.
+__forgejo_maintenance_token_api: "{{ forgejo_maintenance_token_url }}/api/v1"
+# Managed tokens are named <name>-<unix time of issue>; every token whose name starts with <name> is managed.
+__forgejo_maintenance_token_managed: "^{{ forgejo_maintenance_token_name | regex_escape }}"
+# Seconds since the epoch (UTC), for the token's name.
+__forgejo_maintenance_token_now: >-
+  {{ ((now(utc=true) - ('1970-01-01' | to_datetime('%Y-%m-%d'))).total_seconds()) | int }}
+
 # admin_session entry point.
 # Usernames from `forgejo admin user list` (a header line, then ID, Username, Email, ... per row).
 __forgejo_admin_session_names: >-

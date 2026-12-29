@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Revoke the maintenance tokens and remove the token file. The folder of the file stays.
+- name: "Revoke the maintenance tokens"
+  ansible.builtin.include_tasks: "maintenance_token/token.yml"
+
+- name: "Remove the token file"
+  ansible.builtin.file:
+    path: "{{ forgejo_maintenance_token_file }}"
+    state: "absent"
+  when: forgejo_maintenance_token_file | length > 0
+  become: true
+
+- name: "Accept: no maintenance token is left"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_maintenance_token_api }}/users/{{ forgejo_maintenance_token_admin_user }}/tokens?limit=50"
+    status_code: 200
+  register: __forgejo_maintenance_token_final
+  failed_when: >-
+    __forgejo_maintenance_token_final.status != 200
+    or __forgejo_maintenance_token_final.json | map(attribute='name')
+       | select('match', __forgejo_maintenance_token_managed) | list | length != 0
+  no_log: true
