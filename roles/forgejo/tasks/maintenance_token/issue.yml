@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Issue one token for the session's administrator account with the scopes forgejo_maintenance_token_scopes, for
+# all repositories. Result in __forgejo_maintenance_token_issued (json.sha1 is the value; never logged).
+- name: "Issue the maintenance token"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_maintenance_token_api }}/users/{{ forgejo_maintenance_token_admin_user }}/tokens"
+    method: "POST"
+    body_format: "json"
+    body:
+      name: "{{ forgejo_maintenance_token_name }}-{{ __forgejo_maintenance_token_now }}"
+      scopes: "{{ forgejo_maintenance_token_scopes }}"
+    status_code: 201
+  register: __forgejo_maintenance_token_issued
+  no_log: true
+  changed_when: true

@@ -1006,6 +1006,51 @@ argument_specs:
         type: "bool"
         default: false
         description: "Rotate every token in this run."
+      forgejo_maintenance_token_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "absent"
+        description: "present issues a fresh token on every run and writes its file; absent revokes it and removes
+          the file; teardown also deletes the Ansible administrator account."
+      forgejo_maintenance_token_url:
+        type: "str"
+        default: ""
+        description: "Forgejo base URL as reached from the managed host (required)."
+      forgejo_maintenance_token_cli:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "argv that runs the Forgejo CLI on the managed host (required)."
+      forgejo_maintenance_token_cli_options:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Options placed after each `admin user <command>` of that CLI (--work-path, --config)."
+      forgejo_maintenance_token_admin_user:
+        type: "str"
+        default: ""
+        description: "Dedicated administrator account used by Ansible (required); the token is issued for it."
+      forgejo_maintenance_token_admin_email:
+        type: "str"
+        default: ""
+        description: "E-mail address of that account (required)."
+      forgejo_maintenance_token_name:
+        type: "str"
+        default: "maintenance"
+        description: "Start of the token's name; every token of that account whose name starts with it is managed."
+      forgejo_maintenance_token_scopes:
+        type: "list"
+        elements: "str"
+        default: ["write:repository"]
+        description: "Scopes of the token (all repositories)."
+      forgejo_maintenance_token_file:
+        type: "str"
+        default: ""
+        description: "Absolute path of the file that receives the token's value, mode 0600 (required for present)."
+      forgejo_maintenance_token_owner:
+        type: "str"
+        default: ""
+        description: "User who owns that file and its folder when the role creates it (required for present)."
       forgejo_admin_session_state:
         type: "str"
         choices: ["present", "absent", "teardown"]
@@ -1237,6 +1282,9 @@ argument_specs:
     options: *forgejo_options
   ci_read_credentials:
     short_description: "Ansible-managed read-only Forgejo credentials for a repository's CI."
+    options: *forgejo_options
+  maintenance_token:
+    short_description: "A short-lived Forgejo token for maintenance work, issued by Ansible and written to a file."
     options: *forgejo_options
   admin_session:
     short_description: "Ansible-managed Forgejo administrator identity with a fresh password per run."

@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Revoke every maintenance token of the session's administrator account: the tokens whose name starts with
+# forgejo_maintenance_token_name. Token management needs the account's own sign-in, which is this run's session.
+- name: "List the administrator account's tokens"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_maintenance_token_api }}/users/{{ forgejo_maintenance_token_admin_user }}/tokens?limit=50"
+    status_code: 200
+  register: __forgejo_maintenance_token_tokens
+  no_log: true
+
+- name: "Revoke the maintenance tokens"
+  ansible.builtin.uri:
+    url: >-
+      {{ __forgejo_maintenance_token_api }}/users/{{ forgejo_maintenance_token_admin_user }}/tokens/{{ __token.id }}
+    method: "DELETE"
+    status_code: [204, 404]
+  loop: >-
+    {{ __forgejo_maintenance_token_tokens.json
+       | selectattr('name', 'match', __forgejo_maintenance_token_managed) | list }}
+  loop_control:
+    loop_var: "__token"
+    label: "{{ __token.name }}"
+  no_log: true
+  changed_when: true
