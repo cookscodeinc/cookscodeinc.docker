@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Every run makes a fresh token: the old ones are revoked, one new token is issued and its value is written to
+# forgejo_maintenance_token_file, readable by forgejo_maintenance_token_owner alone.
+- name: "Revoke the earlier maintenance tokens"
+  ansible.builtin.include_tasks: "maintenance_token/token.yml"
+
+- name: "Issue a token with the listed scopes"
+  ansible.builtin.include_tasks: "maintenance_token/issue.yml"
+
+- name: "Look at the folder of the token file"
+  ansible.builtin.stat:
+    path: "{{ forgejo_maintenance_token_file | dirname }}"
+  register: __forgejo_maintenance_token_folder
+  become: true
+
+- name: "Create the folder of the token file"
+  ansible.builtin.file:
+    path: "{{ forgejo_maintenance_token_file | dirname }}"
+    state: "directory"
+    owner: "{{ forgejo_maintenance_token_owner }}"
+    group: "{{ forgejo_maintenance_token_owner }}"
+    mode: "0700"
+  when: not __forgejo_maintenance_token_folder.stat.exists
+  become: true
+
+- name: "Write the token file"
+  ansible.builtin.copy:
+    content: "{{ __forgejo_maintenance_token_issued.json.sha1 }}\n"
+    dest: "{{ forgejo_maintenance_token_file }}"
+    owner: "{{ forgejo_maintenance_token_owner }}"
+    group: "{{ forgejo_maintenance_token_owner }}"
+    mode: "0600"
+  become: true
+  no_log: true
+
+- name: "Accept: exactly one maintenance token exists"
+  ansible.builtin.uri:
+    url: "{{ __forgejo_maintenance_token_api }}/users/{{ forgejo_maintenance_token_admin_user }}/tokens?limit=50"
+    status_code: 200
+  register: __forgejo_maintenance_token_final
+  failed_when: >-
+    __forgejo_maintenance_token_final.status != 200
+    or __forgejo_maintenance_token_final.json | map(attribute='name')
+       | select('match', __forgejo_maintenance_token_managed) | list | length != 1
+  no_log: true
