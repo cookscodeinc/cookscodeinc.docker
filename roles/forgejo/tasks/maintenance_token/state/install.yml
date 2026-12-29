@@ -9,6 +9,11 @@
 - name: "Issue a token with the listed scopes"
   ansible.builtin.include_tasks: "maintenance_token/issue.yml"
 
+- name: "Read the owner's primary group"
+  ansible.builtin.getent:
+    database: "passwd"
+    key: "{{ forgejo_maintenance_token_owner }}"
+
 - name: "Look at the folder of the token file"
   ansible.builtin.stat:
     path: "{{ forgejo_maintenance_token_file | dirname }}"
@@ -20,7 +25,7 @@
     path: "{{ forgejo_maintenance_token_file | dirname }}"
     state: "directory"
     owner: "{{ forgejo_maintenance_token_owner }}"
-    group: "{{ forgejo_maintenance_token_owner }}"
+    group: "{{ getent_passwd[forgejo_maintenance_token_owner][2] }}"
     mode: "0700"
   when: not __forgejo_maintenance_token_folder.stat.exists
   become: true
@@ -30,7 +35,7 @@
     content: "{{ __forgejo_maintenance_token_issued.json.sha1 }}\n"
     dest: "{{ forgejo_maintenance_token_file }}"
     owner: "{{ forgejo_maintenance_token_owner }}"
-    group: "{{ forgejo_maintenance_token_owner }}"
+    group: "{{ getent_passwd[forgejo_maintenance_token_owner][2] }}"
     mode: "0600"
   become: true
   no_log: true

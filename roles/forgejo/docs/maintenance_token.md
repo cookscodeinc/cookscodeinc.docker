@@ -11,7 +11,7 @@ Run it on the host that runs Forgejo. The token belongs to the dedicated adminis
 
 - `present`: revokes every token of that account whose name starts with `forgejo_maintenance_token_name`, issues
   one new token `<name>-<unix time>` with the scopes `forgejo_maintenance_token_scopes`, and writes its value and a
-  newline to `forgejo_maintenance_token_file` (owner `forgejo_maintenance_token_owner`, mode 0600; the folder is
+  newline to `forgejo_maintenance_token_file` (owner `forgejo_maintenance_token_owner`, that user's own group, mode 0600; the folder is
   created with mode 0700 when it is missing). Every run makes a fresh token, so the file always holds a working one.
   The run then checks that exactly one such token exists.
 - `absent` (the default): revokes those tokens, removes the file and checks that no such token is left.

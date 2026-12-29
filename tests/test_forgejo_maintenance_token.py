@@ -106,7 +106,12 @@ def test_present_revokes_issues_and_writes_a_private_file() -> None:
     assert copy["content"] == "{{ __forgejo_maintenance_token_issued.json.sha1 }}\n"
     assert copy["dest"] == "{{ forgejo_maintenance_token_file }}"
     assert copy["mode"] == "0600"
-    assert copy["owner"] == copy["group"] == "{{ forgejo_maintenance_token_owner }}"
+    assert copy["owner"] == "{{ forgejo_maintenance_token_owner }}"
+    assert copy["group"] == "{{ getent_passwd[forgejo_maintenance_token_owner][2] }}"
+    assert steps["Read the owner's primary group"]["ansible.builtin.getent"] == {
+        "database": "passwd",
+        "key": "{{ forgejo_maintenance_token_owner }}",
+    }
     assert written["become"] is True
     folder = steps["Create the folder of the token file"]
     assert folder["ansible.builtin.file"]["mode"] == "0700"
