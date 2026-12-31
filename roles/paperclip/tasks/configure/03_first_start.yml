@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Cook's Code, Inc.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Make the owner's account, the first administrator and the company"
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-B", "-c", "{{ __paperclip_first_start_program }}"]
+    stdin: "{{ __paperclip_first_start | to_json }}"
+  register: __paperclip_first
+  changed_when: (__paperclip_first.stdout | from_json).made | length > 0
+  failed_when: false
+  no_log: true
+
+- name: "Say why it stopped"
+  ansible.builtin.fail:
+    msg: "{{ __paperclip_first.stderr | default('no reason was given', true) }}"
+  when: __paperclip_first.rc != 0

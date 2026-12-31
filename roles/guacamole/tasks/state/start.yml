@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Included by install.yml. With guacamole_closed the stack answers this host alone.
+- name: Write Apache Guacamole Compose configuration
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ guacamole_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  no_log: true
+
+- name: Deploy Apache Guacamole with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ guacamole_directory.base }}"
+    container_engine_platform_type: "{{ guacamole_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_config_paths: "{{ guacamole_mounted_configuration }}"
+    container_engine_pull_images: "{{ guacamole_pull_images }}"
+    # The bundled proxy leaves the Compose file when it is switched off; its container must go too.
+    container_engine_remove_orphans: true
+  become: true
+  no_log: true
+
+- name: Make sure that the administrator does not have the standard password
+  ansible.builtin.include_tasks: "configure/03_admin_password.yml"
+  when:
+    - guacamole_admin_password | string | length > 0
+    - not ansible_check_mode

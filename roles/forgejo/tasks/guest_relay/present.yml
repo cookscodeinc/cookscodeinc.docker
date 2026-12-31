@@ -1,0 +1,168 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# docs/guest-relay.md, "A container behind the upstream".
+- name: Ask Docker about the container behind the upstream
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "inspect"
+      - "--format"
+      - "{% raw %}{{json .NetworkSettings.Networks}}{% endraw %}"
+      - "{{ forgejo_guest_relay_upstream_container }}"
+  register: __forgejo_guest_relay_container
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  when: forgejo_guest_relay_upstream_container | length > 0
+
+- name: Require a container that runs and has a network
+  ansible.builtin.assert:
+    that:
+      - __forgejo_guest_relay_container.rc == 0
+      - >-
+        (__forgejo_guest_relay_container.stdout | from_json).values() | map(attribute='IPAddress') | select | length > 0
+    fail_msg: >-
+      The container {{ forgejo_guest_relay_upstream_container }} behind {{ forgejo_guest_relay_upstream }} does not run,
+      or it has no network of its own. Start it, or correct forgejo_guest_relay_upstream_container.
+  when: forgejo_guest_relay_upstream_container | length > 0
+
+- name: Ask Docker for the subnets of its networks
+  ansible.builtin.command:
+    argv: "{{ ['docker', 'network', 'inspect'] + (__forgejo_guest_relay_container.stdout | from_json) | list }}"
+  register: __forgejo_guest_relay_networks
+  changed_when: false
+  check_mode: false
+  become: true
+  when: forgejo_guest_relay_upstream_container | length > 0
+
+# Always set: a relay without a container must not get what an earlier one in the same run was allowed.
+- name: Note what the relays may reach besides the loopback address
+  ansible.builtin.set_fact:
+    __forgejo_guest_relay_subnets: >-
+      {{ (__forgejo_guest_relay_networks.stdout | from_json | map(attribute='IPAM.Config') | select | flatten
+          | selectattr('Subnet', 'defined') | map(attribute='Subnet') | select('match', '^[0-9.]+/[0-9]+$')
+          | unique | sort) if forgejo_guest_relay_upstream_container | length > 0 else [] }}
+
+- name: Create the folder of the guard helper
+  ansible.builtin.file:
+    path: "{{ forgejo_guest_relay_guard_helper | dirname }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: Install the guard helper
+  ansible.builtin.copy:
+    src: "guest_relay_guard.py"
+    dest: "{{ forgejo_guest_relay_guard_helper }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: "Install each relay: a listener bound to the bridge and a sandboxed loopback-only backend"
+  ansible.builtin.template:
+    src: "guest_relay/relay.{{ item.1 }}.j2"
+    dest: "{{ forgejo_guest_relay_unit_dir }}/{{ forgejo_guest_relay_unit_prefix }}-{{ item.0.name }}.{{ item.1 }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  vars:
+    forgejo_guest_relay: "{{ item.0 }}"
+  loop: "{{ forgejo_guest_relays | product(['socket', 'service']) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}.{{ item.1 }}"
+  register: __forgejo_guest_relay_units
+  become: true
+
+- name: Install the boot services (guard exceptions, then the listeners once the bridges are up)
+  ansible.builtin.template:
+    src: "guest_relay/{{ item }}.service.j2"
+    dest: "{{ forgejo_guest_relay_unit_dir }}/{{ forgejo_guest_relay_unit_prefix }}-{{ item }}.service"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop: ["guards", "listeners"]
+  register: __forgejo_guest_relay_boot_units
+  become: true
+
+- name: Check the relay units
+  ansible.builtin.command:
+    argv:
+      - "systemd-analyze"
+      - "verify"
+      - "{{ forgejo_guest_relay_unit_dir }}/{{ forgejo_guest_relay_unit_prefix }}-{{ item.name }}.socket"
+  loop: "{{ forgejo_guest_relays }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: false
+  become: true
+
+- name: Reload systemd after a unit change
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __forgejo_guest_relay_units is changed or __forgejo_guest_relay_boot_units is changed
+  become: true
+
+# The helper requires the network's guard table with its bridge drop rules and adds only its two tagged accept
+# rules (none on a repeat).
+- name: Allow each guest, and only that guest, to reach its relay
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ forgejo_guest_relay_guard_helper }}"
+      - "{{ item.name }}"
+      - "{{ item.guard_table }}"
+      - "{{ item.bridge }}"
+      - "{{ item.listen_address }}"
+      - "{{ item.client | regex_replace('/32$', '') }}"
+      - "{{ item.port | string }}"
+      - "apply"
+  loop: "{{ forgejo_guest_relays }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: __forgejo_guest_relay_guard
+  changed_when: (__forgejo_guest_relay_guard.stdout | from_json).changed
+  become: true
+
+- name: Enable the boot services
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_guest_relay_unit_prefix }}-{{ item }}.service"
+    enabled: true
+  loop: ["guards", "listeners"]
+  become: true
+
+- name: Start (or restart after a unit change) each relay listener
+  ansible.builtin.systemd_service:
+    name: "{{ forgejo_guest_relay_unit_prefix }}-{{ item.name }}.socket"
+    state: "{{ 'restarted' if __forgejo_guest_relay_units is changed else 'started' }}"
+  loop: "{{ forgejo_guest_relays }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+
+# The backend's IP filter admits only the guest and loopback, so a test connection from the host itself would be
+# refused by design: the listener is confirmed by its socket.
+- name: Read the relay listeners
+  ansible.builtin.command:
+    argv: ["ss", "-H", "-t", "-l", "-n", "src", "{{ item.listen_address }}:{{ item.port }}"]
+  loop: "{{ forgejo_guest_relays }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: __forgejo_guest_relay_listeners
+  changed_when: false
+  become: true
+
+- name: "Accept: every relay listens on its bridge address"
+  ansible.builtin.assert:
+    that:
+      - item.stdout | trim | length > 0
+    fail_msg: >-
+      The relay for {{ item.item.name }} does not listen on {{ item.item.listen_address }}:{{ item.item.port }}.
+  loop: "{{ __forgejo_guest_relay_listeners.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"

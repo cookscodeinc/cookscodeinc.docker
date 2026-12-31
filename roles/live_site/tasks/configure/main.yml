@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Install cloudflared from Cloudflare's repository"
+  ansible.builtin.include_tasks: "01_cloudflared.yml"
+
+- name: "Create the site account, private directories and tunnel unit"
+  ansible.builtin.include_tasks: "02_account.yml"
+
+- name: "Fetch the branch's current revision read-only"
+  ansible.builtin.include_tasks: "03_release.yml"
+
+- name: "Write the data files and check the owner's files"
+  ansible.builtin.include_tasks: "04_data.yml"
+
+- name: "Build and start the site on loopback"
+  ansible.builtin.include_tasks: "05_start.yml"
+  when: _live_site_owner_files_ready | bool
+
+- name: "Prove what the running site can reach"
+  ansible.builtin.include_tasks: "07_isolation.yml"
+  when:
+    - _live_site_owner_files_ready | bool
+    - live_site_isolation_service | length > 0
+
+- name: "Write the tunnel connector's unit"
+  ansible.builtin.include_tasks: "08_unit.yml"
+
+- name: "Set the tunnel connector state"
+  ansible.builtin.include_tasks: "06_tunnel.yml"
+  when: live_site_tunnel_state != "unchanged" or _live_site_tunnel_was_running | default(false)

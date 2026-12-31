@@ -1,0 +1,132 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy a read-only private virtual office."
+    options:
+      cubicle_container_engine:
+        type: "str"
+        choices: ["docker"]
+        default: "docker"
+        description: "Supported container engine."
+      cubicle_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "absent"
+        description: "Deploy, stop, or remove configuration while preserving status and assets."
+      cubicle_debug_mode:
+        type: "bool"
+        default: false
+        description: "Display non-sensitive configuration diagnostics."
+      cubicle_replace_existing_approved:
+        type: "bool"
+        default: false
+        description: >-
+          Replace a Cubicle that carries no mark of this role: stop it, keep its folder as
+          cubicle_base_dir.replaced-DATE and make a new one. Without it the run names what it found and stops.
+      cubicle_base_dir:
+        type: "path"
+        default: "/opt/cubicle"
+        description: "Dedicated absolute deployment directory below an existing trusted parent."
+      cubicle_external_port:
+        type: "int"
+        default: 3200
+        description: "IPv4 host loopback port."
+      cubicle_ingress_extra_networks:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Networks, besides the project's own two, that acceptance lets the ingress container alone also be in, such
+          as the one a TLS proxy reaches it through. Any other network is refused.
+      cubicle_server_names:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Host names a TLS proxy passes to the front;
+          the office server answers for them. Lower case, no port.
+      cubicle_image:
+        type: "str"
+        default: >-
+          docker.io/library/python@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
+        description: "Immutable official Python runtime image."
+      cubicle_ingress_image:
+        type: "str"
+        default: >-
+          docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+        description: "Immutable official Nginx loopback ingress image."
+      cubicle_company:
+        type: "str"
+        default: "Agent office"
+        description: "Approved non-sensitive display alias."
+      cubicle_agents:
+        type: "dict"
+        default: {}
+        description: "Approved public aliases with name and role; no project or task information."
+      cubicle_pull_images:
+        type: "bool"
+        default: false
+        description: "Pull digest-pinned runtime images explicitly."
+      cubicle_paperclip_state:
+        type: "str"
+        choices: ["present", "absent"]
+        default: "absent"
+        description: "Read Paperclip on a timer, or remove the timer, the key and the account's access."
+      cubicle_paperclip_url:
+        type: "str"
+        default: "http://localhost:3100"
+        description: "Paperclip as this host reaches it, under a name Paperclip answers to."
+      cubicle_paperclip_owner_email:
+        type: "str"
+        default: ""
+        description: "The Paperclip owner who invites and approves the viewer account."
+      cubicle_paperclip_owner_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "The owner's password; used by Ansible only, never stored by this role."
+      cubicle_paperclip_reader_email:
+        type: "str"
+        default: "cubicle-reader@example.com"
+        description: "Email of the viewer account that the role makes."
+      cubicle_paperclip_company:
+        type: "str"
+        default: ""
+        description: "The one company to show; empty shows every company."
+  acceptance:
+    short_description: "Inspect the deployed office without modifying its state."
+    options:
+      cubicle_acceptance_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval for the read-only deployed office acceptance checks."
+  status_relay:
+    short_description: "Manage a data-only relay from a trusted controller export."
+    options:
+      cubicle_status_relay_state:
+        type: "str"
+        choices: ["present", "absent"]
+        default: "absent"
+        description: "Enable or stop the host relay without changing office containers."
+      cubicle_status_relay_source:
+        type: "path"
+        default: ""
+        description: "Existing private controller-owned export directory under the source root."
+      cubicle_status_relay_source_root:
+        type: "path"
+        default: "/var/lib"
+        description: "The export directory has to be below this one."
+      cubicle_status_relay_registry:
+        type: "bool"
+        default: false
+        description: "The source writes registry.json too and the relay copies it."
+      cubicle_status_relay_uid:
+        type: "int"
+        default: 0
+        description: "Verified non-root controller UID; required for deployment."
+      cubicle_base_dir:
+        type: "path"
+        default: "/opt/cubicle"
+        description: "Existing root-owned private office deployment directory."

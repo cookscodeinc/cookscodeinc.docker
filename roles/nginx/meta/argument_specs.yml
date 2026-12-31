@@ -1,0 +1,381 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy a central Nginx reverse proxy using Docker Compose"
+    description:
+      - "Manage Nginx, backend routes, and optional UniFi inform forwarding."
+      - "Publish HTTP 8080 and HTTPS 8443 by default."
+    author:
+      - "Jared W. Cook"
+    options: &nginx_options
+      # ---------------------------------------------------------------------
+      # Runtime Orchestration Engine and Service State
+      # ---------------------------------------------------------------------
+      nginx_container_engine:
+        type: "str"
+        required: false
+        default: "docker"
+        choices:
+          - "docker"
+        description:
+          - "Container engine used by the shared lifecycle role."
+      nginx_state:
+        type: "str"
+        required: false
+        default: "present"
+        choices:
+          - "present"
+          - "absent"
+          - "teardown"
+        description:
+          - "Desired lifecycle state."
+      nginx_debug_mode:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Enable role debug output."
+      # ---------------------------------------------------------------------
+      # Service Container Image and Identity
+      # ---------------------------------------------------------------------
+      nginx_image:
+        type: "str"
+        required: false
+        default: "docker.io/library/nginx:1.30.7-alpine3.24"
+        description:
+          - "Official Nginx container image."
+      nginx_container_name:
+        type: "str"
+        required: false
+        default: "nginx"
+        description:
+          - "Nginx service container name."
+      nginx_pull_policy:
+        type: "str"
+        required: false
+        default: "missing"
+        choices:
+          - "always"
+          - "missing"
+          - "never"
+        description:
+          - "Docker Compose image pull policy."
+      nginx_pull_images:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Allow the shared lifecycle role to pull images during deployment."
+      nginx_restart_policy:
+        type: "str"
+        required: false
+        default: "unless-stopped"
+        choices:
+          - "no"
+          - "always"
+          - "on-failure"
+          - "unless-stopped"
+        description:
+          - "Docker Compose restart policy."
+      # ---------------------------------------------------------------------
+      # Infrastructure Storage and Path Routing
+      # ---------------------------------------------------------------------
+      nginx_base_dir:
+        type: "path"
+        required: false
+        default: "/opt/nginx"
+        description:
+          - "Root directory for the Compose deployment and configuration."
+      # ---------------------------------------------------------------------
+      # Networking Configuration
+      # ---------------------------------------------------------------------
+      nginx_host_bind_ip:
+        type: "str"
+        required: false
+        default: "0.0.0.0"
+        description:
+          - "Host address on which Nginx publishes its listeners."
+      nginx_http_external_port:
+        type: "int"
+        required: false
+        default: 8080
+        description:
+          - "Host HTTP listener port."
+      nginx_http_internal_port:
+        type: "int"
+        required: false
+        default: 8080
+        description:
+          - "Container HTTP listener port."
+      nginx_https_external_port:
+        type: "int"
+        required: false
+        default: 8443
+        description:
+          - "Host HTTPS listener port."
+      nginx_https_internal_port:
+        type: "int"
+        required: false
+        default: 8443
+        description:
+          - "Container HTTPS listener port."
+      nginx_proxy_network_name:
+        type: "str"
+        required: false
+        default: "proxy"
+        description:
+          - "Shared external Docker bridge network for proxied services."
+      # ---------------------------------------------------------------------
+      # TLS Configuration
+      # ---------------------------------------------------------------------
+      nginx_tls_certificate_file:
+        type: "str"
+        required: false
+        default: ""
+        description:
+          - "Certificate with its chain, a file on the host. It has to be valid for every served name."
+          - "Empty makes a self-signed certificate."
+      nginx_tls_key_file:
+        type: "str"
+        required: false
+        default: ""
+        description:
+          - "Private key of nginx_tls_certificate_file, a file on the host."
+      nginx_tls_bootstrap_self_signed:
+        type: "bool"
+        required: false
+        default: true
+        description:
+          - "Make a self-signed certificate when no certificate is given or there."
+      nginx_tls_bootstrap_days:
+        type: "int"
+        required: false
+        default: 365
+        description:
+          - "Validity of the self-signed certificate, in days."
+      nginx_tls_bootstrap_renew_days:
+        type: "int"
+        required: false
+        default: 30
+        description:
+          - "Make the self-signed certificate again when it ends within this many days; at least 1."
+      nginx_tls_bootstrap_subject_alt_names:
+        type: "list"
+        elements: "str"
+        required: false
+        default: []
+        description:
+          - "DNS: and IP: entries of the self-signed certificate besides the names of the enabled routes."
+      nginx_self_signed_key_file:
+        type: "path"
+        required: false
+        default: ""
+        description:
+          - "Absolute path of the private key the self_signed_certificate entry point makes."
+      nginx_self_signed_certificate_file:
+        type: "path"
+        required: false
+        default: ""
+        description:
+          - "Absolute path of the certificate that entry point makes."
+      nginx_self_signed_key_algorithm:
+        type: "str"
+        required: false
+        default: "RSA"
+        description:
+          - "Key algorithm for openssl genpkey, e.g. RSA or EC."
+      nginx_self_signed_key_option:
+        type: "str"
+        required: false
+        default: "rsa_keygen_bits:3072"
+        description:
+          - "Key size or curve for openssl genpkey, e.g. ec_paramgen_curve:P-256."
+      nginx_self_signed_common_name:
+        type: "str"
+        required: false
+        default: "localhost"
+        description:
+          - "Name in the certificate."
+      nginx_self_signed_days:
+        type: "int"
+        required: false
+        default: 365
+        description:
+          - "Validity of a new certificate, in days."
+      nginx_self_signed_subject_alt_names:
+        type: "list"
+        elements: "str"
+        required: false
+        default: []
+        description:
+          - "Optional DNS: and IP: entries for a new certificate."
+      nginx_self_signed_renew_days:
+        type: "int"
+        required: false
+        default: 0
+        description:
+          - "Remake a certificate that ends within this many days or has other names; 0 never replaces one."
+      # ---------------------------------------------------------------------
+      # Reverse Proxy Routing
+      # ---------------------------------------------------------------------
+      nginx_proxy_sites:
+        type: "dict"
+        required: false
+        default: {}
+        description:
+          - "Mapping of explicitly enabled virtual hosts to upstream targets."
+          - "A site sets upstream_host and upstream_port, or upstream_socket and upstream_socket_group."
+          - "client_max_body_size and proxy_request_buffering (needs nginx_temp_dir) are optional."
+          - "Every enabled site sets own_address_path and own_address_text, or own_address_none (the reason)."
+      nginx_own_address_timeout:
+        type: "int"
+        required: false
+        default: 60
+        description:
+          - "Seconds after the start in which every name has to give its right answer."
+      nginx_public_enabled:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Enable the separate public listener meant to be forwarded from the internet."
+      nginx_public_bind_ip:
+        type: "str"
+        required: false
+        description:
+          - "Host address the public listener binds to. Defaults to nginx_host_bind_ip."
+      nginx_public_external_port:
+        type: "int"
+        required: false
+        default: 443
+        description:
+          - "Host TCP port of the public listener."
+      nginx_public_internal_port:
+        type: "int"
+        required: false
+        default: 9443
+        description:
+          - "Container TCP port of the public listener."
+      nginx_public_rate:
+        type: "str"
+        required: false
+        default: "10r/s"
+        description:
+          - "Requests allowed per client address on the public listener."
+      nginx_public_burst:
+        type: "int"
+        required: false
+        default: 20
+        description:
+          - "Requests a client may queue above the rate before 429."
+      nginx_public_connections_per_client:
+        type: "int"
+        required: false
+        default: 20
+        description:
+          - "Open connections allowed per client address on the public listener."
+      nginx_public_client_max_body_size:
+        type: "str"
+        required: false
+        default: "1m"
+        description:
+          - "Largest request body accepted on the public listener. It is stored before it is passed on."
+      nginx_public_sites:
+        type: "dict"
+        required: false
+        default: {}
+        description:
+          - "Public names, each with server_name, upstream_host, upstream_port, exact_paths, prefix_paths, websocket."
+          - "Only the listed paths are proxied; everything else is dropped."
+          - "Every enabled one sets own_address_path (a listed path), and own_address_text or own_address_none."
+      nginx_unifi_inform_enabled:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Enable forwarding of UniFi device /inform requests."
+      nginx_unifi_inform_upstream_host:
+        type: "str"
+        required: false
+        default: "unifi-network"
+        description:
+          - "Docker DNS host of the UniFi inform endpoint."
+      nginx_unifi_inform_upstream_port:
+        type: "int"
+        required: false
+        default: 8080
+        description:
+          - "Internal TCP port of the UniFi inform endpoint."
+      nginx_unifi_inform_external_port:
+        type: "int"
+        required: false
+        description:
+          - "Host TCP port on which UniFi devices reach /inform. Defaults to nginx_http_external_port."
+          - "Another number publishes the HTTP listener on that port too."
+      # ---------------------------------------------------------------------
+      # Loopback Listener
+      # ---------------------------------------------------------------------
+      nginx_loopback_enabled:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Also serve the enabled sites to programs on this host itself, on a loopback address only."
+          - "Needs an nginx_host_bind_ip other than 0.0.0.0, because both use the same host ports."
+      nginx_loopback_bind_ip:
+        type: "str"
+        required: false
+        default: "127.0.0.1"
+        description:
+          - "Loopback address (127.0.0.0/8) the loopback listener is published on."
+      nginx_loopback_https_internal_port:
+        type: "int"
+        required: false
+        default: 8444
+        description:
+          - "Container HTTPS port of the loopback listener."
+      nginx_loopback_manage_host_entries:
+        type: "bool"
+        required: false
+        default: false
+        description:
+          - "Keep a block in this host's /etc/hosts that points the enabled sites' names at the loopback listener."
+      # ---------------------------------------------------------------------
+      # Proxy Connection Handling
+      # ---------------------------------------------------------------------
+      nginx_client_max_body_size:
+        type: "str"
+        required: false
+        default: "100m"
+        description:
+          - "Largest request for sites without client_max_body_size, as nginx writes sizes; 0 is no limit."
+      nginx_temp_dir:
+        type: "str"
+        required: false
+        default: ""
+        description:
+          - "Existing folder on the host. The role makes a folder of its own in it for requests that have to be stored."
+          - "Needed by sites with proxy_request_buffering true."
+      nginx_proxy_connect_timeout:
+        type: "str"
+        required: false
+        default: "10s"
+        description:
+          - "Timeout while connecting to backend services."
+      nginx_proxy_read_timeout:
+        type: "str"
+        required: false
+        default: "3600s"
+        description:
+          - "Timeout while reading from backend services."
+      nginx_proxy_send_timeout:
+        type: "str"
+        required: false
+        default: "3600s"
+        description:
+          - "Timeout while sending requests to backend services."
+  self_signed_certificate:
+    short_description: "Make a private key and a self-signed certificate for another role; deploys nothing."
+    options: *nginx_options

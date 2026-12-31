@@ -1,0 +1,42 @@
+{#
+# served-names.json.j2 for cookscodeinc.docker.nginx: the settings of files/served_names.py
+#
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+{%- set served = namespace(pages=[]) -%}
+{%- for site in nginx_enabled_sites -%}
+{%- set served.pages = served.pages + [{
+  'route': site.key,
+  'names': site.value.server_name.split() | map('regex_replace', '^[.]', '')
+           | select('match', nginx_address_pattern ~ '|' ~ nginx_plain_name_pattern) | unique | list,
+  'port': nginx_https_internal_port | int,
+  'outside_port': nginx_https_external_port | int,
+  'certificate': nginx_tls_pair.certificate,
+  'path': site.value.own_address_path | default('/'),
+  'text': site.value.own_address_text | default('')
+}] -%}
+{%- endfor -%}
+{%- for site in nginx_enabled_public_sites -%}
+{%- set served.pages = served.pages + [{
+  'route': site.key,
+  'names': [site.value.server_name],
+  'port': nginx_public_internal_port | int,
+  'outside_port': nginx_public_external_port | int,
+  'certificate': '',
+  'path': site.value.own_address_path,
+  'text': site.value.own_address_text | default('')
+}] -%}
+{%- endfor -%}
+{{ {
+  'container': nginx_container_name,
+  'source': {'certificate': nginx_tls_certificate_file, 'key': nginx_tls_key_file}
+            if nginx_tls_certificate_file | length > 0 else none,
+  'certificate': nginx_tls_pair.certificate,
+  'key': nginx_tls_pair.key,
+  'names': nginx_served_names,
+  'loads': nginx_mounted_configuration,
+  'loaded': nginx_file.loaded,
+  'timeout': nginx_own_address_timeout | int,
+  'pages': served.pages
+} | to_nice_json(indent=2) }}

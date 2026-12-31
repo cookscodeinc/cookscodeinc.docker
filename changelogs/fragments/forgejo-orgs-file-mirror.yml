@@ -1,0 +1,10 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point organizations: keeps the listed settings (visibility, full_name, description,
+    website) of existing organizations from forgejo_organizations; never creates, renames or deletes one.
+  - >-
+    forgejo - new entry point file_mirror: keeps pinned files from forgejo_file_mirrors in the generic package
+    registry. Each comes from a URL (plain download) or a local source, is checked against its SHA-256, uploaded when
+    missing and read back; a stored version is never overwritten. A restricted read-only account, with its password
+    root-only on the Forgejo host, gets read access to each owner's packages through one team.

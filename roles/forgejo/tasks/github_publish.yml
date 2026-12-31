@@ -1,0 +1,242 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# On-demand GitHub publishing for one person, run as their normal account (no sudo, nothing on a timer).
+#   present: install the github-publish program, keep a working dedicated Forgejo token, write the repository
+#            config, then accept with a dry run that changes nothing.
+#   rotate:  revoke the dedicated token and issue a new one, then the same as present.
+#   absent:  revoke the dedicated token and remove the program, config, token file and cache.
+# The Forgejo password (and two-factor code, if used) is asked only when a token must be issued or revoked, and is
+# never stored. GitHub access is the person's own `gh auth login`, which needs interactive consent.
+- name: "Require the owner's normal account and a known state"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["user_id"] != "root"
+      - forgejo_github_publish_state in ["present", "rotate", "absent"]
+      - forgejo_github_publish_repositories | length == forgejo_github_publish_repositories | unique | length
+    fail_msg: "Run as your normal user, without sudo, with forgejo_github_publish_state present, rotate or absent."
+
+- name: "Read any existing publisher token"
+  ansible.builtin.slurp:
+    src: "{{ forgejo_github_publish_token_file }}"
+  register: forgejo_github_publish_existing
+  failed_when: false
+  no_log: true
+
+- name: "Check whether the existing token still works for the owner"
+  ansible.builtin.uri:
+    url: "{{ forgejo_github_publish_api }}/user"
+    headers:
+      Authorization: "token {{ forgejo_github_publish_existing.content | b64decode | trim }}"
+    status_code: [200, 401, 403]
+    use_proxy: false
+  register: forgejo_github_publish_probe
+  when: forgejo_github_publish_existing.content is defined
+  no_log: true
+
+- name: "Decide whether the dedicated token must be issued or revoked"
+  ansible.builtin.set_fact:
+    forgejo_github_publish_needs_login: >-
+      {{ forgejo_github_publish_state in ['rotate', 'absent']
+         or not ((forgejo_github_publish_probe.status | default(0)) == 200
+                 and (forgejo_github_publish_probe.json.login | default('')) == forgejo_github_publish_forgejo_user) }}
+
+- name: "Issue or revoke the dedicated token with the owner's Forgejo login"
+  when: forgejo_github_publish_needs_login | bool
+  block:
+    - name: "Ask for the Forgejo password of {{ forgejo_github_publish_forgejo_user }} (not stored)"
+      ansible.builtin.pause:
+        prompt: >-
+          Forgejo password for {{ forgejo_github_publish_forgejo_user }} at {{ forgejo_github_publish_forgejo_url }}
+        echo: false
+      register: forgejo_github_publish_password
+      no_log: true
+
+    - name: "Ask for a Forgejo two-factor code (press Enter if you do not use two-factor sign-in)"
+      ansible.builtin.pause:
+        prompt: "Forgejo two-factor code, or Enter for none"
+        echo: false
+      register: forgejo_github_publish_otp
+      no_log: true
+
+    - name: "Confirm the login belongs to {{ forgejo_github_publish_forgejo_user }}"
+      ansible.builtin.uri:
+        url: "{{ forgejo_github_publish_api }}/user"
+        url_username: "{{ forgejo_github_publish_forgejo_user }}"
+        url_password: "{{ forgejo_github_publish_password.user_input }}"
+        force_basic_auth: true
+        headers: >-
+          {{ {'X-Forgejo-OTP': forgejo_github_publish_otp.user_input}
+          if forgejo_github_publish_otp.user_input else {} }}
+        status_code: 200
+        use_proxy: false
+      register: forgejo_github_publish_whoami
+      no_log: true
+
+    - name: "Require the expected Forgejo account"
+      ansible.builtin.assert:
+        that:
+          - forgejo_github_publish_whoami.json.login == forgejo_github_publish_forgejo_user
+        fail_msg: "The password signed in as a different account; check forgejo_github_publish_forgejo_user."
+
+    - name: "Revoke the previous dedicated token (only this token; other tokens are untouched)"
+      ansible.builtin.uri:
+        url: >-
+          {{ forgejo_github_publish_api }}/users/{{ forgejo_github_publish_forgejo_user }}/tokens/{{
+          forgejo_github_publish_token_name }}
+        method: "DELETE"
+        url_username: "{{ forgejo_github_publish_forgejo_user }}"
+        url_password: "{{ forgejo_github_publish_password.user_input }}"
+        force_basic_auth: true
+        headers: >-
+          {{ {'X-Forgejo-OTP': forgejo_github_publish_otp.user_input}
+          if forgejo_github_publish_otp.user_input else {} }}
+        status_code: [204, 404]
+        use_proxy: false
+      register: forgejo_github_publish_revoked
+      changed_when: forgejo_github_publish_revoked.status == 204
+      no_log: true
+
+    - name: "Issue the dedicated least-privilege token"
+      ansible.builtin.uri:
+        url: "{{ forgejo_github_publish_api }}/users/{{ forgejo_github_publish_forgejo_user }}/tokens"
+        method: "POST"
+        url_username: "{{ forgejo_github_publish_forgejo_user }}"
+        url_password: "{{ forgejo_github_publish_password.user_input }}"
+        force_basic_auth: true
+        headers: >-
+          {{ {'X-Forgejo-OTP': forgejo_github_publish_otp.user_input}
+          if forgejo_github_publish_otp.user_input else {} }}
+        body_format: "json"
+        body:
+          name: "{{ forgejo_github_publish_token_name }}"
+          scopes: "{{ forgejo_github_publish_token_scopes }}"
+        status_code: 201
+        use_proxy: false
+      register: forgejo_github_publish_issued
+      when: forgejo_github_publish_state != "absent"
+      changed_when: true
+      no_log: true
+
+- name: "Store the token, write the config, install the program and accept with a dry run"
+  when: forgejo_github_publish_state != "absent"
+  block:
+    - name: "Create the private configuration and program directories"
+      ansible.builtin.file:
+        path: "{{ forgejo_github_publish_dir }}"
+        state: "directory"
+        mode: "0700"
+      loop:
+        - "{{ forgejo_github_publish_config_dir }}"
+        - "{{ forgejo_github_publish_share_dir }}"
+      loop_control:
+        loop_var: "forgejo_github_publish_dir"
+
+    - name: "Make sure the personal command directory exists"
+      ansible.builtin.file:
+        path: "{{ forgejo_github_publish_command | dirname }}"
+        state: "directory"
+        mode: "u+rwx"
+
+    - name: "Store the newly issued token where only the owner can read it"
+      ansible.builtin.copy:
+        content: "{{ forgejo_github_publish_issued.json.sha1 }}\n"
+        dest: "{{ forgejo_github_publish_token_file }}"
+        mode: "0600"
+      when: forgejo_github_publish_issued is defined and forgejo_github_publish_issued is changed
+      no_log: true
+
+    - name: "Read the stored token back"
+      ansible.builtin.slurp:
+        src: "{{ forgejo_github_publish_token_file }}"
+      register: forgejo_github_publish_stored
+      no_log: true
+
+    - name: "Require the stored token to work for the owner"
+      ansible.builtin.uri:
+        url: "{{ forgejo_github_publish_api }}/user"
+        headers:
+          Authorization: "token {{ forgejo_github_publish_stored.content | b64decode | trim }}"
+        status_code: 200
+        use_proxy: false
+      register: forgejo_github_publish_accepted
+      failed_when: >-
+        forgejo_github_publish_accepted.status != 200
+        or forgejo_github_publish_accepted.json.login | default('') != forgejo_github_publish_forgejo_user
+      no_log: true
+
+    - name: "Write the repository configuration"
+      ansible.builtin.copy:
+        content: >-
+          {{ {"forgejo_token_file": forgejo_github_publish_token_file,
+              "cache_dir": forgejo_github_publish_cache_dir,
+              "forgejo_api": forgejo_github_publish_api,
+              "forgejo_git": forgejo_github_publish_forgejo_url,
+              "repositories": dict(forgejo_github_publish_repositories | product([{}])),
+              "check_command": forgejo_github_publish_check_command}
+             | to_nice_json }}
+        dest: "{{ forgejo_github_publish_config_dir }}/config.json"
+        mode: "0600"
+        backup: true
+
+    - name: "Install the publisher program that comes with the collection"
+      ansible.builtin.copy:
+        src: "{{ forgejo_github_publish_file }}"
+        dest: "{{ forgejo_github_publish_share_dir }}/{{ forgejo_github_publish_file }}"
+        mode: "0600"
+      loop:
+        - "github_publish.py"
+        - "github_sync.py"
+        - "check_from_ref.py"
+      loop_control:
+        loop_var: "forgejo_github_publish_file"
+
+    - name: "Install the github-publish command"
+      ansible.builtin.copy:
+        content: |
+          #!/bin/sh
+          # Managed by Ansible: cookscodeinc.docker.forgejo, entry point github_publish.
+          exec /usr/bin/python3 -I "{{ forgejo_github_publish_share_dir }}/github_publish.py" "$@"
+        dest: "{{ forgejo_github_publish_command }}"
+        mode: "0700"
+
+    - name: "Check the owner's GitHub sign-in (gh auth login)"
+      ansible.builtin.command:
+        argv: ["gh", "auth", "token"]
+      register: forgejo_github_publish_gh
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: "Require a GitHub sign-in before the acceptance dry run"
+      ansible.builtin.assert:
+        that:
+          - forgejo_github_publish_gh.rc == 0
+          - forgejo_github_publish_gh.stdout | length > 0
+        fail_msg: "Setup is installed, but gh is not signed in: run `gh auth login`, then run this again."
+
+    - name: "Accept with a dry run of {{ forgejo_github_publish_acceptance_repository }} (changes nothing anywhere)"
+      ansible.builtin.command:
+        argv:
+          - "{{ forgejo_github_publish_command }}"
+          - "{{ forgejo_github_publish_acceptance_repository }}"
+          - "--dry-run"
+      register: forgejo_github_publish_dry_run
+      changed_when: false
+
+    - name: "Report the dry run"
+      ansible.builtin.debug:
+        msg: "{{ forgejo_github_publish_dry_run.stdout_lines }}"
+
+- name: "Remove the program, configuration, token file and cache"
+  ansible.builtin.file:
+    path: "{{ forgejo_github_publish_path }}"
+    state: "absent"
+  loop:
+    - "{{ forgejo_github_publish_command }}"
+    - "{{ forgejo_github_publish_share_dir }}"
+    - "{{ forgejo_github_publish_config_dir }}"
+    - "{{ forgejo_github_publish_cache_dir }}"
+  loop_control:
+    loop_var: "forgejo_github_publish_path"
+  when: forgejo_github_publish_state == "absent"

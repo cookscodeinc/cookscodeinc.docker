@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Run the preflight checks"
+  ansible.builtin.include_tasks: "preflight/main.yml"
+
+- name: "Ensure Desktop Commander is installed and configured"
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: desktop_commander_state == "present"
+
+- name: "Ensure Desktop Commander is stopped and removed"
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: desktop_commander_state == "absent"
+
+- name: "Ensure Desktop Commander deployment files are removed"
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: desktop_commander_state == "teardown"

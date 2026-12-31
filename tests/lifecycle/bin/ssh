@@ -1,0 +1,64 @@
+#!/usr/bin/env -S python3 -I -S
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Fake ssh for tests: public-key auth against the guest's authorized_keys, then the command runs locally.
+
+A guest is the folder $FAKE_GUESTS/ADDRESS (tests/lifecycle/machines.sh): home, and docker for bin/fake-docker.
+"""
+import os
+import subprocess
+import sys
+
+want_user = os.environ.get("FAKE_GUEST_USER", "fixture-admin")
+with_val = set("bcDEeFIiJLlmOopQRSWw")
+args = sys.argv[1:]
+ids, user, host, cmd, i = [], None, None, [], 0
+while i < len(args):
+    a = args[i]
+    if a.startswith("-") and len(a) > 1:
+        f = a[1]
+        if f in with_val:
+            val = a[2:] if len(a) > 2 else args[i + 1]
+            i += 1 if len(a) > 2 else 2
+            if f == "i":
+                ids.append(val)
+            elif f == "l":
+                user = val
+            elif f == "o":
+                k, _, v = val.partition("=")
+                k, v = k.strip().lower(), v.strip().strip('"')
+                if k == "identityfile":
+                    ids.append(v)
+                elif k == "user":
+                    user = v
+            continue
+        i += 1
+        continue
+    host, cmd = a, args[i + 1:]
+    break
+if host and "@" in host:
+    user, host = host.split("@", 1)
+guest = os.path.join(os.environ["FAKE_GUESTS"], host or "-")
+home = os.path.join(guest, "home")
+if not os.path.isdir(home) or user != want_user:
+    sys.stderr.write(f"fake ssh: unexpected {user}@{host}\n")
+    sys.exit(255)
+try:
+    authorized = {" ".join(l.split()[:2]) for l in open(os.path.join(home, ".ssh/authorized_keys")) if l.strip()}
+except FileNotFoundError:
+    authorized = set()
+ok = None
+for key in ids:
+    r = subprocess.run(["ssh-keygen", "-y", "-f", os.path.expanduser(key)], capture_output=True, text=True)
+    if r.returncode == 0 and " ".join(r.stdout.split()[:2]) in authorized:
+        ok = key
+        break
+if not ok:
+    sys.stderr.write(f"{user}@{host}: Permission denied (publickey).\n")
+    sys.exit(255)
+line = " ".join(cmd).replace("~" + want_user, home)
+if not line:
+    sys.exit(0)
+env = dict(os.environ, HOME=home, USER=want_user, FAKE_DOCKER=f"{guest}/docker", FAKE_DOCKER_LOG=f"{guest}/docker.log")
+os.chdir(home)
+os.execve("/bin/sh", ["/bin/sh", "-c", line], env)

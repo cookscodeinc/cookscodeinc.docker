@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The timer would fail every night without the app. The backups already made stay.
+- name: Take the daily backup's timer away with the app
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/backup.yml"
+  vars:
+    paperclip_backup_state: "absent"
+
+- name: Stop Paperclip container stack without deleting persistent state
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ paperclip_directory.base }}"
+    container_engine_platform_type: "{{ paperclip_container_engine }}"
+    container_engine_desired_state: "absent"
+    container_engine_trigger_condition: true
+  become: true

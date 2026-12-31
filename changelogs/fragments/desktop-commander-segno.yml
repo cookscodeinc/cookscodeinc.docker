@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    Add the optional Desktop Commander development image flag
+    desktop_commander_install_segno (the Segno QR code library, Debian python3-segno).

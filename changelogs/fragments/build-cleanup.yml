@@ -1,0 +1,10 @@
+---
+minor_changes:
+  - >-
+    llama_cpp, skillspector - each image build removes the builds it replaces (older tags, and the image a rebuild
+    replaced), so old builds never pile up on the disk.
+  - >-
+    nvidia - the one-off GPU check container is removed when it ends.
+  - >-
+    A guard test keeps every role to the rule: one-off containers set cleanup, and roles that build images include
+    tasks/configure/superseded.yml.

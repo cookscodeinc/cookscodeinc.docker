@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "status": "proposal_only",
+  "enabled": false,
+  "default": "deny",
+  "entries": [
+    {
+      "operation": "source_edit_stage",
+      "scope": "development",
+      "authorization": "automatic_candidate",
+      "boundary": "Existing sandbox only; no commit or push.",
+      "enabled": false
+    },
+    {
+      "operation": "unit_lint_docs",
+      "scope": "development",
+      "authorization": "automatic_candidate",
+      "boundary": "Unprivileged synthetic tests and documentation.",
+      "enabled": false
+    },
+    {
+      "operation": "collection_build",
+      "scope": "development",
+      "authorization": "automatic_candidate",
+      "boundary": "Archive build and validation; no publication or production installation.",
+      "enabled": false
+    },
+    {
+      "operation": "compose_validate",
+      "scope": "development",
+      "authorization": "automatic_candidate",
+      "boundary": "Synthetic configuration, no live secret rendering.",
+      "enabled": false
+    },
+    {
+      "operation": "compose_runtime",
+      "scope": "disposable_lab",
+      "authorization": "automatic_candidate",
+      "boundary": "Separate disposable VM, no production engine or data.",
+      "enabled": false
+    },
+    {
+      "operation": "molecule_runtime",
+      "scope": "disposable_lab",
+      "authorization": "automatic_candidate",
+      "boundary": "Same isolation and quotas as Compose runtime.",
+      "enabled": false
+    },
+    {
+      "operation": "ansible_synthetic",
+      "scope": "disposable_lab",
+      "authorization": "automatic_candidate",
+      "boundary": "No real inventory or credentials.",
+      "enabled": false
+    },
+    {
+      "operation": "lab_vm_lifecycle",
+      "scope": "disposable_lab",
+      "authorization": "scoped_preapproval_candidate",
+      "boundary": "Only an approved dedicated lab lifecycle.",
+      "enabled": false
+    },
+    {
+      "operation": "production_health",
+      "scope": "production",
+      "authorization": "scoped_preapproval_candidate",
+      "boundary": "Fixed redacted health results; no arbitrary inspect or logs.",
+      "enabled": false
+    },
+    {
+      "operation": "paperclip_gateway",
+      "scope": "production",
+      "authorization": "per_request_operator_approval",
+      "boundary": "Reviewed gateway job and live acceptance.",
+      "enabled": false
+    },
+    {
+      "operation": "paperclip_ui_route",
+      "scope": "production",
+      "authorization": "per_request_operator_approval",
+      "boundary": "Reviewed ingress job; anonymous access must remain denied.",
+      "enabled": false
+    },
+    {
+      "operation": "desktop_commander_upgrade",
+      "scope": "production",
+      "authorization": "per_request_operator_approval",
+      "boundary": "Reviewed role artifact; checkpoint, reconnect and restore plan.",
+      "enabled": false
+    },
+    {
+      "operation": "production_ansible",
+      "scope": "production",
+      "authorization": "per_request_operator_approval",
+      "boundary": "Only individually reviewed immutable jobs; not arbitrary playbooks.",
+      "enabled": false
+    },
+    {
+      "operation": "production_restart",
+      "scope": "production",
+      "authorization": "per_request_operator_approval",
+      "boundary": "Exact service, reviewed recovery and acceptance.",
+      "enabled": false
+    },
+    {
+      "operation": "production_rollback",
+      "scope": "production",
+      "authorization": "per_request_operator_approval",
+      "boundary": "Exact reviewed prior artifact and target.",
+      "enabled": false
+    },
+    {
+      "operation": "security_access_policy",
+      "scope": "production",
+      "authorization": "operator_only",
+      "boundary": "Firewall, permissions, authentication, privileged mounts, policy revisions.",
+      "enabled": false
+    },
+    {
+      "operation": "git_commit_push",
+      "scope": "repository",
+      "authorization": "operator_only",
+      "boundary": "Existing operator-only source policy.",
+      "enabled": false
+    },
+    {
+      "operation": "destructive_data_changes",
+      "scope": "production",
+      "authorization": "operator_only",
+      "boundary": "Data deletion, restoration and global cleanup.",
+      "enabled": false
+    },
+    {
+      "operation": "personal_files_or_plaintext_secrets",
+      "scope": "any",
+      "authorization": "prohibited",
+      "boundary": "No personal filesystem, browser session or plaintext Vault access.",
+      "enabled": false
+    },
+    {
+      "operation": "arbitrary_privileged_execution",
+      "scope": "any",
+      "authorization": "prohibited",
+      "boundary": "No arbitrary privileged commands or direct Docker socket.",
+      "enabled": false
+    }
+  ]
+}

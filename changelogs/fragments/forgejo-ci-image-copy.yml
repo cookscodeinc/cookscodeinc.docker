@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    forgejo - ``ci_image`` can copy the images another CI guest already has (``forgejo_ci_image_copy_from``,
+    ``forgejo_ci_image_copy_extra``) and leave some of the list out on one guest (``forgejo_ci_image_exclude``).

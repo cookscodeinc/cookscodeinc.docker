@@ -1,0 +1,112 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Create Nginx deployment and configuration directories
+  ansible.builtin.file:
+    path: "{{ directory }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  loop:
+    - "{{ nginx_directory.base | default('/opt/nginx') }}"
+    - "{{ nginx_directory.config | default('/opt/nginx/config') }}"
+  loop_control:
+    loop_var: directory
+    label: "Creating directory: {{ directory }}"
+  become: true
+
+- name: Create Nginx TLS directory
+  ansible.builtin.file:
+    path: "{{ nginx_directory.certs | default('/opt/nginx/certs') }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+# Made again only when it is the role's own: the pair may be a trusted one that somebody put there.
+- name: Generate Nginx bootstrap key and certificate when requested
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/self_signed_certificate.yml"
+  vars:
+    nginx_self_signed_key_file: "{{ nginx_file.private_key | default('/opt/nginx/certs/server.key') }}"
+    nginx_self_signed_certificate_file: "{{ nginx_file.certificate | default('/opt/nginx/certs/server.crt') }}"
+    nginx_self_signed_common_name: "localhost"
+    nginx_self_signed_days: "{{ nginx_tls_bootstrap_days | default(365) }}"
+    nginx_self_signed_subject_alt_names: "{{ nginx_tls_bootstrap_all_names }}"
+    nginx_self_signed_renew_days: >-
+      {{ [nginx_tls_bootstrap_renew_days | int, 1] | max if nginx_tls_certificate_is_own | bool else 0 }}
+  when:
+    - nginx_tls_bootstrap_self_signed | default(true) | bool
+    - nginx_tls_certificate_file | default('') | length == 0
+
+- name: Put the given certificate in place
+  ansible.builtin.copy:
+    src: "{{ nginx_tls_certificate_file }}"
+    dest: "{{ nginx_file.supplied_certificate }}"
+    remote_src: true
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length > 0
+    - not nginx_is_dry_first_run | bool
+
+- name: Put its private key in place
+  ansible.builtin.copy:
+    src: "{{ nginx_tls_key_file }}"
+    dest: "{{ nginx_file.supplied_key }}"
+    remote_src: true
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  no_log: true
+  become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length > 0
+    - not nginx_is_dry_first_run | bool
+
+- name: Restrict Nginx TLS private key permissions
+  ansible.builtin.file:
+    path: "{{ nginx_file.private_key }}"
+    state: "file"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length == 0
+    - not nginx_is_dry_without_own | bool
+
+- name: Set Nginx certificate file permissions
+  ansible.builtin.file:
+    path: "{{ nginx_file.certificate }}"
+    state: "file"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  when:
+    - nginx_tls_certificate_file | default('') | length == 0
+    - not nginx_is_dry_without_own | bool
+
+- name: Create shared Nginx proxy network
+  community.docker.docker_network:
+    name: "{{ nginx_proxy_network_name }}"
+    driver: "bridge"
+    state: "present"
+  register: __nginx_proxy_network
+  become: true
+
+- name: Require the proxy network's gateway address for the loopback listener
+  ansible.builtin.assert:
+    that:
+      - nginx_loopback_clients | length > 0
+    fail_msg: >-
+      Docker names no gateway address for the network {{ nginx_proxy_network_name }}. The loopback listener knows
+      this host by that address and would let nobody in.
+    quiet: true
+  when:
+    - nginx_loopback_enabled | default(false) | bool
+    - not ansible_check_mode

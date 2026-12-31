@@ -1,0 +1,17 @@
+---
+layout: "default"
+title: "Tutorials"
+description: "Follow practical, task-oriented project tutorials."
+author: "Jared W. Cook"
+nav_order: 3
+has_children: true
+---
+
+## docker Tutorials
+
+* [Create Virtual Environment]({% link _manual/tutorials/create-virtual-env.md %})
+* [Nutri-Matic]({% link _manual/tutorials/nutri-matic.md %})
+
+* [Private Paperclip Management]({% link _manual/tutorials/paperclip.md %})
+
+* [Private SolidInvoice acceptance]({% link _manual/tutorials/solidinvoice.md %})

@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    forgejo - ``forgejo_github_rules_extra_rulesets``: further GitHub rulesets the ``github_rules`` entry point
+    creates or updates on every public repository, each matched by its name. For a branch the managed ruleset cannot
+    cover, such as the CLA signature branch, where a check writes directly and a pull request cannot be required.
+    An extra ruleset that names a managed branch is an error.

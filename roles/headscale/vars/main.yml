@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# ---------------------------------------------------------------------------
+# Infrastructure Directory Structure
+# ---------------------------------------------------------------------------
+headscale_directory:
+  base: "{{ headscale_base_dir
+                | default('/opt/headscale') }}"
+  config: "{{ ((headscale_base_dir | default('/opt/headscale')) ~ '/config')
+                | default('/opt/headscale/config') }}"
+  lib: "{{ ((headscale_base_dir | default('/opt/headscale')) ~ '/lib')
+                | default('/opt/headscale/lib') }}"
+  backups: "{{ ((headscale_base_dir | default('/opt/headscale')) ~ '/backups')
+                | default('/opt/headscale/backups') }}"
+  headplane_config: "{{ ((headscale_base_dir | default('/opt/headscale')) ~ '/headplane/config')
+                | default('/opt/headscale/headplane/config') }}"
+  headplane_data: "{{ ((headscale_base_dir | default('/opt/headscale')) ~ '/headplane/data')
+                | default('/opt/headscale/headplane/data') }}"
+  preauth: "{{ ((headscale_base_dir | default('/opt/headscale')) ~ '/preauth')
+                | default('/opt/headscale/preauth') }}"
+
+# ---------------------------------------------------------------------------
+# Infrastructure File Locations
+# ---------------------------------------------------------------------------
+headscale_file:
+  compose: "{{ ((headscale_directory.base | default('/opt/headscale')) ~ '/compose.yml')
+                | default('/opt/headscale/compose.yml') }}"
+  config: "{{ ((headscale_directory.config | default('/opt/headscale/config')) ~ '/config.yaml')
+                | default('/opt/headscale/config/config.yaml') }}"
+  headplane_config: "{{ ((headscale_directory.headplane_config | default('/opt/headscale/headplane/config'))
+                ~ '/config.yaml') | default('/opt/headscale/headplane/config/config.yaml') }}"
+  headplane_cookie_secret: "{{ ((headscale_directory.headplane_config | default('/opt/headscale/headplane/config'))
+                ~ '/cookie_secret') | default('/opt/headscale/headplane/config/cookie_secret') }}"
+  headplane_api_key: "{{ ((headscale_directory.headplane_config | default('/opt/headscale/headplane/config'))
+                ~ '/api_key') | default('/opt/headscale/headplane/config/api_key') }}"
+  client_preauth_key: "{{ ((headscale_directory.preauth | default('/opt/headscale/preauth'))
+                ~ '/key') | default('/opt/headscale/preauth/key') }}"
+  client_preauth_key_id: "{{ ((headscale_directory.preauth | default('/opt/headscale/preauth'))
+                ~ '/key_id') | default('/opt/headscale/preauth/key_id') }}"
+  client_preauth_command: "{{ ((headscale_directory.preauth | default('/opt/headscale/preauth'))
+                ~ '/client-registration.txt') | default('/opt/headscale/preauth/client-registration.txt') }}"
+
+# Headscale's command line inside the running container.
+__headscale_cli:
+  - "{{ headscale_container_engine | default('docker') }}"
+  - "exec"
+  - "{{ headscale_container_name | default('headscale') }}"
+  - "headscale"
+
+# Is an existing config.yaml left as it is? headscale_config_owner says; empty: Headplane owns it when it can edit it.
+__headscale_headplane_edits: >-
+  {{ headscale_manage_headplane | default(false) | bool
+     and headscale_headplane_docker_enabled | default(false) | bool }}
+__headscale_config_kept: >-
+  {{ headscale_config_owner | default('') == 'headplane'
+     or (headscale_config_owner | default('') == '' and __headscale_headplane_edits | bool) }}
+
+# What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
+# A config.yaml that Headplane owns and edits is left out: Headplane restarts Headscale itself.
+headscale_mounted_configuration: >-
+  {{ ([] if headscale_manage_headplane | default(false) | bool
+         and headscale_headplane_docker_enabled | default(false) | bool
+         and headscale_config_owner | default('') != 'role' else [headscale_file.config])
+     + ([headscale_file.headplane_config, headscale_file.headplane_cookie_secret, headscale_file.headplane_api_key]
+        if headscale_manage_headplane | default(false) | bool else []) }}

@@ -1,0 +1,160 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# ---------------------------------------------------------------------------
+# Infrastructure Directory Structure
+# ---------------------------------------------------------------------------
+nginx_directory:
+  base: "{{ nginx_base_dir | default('/opt/nginx') }}"
+  config: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config' }}"
+  certs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs' }}"
+  # The role's own folder in the place that the site gives for stored requests
+  temp: "{{ (nginx_temp_dir | default('')) ~ '/cookscodeinc-nginx' }}"
+
+# ---------------------------------------------------------------------------
+# Infrastructure File Locations
+# ---------------------------------------------------------------------------
+nginx_file:
+  compose: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/compose.yml' }}"
+  # The container's own nginx.conf. It never changes: one line that includes the configuration from its folder, because
+  # a running container sees a new file in a mounted folder, but not a new file in place of a mounted one.
+  main_config: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/nginx.conf' }}"
+  config: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config/nginx.conf' }}"
+  certificate: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.crt' }}"
+  private_key: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/server.key' }}"
+  # The copy of nginx_tls_certificate_file and nginx_tls_key_file
+  supplied_certificate: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/supplied.crt' }}"
+  supplied_key: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/certs/supplied.key' }}"
+  # The program that loads a renewed certificate and opens every name, its settings, and what Nginx loaded last
+  served_names: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/served-names' }}"
+  served_names_settings: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/served-names.json' }}"
+  loaded: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/loaded' }}"
+  upstream_socket_group: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/config/upstream-socket-group' }}"
+  hosts: "/etc/hosts"
+
+# ---------------------------------------------------------------------------
+# Enabled Routes
+# ---------------------------------------------------------------------------
+nginx_enabled_sites: >-
+  {{ (nginx_proxy_sites | default({})) | dict2items
+     | selectattr('value.enabled', 'defined')
+     | selectattr('value.enabled', 'truthy', convert_bool=true) | list }}
+
+nginx_enabled_public_sites: >-
+  {{ (nginx_public_sites | default({})) | dict2items
+     | selectattr('value.enabled', 'defined')
+     | selectattr('value.enabled', 'truthy', convert_bool=true) | list
+     if nginx_public_enabled | default(false) | bool else [] }}
+
+# ---------------------------------------------------------------------------
+# Served Names and their Certificate
+# ---------------------------------------------------------------------------
+nginx_address_pattern: "^([0-9]{1,3}([.][0-9]{1,3}){3}|\\[[0-9A-Fa-f.]*:[0-9A-Fa-f:.]+\\])$"
+nginx_plain_name_pattern: "^([A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?[.])*[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?$"
+# Every name, address and leading wildcard of the enabled routes. nginx's ".example.com" is example.com and
+# *.example.com. What no certificate can hold ("_", "mail.*", a regular expression) is left out.
+nginx_served_names: >-
+  {{ (nginx_enabled_sites | map(attribute='value.server_name') | join(' ')).split()
+     | map('regex_replace', '^[.](.+)$', '\\1 *.\\1') | join(' ') | split
+     | select('match', nginx_address_pattern ~ '|' ~ (nginx_plain_name_pattern | replace('^(', '^([*][.])?(', 1)))
+     | unique | list }}
+# The alternative names of the self-made certificate: the served names, and the site's own additions.
+nginx_tls_bootstrap_all_names: >-
+  {{ ((nginx_served_names | select('match', nginx_address_pattern) | map('regex_replace', '[][]', '')
+       | map('regex_replace', '^', 'IP:') | list)
+      + (nginx_served_names | reject('match', nginx_address_pattern) | map('regex_replace', '^', 'DNS:') | list)
+      + nginx_tls_bootstrap_subject_alt_names | default([])) | unique | list }}
+# The pair that Nginx shows: a copy of the given files, or the one in the folder.
+nginx_tls_pair:
+  certificate: >-
+    {{ nginx_file.supplied_certificate if nginx_tls_certificate_file | default('') | length > 0
+       else nginx_file.certificate }}
+  key: >-
+    {{ nginx_file.supplied_key if nginx_tls_certificate_file | default('') | length > 0 else nginx_file.private_key }}
+# What a reload reads (files/served_names.py), and what a container that is made new reads when it starts, from a
+# mounted folder (container_engine).
+nginx_mounted_configuration:
+  - "{{ nginx_file.config }}"
+  - "{{ nginx_tls_pair.certificate }}"
+  - "{{ nginx_tls_pair.key }}"
+# Only a certificate that this role made is ever made again (preflight/05_certificate.yml reads who made it).
+nginx_tls_certificate_is_own: >-
+  {{ (__nginx_certificate_maker.stdout_lines | default([]) | map('trim') | list)
+     == ['subject=CN=localhost', 'issuer=CN=localhost'] }}
+
+# A dry run writes nothing. Where the role has never run there is no folder and no Compose file to look at, and where it
+# has made no certificate yet there is none whose owner could be compared.
+nginx_is_dry_first_run: >-
+  {{ ansible_check_mode and not (__nginx_compose_there.stat | default({'exists': true})).exists }}
+nginx_is_dry_without_own: >-
+  {{ ansible_check_mode and not (__nginx_certificate_there.stat | default({'exists': true})).exists }}
+
+# ---------------------------------------------------------------------------
+# Whether the shared role is called: the container has to be made new, or a newer image may be there (state/install.yml
+# has asked Compose)
+# ---------------------------------------------------------------------------
+nginx_container_is_due: >-
+  {{ __nginx_container is changed or nginx_pull_images | default(false) | bool
+     or nginx_pull_policy | default('missing') == 'always' }}
+
+# ---------------------------------------------------------------------------
+# Configuration Check (template task: %s is the new file, before it takes the old one's place)
+# ---------------------------------------------------------------------------
+nginx_config_check: >-
+  docker run --rm --pull {{ nginx_pull_policy | default('missing') }} --network none --read-only --cap-drop ALL
+  --cap-add CHOWN --cap-add SETGID --cap-add SETUID --security-opt no-new-privileges:true
+  --tmpfs /tmp --tmpfs /nginx-temp --tmpfs /var/log/nginx-public
+  --volume {{ (nginx_directory.certs ~ ':/etc/nginx/tls:ro') | quote }}
+  {{ ('--volume ' ~ ((nginx_public_directory.certs ~ ':/etc/nginx/public-tls:ro') | quote))
+     if nginx_public_enabled | default(false) | bool else '' }}
+  --volume %s:/etc/nginx/nginx.conf:ro --entrypoint nginx
+  {{ nginx_image | default('docker.io/library/nginx:1.30.7-alpine3.24') | quote }} -t -q
+
+# ---------------------------------------------------------------------------
+# Socket Routes (enabled nginx_proxy_sites entries that set upstream_socket)
+# ---------------------------------------------------------------------------
+nginx_upstream_socket_sites: >-
+  {{ nginx_enabled_sites | selectattr('value.upstream_socket', 'defined') | list }}
+nginx_upstream_socket_groups: >-
+  {{ nginx_upstream_socket_sites | map(attribute='value.upstream_socket_group', default='')
+     | unique | sort | list }}
+# In the Compose file as a label: the container has to be made new when a group gets another number.
+nginx_upstream_socket_group_numbers: >-
+  {%- for group_name in nginx_upstream_socket_groups -%}
+  {{ group_name ~ ':' ~ (getent_group | default({})).get(group_name, ['', ''])[1] ~ ' ' }}
+  {%- endfor -%}
+
+# ---------------------------------------------------------------------------
+# Published Host Ports ("address:port", from the Compose file this run would write)
+# ---------------------------------------------------------------------------
+nginx_published_ports: >-
+  {{ (lookup('ansible.builtin.template', 'compose.yml.j2') | from_yaml).services.nginx.ports
+     | map('regex_replace', ':[0-9]+$', '') | list }}
+
+# ---------------------------------------------------------------------------
+# Loopback Listener
+# ---------------------------------------------------------------------------
+# The only clients it lets in: Docker presents a program on this host to the container as the gateway address of the
+# proxy network (configure/01_seed.yml reads the network). Empty lets nobody in.
+nginx_loopback_clients: >-
+  {{ ((__nginx_proxy_network.network | default({}, true)).IPAM | default({}, true)).Config | default([], true)
+     | selectattr('Gateway', 'defined') | map(attribute='Gateway') | list }}
+# The enabled sites' host names, for /etc/hosts. Addresses, wildcards and patterns in server_name are left out.
+nginx_loopback_host_names: >-
+  {{ (nginx_enabled_sites | map(attribute='value.server_name') | join(' ')).split()
+     | select('match', '^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?[.])*[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?$')
+     | unique | list
+     if nginx_state | default('present') == 'present' and nginx_loopback_enabled | default(false) | bool
+        and nginx_loopback_manage_host_entries | default(false) | bool
+     else [] }}
+
+# ---------------------------------------------------------------------------
+# Public Listener
+# ---------------------------------------------------------------------------
+nginx_public_directory:
+  certs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/public-certs' }}"
+  logs: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/logs' }}"
+
+nginx_public_file:
+  access_log: "{{ (nginx_base_dir | default('/opt/nginx')) ~ '/logs/public-access.log' }}"
+  logrotate: "/etc/logrotate.d/cookscodeinc-nginx-public"

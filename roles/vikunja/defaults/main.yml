@@ -1,0 +1,182 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# ---------------------------------------------------------------------------
+# Runtime Orchestration Engine and Service State
+# ---------------------------------------------------------------------------
+vikunja_container_engine: "docker"
+vikunja_state: "present"
+vikunja_teardown_remove_data: false
+vikunja_teardown_remove_images: false
+
+# ---------------------------------------------------------------------------
+# Container Image and Lifecycle
+# ---------------------------------------------------------------------------
+vikunja_image: "vikunja/vikunja:2.8.0"
+vikunja_container_name: "vikunja"
+vikunja_pull_policy: "missing"
+vikunja_pull_images: false
+vikunja_restart_policy: "unless-stopped"
+
+# ---------------------------------------------------------------------------
+# Deployment Paths and Network Publication
+# ---------------------------------------------------------------------------
+vikunja_base_dir: "/opt/vikunja"
+vikunja_bind_ip: "127.0.0.1"
+vikunja_external_port: 3456
+vikunja_internal_port: 3456
+
+# ---------------------------------------------------------------------------
+# Vikunja Configuration
+# ---------------------------------------------------------------------------
+vikunja_files_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
+vikunja_db_dir: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
+vikunja_public_url: ""
+# Further addresses the boards are opened by, each with its slash at the end, such as the local one beside a name.
+# Forgejo sends a person back only to an address it knows, so each of them gets a return address there.
+vikunja_other_urls: []
+vikunja_timezone: "UTC"
+vikunja_enable_registration: false
+vikunja_local_login_enabled: true
+
+# Share the host's network instead of publishing a port. Needed when Vikunja must reach a service that listens on
+# the host's loopback address, such as a local Forgejo for sign-in. Vikunja then listens on
+# vikunja_bind_ip:vikunja_external_port itself.
+vikunja_host_network: false
+
+# ---------------------------------------------------------------------------
+# A Socket for a Proxy on this Host (entry point transport)
+# ---------------------------------------------------------------------------
+# Off by default. present: <vikunja_transport_backend_dir>/http.sock leads to Vikunja's own port, for a proxy that
+# cannot reach the host's loopback address, such as one in a container. Only root and the group may open it. Vikunja
+# still asks everybody to sign in, and its port stays as it is.
+vikunja_transport_state: "absent"
+vikunja_transport_backend_dir: "/run/cookscodeinc-vikunja"
+vikunja_transport_group: "cookscodeinc-vikunja-proxy"
+vikunja_transport_unit: "cookscodeinc-vikunja-http"
+
+# ---------------------------------------------------------------------------
+# Sign in with Forgejo (OpenID Connect)
+# ---------------------------------------------------------------------------
+# Off by default. When on, the role registers Vikunja as an OAuth2 application in Forgejo with the administrator
+# session the caller opened (cookscodeinc.docker.forgejo admin_session), keeps the client secret root-only on the
+# host, and adds a "Log in with <name>" button. Accounts are made on first sign-in; registration stays off.
+vikunja_forgejo_login_enabled: false
+# Where this role calls Forgejo, ending in a slash: Forgejo's loopback address when both run on one host. With
+# vikunja_forgejo_issuer empty it is Forgejo's own address (its ROOT_URL) too.
+vikunja_forgejo_url: "http://127.0.0.1:3300/"
+# The OpenID Connect issuer, exactly as Forgejo's /.well-known/openid-configuration reports it. Empty uses
+# vikunja_forgejo_url without its trailing slash, which is what Forgejo reports.
+# Set it to the name people use, for example "https://forgejo.example.com", when Forgejo has one; Vikunja itself reads
+# Forgejo there. When it changes, the accounts of the people who signed in before move with it (README.md, "When
+# Forgejo's address changes").
+vikunja_forgejo_issuer: ""
+# More addresses Forgejo had before, whose accounts are moved as well. The one of the last run needs no entry.
+vikunja_forgejo_former_issuers: []
+# Addresses of other sign-in servers used before Forgejo. Accounts from there stay as they are and nobody can open them.
+# An address that is in neither list stops the run, because its people would get a second, empty account.
+vikunja_forgejo_ignored_issuers: []
+# How many copies of the database the move of the accounts keeps in <vikunja_base_dir>/database-copies (at least one).
+vikunja_database_copies_keep: 3
+# A PEM file on the host with a certificate authority the container trusts besides the public ones, for a Forgejo
+# address whose certificate no public authority signed. Empty: the public ones only.
+vikunja_forgejo_ca_file: ""
+vikunja_forgejo_admin_username: ""
+vikunja_forgejo_admin_password: ""
+vikunja_forgejo_login_name: "Forgejo"
+vikunja_forgejo_oauth_app_name: "Vikunja project boards"
+
+# How long a run waits for Vikunja to answer after it starts.
+vikunja_ready_retries: 30
+vikunja_ready_delay: 2
+
+# ---------------------------------------------------------------------------
+# Service accounts (entry point service_accounts)
+# ---------------------------------------------------------------------------
+# Local Vikunja accounts for services (a mirror, a sync job), each with one scoped API token, made with Vikunja's own
+# command line in the
+# running container. The tokens are handed to the caller as the fact vikunja_service_tokens ({username: token}), the
+# way the forgejo role's admin_session hands over its password; the caller passes them on.
+# Each item: {username: "...", email: "...", access: "write" (default) or "read"}. A read account's token gets only
+# the read permissions of those groups (for a mirror, for example).
+vikunja_service_accounts: []
+# The token title in Vikunja (Settings > API Tokens); one token per account carries it.
+vikunja_service_token_title: "cookscodeinc-service"
+# A token lasts this many days and is replaced on the first run within vikunja_service_token_renew_days of its end.
+vikunja_service_token_days: 365
+vikunja_service_token_renew_days: 30
+# Raise when the permission rules below change: every token made under an older policy is replaced on the next run.
+# 2 (2026-12-10): tokens also never take a board's sharing away.
+# 3 (2026-12-10): tokens also read the company team (its id and members), to share boards and assign tasks.
+vikunja_service_token_policy: 3
+# The token may use every permission in these route groups (Vikunja's /api/v1/routes)...
+vikunja_service_token_group_prefixes: ["projects", "tasks", "labels"]
+# ...plus only the read permissions of these groups: the accounts see the company team (to share a board with it and
+# assign its people) but never change a team.
+vikunja_service_token_read_group_prefixes: ["teams"]
+# ...except these: the accounts never delete boards, their views or their columns.
+vikunja_service_token_denied:
+  projects: ["delete"]
+  projects_views: ["delete"]
+  projects_views_buckets: ["delete"]
+  # ...and never take a board's sharing away (a team or a person losing the board).
+  projects_teams: ["delete"]
+  projects_users: ["delete"]
+
+# ---------------------------------------------------------------------------
+# The company team (entry point team)
+# ---------------------------------------------------------------------------
+# One team in Vikunja; a board shared with it is visible to everyone on it.
+# {name: "...", description: "...", admins: [usernames], members: [usernames]}. People are only ever added.
+vikunja_team: {}
+# Accounts that join the team once they exist and are skipped, without failing, while they do not: accounts another
+# role makes after this one has run.
+vikunja_team_optional_members: []
+# The account that creates and keeps the team (made with Vikunja's command line; never a person and never another
+# service's account).
+vikunja_team_service_account:
+  username: "cookscodeinc-ansible"
+  email: "cookscodeinc-ansible@noreply.localhost"
+
+# Board layout (entry point boards). Each group: {title, mode: watch or sync, description, main_board (title, optional),
+# projects: [{title, description}]}. A group is a board; each listed project is a board under it; the main board is a
+# saved filter over all of them. Boards are only ever created and updated, never deleted.
+vikunja_board_groups: []
+vikunja_board_columns: ["Not started", "In progress", "Waiting on owner", "Done", "Later"]
+vikunja_board_done_column: "Done"
+# What the company team may do on a group's boards: 0 read, 1 read and write, 2 admin.
+vikunja_board_team_right: 1
+# true: change nothing and report what would change.
+vikunja_board_plan: false
+
+# ---------------------------------------------------------------------------
+# Daily backup (entry points backup and backup_accept)
+# ---------------------------------------------------------------------------
+# A full backup of Vikunja every day. present installs the timer; absent and teardown remove it and the program. The
+# backups themselves are never deleted by this role.
+vikunja_backup_state: "absent"
+# Where the backups go: a folder of its own (root only, one folder per backup). Best on another disk than the boards.
+vikunja_backup_dir: "/var/backups/cookscodeinc-vikunja"
+# The mount point of the disk that holds vikunja_backup_dir. When set, a run refuses to write while nothing is mounted
+# there, so a missing backup disk never fills the system disk. Empty turns the check off.
+vikunja_backup_mount_point: ""
+# Time of day of the daily run (HH:MM, 24 hours, the host's own clock and time zone). Vikunja is stopped for a part of
+# it (README.md, "Daily backup").
+vikunja_backup_time: "04:50"
+# Backups older than this many days are removed after a new one is finished; the three newest are always kept.
+vikunja_backup_keep_days: 14
+# Free space in GiB that must be left on the backup disk after a run; a run that would leave less does not start.
+vikunja_backup_min_free_gib: 20
+# The longest time in minutes a backup may keep Vikunja stopped; then Vikunja is started and the run fails.
+vikunja_backup_longest_stop_minutes: 30
+# Links that lead to a place outside the backup and that you accept as a gap: full paths on the host, exactly as a run
+# prints them. Any other makes backup_accept fail, because what is behind it is not in the backup.
+vikunja_backup_accepted_links: []
+
+# Export of GitHub Projects (entry point github_boards).
+vikunja_github_boards_mode: "export"
+vikunja_github_boards_owner: ""
+vikunja_github_boards_projects: []
+vikunja_github_boards_dest: ""
+vikunja_github_boards_writer: ""
+vikunja_github_boards_program: "{{ role_path }}/files/github_boards.py"

@@ -1,0 +1,16 @@
+---
+bugfixes:
+  - >-
+    guacamole - the role looks at its settings, its folder, the certificates that the settings name, openssl and the
+    host ports before it includes cookscodeinc.pkgs.docker_ce. Docker was a dependency of the role, so it was
+    installed, or another Docker replaced, before the first check.
+  - >-
+    guacamole - a host port that another program holds, or an address that the host does not have, stops the run with a
+    message that names the setting. Before, Docker Compose failed at the end of the run.
+  - >-
+    guacamole - absent and teardown say so when Docker does not answer and the stack is still there. The reason was
+    hidden before.
+minor_changes:
+  - >-
+    guacamole - absent and teardown do not install Docker any more. A site that relied on the role for Docker on a host
+    where Guacamole is absent includes cookscodeinc.pkgs.docker_ce itself.

@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Create the site account"
+  ansible.builtin.user:
+    name: "{{ live_site_user }}"
+    system: true
+    shell: "/usr/sbin/nologin"
+    home: "{{ live_site_state_dir }}"
+    create_home: false
+  register: _live_site_account
+
+- name: "Create the root-only secrets directory"
+  ansible.builtin.file:
+    path: "{{ live_site_etc_dir }}"
+    state: "directory"
+    mode: "0700"
+    owner: "root"
+    group: "root"
+
+- name: "Create the private state and data directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "directory"
+    mode: "0700"
+    owner: "{{ live_site_user }}"
+    group: "{{ live_site_user }}"
+  loop:
+    - "{{ live_site_state_dir }}"
+    - "{{ live_site_data_dir }}"

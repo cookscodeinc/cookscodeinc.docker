@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - Remove unused Podman collection declarations from roles without direct Podman module calls.

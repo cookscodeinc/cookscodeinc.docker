@@ -1,0 +1,205 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Serve a Forgejo branch on loopback behind a dashboard-made Cloudflare Tunnel."
+    description:
+      - "Fetches the current revision of one branch from Forgejo read-only, runs its compose file on loopback as a
+        dedicated account with a private data directory, and starts a Cloudflare Tunnel connector from a token file
+        the owner creates. It never contacts the Cloudflare API, creates a tunnel, changes DNS or stores a token."
+    author: "Jared W. Cook"
+    options:
+      live_site_state:
+        type: "str"
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+        description: "present starts the site; absent stops the tunnel and site; teardown also removes the unit and
+          releases. Data and secrets always stay."
+      live_site_tunnel_state:
+        type: "str"
+        default: "unchanged"
+        choices: ["started", "stopped", "unchanged"]
+        description: "Tunnel connector state when live_site_state is present."
+      live_site_debug:
+        type: "bool"
+        default: false
+        description: "Report the derived names and paths (never a secret)."
+      live_site_name:
+        type: "str"
+        default: ""
+        description: "Short name (lower-case letters, digits, dashes) for the account, directories, project and unit."
+      live_site_host:
+        type: "str"
+        default: ""
+        description: "Public host name; passed to compose as LIVE_HOST."
+      live_site_port:
+        type: "int"
+        default: 0
+        description: "Loopback port of the site; passed to compose as LIVE_PORT."
+      live_site_forgejo_api:
+        type: "str"
+        default: ""
+        description: "Repository API URL (http(s)://HOST/api/v1/repos/OWNER/REPOSITORY)."
+      live_site_branch:
+        type: "str"
+        default: "main"
+        description: "Branch whose current revision is served."
+      live_site_forgejo_user:
+        type: "str"
+        default: ""
+        description: "Restricted Forgejo account with read access to the repository."
+      live_site_forgejo_password_file:
+        type: "str"
+        default: ""
+        description: "Root-only file holding that account's password."
+      live_site_compose_file:
+        type: "str"
+        default: "compose.live.yml"
+        description: "Compose file in the repository that runs the site."
+      live_site_prepare_services:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "One-shot compose services run in order before the site starts."
+      live_site_init_service:
+        type: "str"
+        default: ""
+        description: "One-shot compose service run once, while live_site_init_creates is missing."
+      live_site_init_creates:
+        type: "str"
+        default: ""
+        description: "File name in the data directory whose presence means the init service already ran."
+      live_site_environment:
+        type: "dict"
+        default: {}
+        description: "Extra non-secret environment for compose."
+      live_site_extra_artifacts:
+        type: "list"
+        elements: "dict"
+        default: []
+        description:
+          - "Built sites of other repositories put into the release: {repository, branch, artifact, path}."
+          - "Each is the named artifact (one site.zip) of the newest successful pages.yml push run on that branch,"
+          - "read with live_site_forgejo_user and unpacked into path (relative, outside _site) of the release."
+        options:
+          repository:
+            type: "str"
+            required: true
+            description: "OWNER/REPOSITORY on the same Forgejo."
+          branch:
+            type: "str"
+            required: true
+            description: "Branch whose newest successful pages.yml push run is used."
+          artifact:
+            type: "str"
+            required: true
+            description: "Artifact name (lower-case letters, digits and dashes)."
+          path:
+            type: "str"
+            required: true
+            description: "Relative path in the release to unpack into, for example _clients/example-site."
+      live_site_data_files:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Files written once into the data directory when missing, as {name, content}; never secrets."
+      live_site_required_files:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Files the owner must create before the site starts: a name in the data directory, or an absolute path.
+      live_site_probe_path:
+        type: "str"
+        default: "/"
+        description: "Path requested (with Host set to live_site_host) to check the site."
+      live_site_probe_status:
+        type: "list"
+        elements: "int"
+        default: [200]
+        description: "Accepted status codes of the probe."
+      live_site_isolation_service:
+        type: "str"
+        default: ""
+        description: "Compose service with python3 to probe for isolation after each start (empty: no check)."
+      live_site_isolation_inside_network:
+        type: "str"
+        default: ""
+        description: "Compose network key of the internal network the probed service sits on."
+      live_site_isolation_outside_network:
+        type: "str"
+        default: ""
+        description: "Compose network key of the network with a way out."
+      live_site_isolation_blocked:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Addresses the probed service must not reach, each {host, port}."
+      live_site_isolation_open:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Addresses the probed service must reach, each {host, port, expect}."
+      live_site_tunnel_ip_deny:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "systemd IPAddressDeny of the tunnel connector (empty: no limit)."
+      live_site_tunnel_ip_allow:
+        type: "list"
+        elements: "str"
+        default: ["localhost"]
+        description: "systemd IPAddressAllow of the tunnel connector, used with live_site_tunnel_ip_deny."
+      live_site_user:
+        type: "str"
+        default: "{{ live_site_name }}-live"
+        description: "System account that owns the releases and data and runs the site."
+      live_site_etc_dir:
+        type: "str"
+        default: "/etc/{{ live_site_name }}-live"
+        description: "Root-only directory for the tunnel token file."
+      live_site_state_dir:
+        type: "str"
+        default: "/var/lib/{{ live_site_name }}-live"
+        description: "Private directory for releases and data."
+      live_site_data_dir:
+        type: "str"
+        default: "{{ live_site_state_dir }}/data"
+        description: "Private data directory bound into the site (LIVE_DATA_DIR)."
+      live_site_tunnel_env:
+        type: "str"
+        default: "{{ live_site_etc_dir }}/tunnel.env"
+        description: "Root-only 0600 file with one TUNNEL_TOKEN= line, created by the owner."
+      live_site_tunnel_unit:
+        type: "str"
+        default: "{{ live_site_name }}-tunnel.service"
+        description: "systemd unit of the tunnel connector."
+      live_site_compose_project:
+        type: "str"
+        default: "{{ live_site_name }}-live"
+        description: "Compose project name."
+      live_site_cloudflared_key_url:
+        type: "str"
+        default: "https://pkg.cloudflare.com/cloudflare-main.gpg"
+        description: "Cloudflare package signing key."
+      live_site_cloudflared_keyring:
+        type: "str"
+        default: "/usr/share/keyrings/cloudflare-main.gpg"
+        description: "Where the signing key is stored."
+      live_site_cloudflared_repository:
+        type: "str"
+        default: "https://pkg.cloudflare.com/cloudflared"
+        description: "Cloudflare's cloudflared apt repository."
+      live_site_required_files_min_size:
+        type: "int"
+        description: "Smallest size in bytes each required file must have (0: any)."
+        default: 0
+      live_site_remove_old_releases:
+        type: "bool"
+        description: "Remove older unpacked releases after a start."
+        default: true
+  tunnel:
+    short_description: "Start the tunnel connector for the site that runs now; nothing is fetched or built."
+  status:
+    short_description: "Report the tunnel unit, the containers and the loopback check."

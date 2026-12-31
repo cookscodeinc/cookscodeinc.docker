@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Each build replaces the previous one: once the service runs the current build, every other tag of local/llama-cpp
+# (an older source revision, CUDA version or GPU architecture) is removed, so old builds never pile up on the disk.
+- name: List the local llama.cpp builds
+  ansible.builtin.command:
+    argv: ["docker", "image", "ls", "--format", "json", "local/llama-cpp"]
+  register: llama_cpp_builds
+  changed_when: false
+  become: true
+
+- name: Remove each superseded llama.cpp build
+  ansible.builtin.command:
+    argv: ["docker", "image", "rm", "local/llama-cpp:{{ llama_cpp_old_tag }}"]
+  changed_when: true
+  loop: >-
+    {{ llama_cpp_builds.stdout_lines | map('from_json') | map(attribute='Tag')
+       | reject('equalto', llama_cpp_build_tag | trim) | reject('equalto', '<none>') | list }}
+  loop_control:
+    loop_var: llama_cpp_old_tag
+  become: true

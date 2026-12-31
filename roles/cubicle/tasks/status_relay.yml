@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point status_relay (meta/argument_specs.yml): the separately approved data-only status relay.
+# Checks in tasks/preflight/04_status_relay.yml, install in tasks/configure/02_status_relay.yml, stop in
+# tasks/state/stop_status_relay.yml (the role's normal layout).
+- name: "Run the status relay preflight checks"
+  ansible.builtin.include_tasks: "preflight/04_status_relay.yml"
+
+- name: "Install the separately approved data-only relay"
+  ansible.builtin.include_tasks: "configure/02_status_relay.yml"
+  when: cubicle_status_relay_state == "present"
+
+- name: "Stop the separately approved data-only relay"
+  ansible.builtin.include_tasks: "state/stop_status_relay.yml"
+  when: cubicle_status_relay_state == "absent"

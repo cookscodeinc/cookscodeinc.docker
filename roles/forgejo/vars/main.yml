@@ -1,0 +1,205 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+forgejo_directory:
+  base: "{{ forgejo_base_dir | default('/opt/forgejo') }}"
+  database_copies: "{{ forgejo_base_dir | default('/opt/forgejo') }}/database-copies"
+forgejo_file:
+  compose: "{{ forgejo_directory.base }}/compose.yml"
+  marker: "{{ forgejo_directory.base }}/.cookscodeinc-managed"
+  # Forgejo's own place for additions to every page (custom/header.tmpl), when forgejo_send_browsers_on.
+  send_browsers_on: "{{ forgejo_directory.base }}/send-browsers-on.tmpl"
+# The Compose project's data volume (project cookscodeinc-forgejo, volume data).
+__forgejo_data_volume: "cookscodeinc-forgejo_data"
+# Who runs Forgejo in the container, and so owns its data (compose.yml.j2, user).
+__forgejo_run_user: {uid: "1000", gid: "1000"}
+# Where the entry points pages and flatpak_repo install the programs that sign in to Forgejo's pages.
+__forgejo_publisher_folders: ["/opt/cookscodeinc-forgejo-pages", "/opt/cookscodeinc-forgejo-flatpak"]
+__forgejo_program_names: ["pages_publish.py", "stage_host.py"]
+__forgejo_stage_service: "/etc/systemd/system/cookscodeinc-app-preview-stage.service"
+__forgejo_program_folders: >-
+  {{ __forgejo_publisher_folders
+     + (__forgejo_stage.content | default('') | b64decode | regex_findall('(/[^ =]+)/stage_host[.]py')) }}
+__forgejo_sends_browsers_on: "{{ forgejo_send_browsers_on | bool and forgejo_external_url != forgejo_local_url }}"
+__forgejo_version_pattern: "[0-9]+[.][0-9]+[.][0-9]+"
+# True while a run replaces the deployed version (tasks/state/version_change.yml; never on a first deployment).
+__forgejo_version_changes: >-
+  {{ __forgejo_deployed_version | default('') | length > 0 and __forgejo_deployed_version != __forgejo_wanted_version }}
+forgejo_github_sync_paths:
+  install: "/opt/cookscodeinc-forgejo-github-sync"
+  config: "/etc/cookscodeinc-forgejo-github-sync"
+  state: "/var/lib/cookscodeinc-forgejo-github-sync"
+
+# backup and backup_accept entry points (docs/backup.md): what the shared helper needs to know about Forgejo.
+__forgejo_backup:
+  app: "Forgejo"
+  # The units, and the folders in /opt, /etc and /var/lib.
+  unit: "cookscodeinc-forgejo-backup"
+  sources:
+    - {name: "data", volume: "{{ __forgejo_data_volume }}"}
+    - {name: "deployment", path: "{{ forgejo_directory.base }}"}
+  # The role's own parts are found by their names; the two that are settings are named as well, for a site that moved
+  # them.
+  host_paths:
+    - "/etc/cookscodeinc-forgejo-*"
+    - "/var/lib/cookscodeinc-forgejo-*"
+    - "{{ forgejo_file_mirror_credential }}"
+    - "{{ forgejo_package_reader_credential_dir }}"
+  database: {source: "data", paths: ["data/gitea.db", "gitea.db"], table: "version"}
+# What makes a Forgejo version open the database in the volume it is given, and change it for itself. For copies only:
+# the restored one of a backup, and the second one before an upgrade (tasks/state/version_change.yml).
+__forgejo_open_database:
+  ["forgejo", "migrate", "--work-path=/var/lib/gitea", "--config=/var/lib/gitea/custom/conf/app.ini"]
+# Reads the repositories' paths from its input. Every object that a branch or tag needs must be there and readable.
+__forgejo_backup_git_check: >-
+  while IFS= read -r folder; do [ -n "$folder" ] || continue;
+  git -C "$folder" fsck --connectivity-only --no-dangling --no-progress < /dev/null
+  || { echo "git refuses $folder" >&2; exit 1; }; done
+
+# ci_image entry point.
+# Toolchains this role can install (files/installers/<name>.sh) and how each one is proven in the new image.
+# "{version}" is replaced with the toolchain's version.
+__forgejo_ci_image_installers:
+  rust:
+    command: "rustc --version && cargo --version && cargo clippy --version && rustfmt --version"
+    expect: ["rustc {version}", "cargo {version}", "clippy", "rustfmt"]
+  # One more target for the image's rustc; the installer refuses a version mismatch and proves the target's
+  # library folder. Prove the target name itself in the image's own smoke_checks.
+  rust-std:
+    command: "rustc --version && ls \"$(rustc --print sysroot)/lib/rustlib\""
+    expect: ["rustc {version}"]
+  actionlint:
+    command: "actionlint -version"
+    expect: ["{version}"]
+  hadolint:
+    command: "hadolint --version"
+    expect: ["{version}"]
+  git-cliff:
+    command: "git-cliff --version"
+    expect: ["git-cliff {version}"]
+  # A source archive for flatpak-builder --extra-sources=/opt/flatpak-sources (no program; listed by name).
+  flatpak-source:
+    command: "find /opt/flatpak-sources/downloads -type f"
+    expect: ["{version}"]
+  # An MSYS2 package unpacked under /opt/msys2; packages.list names each one with its version.
+  msys2-package:
+    command: "cat /opt/msys2/packages.list"
+    expect: ["{version}"]
+  # An autotools release archive cross-built for Windows into /opt/msys2/ucrt64; packages.list names it with its
+  # version (<name>-<version>), like the MSYS2 packages.
+  mingw-autotools:
+    command: "cat /opt/msys2/packages.list"
+    expect: ["{version}"]
+  # One program in /usr/local/bin; its licence files go to a folder named for the program and the version. Whether the
+  # program itself runs belongs in the image's own smoke_checks.
+  program-archive:
+    command: "ls /usr/local/share/doc"
+    expect: ["-{version}"]
+  # A Debian package, installed with the others by install-toolchains.sh (its version is listed by dpkg).
+  debian-package:
+    command: "dpkg-query -W -f '${Package} ${Version}\\n'"
+    expect: ["{version}"]
+
+# A toolchain checksum in ansible.builtin.get_url form, "<algorithm>:<hex>" (a bare hex value means sha256),
+# after normalising with __forgejo_ci_image_checksum_default.
+__forgejo_ci_image_checksum_default: ["^([0-9a-f]+)$", "sha256:\\1"]
+__forgejo_ci_image_checksum: "^(sha256:[0-9a-f]{64}|sha384:[0-9a-f]{96}|sha512:[0-9a-f]{128})$"
+
+# A toolchain's plain file name: no path, no leading dot or tilde. "~" occurs in Debian version numbers
+# (libwine_10.0~repack-6_amd64.deb); file names are only used as module paths and quoted shell arguments.
+__forgejo_ci_image_file_name: "^[A-Za-z0-9][A-Za-z0-9._+~-]*$"
+
+# A registry reference pinned by digest (what from_pull accepts).
+__forgejo_ci_image_pinned: "^[a-z0-9]+([._/-][a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$"
+
+# What a pinned base import (controller and guest) and a copy from another guest compare between the two Dockers (docker
+# image inspect --format): the layer diff IDs, OS/architecture and the image's own settings, each only when it is set.
+# These survive docker save/load; image IDs do not (classic vs containerd). Never the whole .Config as text: old Docker
+# versions print empty fields that new ones leave out, so the same image would count as another one.
+__forgejo_ci_image_content: "{% raw %}{{json .RootFS.Layers}} {{.Os}}/{{.Architecture}}{{with .Config}}{% endraw %}\
+  {% for setting in __forgejo_ci_image_settings %}\
+  {{ '{{with .' ~ setting ~ '}} ' ~ setting ~ '={{json .}}{{end}}' }}\
+  {% endfor %}{% raw %}{{end}}{% endraw %}"
+# The settings that belong to an image: the fields of the OCI image config, then the three Docker adds to an image.
+# Left out on purpose, because they describe a container and new Docker versions no longer have them in an image:
+# Hostname, Domainname, AttachStdin, AttachStdout, AttachStderr, Tty, OpenStdin, StdinOnce, Image, NetworkDisabled,
+# MacAddress and StopTimeout.
+__forgejo_ci_image_settings:
+  ["User", "ExposedPorts", "Env", "Entrypoint", "Cmd", "Volumes", "WorkingDir", "Labels", "StopSignal",
+   "Healthcheck", "Shell", "OnBuild"]
+
+# docker image inspect format for the base's default user, and whether to run installers as root and restore it.
+__forgejo_ci_image_user_format: "{% raw %}{{.Config.User}}{% endraw %}"
+__forgejo_ci_image_keep_user: >-
+  {{ (__forgejo_ci_image_base_user.stdout | default("") | trim) not in ["", "root", "0", "0:0", "root:root"] }}
+
+# ci_guest_identity entry point.
+# Derived values; set the forgejo_ci_guest_identity_* defaults instead.
+__forgejo_ci_guest_identity_dir: "{{ forgejo_ci_guest_identity_dir | expanduser }}"
+__forgejo_ci_guest_identity_key: "{{ __forgejo_ci_guest_identity_dir }}/{{ forgejo_ci_guest_identity_key_name }}"
+__forgejo_ci_guest_identity_next_key: "{{ __forgejo_ci_guest_identity_key }}.next"
+__forgejo_ci_guest_identity_known_hosts: "{{ __forgejo_ci_guest_identity_dir }}/known_hosts"
+# Exactly one key, this guest's pinned host key, no ssh-agent, no user ssh config, never prompt.
+__forgejo_ci_guest_identity_ssh_options:
+  - "-F"
+  - "/dev/null"
+  - "-o"
+  - "IdentitiesOnly=yes"
+  - "-o"
+  - "IdentityAgent=none"
+  - "-o"
+  - "BatchMode=yes"
+  - "-o"
+  - "PasswordAuthentication=no"
+  - "-o"
+  - "StrictHostKeyChecking=yes"
+  - "-o"
+  - "UserKnownHostsFile={{ __forgejo_ci_guest_identity_known_hosts }}"
+  - "-o"
+  - "GlobalKnownHostsFile=/dev/null"
+  - "-o"
+  - "HostKeyAlgorithms=ssh-ed25519"
+  - "-o"
+  - "ForwardAgent=no"
+  - "-o"
+  - "ClearAllForwardings=yes"
+  - "-o"
+  - "ConnectTimeout={{ forgejo_ci_guest_identity_connect_timeout }}"
+# Every previous administrator access that must be refused: the listed ones plus the bootstrap access when set.
+__forgejo_ci_guest_identity_refused: >-
+  {{ (forgejo_ci_guest_identity_refused_access
+      + ([{"key_file": forgejo_ci_guest_identity_bootstrap_key_file}]
+         if forgejo_ci_guest_identity_bootstrap_key_file | length > 0 else [])
+      + ([{"inventory": forgejo_ci_guest_identity_bootstrap_inventory, "host": forgejo_ci_guest_identity_bootstrap_host,
+           "config": forgejo_ci_guest_identity_bootstrap_config, "vars_file": forgejo_ci_guest_identity_bootstrap_vars_file,
+           "vault_password_file": forgejo_ci_guest_identity_bootstrap_vault_password_file}]
+         if forgejo_ci_guest_identity_bootstrap_inventory | length > 0 else [])) | unique }}
+# The address as it appears in known_hosts ([address]:port for a non-standard port).
+__forgejo_ci_guest_identity_known_name: >-
+  {{ forgejo_ci_guest_identity_guest_address if forgejo_ci_guest_identity_guest_port | int == 22
+     else '[' ~ forgejo_ci_guest_identity_guest_address ~ ']:' ~ forgejo_ci_guest_identity_guest_port }}
+
+# ci_read_credentials entry point.
+__forgejo_ci_read_credentials_api: "{{ forgejo_ci_read_credentials_url }}/api/v1"
+__forgejo_ci_read_credentials_full_name: "^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$"
+# Forgejo refuses secret names with these prefixes.
+__forgejo_ci_read_credentials_secret_name: "^(?!(GITHUB_|GITEA_|FORGEJO_))[A-Za-z_][A-Za-z0-9_]*$"
+# Managed tokens are named read-<unix time of issue>; the proof token is read-probe.
+__forgejo_ci_read_credentials_token_name: "^read-[0-9]+$"
+__forgejo_ci_read_credentials_probe: "read-probe"
+# Seconds since the epoch (UTC), for token names and rotation age.
+__forgejo_ci_read_credentials_now: >-
+  {{ ((now(utc=true) - ('1970-01-01' | to_datetime('%Y-%m-%d'))).total_seconds()) | int }}
+
+# maintenance_token entry point.
+__forgejo_maintenance_token_api: "{{ forgejo_maintenance_token_url }}/api/v1"
+# Managed tokens are named <name>-<unix time of issue>; every token whose name starts with <name> is managed.
+__forgejo_maintenance_token_managed: "^{{ forgejo_maintenance_token_name | regex_escape }}"
+# Seconds since the epoch (UTC), for the token's name.
+__forgejo_maintenance_token_now: >-
+  {{ ((now(utc=true) - ('1970-01-01' | to_datetime('%Y-%m-%d'))).total_seconds()) | int }}
+
+# admin_session entry point.
+# Usernames from `forgejo admin user list` (a header line, then ID, Username, Email, ... per row).
+__forgejo_admin_session_names: >-
+  {{ __forgejo_admin_session_admins.stdout_lines[1:] | map('split') | select | map(attribute='1') | list }}

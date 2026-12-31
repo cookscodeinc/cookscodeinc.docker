@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Write each data file once (an existing file is never replaced)"
+  ansible.builtin.copy:
+    dest: "{{ live_site_data_dir }}/{{ item.name }}"
+    content: "{{ item.content }}"
+    force: false
+    mode: "0600"
+    owner: "{{ live_site_user }}"
+    group: "{{ live_site_user }}"
+  loop: "{{ live_site_data_files }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "Check the files the owner creates"
+  ansible.builtin.stat:
+    path: "{{ item if item is match('^/') else live_site_data_dir ~ '/' ~ item }}"
+    follow: false
+  register: _live_site_owner_files
+  loop: "{{ live_site_required_files }}"
+
+- name: "Require each existing owner file to be a private regular file of the site account"
+  ansible.builtin.assert:
+    that:
+      - item.stat.isreg
+      - item.stat.pw_name == live_site_user
+      - item.stat.mode in ['0400', '0600']
+      - item.stat.size >= live_site_required_files_min_size
+    fail_msg: >-
+      {{ item.item }} must be a regular 0400 or 0600 file owned by {{ live_site_user }}
+      (at least {{ live_site_required_files_min_size }} bytes):
+      sudo install -m 0600 -o {{ live_site_user }} -g {{ live_site_user }} /dev/null {{ item.stat.path }}
+  loop: "{{ _live_site_owner_files.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
+
+- name: "Note which owner files are still missing"
+  ansible.builtin.set_fact:
+    _live_site_missing_files: >-
+      {{ _live_site_owner_files.results | rejectattr('stat.exists') | map(attribute='item') | list }}
+    _live_site_owner_files_ready: >-
+      {{ _live_site_owner_files.results | rejectattr('stat.exists') | list | length == 0 }}
+
+- name: "Report that the site waits for the owner's files"
+  ansible.builtin.debug:
+    msg:
+      - "Not started yet: create {{ _live_site_missing_files | join(', ') }} (a name is in {{ live_site_data_dir }})"
+      - "(mode 0600, owned by {{ live_site_user }}), then run this again."
+  when: not _live_site_owner_files_ready | bool

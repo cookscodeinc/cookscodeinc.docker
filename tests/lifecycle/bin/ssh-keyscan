@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Fake ssh-keyscan: the host key all fake guests share, for the address asked (the last argument).
+for address; do :; done
+[ -d "$FAKE_GUESTS/$address" ] || exit 1
+printf '# %s:22 SSH-2.0-OpenSSH_9.9\n' "$address" >&2
+printf '%s %s\n' "$address" "$(cut -d' ' -f1,2 "$FAKE_HOST_KEY")"

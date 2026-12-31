@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A Cubicle that is here already, whoever made it. Looks only; state/set_aside.yml acts.
+- name: "Look for containers that hold the office port"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "ps"
+      - "--filter"
+      - "publish={{ cubicle_external_port }}"
+      - "--format"
+      - '{% raw %}{{.Names}}|{{.Label "com.docker.compose.project"}}{% endraw %}'
+  register: cubicle_port_holders
+  changed_when: false
+  become: true
+
+- name: "Look for containers of the office project"
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "ps"
+      - "--all"
+      - "--filter"
+      - "label=com.docker.compose.project=cookscodeinc-cubicle"
+      - "--format"
+      - "{% raw %}{{.Names}}{% endraw %}"
+  register: cubicle_project_containers
+  changed_when: false
+  become: true
+
+- name: "Look for the office folder"
+  ansible.builtin.stat:
+    path: "{{ cubicle_directory.base }}"
+    follow: false
+  register: cubicle_existing_folder
+  become: true
+
+- name: "Look for the mark of this role"
+  ansible.builtin.stat:
+    path: "{{ cubicle_file.marker }}"
+    follow: false
+  register: cubicle_existing_mark
+  become: true
+
+- name: "Name what is here without the mark of this role"
+  ansible.builtin.set_fact:
+    cubicle_existing_others: >-
+      {{ cubicle_port_holders.stdout_lines | reject('search', '[|]cookscodeinc-cubicle$')
+         | map('regex_replace', '[|].*$', '') | list }}
+    cubicle_existing_own: >-
+      {{ [] if cubicle_existing_mark.stat.exists else cubicle_project_containers.stdout_lines }}
+    cubicle_existing_folder_unmarked: >-
+      {{ cubicle_existing_folder.stat.exists and not cubicle_existing_mark.stat.exists }}
+
+- name: "Look for another program on the office port"
+  ansible.builtin.command:
+    argv: ["ss", "-Hltnp", "sport = :{{ cubicle_external_port }}"]
+  register: cubicle_port_listeners
+  changed_when: false
+  become: true
+  when:
+    - cubicle_port_holders.stdout_lines | length == 0
+    - cubicle_project_containers.stdout_lines | length == 0
+
+- name: "Refuse a port that a program other than a container holds"
+  ansible.builtin.assert:
+    that:
+      - cubicle_port_listeners.stdout | default('') | length == 0
+    fail_msg: >-
+      Port {{ cubicle_external_port }} is held by a program that is no container, so this role cannot stop it:
+      {{ cubicle_port_listeners.stdout | default('') }}. Nothing was changed.
+
+- name: "Note whether an existing office has to be set aside"
+  ansible.builtin.set_fact:
+    cubicle_existing_found: >-
+      {{ cubicle_existing_folder_unmarked | bool or cubicle_existing_own | length > 0
+         or cubicle_existing_others | length > 0 }}
+
+- name: "Stop with nothing changed unless replacing it is approved"
+  ansible.builtin.assert:
+    that:
+      - cubicle_replace_existing_approved | bool or not cubicle_existing_found | bool
+    fail_msg: >-
+      A Cubicle that this role has not marked is here already.
+      Folder: {{ cubicle_directory.base if cubicle_existing_folder_unmarked | bool else 'none' }}.
+      Containers: {{ (cubicle_existing_own + cubicle_existing_others) | unique | join(', ') or 'none' }}.
+      Nothing was changed. With cubicle_replace_existing_approved true the role stops it, keeps its folder under a
+      dated name and makes a new one.

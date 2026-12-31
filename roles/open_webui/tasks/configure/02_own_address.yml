@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# An address stored in Open WebUI's database wins over WEBUI_URL. So the application itself is asked: its search
+# description (/opensearch.xml, no sign-in) carries the address it works with.
+- name: Wait for Open WebUI to answer
+  ansible.builtin.uri:
+    url: "{{ open_webui_local_url | trim }}health"
+    use_proxy: false
+    timeout: 10
+  register: __open_webui_health
+  until: __open_webui_health.status | default(0) == 200
+  retries: "{{ open_webui_ready_retries }}"
+  delay: "{{ open_webui_ready_delay }}"
+
+- name: Read the address Open WebUI works with
+  ansible.builtin.uri:
+    url: "{{ open_webui_local_url | trim }}opensearch.xml"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+    return_content: true
+  register: __open_webui_says
+
+- name: Replace the address stored in its database
+  when: open_webui_replace_saved_url | bool and __open_webui_wanted not in __open_webui_says.content
+  become: true
+  block:
+    - name: Stop Open WebUI
+      ansible.builtin.command:
+        argv: ["docker", "compose", "stop", "open-webui"]
+        chdir: "{{ open_webui_directory.base }}"
+      changed_when: true
+
+    - name: Copy the database and replace the one address
+      ansible.builtin.command:
+        argv: ["/usr/bin/python3", "-I", "-", "{{ open_webui_directory.data }}/webui.db", "{{ open_webui_url }}"]
+        # Not as an argument: a failure would then print the whole program before the reason.
+        stdin: "{{ lookup('ansible.builtin.file', 'saved_url.py') }}"
+      environment:
+        COPIES: "{{ open_webui_directory.base }}/database-copies"
+        KEEP: "{{ open_webui_database_copies_keep }}"
+      register: __open_webui_replaced
+      changed_when: true
+  always:
+    - name: Start Open WebUI
+      ansible.builtin.command:
+        argv: ["docker", "compose", "start", "open-webui"]
+        chdir: "{{ open_webui_directory.base }}"
+      changed_when: true
+
+    - name: Wait for Open WebUI to answer again
+      ansible.builtin.uri:
+        url: "{{ open_webui_local_url | trim }}health"
+        use_proxy: false
+        timeout: 10
+      register: __open_webui_health_again
+      until: __open_webui_health_again.status | default(0) == 200
+      retries: "{{ open_webui_ready_retries }}"
+      delay: "{{ open_webui_ready_delay }}"
+
+- name: Read the address again
+  ansible.builtin.uri:
+    url: "{{ open_webui_local_url | trim }}opensearch.xml"
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 10
+    status_code: 200
+    return_content: true
+  register: __open_webui_says_now
+  when: __open_webui_replaced is defined and __open_webui_replaced is not skipped
+
+- name: Require the wanted address
+  ansible.builtin.assert:
+    that: __open_webui_wanted in __open_webui_answer
+    fail_msg: >-
+      Open WebUI runs, but it does not work with the address {{ open_webui_url }}: it uses
+      {{ __open_webui_answer | regex_findall('SearchForm>([^<]*)</') | first | default('none', true) }}, which is stored
+      in its own database and wins over open_webui_url. Set open_webui_replace_saved_url to true, and the role replaces
+      that one stored setting.
+    success_msg: "Open WebUI says that its address is {{ open_webui_url }}"
+  vars:
+    __open_webui_answer: >-
+      {{ (__open_webui_says_now if __open_webui_says_now is not skipped else __open_webui_says).content }}

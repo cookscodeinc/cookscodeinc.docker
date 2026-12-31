@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Execute Headscale configuration tasks
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Inspect disabled Headplane container
+  community.docker.docker_container_info:
+    name: "{{ headscale_headplane_container_name | default('headplane') }}"
+  register: headscale_headplane_existing
+  when: not (headscale_manage_headplane | default(false) | bool)
+  become: true
+
+- name: Remove disabled role-managed Headplane container
+  community.docker.docker_container:
+    name: "{{ headscale_headplane_container_name | default('headplane') }}"
+    state: "absent"
+  when:
+    - not (headscale_manage_headplane | default(false) | bool)
+    - headscale_headplane_existing.exists | default(false)
+    - >-
+      (headscale_headplane_existing.container.Config.Labels | default({})).get(
+      'com.cookscodeinc.docker.role', '') == 'headscale'
+  become: true
+
+- name: Trigger Headscale container engine stack deployment
+  ansible.builtin.import_role:
+    name: cookscodeinc.utils.container_engine
+  vars:
+    container_engine_project_src: "{{ headscale_directory.base | default('/opt/headscale') }}"
+    container_engine_platform_type: "{{ headscale_container_engine | default('docker') }}"
+    container_engine_desired_state: present
+    container_engine_trigger_condition: true
+    container_engine_config_paths: "{{ headscale_mounted_configuration }}"
+  become: true
+
+# Headplane restarts Headscale after it changed config.yaml, so what the containers were last started with can equal
+# what the role just wrote again: the checksum above then sees no change. Headplane mounts the single file.
+- name: Restart Headscale and Headplane after the role replaced a configuration that Headplane can edit
+  community.docker.docker_container:
+    name: "{{ item }}"
+    state: started
+    restart: true
+    comparisons:
+      "*": ignore
+  loop:
+    - "{{ headscale_container_name | default('headscale') }}"
+    - "{{ headscale_headplane_container_name | default('headplane') }}"
+  when:
+    - headscale_manage_headplane | default(false) | bool
+    - headscale_headplane_docker_enabled | default(false) | bool
+    - headscale_config_written is changed
+    - headscale_config_on_machine.stat.exists
+    - headscale_headplane_api_key_status.stat.exists | default(false)
+  become: true
+
+- name: Provision Headplane API key and complete dashboard deployment
+  ansible.builtin.include_tasks: "post_processing/01_headplane_api_key.yml"
+  when: headscale_manage_headplane | default(false) | bool
+
+- name: Provision Headscale client pre-authentication key
+  ansible.builtin.include_tasks: "post_processing/02_client_preauth_key.yml"
+  when: headscale_manage_client_preauth_key | default(false) | bool

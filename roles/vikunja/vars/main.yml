@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Infrastructure Directory Structure
+vikunja_directory:
+  base: "{{ vikunja_base_dir | default('/opt/vikunja') }}"
+  files: "{{ vikunja_files_dir }}"
+  db: "{{ vikunja_db_dir }}"
+
+# Infrastructure File Locations
+vikunja_file:
+  compose: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/compose.yml' }}"
+  secret_env: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/secret.env' }}"
+  # Vikunja's own config file, mounted read-only; holds the Forgejo sign-in provider (and its client secret).
+  config: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/config.yml' }}"
+  # Root-only record of the Forgejo OAuth2 application this role registered (id, client id and secret).
+  forgejo_client: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-client.json' }}"
+  # The certificate authority of Forgejo's address (vikunja_forgejo_ca_file), mounted read-only.
+  forgejo_ca: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/forgejo-ca.pem' }}"
+  # Root-only records of the service accounts' API tokens (id, token, expiry), one file per account.
+  service_tokens: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/service-tokens' }}"
+  # Where the same records were kept before 2026-12-12; a record found there is taken over once and removed.
+  service_tokens_before: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/agent-tokens' }}"
+  # The program that keeps groups, project boards and main boards (entry point boards).
+  board_layout: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/board_layout.py' }}"
+
+# Vikunja's command line inside the running container (uses the container's own config and database).
+vikunja_cli: ["docker", "exec", "{{ vikunja_container_name }}", "/app/vikunja/vikunja"]
+
+# The application runs as this user inside the image (Vikunja documentation).
+vikunja_runtime_uid: 1000
+
+# Provider key: part of the redirect address /auth/openid/<key>.
+vikunja_forgejo_provider_key: "forgejo"
+
+# The issuer Vikunja checks against Forgejo's discovery document (exact match, no trailing slash from Forgejo).
+vikunja_forgejo_issuer_url: >-
+  {{ vikunja_forgejo_issuer if vikunja_forgejo_issuer | length > 0 else vikunja_forgejo_url.rstrip('/') }}
+
+# Forgejo's present address, its former ones, and what the look at the accounts found (tasks/preflight/04_accounts.yml).
+__vikunja_accounts_database: "{{ vikunja_directory.db }}/vikunja.db"
+__vikunja_accounts_now: "{{ vikunja_forgejo_issuer_url | trim }}"
+__vikunja_accounts_config: "{{ (__vikunja_config_before.content | default('') | b64decode | from_yaml) or {} }}"
+__vikunja_accounts_in_config: >-
+  {{ __vikunja_accounts_config.get('auth', {}).get('openid', {}).get('providers', {})
+     .get(vikunja_forgejo_provider_key, {}).get('authurl', '') }}
+__vikunja_accounts_before: >-
+  {{ ([__vikunja_accounts_in_config] + vikunja_forgejo_former_issuers) | select | unique
+     | reject('equalto', __vikunja_accounts_now) | list }}
+__vikunja_accounts_look: "{{ (__vikunja_accounts | default({})).stdout | default('{}', true) | from_json }}"
+
+# Where the role itself checks that Vikunja answers (the bind address, never the public name).
+# (Folded lines keep the same indentation so YAML joins them with spaces.)
+vikunja_local_url: >-
+  {{ 'http://' ~ ('[' ~ vikunja_bind_ip ~ ']' if ':' in vikunja_bind_ip else vikunja_bind_ip)
+  ~ ':' ~ vikunja_external_port ~ '/' }}
+
+# The address people and tools use, always ending in a slash.
+vikunja_url: >-
+  {{ (vikunja_public_url if vikunja_public_url | length > 0
+  else 'http://' ~ ('[' ~ vikunja_bind_ip ~ ']' if ':' in vikunja_bind_ip else vikunja_bind_ip)
+  ~ ':' ~ vikunja_external_port ~ '/')
+  ~ ('' if (vikunja_public_url | length == 0 or vikunja_public_url.endswith('/')) else '/') }}
+
+# The entry point transport takes the setting; main asks for absent when Vikunja itself goes.
+__vikunja_transport_wanted: "{{ __vikunja_transport_state | default(vikunja_transport_state) }}"
+
+# Every address the boards are opened by, the one of vikunja_url first, and where Forgejo may send a person back to.
+__vikunja_urls: "{{ ([vikunja_url | trim] + vikunja_other_urls) | unique }}"
+__vikunja_return_addresses: >-
+  {{ __vikunja_urls | map('regex_replace', '$', 'auth/openid/' ~ vikunja_forgejo_provider_key) | list }}
+
+# Permission groups a service token may only read (vikunja_service_token_read_group_prefixes, plain group names), as one
+# pattern.
+__vikunja_service_read_only_groups: >-
+  {{ ('^(' ~ (vikunja_service_token_read_group_prefixes | join('|')) ~ ')(_|$)')
+  if vikunja_service_token_read_group_prefixes | length > 0 else '^$' }}
+
+# backup and backup_accept entry points: what the shared helper needs to know about Vikunja. The files and database
+# folders are inside the deployment folder; one that a site moved out of it is backed up as a folder of its own.
+__vikunja_backup_files_moved: "{{ not vikunja_directory.files.startswith(vikunja_directory.base ~ '/') }}"
+__vikunja_backup_db_moved: "{{ not vikunja_directory.db.startswith(vikunja_directory.base ~ '/') }}"
+__vikunja_backup:
+  app: "Vikunja"
+  # The units, and the folders in /opt, /etc and /var/lib.
+  unit: "cookscodeinc-vikunja-backup"
+  sources: >-
+    {{ [{'name': 'deployment', 'path': vikunja_directory.base}]
+       + ([{'name': 'files', 'path': vikunja_directory.files}] if __vikunja_backup_files_moved | bool else [])
+       + ([{'name': 'db', 'path': vikunja_directory.db}] if __vikunja_backup_db_moved | bool else []) }}
+  # Where the attached files are in a backup.
+  files: >-
+    {{ 'files' if __vikunja_backup_files_moved | bool
+       else 'deployment' ~ vikunja_directory.files[vikunja_directory.base | length:] }}
+  database:
+    source: "{{ 'db' if __vikunja_backup_db_moved | bool else 'deployment' }}"
+    paths:
+      - >-
+        {{ 'vikunja.db' if __vikunja_backup_db_moved | bool
+           else vikunja_directory.db[(vikunja_directory.base | length + 1):] ~ '/vikunja.db' }}
+    table: "tasks"

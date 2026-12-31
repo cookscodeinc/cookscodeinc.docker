@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+# Forgejo guest relay backend, network {{ forgejo_guest_relay.name }}: it can only open Forgejo's loopback front.
+[Unit]
+Description=Forgejo relay backend for the guest network {{ forgejo_guest_relay.name }}
+Requires={{ forgejo_guest_relay_unit_prefix }}-{{ forgejo_guest_relay.name }}.socket
+After={{ forgejo_guest_relay_unit_prefix }}-{{ forgejo_guest_relay.name }}.socket
+[Service]
+ExecStart=/lib/systemd/systemd-socket-proxyd {{ forgejo_guest_relay_upstream }}
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow={{ forgejo_guest_relay_upstream.split(':')[0] }}/32 {{ forgejo_guest_relay.client | regex_replace('/32$', '') }}/32{{ ([''] + __forgejo_guest_relay_subnets | default([])) | join(' ') }}
+RestrictSUIDSGID=yes

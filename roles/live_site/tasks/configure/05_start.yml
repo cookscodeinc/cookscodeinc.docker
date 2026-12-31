@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Set the compose command and environment"
+  ansible.builtin.set_fact:
+    _live_site_compose: >-
+      {{ ['docker', 'compose', '--project-name', live_site_compose_project,
+          '--project-directory', _live_site_release,
+          '--file', _live_site_release + '/' + live_site_compose_file] }}
+    _live_site_env: >-
+      {{ live_site_environment | combine({
+           'LOCAL_UID': _live_site_account.uid | string,
+           'LOCAL_GID': _live_site_account.group | string,
+           'LIVE_DATA_DIR': live_site_data_dir,
+           'LIVE_HOST': live_site_host,
+           'LIVE_PORT': live_site_port | string}) }}
+
+- name: "Run the prepare services"
+  ansible.builtin.command:
+    argv: "{{ _live_site_compose + ['run', '--rm', '--build', item] }}"
+  environment: "{{ _live_site_env }}"
+  loop: "{{ live_site_prepare_services }}"
+  changed_when: true
+
+- name: "Check whether the init service already ran"
+  ansible.builtin.stat:
+    path: "{{ live_site_data_dir }}/{{ live_site_init_creates }}"
+  register: _live_site_initialised
+  when: live_site_init_service | length > 0
+
+- name: "Run the init service once"
+  ansible.builtin.command:
+    argv: "{{ _live_site_compose + ['run', '--rm', '--build', live_site_init_service] }}"
+  environment: "{{ _live_site_env }}"
+  when:
+    - live_site_init_service | length > 0
+    - not _live_site_initialised.stat.exists
+  changed_when: true
+
+# A new release must not be public before the probe has passed: a running connector stops here and starts again after
+# it (06_tunnel.yml). It stays off, also after a restart of the computer, when a step in between fails.
+- name: "See whether the tunnel connector runs"
+  ansible.builtin.command:
+    argv: ["systemctl", "is-active", "{{ live_site_tunnel_unit }}"]
+  register: _live_site_tunnel_active
+  changed_when: false
+  failed_when: false
+  when: live_site_isolation_service | length > 0
+
+- name: "Note whether the connector ran"
+  ansible.builtin.set_fact:
+    _live_site_tunnel_was_running: >-
+      {{ _live_site_tunnel_active.stdout | default('') in ['active', 'activating', 'reloading'] }}
+
+- name: "Stop the running connector until the new release is proven"
+  ansible.builtin.systemd_service:
+    name: "{{ live_site_tunnel_unit }}"
+    state: "stopped"
+    enabled: false
+  when: _live_site_tunnel_was_running | bool
+
+- name: "Build and start the site on 127.0.0.1:{{ live_site_port }}"
+  ansible.builtin.command:
+    argv: "{{ _live_site_compose + ['up', '--detach', '--build', '--remove-orphans'] }}"
+  environment: "{{ _live_site_env }}"
+  changed_when: true
+
+- name: "Check the site answers on loopback"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ live_site_port }}{{ live_site_probe_path }}"
+    headers:
+      Host: "{{ live_site_host }}"
+    follow_redirects: "none"
+    status_code: "{{ live_site_probe_status }}"
+  register: _live_site_probe
+  retries: 20
+  delay: 3
+  until: _live_site_probe.status in live_site_probe_status
+
+- name: "Find older releases"
+  ansible.builtin.find:
+    paths: "{{ live_site_state_dir }}"
+    patterns: "release-*"
+    file_type: "directory"
+  register: _live_site_releases
+  when: live_site_remove_old_releases | bool
+
+- name: "Remove older releases (the running one stays)"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: "absent"
+  loop: "{{ _live_site_releases.files | rejectattr('path', 'equalto', _live_site_release) | list }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: live_site_remove_old_releases | bool
+
+- name: "Report the running site"
+  ansible.builtin.debug:
+    msg:
+      - "Live site {{ live_site_name }}: http://127.0.0.1:{{ live_site_port }}"
+      - "Serving {{ live_site_branch }} {{ _live_site_revision }}"
+      - >-
+        {{ 'On the internet only once the tunnel runs.' if live_site_host == 'localhost'
+           else 'Public at https://' ~ live_site_host ~
+           ' only once the tunnel runs (live_site_tunnel_state: started).' }}

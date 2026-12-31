@@ -1,0 +1,242 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy an isolated Remote Desktop Commander Docker agent."
+    description:
+      - "Bind-mount only the dedicated agent account home directory."
+      - "Keep the container root filesystem read-only and use private temporary storage."
+      - "Optionally build a dedicated development image with Git and Python tooling."
+      - "Optionally configure persistent Git and GitHub CLI authentication."
+      - "Optionally connect to a private shared Docker network."
+    author:
+      - "Jared W. Cook"
+    options: &desktop_commander_options
+      desktop_commander_container_engine:
+        type: "str"
+        default: "docker"
+        choices: ["docker"]
+        description: "Only Docker is supported by this security profile."
+      desktop_commander_state:
+        type: "str"
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+        description: "Present deploys, absent stops, and teardown removes deployment files."
+      desktop_commander_debug_mode:
+        type: "bool"
+        default: false
+        description: "Display additional non-sensitive diagnostics."
+      desktop_commander_image:
+        type: "str"
+        default: "docker.io/library/node:24-bookworm-slim"
+        description: "Node.js runtime and development image base; pin to a trusted digest when required."
+      desktop_commander_package_version:
+        type: "str"
+        default: "0.3.4"
+        description: "Pinned stable Desktop Commander npm package version."
+      desktop_commander_container_name:
+        type: "str"
+        default: "desktop-commander"
+        description: "Container name for the remote agent."
+      desktop_commander_pull_policy:
+        type: "str"
+        default: "missing"
+        choices: ["always", "missing", "never"]
+        description: "Docker Compose image pull policy when the development image is disabled."
+      desktop_commander_pull_images:
+        type: "bool"
+        default: false
+        description: "Whether the shared container engine forces an image pull when not building locally."
+      desktop_commander_restart_policy:
+        type: "str"
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+        description: "Restart policy for the remote agent container."
+      desktop_commander_build_development_image:
+        type: "bool"
+        default: false
+        description: "Build a local development image containing Git, GitHub CLI, Python, and build utilities."
+      desktop_commander_development_image:
+        type: "str"
+        default: "desktop-commander-development:local"
+        description: "Local image name and tag used when building the development image."
+      desktop_commander_codex_auth_required:
+        type: "bool"
+        default: false
+        description: "Require an existing ChatGPT login on the managed Codex runtime."
+      desktop_commander_codex_enrollment_approved:
+        type: "bool"
+        default: false
+        description: "Approve owner-interactive device enrollment of the existing runtime."
+      desktop_commander_install_claude_code:
+        type: "bool"
+        default: false
+        description: "Install the integrity-locked Claude Code CLI into the development image."
+      desktop_commander_claude_code_auth_required:
+        type: "bool"
+        default: false
+        description: "Require an existing Claude subscription login on the managed Claude Code runtime."
+      desktop_commander_claude_code_enrollment_approved:
+        type: "bool"
+        default: false
+        description: "Approve owner-interactive subscription sign-in of the existing Claude Code runtime."
+      desktop_commander_install_codex:
+        type: "bool"
+        default: false
+        description: "Install the integrity-locked Codex CLI into the development image."
+      desktop_commander_install_deepseek:
+        type: "bool"
+        default: false
+        description: "Install the integrity-locked DeepSeek Harness (dsh) CLI into the development image."
+      desktop_commander_install_ansible:
+        type: "bool"
+        default: false
+        description: "Install the hash-locked Ansible toolchain of the native CI image into the development image."
+      desktop_commander_install_rust:
+        type: "bool"
+        default: false
+        description: "Install the native CI image Rust toolchain (1.100.1) into the development image."
+      desktop_commander_install_rsvg:
+        type: "bool"
+        default: false
+        description: "Install rsvg-convert (Debian librsvg2-bin) into the development image."
+      desktop_commander_install_gtk_dev:
+        type: "bool"
+        default: false
+        description: "Install the GTK 4 and libadwaita development files into the development image."
+      desktop_commander_install_segno:
+        type: "bool"
+        default: false
+        description: "Install the Segno QR code library (Debian python3-segno) into the development image."
+      desktop_commander_deepseek_provider:
+        type: "str"
+        default: "api"
+        choices: ["api", "ollama"]
+        description: "Model route for dsh: the paid DeepSeek API, or a local Ollama server."
+      desktop_commander_deepseek_api_key:
+        type: "str"
+        default: ""
+        description: >-
+          Optional Vault-managed DeepSeek API key, written to the dedicated user's
+          ~/.dsh/.env. An empty value preserves any existing key.
+        no_log: true
+      desktop_commander_deepseek_ollama_url:
+        type: "str"
+        default: ""
+        description: "OpenAI-compatible Ollama endpoint ending in /v1, for example http://ollama:11434/v1."
+      desktop_commander_deepseek_ollama_model:
+        type: "str"
+        default: ""
+        description: "Ollama model tag dsh uses by default, for example deepseek-r1:14b."
+      desktop_commander_install_web_test_tools:
+        type: "bool"
+        default: false
+        description: "Install the pinned Ruby and Bundler toolchain and Chromium in the development image."
+      desktop_commander_manage_git:
+        type: "bool"
+        default: false
+        description: "Manage persistent Git configuration inside the development container."
+      desktop_commander_git_user_name:
+        type: "str"
+        default: ""
+        description: "Git commit author name for the dedicated development account."
+      desktop_commander_git_user_email:
+        type: "str"
+        default: ""
+        description: "Git commit author email for the dedicated development account."
+      desktop_commander_git_default_branch:
+        type: "str"
+        default: "main"
+        description: "Default initial branch name for newly created Git repositories."
+      desktop_commander_manage_gh:
+        type: "bool"
+        default: false
+        description: "Manage GitHub CLI authentication and configure the Git credential helper."
+      desktop_commander_gh_username:
+        type: "str"
+        default: ""
+        description: "Expected GitHub username used to validate the authenticated account."
+      desktop_commander_gh_token:
+        type: "str"
+        default: ""
+        description: >-
+          Optional Vault-managed GitHub personal access token.
+          An empty value preserves and validates existing authentication.
+        no_log: true
+      desktop_commander_install_agent_tools:
+        type: "bool"
+        default: false
+        description: "Install the optional pinned Cloudflare and Google Workspace tools in the development image."
+      desktop_commander_manage_cloudflare:
+        type: "bool"
+        default: false
+        description: "Provision an explicitly assigned Cloudflare account token."
+      desktop_commander_cloudflare_account_id:
+        type: "str"
+        default: ""
+        description: "Cloudflare account identifier for token verification."
+      desktop_commander_cloudflare_api_token:
+        type: "str"
+        default: ""
+        description: "Vault-managed account-owned Cloudflare API token with task-specific permissions."
+        no_log: true
+      desktop_commander_manage_spaceship:
+        type: "bool"
+        default: false
+        description: "Provision an explicitly assigned registrar API credential."
+      desktop_commander_spaceship_api_key:
+        type: "str"
+        default: ""
+        description: "Vault-managed Spaceship API key."
+        no_log: true
+      desktop_commander_spaceship_api_secret:
+        type: "str"
+        default: ""
+        description: "Vault-managed Spaceship API secret."
+        no_log: true
+      desktop_commander_base_dir:
+        type: "path"
+        default: "/opt/desktop_commander"
+        description: "Root-owned deployment directory, never mounted into the agent."
+      desktop_commander_system_user:
+        type: "str"
+        default: "agent"
+        description: "Dedicated non-root host account; enforced during preflight."
+      desktop_commander_host_home:
+        type: "path"
+        default: "/home/agent"
+        description: "Only permitted host bind-mount source; must be /home/<system user>."
+      desktop_commander_system_user_pattern:
+        type: "str"
+        default: "^(agent|ai-agent-[a-z0-9][a-z0-9-]{0,19})$"
+        description: "Regular expression the system user must match, so the role never runs on a person's account."
+      desktop_commander_shared_network:
+        type: "str"
+        default: ""
+        description: "Optional dedicated internal Docker network shared with trusted services."
+      desktop_commander_tmpfs_size:
+        type: "str"
+        default: "256m"
+        description: "Size of private container /tmp temporary filesystem."
+      desktop_commander_memory_limit:
+        type: "str"
+        default: "1g"
+        description: "Container memory limit."
+      desktop_commander_pids_limit:
+        type: "int"
+        default: 512
+        description: "Maximum number of processes allowed in the container."
+
+      desktop_commander_enroll_host:
+        type: "str"
+        description: >-
+          Entry points codex_enroll and claude_enroll: the only inventory host they may run on (empty: any one host).
+        default: ""
+  codex_enroll:
+    short_description: "Enroll Codex through owner device authorization on the managed host."
+    options: *desktop_commander_options
+
+  claude_enroll:
+    short_description: "Sign in Claude Code with the owner's Claude subscription on the managed host."
+    options: *desktop_commander_options

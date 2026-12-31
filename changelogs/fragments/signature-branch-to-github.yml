@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    forgejo - the GitHub publishing and sync programs give GitHub a GitHub-owned branch (``copy_from_github``, by
+    default ``cla-signatures``) that GitHub does not have at all, as an exact copy of the Forgejo branch: after the
+    published branches and after the check command passed. This is how a repository that was just created on GitHub
+    gets its signature branch. A branch GitHub already has is never pushed. Log action ``seeded``, in a dry run
+    ``would_seed_github``.

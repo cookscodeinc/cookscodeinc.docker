@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Nothing stops here: what is wrong is noted, and main.yml names it together with what the host has in the way.
+# The sentences print the rule that failed, never a secret value.
+- name: Note the settings that cannot work
+  ansible.builtin.set_fact:
+    guacamole_obstacles: >-
+      {%- set found = [] -%}
+      {%- for one in guacamole_setting_rules if not one.good | bool -%}
+        {%- set _ = found.append(one.say) -%}
+      {%- endfor -%}
+      {%- for one in guacamole_value_rules if one.used | default(true) | bool and not one.good | bool -%}
+        {%- set value = one.value if one.value is defined else lookup('vars', one.setting) -%}
+        {%- set _ = found.append(one.setting ~ ' has to be ' ~ one.rule ~ '; it is "' ~ value ~ '".') -%}
+      {%- endfor -%}
+      {{ found }}

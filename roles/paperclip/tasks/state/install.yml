@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Read Docker Engine version for private port publication
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "version"
+      - "--format"
+      - "{% raw %}{{.Server.Version}}{% endraw %}"
+  register: paperclip_engine_version
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: Require Docker Engine with loopback publication security fixes
+  ansible.builtin.assert:
+    that:
+      - paperclip_engine_version.stdout | trim is match("^[0-9]+[.][0-9]+[.][0-9]+")
+      - (paperclip_engine_version.stdout | trim).split(".")[0] | int >= 28
+    fail_msg: >-
+      Docker Engine 28 or newer is required for private loopback publication.
+      Upgrade the engine separately before deploying Paperclip.
+
+- name: Execute Paperclip configuration tasks
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Deploy Paperclip with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ paperclip_directory.base }}"
+    container_engine_platform_type: "{{ paperclip_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ paperclip_pull_images }}"
+    container_engine_remove_orphans: true
+    container_engine_config_paths: "{{ paperclip_mounted_configuration }}"
+  become: true
+
+- name: Verify Paperclip through its published loopback ingress
+  ansible.builtin.uri:
+    url: >-
+      http://{{ "[::1]" if paperclip_bind_ip == "::1" else "127.0.0.1" }}:{{ paperclip_external_port }}/api/health
+    headers:
+      Host: "{{ paperclip_public_url | urlsplit('netloc') }}"
+    status_code: 200
+    use_proxy: false
+    follow_redirects: "none"
+    timeout: 5
+  register: paperclip_ingress_health
+  until: paperclip_ingress_health.status | default(0) == 200
+  retries: 30
+  delay: 5
+  when: not ansible_check_mode
+
+- name: Make the owner's account, the administrator and the company
+  ansible.builtin.include_tasks: "configure/03_first_start.yml"
+  when:
+    - paperclip_owner_email | length > 0
+    - not ansible_check_mode

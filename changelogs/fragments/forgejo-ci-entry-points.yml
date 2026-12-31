@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    forgejo - CI/CD is now part of the Forgejo package: new entry points ``ci_runner`` (CI runner guest and its
+    runners), ``ci_image`` (offline CI images), ``ci_guest_identity`` and ``ci_guest_identity/connect`` (the CI
+    guest's managed administrator key), ``ci_read_credentials`` (read-only CI clone credentials) and
+    ``admin_session`` (administrator login for one run).

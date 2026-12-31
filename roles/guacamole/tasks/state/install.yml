@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Configure Apache Guacamole
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+# The role remembers the database whose administrator does not have the standard password any more.
+- name: Read which database is known to be without the standard administrator password
+  ansible.builtin.slurp:
+    src: "{{ guacamole_file.admin_password_set }}"
+  register: guacamole_admin_password_set
+  failed_when: false
+  become: true
+  when: guacamole_admin_password | string | length > 0
+
+- name: Read when the database volume was made
+  ansible.builtin.command:
+    argv: "{{ guacamole_database_made_command }}"
+  register: guacamole_database_made
+  changed_when: false
+  failed_when: false
+  become: true
+  when: guacamole_admin_password | string | length > 0
+
+# With any other database, a new one above all, the stack starts closed first: on 127.0.0.1 only and without the bundled
+# proxy, so the standard password never opens Guacamole to other machines, also when this run stops halfway. Without Duo
+# too, because the role can only sign in where the password is enough.
+- name: Start Guacamole for this host alone until the administrator's password is set
+  ansible.builtin.include_tasks: "start.yml"
+  vars:
+    guacamole_closed: true
+  when:
+    - guacamole_admin_password | string | length > 0
+    - guacamole_open_settings | length > 0 or guacamole_duo_enabled | bool
+    - not ansible_check_mode
+    - >-
+      guacamole_database_made.rc != 0 or
+      (guacamole_admin_password_set.content | default('') | b64decode | trim) != (guacamole_database_made.stdout | trim)
+
+- name: Start Guacamole as it is configured
+  ansible.builtin.include_tasks: "start.yml"
+  vars:
+    guacamole_closed: false
+
+# After the start, which removed the proxy's container. Only the files that the role makes for the proxy go. A
+# file that it does not know is somebody else's, and the copy of a supplied pair may be the only one on this host.
+- name: Remove the files of a bundled proxy that is switched off
+  when: not guacamole_proxy_enabled | bool
+  become: true
+  block:
+    - name: Remove the proxy site and the self-signed pair that the role made
+      ansible.builtin.file:
+        path: "{{ guacamole_proxy_file }}"
+        state: "absent"
+      loop: "{{ guacamole_proxy_files }}"
+      loop_control:
+        loop_var: "guacamole_proxy_file"
+        label: "{{ guacamole_proxy_file }}"
+
+    # rmdir removes an empty folder and nothing else. It says no when something is in the folder or there is none.
+    - name: Remove the proxy folders that are empty now
+      ansible.builtin.command:
+        argv:
+          - "rmdir"
+          - "{{ guacamole_proxy_directory }}"
+      loop: "{{ guacamole_proxy_directories }}"
+      loop_control:
+        loop_var: "guacamole_proxy_directory"
+        label: "{{ guacamole_proxy_directory }}"
+      register: guacamole_proxy_rmdir
+      changed_when: guacamole_proxy_rmdir.rc == 0
+      failed_when: false

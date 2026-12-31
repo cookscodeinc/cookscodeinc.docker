@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Join the routes' containers to the proxy network, without the routes that are not running
+  ansible.builtin.include_tasks: "backends.yml"
+  when: nginx_state | default('present') == 'present'
+
+- name: Run the preflight checks
+  ansible.builtin.include_tasks: "preflight/main.yml"
+
+- name: Debug Nginx role configuration
+  ansible.builtin.debug:
+    msg:
+      - "Nginx state: {{ nginx_state | default('present') }}"
+      - "Nginx container engine: {{ nginx_container_engine | default('docker') }}"
+      - "HTTP listener: {{ nginx_host_bind_ip | default('0.0.0.0') }}:{{ nginx_http_external_port | default(8080) }}"
+      - "HTTPS listener: {{ nginx_host_bind_ip | default('0.0.0.0') }}:{{ nginx_https_external_port | default(8443) }}"
+      - "Proxy network: {{ nginx_proxy_network_name }}"
+  when: nginx_debug_mode | default(false) | bool
+
+- name: Ensure Nginx is installed and configured
+  ansible.builtin.include_tasks: state/install.yml
+  when: nginx_state | default('present') == 'present'
+
+- name: Ensure Nginx is uninstalled from system
+  ansible.builtin.include_tasks: state/uninstall.yml
+  when: nginx_state | default('present') == 'absent'
+
+- name: Ensure Nginx is purged from system
+  ansible.builtin.include_tasks: state/teardown.yml
+  when: nginx_state | default('present') == 'teardown'
+
+- name: Name the routes left out because their container is not running
+  ansible.builtin.debug:
+    msg: >-
+      NOT opened by name, container not running: {{ nginx_left_out | join(', ') }}.
+      Start it, then run this role again.
+  when: nginx_left_out | default([]) | length > 0

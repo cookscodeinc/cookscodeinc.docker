@@ -1,0 +1,135 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# ---------------------------------------------------------------------------
+# Runtime Orchestration Engine and Service State
+# ---------------------------------------------------------------------------
+nginx_container_engine: "docker"
+nginx_state: "present"
+nginx_debug_mode: false
+
+# ---------------------------------------------------------------------------
+# Service Container Image and Identity
+# ---------------------------------------------------------------------------
+nginx_image: "docker.io/library/nginx:1.30.7-alpine3.24"
+nginx_container_name: "nginx"
+nginx_pull_policy: "missing"
+nginx_pull_images: false
+nginx_restart_policy: "unless-stopped"
+
+# ---------------------------------------------------------------------------
+# Infrastructure Storage and Path Routing
+# ---------------------------------------------------------------------------
+nginx_base_dir: "/opt/nginx"
+
+# ---------------------------------------------------------------------------
+# Networking Configuration
+# ---------------------------------------------------------------------------
+nginx_host_bind_ip: "0.0.0.0"
+nginx_http_external_port: 8080
+nginx_http_internal_port: 8080
+nginx_https_external_port: 8443
+nginx_https_internal_port: 8443
+nginx_proxy_network_name: "proxy"
+
+# ---------------------------------------------------------------------------
+# TLS Configuration
+# ---------------------------------------------------------------------------
+# A certificate (with its chain) and its key, files on this host such as those of a certificate role. The role checks
+# that they are valid for every served name and copies them. Empty: the role makes a self-signed certificate.
+# A renewed pair is loaded without a stop by <nginx_base_dir>/served-names load (README, "A Renewed Certificate").
+nginx_tls_certificate_file: ""
+nginx_tls_key_file: ""
+
+# The self-signed certificate holds every name of the enabled routes, and the entries listed here ("DNS:..." and
+# "IP:..."). It is made again when a name is missing or when it ends within nginx_tls_bootstrap_renew_days.
+nginx_tls_bootstrap_self_signed: true
+nginx_tls_bootstrap_days: 365
+nginx_tls_bootstrap_renew_days: 30
+nginx_tls_bootstrap_subject_alt_names: []
+
+# Entry point tasks_from: self_signed_certificate, for a role that needs a self-signed pair of its own. It makes
+# the key and the certificate that are missing. The key is what "openssl genpkey" takes: algorithm and one option
+# (for an elliptic curve key: "EC" and "ec_paramgen_curve:P-256"); this role's bootstrap key uses the same two.
+# nginx_self_signed_renew_days above 0 also remakes a certificate that ends within that many days or that carries
+# other names; 0 never replaces an existing one.
+nginx_self_signed_key_file: ""
+nginx_self_signed_certificate_file: ""
+nginx_self_signed_key_algorithm: "RSA"
+nginx_self_signed_key_option: "rsa_keygen_bits:3072"
+nginx_self_signed_common_name: "localhost"
+nginx_self_signed_days: 365
+nginx_self_signed_subject_alt_names: []
+nginx_self_signed_renew_days: 0
+
+# ---------------------------------------------------------------------------
+# Reverse Proxy Routing
+# ---------------------------------------------------------------------------
+# Sites default to disabled until explicitly listed in this mapping.
+# Each site supports enabled, server_name, upstream_host, upstream_port,
+# upstream_scheme, websocket, proxy_ssl_verify, allowed_clients, proxy_buffering, client_max_body_size and
+# proxy_request_buffering.
+# Every enabled site also says how its application's own address is seen from outside, or it is refused:
+# own_address_path and own_address_text (a page, and the address that has to be in it), or own_address_none (the
+# reason why there is nothing to see). README, "Before a Name Is Switched On".
+# A site may set upstream_socket and upstream_socket_group in place of upstream_host and upstream_port
+# to reach an application that listens on a Unix socket on this host (README, "Socket Routes").
+nginx_proxy_sites: {}
+
+# After the start the role opens every name through Nginx. Seconds in which each one has to give its right answer.
+nginx_own_address_timeout: 60
+
+# Separate UniFi device inform traffic from virtual-host proxy settings.
+# Enable only after UniFi joins the proxy network and releases host port 8080.
+nginx_unifi_inform_enabled: false
+nginx_unifi_inform_upstream_host: "unifi-network"
+nginx_unifi_inform_upstream_port: 8080
+# Host port on which the devices reach /inform. Another number than nginx_http_external_port publishes the HTTP
+# listener on that port too, so the devices keep their port when the HTTP port moves (for example to 80).
+nginx_unifi_inform_external_port: "{{ nginx_http_external_port | default(8080) }}"
+
+# ---------------------------------------------------------------------------
+# Loopback listener (off by default). The same enabled sites for programs on this host itself, such as a browser on
+# the machine that runs Nginx, published on a loopback address only, at the same host ports as for the network.
+# Docker shows Nginx the host and every container of another network as one address, so a site's allowed_clients
+# cannot tell them apart; a container cannot reach the host's loopback address (README, "Loopback Listener").
+# ---------------------------------------------------------------------------
+nginx_loopback_enabled: false
+nginx_loopback_bind_ip: "127.0.0.1"
+nginx_loopback_https_internal_port: 8444
+# Keep a block in this host's /etc/hosts that points the enabled sites' names at the loopback listener.
+nginx_loopback_manage_host_entries: false
+
+# ---------------------------------------------------------------------------
+# Proxy Connection Handling
+# ---------------------------------------------------------------------------
+# Largest request, for every site that does not set client_max_body_size itself ("0" is no limit).
+nginx_client_max_body_size: "100m"
+# Requests and answers are passed on as they come and never stored. An existing folder on this host with room for the
+# requests of the sites that set proxy_request_buffering: true; such a site is refused without it.
+nginx_temp_dir: ""
+nginx_proxy_connect_timeout: "10s"
+nginx_proxy_read_timeout: "3600s"
+nginx_proxy_send_timeout: "3600s"
+
+# ---------------------------------------------------------------------------
+# Public listener (off by default). A separate host port meant to be the only
+# thing a router forwards from the internet. It answers only for the names in
+# nginx_public_sites, only on the listed paths; everything else is dropped.
+# ---------------------------------------------------------------------------
+nginx_public_enabled: false
+nginx_public_bind_ip: "{{ nginx_host_bind_ip | default('0.0.0.0') }}"
+nginx_public_external_port: 443
+nginx_public_internal_port: 9443
+# Requests allowed per client address, and how many may queue, before 429.
+nginx_public_rate: "10r/s"
+nginx_public_burst: 20
+nginx_public_connections_per_client: 20
+# The public listener stores a request before it passes it on, in nginx_temp_dir or else in 64 MB of memory.
+nginx_public_client_max_body_size: "1m"
+# name -> {enabled, server_name, upstream_host, upstream_port, upstream_scheme (http),
+#          exact_paths: ["/key"], prefix_paths: ["/machine/"], websocket: false,
+#          own_address_path (one of those paths), and own_address_text or own_address_none}
+# Each site reads its certificate from <base>/public-certs/<name>/fullchain.pem and privkey.pem. A self-signed
+# placeholder is made when they are missing so nginx can start; a certificate role replaces them.
+nginx_public_sites: {}

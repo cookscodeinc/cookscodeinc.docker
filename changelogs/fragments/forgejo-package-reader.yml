@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point ``package_reader``: a restricted read-only package account per registry client (for
+    example a guest behind a guest relay), a member of the read-only packages team in exactly the listed owner
+    organizations, with its password in a root-only file on the Forgejo host; ``state: absent`` deletes it.

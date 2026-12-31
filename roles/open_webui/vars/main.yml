@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Infrastructure Directory Structure
+open_webui_directory:
+  base: "{{ open_webui_base_dir | default('/opt/open-webui') }}"
+  data: "{{ open_webui_data_dir }}"
+
+# Where the role itself asks Open WebUI (0.0.0.0 and :: are no addresses to call).
+open_webui_local_url: >-
+  {{ 'http://' ~ {'0.0.0.0': '127.0.0.1', '::': '[::1]'}.get(open_webui_bind_ip,
+     '[' ~ open_webui_bind_ip ~ ']' if ':' in open_webui_bind_ip else open_webui_bind_ip)
+     ~ ':' ~ open_webui_external_port ~ '/' }}
+
+# How the wanted address stands in the search description that Open WebUI serves.
+# Both tags: with an empty address, the end tag and the next one would look like it otherwise.
+__open_webui_wanted: "<moz:SearchForm>{{ open_webui_url }}</moz:SearchForm>"
+
+# Infrastructure File Locations
+open_webui_file:
+  compose: "{{ (open_webui_base_dir | default('/opt/open-webui')) ~ '/compose.yml' }}"
+  secrets: "{{ (open_webui_base_dir | default('/opt/open-webui')) ~ '/.env' }}"

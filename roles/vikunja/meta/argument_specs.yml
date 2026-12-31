@@ -1,0 +1,487 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Deploy Vikunja, the self-hosted task and project board app, in Docker."
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_container_engine:
+        type: "str"
+        default: "docker"
+        choices: ["docker"]
+        description: "Container engine."
+      vikunja_state:
+        type: "str"
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+        description: "Deployment lifecycle."
+      vikunja_teardown_remove_data:
+        type: "bool"
+        default: false
+        description: "Permanently remove the deployment directory: boards, uploaded files and the service secret."
+      vikunja_teardown_remove_images:
+        type: "bool"
+        default: false
+        description: "Remove the Compose service image during teardown."
+      vikunja_image:
+        type: "str"
+        default: "vikunja/vikunja:2.8.0"
+        description: "Container image reference, pinned to a release."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "Container name."
+      vikunja_pull_policy:
+        type: "str"
+        default: "missing"
+        choices: ["missing", "always", "never"]
+        description: "Compose pull policy."
+      vikunja_pull_images:
+        type: "bool"
+        default: false
+        description: "Ask the shared container engine to force image pulls."
+      vikunja_restart_policy:
+        type: "str"
+        default: "unless-stopped"
+        choices: ["no", "always", "on-failure", "unless-stopped"]
+        description: "Container restart policy."
+      vikunja_base_dir:
+        type: "path"
+        default: "/opt/vikunja"
+        description: "Deployment directory for the Compose file, the service secret and the data directories."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Published host address. The default keeps Vikunja local to the host, like Forgejo."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Published host port."
+      vikunja_internal_port:
+        type: "int"
+        default: 3456
+        description: "Service port inside the container."
+      vikunja_files_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
+        description: "Uploaded attachments and avatars."
+      vikunja_db_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
+        description: "SQLite database directory (boards, tasks, users and API tokens)."
+      vikunja_public_url:
+        type: "str"
+        default: ""
+        description: "Address people and tools use. Empty uses http://<bind address>:<external port>/."
+      vikunja_other_urls:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Further addresses the boards are opened by, each with a slash at the end. Forgejo gets a return address for
+          vikunja_public_url and for each of them.
+      vikunja_transport_state:
+        type: "str"
+        default: "absent"
+        choices: ["present", "absent"]
+        description: >-
+          present keeps a socket for a proxy on this host, <vikunja_transport_backend_dir>/http.sock, that leads to
+          Vikunja's own port. absent removes it.
+      vikunja_transport_backend_dir:
+        type: "str"
+        default: "/run/cookscodeinc-vikunja"
+        description: "Directory of the socket, one level under /run; made again at every boot."
+      vikunja_transport_group:
+        type: "str"
+        default: "cookscodeinc-vikunja-proxy"
+        description: "System group that may open the socket, besides root."
+      vikunja_transport_unit:
+        type: "str"
+        default: "cookscodeinc-vikunja-http"
+        description: "Name of the systemd units (.socket and .service)."
+      vikunja_timezone:
+        type: "str"
+        default: "UTC"
+        description: "Timezone for due dates and reminders."
+      vikunja_enable_registration:
+        type: "bool"
+        default: false
+        description: >-
+          Let anyone who can reach the page sign up with a local password. Off; accounts come from Forgejo sign-in.
+      vikunja_local_login_enabled:
+        type: "bool"
+        default: true
+        description: >-
+          Allow local username and password sign-in (accounts made by an administrator, for example service accounts).
+      vikunja_host_network:
+        type: "bool"
+        default: false
+        description: >-
+          Share the host's network instead of publishing a port, so Vikunja can reach a Forgejo on the host's loopback
+          address. Vikunja then listens on vikunja_bind_ip:vikunja_external_port.
+      vikunja_forgejo_login_enabled:
+        type: "bool"
+        default: false
+        description: >-
+          Add a Log in with Forgejo button: register Vikunja as an OAuth2 application in Forgejo and configure it as
+          the OpenID Connect provider.
+      vikunja_forgejo_url:
+        type: "str"
+        default: "http://127.0.0.1:3300/"
+        description: "Forgejo's address ending in a slash (its ROOT_URL). The role calls Forgejo's API there."
+      vikunja_forgejo_issuer:
+        type: "str"
+        default: ""
+        description: >-
+          The OpenID Connect issuer exactly as Forgejo's discovery document reports it. Empty uses vikunja_forgejo_url
+          without its trailing slash, which is what Forgejo reports.
+      vikunja_forgejo_former_issuers:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "More addresses Forgejo had before, whose accounts are moved to its present one."
+      vikunja_forgejo_ignored_issuers:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Addresses of other sign-in servers used before, whose accounts stay as they are. An address in
+          neither list stops the run."
+      vikunja_database_copies_keep:
+        type: "int"
+        default: 3
+        description: "How many copies of the database the move of the accounts keeps (at least one)."
+      vikunja_forgejo_ca_file:
+        type: "str"
+        default: ""
+        description: "PEM file on the host with a certificate authority the container trusts besides the public ones."
+      vikunja_forgejo_admin_username:
+        type: "str"
+        default: ""
+        description: "Administrator from the caller's Forgejo admin_session; owns the OAuth2 application."
+      vikunja_forgejo_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "That session's one-run password (forgejo_admin_session_password). Never logged."
+      vikunja_forgejo_login_name:
+        type: "str"
+        default: "Forgejo"
+        description: "Provider name on the login button."
+      vikunja_forgejo_oauth_app_name:
+        type: "str"
+        default: "Vikunja project boards"
+        description: >-
+          Name of the OAuth2 application in Forgejo. Keep it dedicated to this role: same-named applications are
+          replaced.
+      vikunja_ready_retries:
+        type: "int"
+        default: 30
+        description: "How many times a run checks that Vikunja answers after it starts."
+      vikunja_ready_delay:
+        type: "int"
+        default: 2
+        description: "Seconds between those checks."
+  transport:
+    short_description: "A socket on this host for a proxy that cannot reach Vikunja's loopback port."
+    description:
+      - >-
+        systemd listens on <vikunja_transport_backend_dir>/http.sock and passes connections on to
+        vikunja_bind_ip:vikunja_external_port. Vikunja asks everybody to sign in; the socket adds no sign-in and takes
+        none away. main runs this too.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_transport_state:
+        type: "str"
+        default: "absent"
+        choices: ["present", "absent"]
+        description: >-
+          present keeps a socket for a proxy on this host, <vikunja_transport_backend_dir>/http.sock, that leads to
+          Vikunja's own port. absent removes it.
+      vikunja_transport_backend_dir:
+        type: "str"
+        default: "/run/cookscodeinc-vikunja"
+        description: "Directory of the socket, one level under /run; made again at every boot."
+      vikunja_transport_group:
+        type: "str"
+        default: "cookscodeinc-vikunja-proxy"
+        description: "System group that may open the socket, besides root."
+      vikunja_transport_unit:
+        type: "str"
+        default: "cookscodeinc-vikunja-http"
+        description: "Name of the systemd units (.socket and .service)."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Vikunja's own address on this host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's own port on this host."
+
+  service_accounts:
+    short_description: "Local Vikunja accounts for services, each with one scoped API token handed to the caller."
+    description:
+      - >-
+        Makes each listed account with Vikunja's own command line in the running container and one API token, kept
+        root-only on the host and reused until it nears its end. Sets the fact vikunja_service_tokens ({username:
+        token}) for the caller to pass on. Never logged.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_service_accounts:
+        type: "list"
+        elements: "dict"
+        required: true
+        description: >-
+          Accounts, each {username, email, access}. access is write (default) or read; a read account's token gets
+          only the read permissions (the GitHub mirror).
+      vikunja_service_token_title:
+        type: "str"
+        default: "cookscodeinc-service"
+        description: "Token title in Vikunja; one token per account carries it."
+      vikunja_service_token_days:
+        type: "int"
+        default: 365
+        description: "How many days a token lasts."
+      vikunja_service_token_renew_days:
+        type: "int"
+        default: 30
+        description: "A token this close to its end is replaced on the next run."
+      vikunja_service_token_group_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["projects", "tasks", "labels"]
+        description: "Permission groups (Vikunja's /api/v1/routes) the token may use, by prefix."
+      vikunja_service_token_read_group_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["teams"]
+        description: >-
+          Permission groups the token may only read, by prefix: the accounts see the company team (to share a board
+          with it
+          and assign its people) but never change a team.
+      vikunja_service_token_denied:
+        type: "dict"
+        default:
+          projects: ["delete"]
+          projects_views: ["delete"]
+          projects_views_buckets: ["delete"]
+          projects_teams: ["delete"]
+          projects_users: ["delete"]
+        description: >-
+          Permissions withheld per group: the accounts never delete boards, their views or their columns, and never take
+          a board's sharing away.
+      vikunja_service_token_policy:
+        type: "int"
+        default: 3
+        description: "Raise when the permission rules change; tokens made under an older policy are replaced."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "The running Vikunja container."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
+      vikunja_base_dir:
+        type: "path"
+        default: "/opt/vikunja"
+        description: "Deployment directory; the token records live in its service-tokens directory."
+  team:
+    short_description: "One company team in Vikunja: boards shared with it are visible to everyone on it."
+    description:
+      - >-
+        A dedicated service account (Vikunja's command line, one-run password replaced at the end) creates the team
+        and adds the listed admins and members. People are only ever added. A person must have signed in to Vikunja
+        once; service accounts come from service_accounts. Sets the fact vikunja_team_id.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_team:
+        type: "dict"
+        required: true
+        description: "{name, description, admins: [usernames], members: [usernames]}."
+      vikunja_team_optional_members:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Accounts that join the team once they exist and are skipped, without failing, while they do not (accounts
+          another role makes after this one has run).
+      vikunja_team_service_account:
+        type: "dict"
+        default:
+          username: "cookscodeinc-ansible"
+          email: "cookscodeinc-ansible@noreply.localhost"
+        description: "The account that creates and keeps the team; never a person and never another service's account."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "The running Vikunja container."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
+  boards:
+    short_description: "Groups, one project board per project, and a main board per group."
+    description:
+      - >-
+        From vikunja_board_groups: keeps each group board, a board per listed project under it with the same columns,
+        the group shared with the company team, and a main board (a saved filter over the group, shown as a board).
+        The company's service account does it with a one-run password replaced at the end. Nothing is ever deleted.
+        Sets the fact vikunja_board_report.
+    author:
+      - "Jared W. Cook"
+    options:
+      vikunja_board_groups:
+        type: "list"
+        elements: "dict"
+        required: true
+        description: "Each {title, mode: watch or sync, description, main_board, projects: [{title, description}]}."
+      vikunja_board_columns:
+        type: "list"
+        elements: "str"
+        default: ["Not started", "In progress", "Waiting on owner", "Done", "Later"]
+        description: "The columns every board has, in order."
+      vikunja_board_done_column:
+        type: "str"
+        default: "Done"
+        description: "The column that marks a card done."
+      vikunja_board_team_right:
+        type: "int"
+        default: 1
+        choices: [0, 1, 2]
+        description: "What the company team may do on a group's boards: 0 read, 1 read and write, 2 admin."
+      vikunja_board_plan:
+        type: "bool"
+        default: false
+        description: "Change nothing and report what would change."
+      vikunja_team:
+        type: "dict"
+        required: true
+        description: "The company team (its name is used); made by the team entry point."
+      vikunja_team_service_account:
+        type: "dict"
+        default:
+          username: "cookscodeinc-ansible"
+          email: "cookscodeinc-ansible@noreply.localhost"
+        description: "The account that keeps the boards; never a person and never another service's account."
+      vikunja_container_name:
+        type: "str"
+        default: "vikunja"
+        description: "The running Vikunja container."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
+  backup:
+    short_description: "A full backup of Vikunja every day (systemd timer); off by default (vikunja_backup_state)."
+    author:
+      - "Jared W. Cook"
+    options: &vikunja_backup_options
+      vikunja_backup_state:
+        type: "str"
+        default: "absent"
+        choices: ["present", "absent", "teardown"]
+        description: "Daily full backup: present installs the timer; absent and teardown remove it, never the backups."
+      vikunja_backup_dir:
+        type: "path"
+        default: "/var/backups/cookscodeinc-vikunja"
+        description: "Folder that holds the backups (root only, one dated folder per backup)."
+      vikunja_backup_mount_point:
+        type: "str"
+        default: ""
+        description: "Mount point of the backup disk; a run refuses while nothing is mounted there. Empty: no check."
+      vikunja_backup_time:
+        type: "str"
+        default: "04:50"
+        description: "Time of day of the daily run, HH:MM (24 hours), by the host's own clock and time zone."
+      vikunja_backup_keep_days:
+        type: "int"
+        default: 14
+        description: "Backups older than this many days are removed after a new one; the three newest always stay."
+      vikunja_backup_min_free_gib:
+        type: "int"
+        default: 20
+        description: "Free space in GiB that must be left on the backup disk after a run."
+      vikunja_backup_longest_stop_minutes:
+        type: "int"
+        default: 30
+        description: "Longest time a backup may keep Vikunja stopped; then it is started and the run fails."
+      vikunja_backup_accepted_links:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Links out of the backed up folders accepted as a gap (full paths, no patterns)."
+      vikunja_container_engine:
+        type: "str"
+        default: "docker"
+        choices: ["docker"]
+        description: "Container engine."
+      vikunja_base_dir:
+        type: "path"
+        default: "/opt/vikunja"
+        description: "Deployment directory: all of it is in the backup."
+      vikunja_files_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/files' }}"
+        description: "Uploaded files: in the backup, also when they are outside the deployment directory."
+      vikunja_db_dir:
+        type: "path"
+        default: "{{ (vikunja_base_dir | default('/opt/vikunja')) ~ '/db' }}"
+        description: "The SQLite database: in the backup, also when it is outside the deployment directory."
+      vikunja_bind_ip:
+        type: "str"
+        default: "127.0.0.1"
+        description: "Where Vikunja listens on the host."
+      vikunja_external_port:
+        type: "int"
+        default: 3456
+        description: "Vikunja's port on the host."
+  backup_accept:
+    short_description: "Make a backup now, restore it into a stand-in and let the running version open it."
+    author:
+      - "Jared W. Cook"
+    options: *vikunja_backup_options
+  github_boards:
+    short_description: "Write one file per GitHub Project into a folder."
+    options:
+      vikunja_github_boards_mode:
+        type: "str"
+        description: "Entry point github_boards: export (reads GitHub only)."
+        default: "export"
+      vikunja_github_boards_owner:
+        type: "str"
+        description: "GitHub organization or user whose Projects are read."
+        default: ""
+      vikunja_github_boards_projects:
+        type: "list"
+        description: "Project numbers; empty means every open project."
+        default: []
+      vikunja_github_boards_dest:
+        type: "str"
+        description: "Folder that gets one file per project; made when it is not there."
+        default: ""
+      vikunja_github_boards_writer:
+        type: "str"
+        description: "The account that may write into that folder and runs the export."
+        default: ""
+      vikunja_github_boards_program:
+        type: "str"
+        description: "The program."
+        default: "{{ role_path }}/files/github_boards.py"

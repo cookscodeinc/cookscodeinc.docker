@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The group file of the socket routes, which preflight/04_upstream_sockets.yml has checked.
+- name: Create the Nginx configuration directory
+  ansible.builtin.file:
+    path: "{{ directory }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  loop:
+    - "{{ nginx_directory.base | default('/opt/nginx') }}"
+    - "{{ nginx_directory.config | default('/opt/nginx/config') }}"
+  loop_control:
+    loop_var: directory
+  become: true
+
+- name: Deploy the group file for Nginx socket routes
+  ansible.builtin.template:
+    src: "upstream-socket-group.j2"
+    dest: "{{ nginx_file.upstream_socket_group | default('/opt/nginx/config/upstream-socket-group') }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true

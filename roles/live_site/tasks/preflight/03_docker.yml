@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read the Docker version"
+  ansible.builtin.command:
+    argv: ["docker", "version", "--format", "{% raw %}{{.Server.Version}}{% endraw %}"]
+  register: _live_site_docker
+  changed_when: false
+  check_mode: false
+
+- name: "Require Docker 28 or newer for an isolated site"
+  ansible.builtin.assert:
+    that:
+      - _live_site_docker.stdout | trim is version('28', '>=')
+    fail_msg: >-
+      Docker {{ _live_site_docker.stdout | trim }} is too old: live_site_isolation_service needs Docker 28 or newer,
+      whose isolated gateway mode keeps this computer off the site's internal network. Nothing was changed.

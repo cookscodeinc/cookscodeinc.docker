@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Ensure PX4 is installed and configured"
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: px4_state == "present"
+
+- name: "Ensure the PX4 containers are removed; the workspace stays"
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: px4_state == "absent"
+
+- name: "Ensure PX4 and its workspace are removed"
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: px4_state == "teardown"

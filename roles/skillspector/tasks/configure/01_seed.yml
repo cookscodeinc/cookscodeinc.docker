@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Look for the scanner's account
+  ansible.builtin.getent:
+    database: "passwd"
+    key: "{{ skillspector_user }}"
+    fail_key: false
+
+# An account that is there already keeps its groups, shell and home as they are. A new one cannot sign in.
+- name: Make the scanner's account when it is missing
+  when: ansible_facts.getent_passwd[skillspector_user] is none
+  become: true
+  block:
+    - name: Make its group
+      ansible.builtin.group:
+        name: "{{ skillspector_group }}"
+        system: true
+
+    - name: Make the account
+      ansible.builtin.user:
+        name: "{{ skillspector_user }}"
+        group: "{{ skillspector_group }}"
+        home: "{{ skillspector_user_home }}"
+        shell: "/usr/sbin/nologin"
+        system: true
+        password_lock: true
+
+    - name: Keep its home to itself
+      ansible.builtin.file:
+        path: "{{ skillspector_user_home }}"
+        state: "directory"
+        owner: "{{ skillspector_user }}"
+        group: "{{ skillspector_group }}"
+        mode: "0700"
+
+- name: Resolve the scanner's account
+  ansible.builtin.getent:
+    database: "passwd"
+    key: "{{ skillspector_user }}"
+  when: not ansible_check_mode or ansible_facts.getent_passwd[skillspector_user] is not none
+
+- name: Resolve the scanner's group
+  ansible.builtin.getent:
+    database: "group"
+    key: "{{ skillspector_group }}"
+  when: not ansible_check_mode or ansible_facts.getent_passwd[skillspector_user] is not none
+
+- name: Create root-owned SkillSpector image build directory
+  ansible.builtin.file:
+    path: "{{ skillspector_directory.base | default('/opt/skillspector') }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: Create dedicated sandbox workbench and scanner directories
+  ansible.builtin.file:
+    path: "{{ directory }}"
+    state: "directory"
+    owner: "{{ skillspector_user | default('skillspector') }}"
+    group: "{{ skillspector_group | default('skillspector') }}"
+    mode: "0700"
+  loop:
+    - "{{ skillspector_directory.workspace | default('/home/skillspector/workspace') }}"
+    - "{{ skillspector_directory.scans | default('/home/skillspector/workspace/skill-scans') }}"
+    - "{{ skillspector_directory.reports | default('/home/skillspector/workspace/skill-reports') }}"
+  loop_control:
+    loop_var: directory
+    label: "Creating directory: {{ directory }}"
+  become: true
+
+- name: Deploy SkillSpector Compose configuration
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ skillspector_file.compose | default('/opt/skillspector/compose.yml') }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  # A dry run on a new machine has no account whose numbers the file could name.
+  when: not ansible_check_mode or ansible_facts.getent_passwd[skillspector_user] is not none

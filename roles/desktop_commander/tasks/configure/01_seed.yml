@@ -1,0 +1,115 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Create root-owned Desktop Commander deployment directory"
+  ansible.builtin.file:
+    path: "{{ desktop_commander_directory.base }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0750"
+  become: true
+
+- name: "Create Desktop Commander development image build directory"
+  ansible.builtin.file:
+    path: "{{ desktop_commander_directory.build }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0750"
+  when: desktop_commander_build_development_image | bool
+  become: true
+
+- name: "Stage the portable agent integration toolchain"
+  ansible.builtin.copy:
+    src: "agent_tools/"
+    dest: "{{ desktop_commander_directory.build }}/agent_tools/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_agent_tools | bool
+  become: true
+
+- name: "Stage the integrity-locked Codex CLI build inputs"
+  ansible.builtin.copy:
+    src: "codex_cli/"
+    dest: "{{ desktop_commander_directory.build }}/codex_cli/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_codex | bool
+  become: true
+
+- name: "Stage the integrity-locked Claude Code build inputs"
+  ansible.builtin.copy:
+    src: "claude_code/"
+    dest: "{{ desktop_commander_directory.build }}/claude_code/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_claude_code | bool
+  become: true
+
+- name: "Stage the hash-locked Ansible toolchain build inputs"
+  ansible.builtin.copy:
+    src: "ansible_toolchain/"
+    dest: "{{ desktop_commander_directory.build }}/ansible_toolchain/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_ansible | bool
+  become: true
+
+- name: "Stage the integrity-locked DeepSeek Harness build inputs"
+  ansible.builtin.copy:
+    src: "deepseek_cli/"
+    dest: "{{ desktop_commander_directory.build }}/deepseek_cli/"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+    directory_mode: "0750"
+  when:
+    - desktop_commander_build_development_image | bool
+    - desktop_commander_install_deepseek | bool
+  become: true
+
+- name: "Render Desktop Commander development image Dockerfile"
+  ansible.builtin.template:
+    src: "Dockerfile.j2"
+    dest: "{{ desktop_commander_file.dockerfile }}"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+  when: desktop_commander_build_development_image | bool
+  become: true
+
+- name: "Create optional Desktop Commander shared Docker network"
+  community.docker.docker_network:
+    name: "{{ desktop_commander_shared_network }}"
+    driver: "bridge"
+    internal: true
+    appends: true
+    state: "present"
+  when: desktop_commander_shared_network | length > 0
+  become: true
+
+- name: "Render Desktop Commander isolated Compose definition"
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ desktop_commander_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+  become: true

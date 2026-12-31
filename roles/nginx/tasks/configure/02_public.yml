@@ -1,0 +1,100 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Create the public certificate directories
+  ansible.builtin.file:
+    path: "{{ directory }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  loop: >-
+    {{ [nginx_public_directory.certs]
+       + (nginx_public_sites | default({}) | list
+          | map('regex_replace', '^', nginx_public_directory.certs ~ '/') | list) }}
+  loop_control:
+    loop_var: directory
+  become: true
+
+- name: Create the public log directory
+  ansible.builtin.file:
+    path: "{{ nginx_public_directory.logs }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0750"
+  become: true
+
+# nginx cannot start without a certificate file. This placeholder is never trusted by clients; the certificate role
+# replaces it with the real one.
+- name: Make a placeholder key where a public site has none
+  ansible.builtin.command:
+    argv:
+      - "openssl"
+      - "genpkey"
+      - "-algorithm"
+      - "EC"
+      - "-pkeyopt"
+      - "ec_paramgen_curve:P-256"
+      - "-out"
+      - "{{ nginx_public_directory.certs }}/{{ site.key }}/privkey.pem"
+    creates: "{{ nginx_public_directory.certs }}/{{ site.key }}/privkey.pem"
+  loop: "{{ nginx_public_sites | default({}) | dict2items }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"
+  become: true
+
+- name: Make a placeholder certificate where a public site has none
+  ansible.builtin.command:
+    argv:
+      - "openssl"
+      - "req"
+      - "-new"
+      - "-x509"
+      - "-key"
+      - "{{ nginx_public_directory.certs }}/{{ site.key }}/privkey.pem"
+      - "-out"
+      - "{{ nginx_public_directory.certs }}/{{ site.key }}/fullchain.pem"
+      - "-days"
+      - "30"
+      - "-subj"
+      - "/CN=placeholder.invalid"
+    creates: "{{ nginx_public_directory.certs }}/{{ site.key }}/fullchain.pem"
+  loop: "{{ nginx_public_sites | default({}) | dict2items }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"
+  become: true
+
+- name: Keep the public private keys root-only
+  ansible.builtin.file:
+    path: "{{ nginx_public_directory.certs }}/{{ site.key }}/privkey.pem"
+    state: "file"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  loop: "{{ nginx_public_sites | default({}) | dict2items }}"
+  loop_control:
+    loop_var: site
+    label: "{{ site.key }}"
+  become: true
+
+- name: Rotate the public access log
+  ansible.builtin.copy:
+    dest: "{{ nginx_public_file.logrotate }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    content: |
+      # Managed by Ansible (cookscodeinc.docker.nginx).
+      {{ nginx_public_file.access_log }} {
+          weekly
+          rotate 8
+          compress
+          delaycompress
+          missingok
+          notifempty
+          copytruncate
+      }
+  become: true

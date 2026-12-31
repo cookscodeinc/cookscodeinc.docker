@@ -1,0 +1,25 @@
+{#
+# cookscodeinc-forgejo-ci-cleanup.service.j2 for cookscodeinc.docker.forgejo
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Managed by Ansible. Manual edits will be overwritten.
+# Frees what finished CI jobs leave behind. Never touches running containers, tagged images or volumes.
+[Unit]
+Description=Cook's Code, Inc. CI guest cleanup (old stopped containers, dangling images, old build cache)
+After={{ forgejo_ci_runner_container_service }}
+Requires={{ forgejo_ci_runner_container_service }}
+
+[Service]
+Type=oneshot
+Environment=DOCKER_HOST={{ forgejo_ci_runner_docker_host }}
+ExecStart={{ forgejo_ci_runner_cleanup_docker_cli }} container prune --force --filter until={{ forgejo_ci_runner_cleanup_container_age }}
+ExecStart={{ forgejo_ci_runner_cleanup_docker_cli }} image prune --force
+ExecStart={{ forgejo_ci_runner_cleanup_docker_cli }} builder prune --force --filter until={{ forgejo_ci_runner_cleanup_build_cache_age }}
+{% if forgejo_ci_runner_cleanup_trim | bool %}
+ExecStart={{ forgejo_ci_runner_cleanup_fstrim_cli }} --all --verbose --quiet-unsupported
+{% endif %}
+TimeoutStartSec=1h

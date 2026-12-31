@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Look for a Paperclip that is there already"
+  ansible.builtin.include_tasks: "00_existing.yml"
+
+- name: "Execute Paperclip configuration tasks"
+  ansible.builtin.include_tasks: "01_seed.yml"

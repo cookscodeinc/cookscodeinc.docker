@@ -1,0 +1,73 @@
+# tests.yml for cookscodeinc.docker
+#
+# SPDX-FileCopyrightText: Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+---
+name: Code Tests
+
+on: [push, pull_request]
+
+jobs:
+  tests:
+    name: Code Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install pytest
+        run: |
+          make python-install
+
+      - name: Run tests
+        run: |
+            make test
+
+      - name: Verify Molecule role contracts
+        run: make molecule-contracts
+
+      - name: Verify isolated Compose runtime
+        timeout-minutes: 5
+        run: bash tests/smoke_operations_compose.sh
+
+      - name: Set up Node.js for agent integration tests
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "roles/desktop_commander/files/agent_tools/package-lock.json"
+
+      - name: Verify locked agent tools and local MCP protocol
+        working-directory: "roles/desktop_commander/files/agent_tools"
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          node_modules/.bin/cf --version
+          node_modules/.bin/wrangler --version
+
+      - name: Build and smoke-test the isolated integration image
+        timeout-minutes: 15
+        run: bash tests/smoke_desktop_commander_image.sh

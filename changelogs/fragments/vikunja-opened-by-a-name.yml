@@ -1,0 +1,11 @@
+---
+minor_changes:
+  - >-
+    vikunja - new entry point ``transport``, also run by ``main`` and off by default (``vikunja_transport_state``) - a
+    socket for a proxy on the same host that cannot reach Vikunja's loopback port. New settings
+    ``vikunja_transport_backend_dir``, ``vikunja_transport_group`` and ``vikunja_transport_unit``.
+  - >-
+    vikunja - ``vikunja_other_urls`` lists further addresses the boards are opened by. Forgejo gets a return address for
+    ``vikunja_public_url`` and for each of them.
+  - >-
+    vikunja - after a start the role asks Vikunja which address it has and fails when it is not the wanted one.

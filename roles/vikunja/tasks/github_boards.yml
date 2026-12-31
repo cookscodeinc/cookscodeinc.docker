@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Read GitHub Projects (never write to GitHub) and write one file per project into a folder, run as the account that
+# may write there, with that person's own `gh auth login`.
+#   export: every open project of vikunja_github_boards_owner (or vikunja_github_boards_projects).
+- name: "Require the writing account, a known mode, the program and a full path"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["user_id"] != "root"
+      - ansible_facts["user_id"] == vikunja_github_boards_writer
+      - vikunja_github_boards_mode in ["export"]
+      - vikunja_github_boards_program is file
+      - vikunja_github_boards_dest is match("^/[^/]")
+    fail_msg: >-
+      Run as {{ vikunja_github_boards_writer }}, without sudo, with vikunja_github_boards_mode export and the full path
+      of a folder in vikunja_github_boards_dest.
+
+- name: "Make the folder when it is not there; an existing one keeps its owner and mode"
+  ansible.builtin.file:
+    path: "{{ vikunja_github_boards_dest }}"
+    state: "directory"
+    mode: "0750"
+  when: vikunja_github_boards_dest is not directory
+
+- name: "Read the account's GitHub token from gh"
+  ansible.builtin.command:
+    argv: ["gh", "auth", "token"]
+  register: vikunja_github_boards_gh
+  changed_when: false
+  no_log: true
+
+- name: "Create a private working directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "github-boards-"
+  register: vikunja_github_boards_tmp
+
+- name: "Run and always clean up"
+  block:
+    - name: "Write the settings for the program"
+      ansible.builtin.copy:
+        content: >-
+          {{ {"owner": vikunja_github_boards_owner, "projects": vikunja_github_boards_projects,
+              "dest": vikunja_github_boards_dest} | to_nice_json }}
+        dest: "{{ vikunja_github_boards_tmp.path }}/settings.json"
+        mode: "0600"
+
+    - name: "Export the GitHub Projects into the folder"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-I"
+          - "{{ vikunja_github_boards_program }}"
+          - "{{ vikunja_github_boards_mode }}"
+          - "{{ vikunja_github_boards_tmp.path }}/settings.json"
+      environment:
+        GH_TOKEN: "{{ vikunja_github_boards_gh.stdout }}"
+      register: vikunja_github_boards_run
+      changed_when: vikunja_github_boards_run.rc == 0
+      failed_when: false
+
+    - name: "Report every project"
+      ansible.builtin.debug:
+        msg: "{{ vikunja_github_boards_run.stdout_lines + vikunja_github_boards_run.stderr_lines }}"
+
+    - name: "Fail when any project could not be read or written"
+      ansible.builtin.assert:
+        that:
+          - vikunja_github_boards_run.rc == 0
+        fail_msg: "Some projects failed; see the report above. The others were written."
+  always:
+    - name: "Remove the working directory"
+      ansible.builtin.file:
+        path: "{{ vikunja_github_boards_tmp.path }}"
+        state: "absent"

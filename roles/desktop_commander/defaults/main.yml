@@ -1,0 +1,95 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# ---------------------------------------------------------------------------
+# Runtime Orchestration Engine and Service State
+# ---------------------------------------------------------------------------
+desktop_commander_container_engine: "docker"
+desktop_commander_state: "present"
+desktop_commander_debug_mode: false
+
+# ---------------------------------------------------------------------------
+# Pinned Runtime Image and Remote Agent
+# ---------------------------------------------------------------------------
+desktop_commander_image: "docker.io/library/node:24-bookworm-slim"
+desktop_commander_package_version: "0.3.4"
+desktop_commander_container_name: "desktop-commander"
+desktop_commander_pull_policy: "missing"
+desktop_commander_pull_images: false
+desktop_commander_restart_policy: "unless-stopped"
+
+# ---------------------------------------------------------------------------
+# Development Environment Configuration
+# ---------------------------------------------------------------------------
+desktop_commander_build_development_image: false
+desktop_commander_development_image: "desktop-commander-development:local"
+desktop_commander_install_codex: false
+desktop_commander_codex_auth_required: false
+desktop_commander_codex_enrollment_approved: false
+desktop_commander_install_claude_code: false
+desktop_commander_claude_code_auth_required: false
+desktop_commander_claude_code_enrollment_approved: false
+desktop_commander_install_deepseek: false
+desktop_commander_install_ansible: false
+desktop_commander_install_rust: false
+desktop_commander_install_rsvg: false
+desktop_commander_install_gtk_dev: false
+desktop_commander_install_segno: false
+desktop_commander_deepseek_provider: "api"
+desktop_commander_deepseek_api_key: ""
+desktop_commander_deepseek_ollama_url: ""
+desktop_commander_deepseek_ollama_model: ""
+desktop_commander_install_web_test_tools: false
+
+# ---------------------------------------------------------------------------
+# Git Configuration
+# ---------------------------------------------------------------------------
+desktop_commander_manage_git: false
+desktop_commander_git_user_name: ""
+desktop_commander_git_user_email: ""
+desktop_commander_git_default_branch: "main"
+
+# ---------------------------------------------------------------------------
+# GitHub CLI Configuration
+# ---------------------------------------------------------------------------
+desktop_commander_manage_gh: false
+desktop_commander_gh_username: ""
+desktop_commander_gh_token: ""
+
+# ---------------------------------------------------------------------------
+# Optional Local Agent Integration Tools
+# ---------------------------------------------------------------------------
+desktop_commander_install_agent_tools: false
+desktop_commander_manage_cloudflare: false
+desktop_commander_cloudflare_account_id: ""
+desktop_commander_cloudflare_api_token: ""
+desktop_commander_manage_spaceship: false
+desktop_commander_spaceship_api_key: ""
+desktop_commander_spaceship_api_secret: ""
+
+# ---------------------------------------------------------------------------
+# Fixed Host Filesystem Security Boundary
+# ---------------------------------------------------------------------------
+# Only the home directory below is bind-mounted into the container. The account must match
+# desktop_commander_system_user_pattern and its home must be /home/<account>; installation fails closed
+# otherwise, so the role is never pointed at a person's account. A site whose agent account has another
+# name sets the account, the home and the pattern.
+desktop_commander_base_dir: "/opt/desktop_commander"
+desktop_commander_system_user: "agent"
+desktop_commander_host_home: "/home/agent"
+desktop_commander_system_user_pattern: "^(agent|ai-agent-[a-z0-9][a-z0-9-]{0,19})$"
+
+# ---------------------------------------------------------------------------
+# Optional Shared Docker Networking
+# ---------------------------------------------------------------------------
+desktop_commander_shared_network: ""
+
+# ---------------------------------------------------------------------------
+# Container Resource Controls
+# ---------------------------------------------------------------------------
+desktop_commander_tmpfs_size: "256m"
+desktop_commander_memory_limit: "1g"
+desktop_commander_pids_limit: 512
+
+# Sign-in entry points (codex_enroll, claude_enroll).
+desktop_commander_enroll_host: ""

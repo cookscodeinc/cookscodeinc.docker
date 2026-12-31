@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    freellmapi - ``freellmapi_model_chains`` keeps named chains of models by FreeLLMAPI's own classes, so a client can
+    ask for strong models only (``auto:NAME``).

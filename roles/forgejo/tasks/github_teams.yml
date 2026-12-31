@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The teams of one GitHub organization (who sees which repository), run as one person's normal account (GitHub
+# settings are changed with that person's own `gh auth login`).
+#   plan:  show every difference between the settings and GitHub; changes nothing.
+#   apply: make the additions of the plan; the removals only with forgejo_github_teams_prune, after a backup.
+- name: "Require the owner's normal account and a known mode"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["user_id"] != "root"
+      - forgejo_github_teams_mode in ["plan", "apply"]
+    fail_msg: "Run as your normal user, without sudo, with forgejo_github_teams_mode plan or apply."
+
+- name: "Read the owner's GitHub token from gh"
+  ansible.builtin.command:
+    argv: ["gh", "auth", "token"]
+  register: forgejo_github_teams_gh
+  changed_when: false
+  no_log: true
+
+- name: "Create the private backup directory for what apply replaces"
+  ansible.builtin.file:
+    path: "{{ forgejo_github_teams_backup_dir }}"
+    state: "directory"
+    mode: "0700"
+  when: forgejo_github_teams_mode == "apply"
+
+- name: "Create a private working directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "github-teams-"
+  register: forgejo_github_teams_tmp
+
+- name: "Run and always clean up"
+  block:
+    - name: "Write the settings for the teams program"
+      ansible.builtin.copy:
+        content: >-
+          {{ {"organization": forgejo_github_teams_organization,
+              "base_permission": forgejo_github_teams_base_permission, "teams": forgejo_github_teams,
+              "never": forgejo_github_teams_never, "paid_repositories": forgejo_github_teams_paid_repositories,
+              "paid_allowed": forgejo_github_teams_paid_allowed,
+              "outside_collaborators": forgejo_github_teams_outside_collaborators,
+              "prune": forgejo_github_teams_prune | bool,
+              "backup_file": forgejo_github_teams_backup_file} | to_nice_json }}
+        dest: "{{ forgejo_github_teams_tmp.path }}/settings.json"
+        mode: "0600"
+
+    - name: "{{ 'Apply' if forgejo_github_teams_mode == 'apply' else 'Plan' }} the GitHub teams"
+      ansible.builtin.command:
+        argv: >-
+          {{ ["/usr/bin/python3", "-I", role_path ~ "/files/github_teams.py",
+              forgejo_github_teams_tmp.path ~ "/settings.json"]
+             + (["--apply"] if forgejo_github_teams_mode == "apply" else []) }}
+      environment:
+        GH_TOKEN: "{{ forgejo_github_teams_gh.stdout }}"
+      register: forgejo_github_teams_run
+      changed_when: forgejo_github_teams_mode == "apply"
+      failed_when: false
+
+    - name: "Report every difference"
+      ansible.builtin.debug:
+        msg: "{{ forgejo_github_teams_run.stdout_lines + forgejo_github_teams_run.stderr_lines }}"
+
+    - name: "Fail when a rule was broken or GitHub could not be read or changed"
+      ansible.builtin.assert:
+        that:
+          - forgejo_github_teams_run.rc == 0
+        fail_msg: "Nothing or not everything was done; see the report above."
+  always:
+    - name: "Remove the working directory"
+      ansible.builtin.file:
+        path: "{{ forgejo_github_teams_tmp.path }}"
+        state: "absent"

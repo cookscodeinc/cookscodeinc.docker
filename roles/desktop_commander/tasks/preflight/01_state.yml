@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require a known lifecycle state"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_state in ['present', 'absent', 'teardown']
+    fail_msg: "desktop_commander_state must be one of: present, absent, teardown."
+
+- name: "Validate Desktop Commander deployment directory boundary"
+  ansible.builtin.assert:
+    that:
+      - desktop_commander_base_dir == "/opt/desktop_commander"
+    fail_msg: "Refusing to touch a path outside /opt/desktop_commander."

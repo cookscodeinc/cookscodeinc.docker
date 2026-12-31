@@ -1,0 +1,114 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# absent and teardown: teardown.yml includes this file, removes the volumes with it, and then deletes the files.
+- name: Inspect the role ownership marker
+  ansible.builtin.stat:
+    path: "{{ guacamole_file.marker }}"
+    follow: false
+  register: guacamole_marker_stat
+  become: true
+
+- name: Inspect the deployment directory
+  ansible.builtin.stat:
+    path: "{{ guacamole_directory.base }}"
+    follow: false
+  register: guacamole_base_stat
+  become: true
+
+- name: Validate the managed directory
+  ansible.builtin.assert:
+    that:
+      - not guacamole_base_stat.stat.exists or
+        (guacamole_base_stat.stat.isdir and not guacamole_base_stat.stat.islnk)
+      - not guacamole_base_stat.stat.exists or
+        guacamole_marker_stat.stat.isreg | default(false)
+    fail_msg: "Refusing to remove an unmanaged deployment directory."
+
+- name: Read the existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ guacamole_file.marker }}"
+  register: guacamole_marker_content
+  become: true
+  when: guacamole_marker_stat.stat.isreg | default(false)
+
+- name: Validate existing ownership marker
+  ansible.builtin.assert:
+    that:
+      - (guacamole_marker_content.content | b64decode | trim) == 'cookscodeinc.docker.guacamole'
+  when: guacamole_marker_stat.stat.isreg | default(false)
+
+- name: Remove the Apache Guacamole stack with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ guacamole_directory.base }}"
+    container_engine_platform_type: "{{ guacamole_container_engine }}"
+    container_engine_desired_state: "absent"
+    container_engine_remove_orphans: true
+    container_engine_trigger_condition: "{{ guacamole_marker_stat.stat.isreg | default(false) }}"
+  become: true
+  no_log: true
+
+# The step before does nothing when the Compose file was lost. By the project's name Docker Compose needs no file: it
+# takes everything that has the project's label. Only teardown asks for the volumes (the database).
+- name: Remove what is left of the stack by its project name
+  community.docker.docker_compose_v2:
+    project_src: "{{ guacamole_directory.base }}"
+    project_name: "{{ guacamole_compose_project }}"
+    check_files_existing: false
+    state: "absent"
+    remove_volumes: "{{ guacamole_state == 'teardown' }}"
+    remove_orphans: true
+  become: true
+  when: guacamole_marker_stat.stat.isreg | default(false)
+
+# Docker Compose also succeeds when Docker did not let go of something, such as a volume that is still in use. And when
+# the folder was deleted by hand, the stack still runs. Without the folder, a host without Docker is fine.
+- name: List the containers of the stack that are left
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "container"
+      - "ls"
+      - "--all"
+      - "--filter"
+      - "label=com.docker.compose.project={{ guacamole_compose_project }}"
+      - "--format"
+      - "{{ '{{' }}.Names{{ '}}' }}"
+  register: guacamole_containers_left
+  changed_when: false
+  failed_when: guacamole_containers_left.rc != 0 and guacamole_marker_stat.stat.isreg | default(false)
+  become: true
+
+- name: List the volumes of the stack that are left
+  ansible.builtin.command:
+    argv:
+      - "docker"
+      - "volume"
+      - "ls"
+      - "--quiet"
+      - "--filter"
+      - "label=com.docker.compose.project={{ guacamole_compose_project }}"
+  register: guacamole_volumes_left
+  changed_when: false
+  failed_when: guacamole_volumes_left.rc != 0 and guacamole_marker_stat.stat.isreg | default(false)
+  become: true
+  when: guacamole_state == 'teardown'
+
+- name: Stop while Docker still has something of the stack
+  ansible.builtin.assert:
+    that:
+      - guacamole_stack_left | length == 0
+    fail_msg: >-
+      Docker still has these containers or volumes of Guacamole: {{ guacamole_stack_left | join(', ') }}. This run
+      deleted nothing in {{ guacamole_directory.base }}. {{
+        'Remove what still uses them ("docker ps --all" lists every container), then run it again with guacamole_state '
+        ~ guacamole_state ~ '.'
+        if guacamole_marker_stat.stat.isreg | default(false) else
+        'That folder is not there. If the stack was installed in another folder, set guacamole_base_dir to it. If the '
+        'folder was deleted, run the role once with guacamole_state present, which writes it again, and then with '
+        ~ guacamole_state ~ ' again.' }}
+  vars:
+    guacamole_stack_left: >-
+      {{ guacamole_containers_left.stdout_lines | default([]) + guacamole_volumes_left.stdout_lines | default([]) }}

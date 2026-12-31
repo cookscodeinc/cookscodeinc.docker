@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+solidinvoice_container_engine: "docker"
+solidinvoice_state: "present"
+solidinvoice_debug_mode: false
+solidinvoice_deployment_approved: false
+solidinvoice_base_dir: "/opt/solidinvoice"
+solidinvoice_image: >-
+  docker.io/solidinvoice/solidinvoice@sha256:403430b6a731b337d980c69db98ce55b57ff7c3eae04cb6d26498df3e17562b9
+solidinvoice_ingress_image: >-
+  docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+solidinvoice_pull_images: false
+solidinvoice_external_port: 8765
+# Host names that a TLS proxy of yours passes to this role's own front: the front proxy answers for them and tells
+# the app the request came by https.
+solidinvoice_server_names: []
+# Networks, besides the project's own two, that the ingress container alone may also be in: the network through
+# which a TLS proxy of yours reaches it. Any other network is refused.
+solidinvoice_ingress_extra_networks: []
+solidinvoice_memory_limit: "3g"
+solidinvoice_cpu_limit: "2.0"
+solidinvoice_pids_limit: 256
+solidinvoice_initialize: false
+solidinvoice_admin_email: ""
+solidinvoice_admin_password: ""
+solidinvoice_onboarding_enabled: false
+solidinvoice_company_name: ""
+solidinvoice_company_currency: "USD"

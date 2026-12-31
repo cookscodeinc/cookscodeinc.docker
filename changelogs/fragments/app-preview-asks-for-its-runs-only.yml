@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    application_preview - the staging program no longer stops with ``Forgejo response too large`` once a repository
+    has many check runs. It read the repository's whole list of runs, which carries the full event of every run and
+    grows with every check. It now asks only for the successful push runs of ``pages.yml`` at the revision or on the
+    branch, a small page at a time, and still checks every run it receives.

@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    forgejo - new ``forgejo_http_transport`` (``tcp`` default, or ``unix``): with ``unix`` the compose file makes
+    Forgejo listen on a Unix socket in ``forgejo_transport_backend_dir`` and publishes no HTTP port. New entry point
+    ``transport`` keeps that backend directory (tmpfiles), the proxy group and a socket-activated loopback front on
+    ``forgejo_bind_ip:forgejo_http_port`` that only reaches the socket, and reloads systemd only when a unit changed.

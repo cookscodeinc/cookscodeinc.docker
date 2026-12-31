@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs after the container is up, and first when it is taken away, so the names never point at a listener that is not
+# there. No names (the listener or this option is off, or the role removes Nginx) takes the block away.
+- name: Point the enabled sites' names on this host at the loopback listener
+  ansible.builtin.blockinfile:
+    path: "{{ nginx_file.hosts | default('/etc/hosts') }}"
+    marker: "# {mark} Ansible managed: cookscodeinc.docker.nginx loopback listener"
+    block: |
+      {% for host_name in nginx_loopback_host_names %}
+      {{ nginx_loopback_bind_ip | default('127.0.0.1') }} {{ host_name }}
+      {% endfor %}
+  become: true

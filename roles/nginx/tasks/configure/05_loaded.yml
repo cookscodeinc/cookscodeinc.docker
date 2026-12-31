@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# After the container is up. What the running Nginx has not read yet is loaded without a stop; a run that broke off
+# before this step is caught up by the next one.
+- name: Load what the running Nginx has not read yet
+  ansible.builtin.command:
+    argv: ["{{ nginx_file.served_names }}", "{{ 'started' if nginx_container_is_due | bool else 'load' }}"]
+  register: __nginx_load
+  changed_when: "'Loaded without a stop.' in __nginx_load.stdout"
+  become: true
+
+- name: Open every name through Nginx
+  ansible.builtin.command:
+    argv: ["{{ nginx_file.served_names }}", "open"]
+  register: __nginx_open
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: Stop where a name does not give its right answer
+  ansible.builtin.assert:
+    that:
+      - __nginx_open.rc == 0
+    fail_msg: >-
+      Nginx runs with the new settings, but not every name gives its right answer after {{ nginx_own_address_timeout }}
+      seconds: {{ __nginx_open.stdout_lines | default([]) | join('; ') }}{{ __nginx_open.stderr | default('') }}
+    quiet: true
+
+- name: Take the copy of a certificate away that is not used any more
+  ansible.builtin.file:
+    path: "{{ __nginx_unused }}"
+    state: "absent"
+  loop:
+    - "{{ nginx_file.supplied_certificate }}"
+    - "{{ nginx_file.supplied_key }}"
+  loop_control:
+    loop_var: __nginx_unused
+    label: "{{ __nginx_unused }}"
+  become: true
+  when: nginx_tls_certificate_file | length == 0

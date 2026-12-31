@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Execute llama.cpp configuration
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Deploy llama.cpp using the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ llama_cpp_directory.base }}"
+    container_engine_platform_type: "{{ llama_cpp_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: false
+  become: true
+
+- name: Remove the superseded llama.cpp builds
+  ansible.builtin.include_tasks: "configure/superseded.yml"
+  when:
+    - llama_cpp_build_from_source | bool
+    - llama_cpp_container_engine == 'docker'
+    - not ansible_check_mode

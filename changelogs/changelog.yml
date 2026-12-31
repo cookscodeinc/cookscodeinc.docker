@@ -1,0 +1,39 @@
+---
+ancestor: null
+releases:
+  1.0.0:
+    changes:
+      breaking_changes:
+        - Existing manually deployed stacks require a reviewed migration before adoption.
+        - The newly completed roles use explicit credentials and role-owned deployment
+          directories.
+        - Use the cookscodeinc namespace and updated fully qualified collection names.
+      bugfixes:
+        - Keep Ansible lint dependencies compatible with Python 3.11.
+        - Use role-specific result variable names in the Hello World and Nvidia container
+          checks.
+      minor_changes:
+        - Add Molecule role contract scenarios and opt-in disposable-target runtime
+          tests.
+        - Implement GitLab, Guacamole, HAPI FHIR, LibreChat, Mirth Connect and openHAB
+          Compose lifecycles.
+        - Mirror validated Galaxy collection archives and checksums to GitHub Releases
+          when enabled.
+        - Preview project documentation locally with Docker Compose and live reload.
+        - Reconcile shared development tooling, protected CLA storage, documentation,
+          and Galaxy publication.
+        - Use the shared Cook's Code, Inc. spelling dictionary and align development dependencies
+          with the collection template.
+        - Validate role defaults and rendered Compose configurations.
+      release_summary: This is the initial release of the cookscodeinc.docker collection.
+        Ansible roles for deploying and managing containerized applications.
+    fragments:
+      - ansible-lint-python-compatibility.yml
+      - containerized-docs-preview.yml
+      - github-release-mirror.yml
+      - initial_release_summary.yml
+      - molecule-coverage.yml
+      - namespace-migration.yml
+      - role-reconciliation.yml
+      - shared-development-tools.yml
+    release_date: '2026-11-29'

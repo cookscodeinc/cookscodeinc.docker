@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - >-
+    forgejo - ``integration_policy``: "only the coordinator may merge" is a setting. A repository's
+    ``coordinator`` is optional; when it is set only that account may merge into main and develop, otherwise any
+    writer merges once the checks pass.
+bugfixes:
+  - >-
+    cubicle - the status relay reloads systemd only when one of its unit files changed.

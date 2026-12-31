@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Prepare Nginx socket routes
+  ansible.builtin.include_tasks: "00_upstream_sockets.yml"
+  when: nginx_upstream_socket_sites | length > 0
+
+- name: Prepare the folders, the certificate and the network
+  ansible.builtin.include_tasks: "01_seed.yml"
+
+- name: Prepare the public listener
+  ansible.builtin.include_tasks: "02_public.yml"
+  when: nginx_public_enabled | default(false) | bool
+
+# After every file that the configuration names, because it is tested before it is put in place.
+- name: Write the Nginx configuration
+  ansible.builtin.include_tasks: "04_configuration.yml"

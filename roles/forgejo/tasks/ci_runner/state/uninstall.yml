@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# absent removes what present manages: the runners, their registrations, accounts and binary. The guest itself stays
+# (docs/ci_runner.md, "Removal").
+- name: "Remove the runners and their registrations"
+  ansible.builtin.include_tasks: "ci_runner/guest/absent.yml"

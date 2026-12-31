@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# teardown = absent (state/uninstall.yml ran first). The guest has its administrator key and its CI images from other
+# entry points, and belongs to whoever made it: this role never removes it.
+- name: "Report what teardown keeps"
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: runners removed; the guest itself is kept."

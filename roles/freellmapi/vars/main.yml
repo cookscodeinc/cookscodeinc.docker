@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# ---------------------------------------------------------------------------
+# Infrastructure Directory Structure
+# ---------------------------------------------------------------------------
+freellmapi_directory:
+  base: "{{ freellmapi_base_dir | default('/opt/freellmapi') }}"
+  data: "{{ (freellmapi_base_dir | default('/opt/freellmapi')) ~ '/data' }}"
+
+# ---------------------------------------------------------------------------
+# Infrastructure File Locations
+# ---------------------------------------------------------------------------
+freellmapi_file:
+  compose: "{{ (freellmapi_base_dir | default('/opt/freellmapi')) ~ '/compose.yml' }}"
+  secrets: "{{ (freellmapi_base_dir | default('/opt/freellmapi')) ~ '/.env' }}"
+
+# ---------------------------------------------------------------------------
+# Environment Keys Owned by This Role
+# ---------------------------------------------------------------------------
+freellmapi_reserved_environment:
+  - "ADMIN_RATE_LIMIT_RPM"
+  - "ENCRYPTION_KEY"
+  - "FREEAPI_DB_BACKUP_INTERVAL_MS"
+  - "FREEAPI_DB_BACKUP_KEY"
+  - "FREEAPI_DB_BACKUP_PATH"
+  - "FREEAPI_DB_BACKUP_TOKEN"
+  - "FREEAPI_DB_BACKUP_URL"
+  - "FREEAPI_DB_PATH"
+  - "NODE_ENV"
+  - "PORT"
+  - "PROXY_RATE_LIMIT_RPM"
+  - "REQUEST_ANALYTICS_MAX_ROWS"
+  - "REQUEST_ANALYTICS_RETENTION_DAYS"
+  - "STREAM_KEEPALIVE_MS"
+
+# ---------------------------------------------------------------------------
+# What files/manage.py is given (tasks/configure/02_manage.yml)
+# ---------------------------------------------------------------------------
+__freellmapi_address: >-
+  {{ '127.0.0.1' if freellmapi_bind_ip in ['0.0.0.0', '::'] else
+     ('[' ~ freellmapi_bind_ip ~ ']' if ':' in freellmapi_bind_ip else freellmapi_bind_ip) }}
+__freellmapi_url: "http://{{ __freellmapi_address }}:{{ freellmapi_external_port }}"
+__freellmapi_manage:
+  url: "{{ __freellmapi_url }}"
+  email: "{{ freellmapi_admin_email }}"
+  password: "{{ freellmapi_admin_password }}"
+  keys: "{{ freellmapi_provider_keys }}"
+  chains: "{{ freellmapi_model_chains }}"
+  profiles: "{{ freellmapi_client_profiles }}"
+  unified_key: "{{ freellmapi_unified_api_key }}"
+  key_folder: "{{ freellmapi_directory.base }}/client-keys"
+  container: "{{ freellmapi_container_name }}"

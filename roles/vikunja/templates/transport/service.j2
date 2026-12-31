@@ -1,0 +1,22 @@
+[Unit]
+Description=Vikunja transport from the proxy's socket to its own port (application authentication required)
+Requires={{ vikunja_transport_unit }}.socket
+After={{ vikunja_transport_unit }}.socket
+[Service]
+ExecStart=/lib/systemd/systemd-socket-proxyd {{ '127.0.0.1' if vikunja_bind_ip == '0.0.0.0' else '[::1]' if vikunja_bind_ip == '::' else ('[' ~ vikunja_bind_ip ~ ']') if ':' in vikunja_bind_ip else vikunja_bind_ip }}:{{ vikunja_external_port }}
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost{{ '' if vikunja_bind_ip in ['127.0.0.1', '::1', '0.0.0.0', '::'] else ' ' ~ vikunja_bind_ip }}
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+TasksMax=32
+MemoryMax=64M

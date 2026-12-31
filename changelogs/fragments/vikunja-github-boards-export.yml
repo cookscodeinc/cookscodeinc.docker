@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    vikunja - new ``files/github_boards.py`` with ``export``: reads the organization's GitHub Projects with the
+    caller's ``gh`` token (read-only GraphQL) and writes one plain JSON per project into a folder, for a program
+    that fills boards.

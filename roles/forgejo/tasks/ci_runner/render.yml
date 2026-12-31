@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point "render": write the files the entry point ci_runner would install into forgejo_ci_runner_render_dir on the controller,
+# without contacting or changing anything else, for review and takeover proofs (README.md, "Takeover"). Runner
+# configurations get the placeholder connection forgejo_ci_runner_render_connection instead of a registration.
+- name: "Require a render directory"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_runner_render_dir is match("^/[^ ]+$")
+    fail_msg: "Set an absolute forgejo_ci_runner_render_dir."
+    quiet: true
+
+- name: "Check the settings"
+  ansible.builtin.include_tasks: "ci_runner/guest/validate.yml"
+
+- name: "Render each runner's configuration and service"
+  ansible.builtin.include_tasks: "ci_runner/guest/render_runner.yml"
+  loop: "{{ __forgejo_ci_runner_plan | default([]) | selectattr('state', 'equalto', 'present') | list }}"
+  loop_control:
+    loop_var: "__runner"
+    label: "{{ __runner.name }}"

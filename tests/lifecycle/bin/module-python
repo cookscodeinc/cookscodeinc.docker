@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The Python that runs Ansible's modules in the tests (ansible_python_interpreter), on the controller and on fake guests.
+
+Nearly all the time of a test that runs a role is Ansible running modules. A module brings Ansible's own code along as
+source, and Python would compile it again for every task: a good part of a task's time. The same code of the installed
+Ansible is compiled already, so it is loaded from there first. The python3 in PATH must be the one of that Ansible; one
+without Ansible is only slower."""
+
+import contextlib
+import sys
+
+import __main__
+
+with contextlib.suppress(ImportError):
+    import ansible.module_utils.basic  # noqa: F401
+
+if sys.argv[1:]:
+    sys.argv = sys.argv[1:]
+    __main__.__file__ = sys.argv[0]
+    with open(sys.argv[0], "rb") as module:
+        code = module.read()
+else:
+    # With pipelining the module comes on standard input. Python itself reads a program from there very slowly.
+    code = sys.stdin.buffer.read()
+exec(compile(code, "module", "exec"), __main__.__dict__)

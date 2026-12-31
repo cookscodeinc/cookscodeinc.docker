@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point ``maintenance_token``: a short-lived token of the Ansible administrator account for
+    maintenance work, issued fresh on every ``present`` run and written to a file only its owner can read;
+    ``absent`` revokes it and removes the file.

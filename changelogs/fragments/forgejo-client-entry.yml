@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point ``client`` installs this role's Forgejo client (``forgejo_client.py``) and CLA check
+    (``integration_cla.py``) into a given directory, for another program on the host, so there is one copy of each.
+bugfixes:
+  - >-
+    cubicle - the status relay reloads systemd only when one of its unit files changed.

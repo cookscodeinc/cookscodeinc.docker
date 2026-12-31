@@ -1,0 +1,10 @@
+---
+minor_changes:
+  - >-
+    forgejo - ``forgejo_github_publish_check_command`` and ``forgejo_github_sync_check_command``: a command that must
+    exit 0 before a commit is pushed to GitHub. Every branch of a repository is checked before the first one is
+    pushed. ``check_from_ref.py`` runs such a check as it stands on a branch of a repository's remote.
+breaking_changes:
+  - >-
+    forgejo - the GitHub publishing and sync programs refuse a configuration without ``check_command``; run the
+    role again to write it (an empty list means no check).

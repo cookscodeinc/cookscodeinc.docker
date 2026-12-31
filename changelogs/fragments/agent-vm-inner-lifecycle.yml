@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    Add a configurable disconnected guest playbook for inspection, creation,
+    scoped retirement and rebuilding on a trusted nested lab.

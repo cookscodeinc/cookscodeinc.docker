@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point github_teams: the teams of one GitHub organization, their members and the repositories
+    each one sees, kept in the settings (``forgejo_github_teams*``). The plan changes nothing; apply makes the
+    additions, and the removals only with ``forgejo_github_teams_prune``, after a backup. It refuses a base
+    permission wider than allowed, a repository of the never list, a paid repository for a team that is not its own
+    and a repository that does not exist.

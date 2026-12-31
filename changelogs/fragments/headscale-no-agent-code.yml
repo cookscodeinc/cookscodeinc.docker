@@ -1,0 +1,5 @@
+---
+breaking_changes:
+  - >-
+    headscale - the entry point ``agent_access`` and the ``headscale_agent_*`` settings are removed. The role is a
+    plain Headscale app; a record this role left in ``<headscale_base_dir>/agents`` is not touched.

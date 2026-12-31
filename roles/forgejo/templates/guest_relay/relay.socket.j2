@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# Forgejo guest relay, network {{ forgejo_guest_relay.name }} (role cookscodeinc.docker.forgejo, entry point guest_relay).
+[Unit]
+Description=Forgejo relay for the guest network {{ forgejo_guest_relay.name }}
+[Socket]
+ListenStream={{ forgejo_guest_relay.listen_address }}:{{ forgejo_guest_relay.port }}
+BindToDevice={{ forgejo_guest_relay.bridge }}
+Backlog=64

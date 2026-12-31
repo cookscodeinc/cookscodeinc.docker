@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preflight: tasks/main.yml includes this before any state, so nothing is changed when the inputs are wrong.
+# The status relay entry point (tasks/status_relay.yml) runs 04_status_relay.yml, which includes 03_paths.yml.
+
+# ── PHASE 1: lifecycle state ──────────────────────────────────────────────────
+- name: "Check the lifecycle state"
+  ansible.builtin.include_tasks: "01_state.yml"
+
+# ── PHASE 2: office settings and display aliases ──────────────────────────────
+- name: "Check the office settings and display aliases"
+  ansible.builtin.include_tasks: "02_settings.yml"
+
+# ── PHASE 3: deployment paths (only for a real run) ────────────────
+- name: "Verify the dedicated deployment paths before any lifecycle operation"
+  ansible.builtin.include_tasks: "03_paths.yml"
+  when:
+    - not ansible_check_mode
+
+# ── PHASE 4: an office that is here already (only for a real install) ──────────
+- name: "Look for an office that is here already"
+  ansible.builtin.include_tasks: "05_existing.yml"
+  when:
+    - not ansible_check_mode
+    - cubicle_state == "present"
+
+# ── PHASE 5: the Paperclip that fills the office ──────────────────────────────
+- name: "Check the Paperclip settings"
+  ansible.builtin.include_tasks: "06_paperclip.yml"

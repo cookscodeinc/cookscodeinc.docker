@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+timesketch_directory:
+  base: "{{ timesketch_base_dir | default('/opt/timesketch') }}"
+  conf: "{{ timesketch_config_dir | default(timesketch_directory.base + '/config') }}"
+  upload: "{{ timesketch_upload_dir | default(timesketch_directory.base + '/upload') }}"
+  log: "{{ timesketch_logs_dir | default(timesketch_directory.base + '/logs') }}"
+  postgres_data: "{{ timesketch_postgres_data_dir
+                      | default(timesketch_directory.base + '/postgres_data') }}"
+  opensearch_data: "{{ timesketch_opensearch_data_dir
+                      | default(timesketch_directory.base + '/opensearch_data') }}"
+
+timesketch_file:
+  secret_key: "{{ timesketch_directory.base }}/secret_key"
+  compose: "{{ timesketch_directory.base ~ '/compose.yml'
+              | default('/opt/timesketch/compose.yml') }}"
+  config: "{{ timesketch_directory.conf ~ '/timesketch.conf'
+              | default('/opt/timesketch/config/timesketch.conf') }}"
+
+# What the containers read when they start, from a mounted folder: a change of one makes them new (container_engine).
+timesketch_mounted_configuration:
+  - "{{ timesketch_file.config }}"

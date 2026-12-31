@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point status: report the tunnel unit, the containers and the loopback check. Changes nothing.
+- name: "Read the tunnel connector state"
+  ansible.builtin.command:
+    argv: ["systemctl", "is-active", "{{ live_site_tunnel_unit }}"]
+  register: _live_site_status_tunnel
+  changed_when: false
+  failed_when: false
+
+- name: "Read the site's containers"
+  ansible.builtin.command:
+    argv: ["docker", "compose", "--project-name", "{{ live_site_compose_project }}", "ps", "--format",
+           "{{ '{{' }}.Service{{ '}}' }} {{ '{{' }}.State{{ '}}' }} {{ '{{' }}.Image{{ '}}' }}"]
+  register: _live_site_status_containers
+  changed_when: false
+  failed_when: false
+
+- name: "Check the site on loopback"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ live_site_port }}{{ live_site_probe_path }}"
+    headers:
+      Host: "{{ live_site_host }}"
+    follow_redirects: "none"
+    status_code: [-1, 200, 302, 303, 400, 401, 403, 404, 500, 502, 503]
+  register: _live_site_status_probe
+  failed_when: false
+
+- name: "Report"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['Tunnel ' ~ live_site_tunnel_unit ~ ': ' ~ (_live_site_status_tunnel.stdout | default('unknown')),
+          'Containers: ' ~ (_live_site_status_containers.stdout_lines | default([]) | join('; ') or 'none'),
+          'http://127.0.0.1:' ~ live_site_port ~ live_site_probe_path ~ ': ' ~ _live_site_status_probe.status]
+         + ([] if live_site_host == 'localhost'
+            else ['Public: https://' ~ live_site_host ~ ' (a sign-in in front of it is not checked here)']) }}

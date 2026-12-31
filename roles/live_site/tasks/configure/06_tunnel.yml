@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Start the tunnel"
+  when: live_site_tunnel_state == "started"
+  block:
+    - name: "Require the site to be running before it is published"
+      ansible.builtin.assert:
+        that:
+          - _live_site_owner_files_ready | bool
+        fail_msg: "The site is not running yet (owner files missing), so the tunnel stays stopped."
+
+    - name: "Check the tunnel token file"
+      ansible.builtin.include_tasks: "06_token.yml"
+
+    - name: "Start the tunnel connector now and at boot"
+      ansible.builtin.systemd_service:
+        name: "{{ live_site_tunnel_unit }}"
+        state: "started"
+        enabled: true
+
+- name: "Start again the connector that was stopped for this release (the probe has passed)"
+  ansible.builtin.systemd_service:
+    name: "{{ live_site_tunnel_unit }}"
+    state: "started"
+    enabled: true
+  when:
+    - live_site_tunnel_state == "unchanged"
+    - _live_site_tunnel_was_running | default(false)
+
+- name: "Stop the tunnel connector"
+  ansible.builtin.systemd_service:
+    name: "{{ live_site_tunnel_unit }}"
+    state: "stopped"
+    enabled: false
+  when: live_site_tunnel_state == "stopped"

@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Ensure the shared network exists before the stack joins it
+  community.docker.docker_network:
+    name: "{{ freellmapi_shared_network }}"
+    driver: "bridge"
+    appends: true
+  when: freellmapi_shared_network | default('') | length > 0
+  become: true
+
+- name: Execute FreeLLMAPI configuration tasks
+  ansible.builtin.include_tasks: "configure/main.yml"
+
+- name: Deploy FreeLLMAPI with the shared container engine
+  ansible.builtin.import_role:
+    name: "cookscodeinc.utils.container_engine"
+  vars:
+    container_engine_project_src: "{{ freellmapi_directory.base }}"
+    container_engine_platform_type: "{{ freellmapi_container_engine }}"
+    container_engine_desired_state: "present"
+    container_engine_trigger_condition: true
+    container_engine_pull_images: "{{ freellmapi_pull_images }}"
+  become: true
+
+- name: Manage the FreeLLMAPI account, provider keys and client profiles
+  ansible.builtin.include_tasks: "configure/02_manage.yml"
+  when:
+    - not ansible_check_mode
+    - >-
+      (freellmapi_admin_email | length > 0 and freellmapi_admin_password | length > 0)
+      or freellmapi_provider_keys | length > 0 or freellmapi_client_profiles | length > 0
+      or freellmapi_unified_api_key | length > 0 or freellmapi_model_chains | length > 0

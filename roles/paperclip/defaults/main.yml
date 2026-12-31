@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runtime lifecycle
+paperclip_container_engine: "docker"
+paperclip_state: "present"
+paperclip_debug_mode: false
+paperclip_teardown_remove_data: false
+paperclip_teardown_remove_images: false
+
+# An installation that is there already and has no mark of this role is set aside whole, in a folder with the date
+# beside it, and a new one is made from nothing. Off: a Paperclip that was changed by hand is named and the run stops;
+# one that an older version of this role made goes on as it is. An installation with the mark is never set aside.
+paperclip_replace_existing_approved: false
+# What else belongs to the old one and goes with it: systemd units (stopped first) and folders.
+paperclip_replace_units: []
+paperclip_replace_folders: []
+
+# Immutable official release 2026.1117.0
+paperclip_image: "ghcr.io/paperclipai/paperclip@sha256:bdf38d10544dc6c831e16dc027f23ad586353ef3be1a1b2c6979e63b956aceb1"
+paperclip_ingress_image: >-
+  docker.io/library/nginx@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+paperclip_pull_images: false
+paperclip_restart_policy: "unless-stopped"
+
+# Private persistent state and independent authentication secrets
+paperclip_base_dir: "/opt/paperclip"
+paperclip_auth_secret: ""
+paperclip_tool_signing_secret: ""
+# The key Paperclip encrypts stored secrets with (32 bytes: base64, hex or 32 characters), from a vault. When set, the
+# role writes it where Paperclip looks for it if the file is missing, and stops if the file holds another. Empty:
+# Paperclip makes its own. The daily backup needs it, because the key is not in the backup.
+paperclip_secrets_master_key: ""
+
+# Authenticated private management UI; existing reverse proxy optional
+paperclip_bind_ip: "127.0.0.1"
+paperclip_external_port: 3100
+# Host names that a TLS proxy of yours passes to this role's own front: the front proxy tells the app the request
+# came by https.
+paperclip_server_names: []
+paperclip_public_url: "http://localhost:3100"
+paperclip_allowed_hostnames: []
+paperclip_shared_network: ""
+# Networks besides the project's own two that the front may be in, such as the one your TLS proxy reaches it by.
+paperclip_ingress_extra_networks: []
+
+# The way to a model gateway: the folder on this host that holds the gateway's Unix socket, gateway.sock. A small proxy
+# in Paperclip's own network then answers on this port, for Paperclip alone. Empty: there is none.
+paperclip_model_socket_dir: ""
+paperclip_model_port: 3188
+
+# Workers in Kubernetes: the folder on this host that holds a Unix socket, cluster.sock, which leads to the cluster's
+# API. The small proxy then answers on this port of Paperclip's own network, for Paperclip alone, and the provider
+# @paperclipai/plugin-kubernetes, of the same release as the image, is put beside Paperclip at /plugins; it still has
+# to be switched on in Paperclip (README.md, "Workers in Kubernetes"). Empty: there are none.
+paperclip_cluster_socket_dir: ""
+paperclip_cluster_port: 6443
+
+# The owner's account, which becomes the first administrator, and the company. The role makes them right after the first
+# start, because Paperclip gives the administration to whoever claims it first. Empty address: you do it in the browser.
+paperclip_owner_email: ""
+paperclip_owner_name: ""
+# At least 12 characters, from a vault.
+paperclip_owner_password: ""
+paperclip_company_name: ""
+
+# Resource bounds
+paperclip_memory_limit: "4g"
+paperclip_cpu_limit: "2.0"
+paperclip_pids_limit: 512
+
+# Daily backup (entry points backup and backup_accept, docs/backup.md)
+# present installs the timer; absent and teardown remove it and the program. Backups are never deleted by this role.
+paperclip_backup_state: "absent"
+# A folder of its own for the backups (root only). Best on another disk than Paperclip's data.
+paperclip_backup_dir: "/var/backups/cookscodeinc-paperclip"
+# The mount point of that disk; a run refuses while nothing is mounted there. Empty turns the check off.
+paperclip_backup_mount_point: ""
+paperclip_backup_time: "05:10"
+# Older backups are removed; the three newest always stay.
+paperclip_backup_keep_days: 14
+paperclip_backup_min_free_gib: 20
+paperclip_backup_longest_stop_minutes: 30
+paperclip_backup_accepted_links: []
+# Entry point restore: the backup to put back, a folder's name in paperclip_backup_dir. Give it for the one run.
+paperclip_restore_backup: ""

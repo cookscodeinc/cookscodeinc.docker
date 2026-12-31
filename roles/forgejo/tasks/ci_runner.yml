@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Runs on a CI guest that exists, over its managed key (ci_guest_identity/connect). The guest itself is not made,
+# started or removed here (docs/ci_runner.md).
+- name: "Require a known state"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_runner_state in ["present", "absent", "teardown"]
+    fail_msg: "forgejo_ci_runner_state: present, absent or teardown."
+    quiet: true
+
+- name: "Take only registrations out: for a removal alone"
+  ansible.builtin.assert:
+    that:
+      - forgejo_ci_runner_state in ["absent", "teardown"]
+    fail_msg: >-
+      forgejo_ci_runner_registrations_only takes runners out of Forgejo. It needs forgejo_ci_runner_state: absent or
+      teardown. Nothing was changed.
+    quiet: true
+  when: forgejo_ci_runner_registrations_only | bool
+
+- name: "Check the settings"
+  ansible.builtin.include_tasks: "ci_runner/guest/validate.yml"
+
+- name: "Take over, keep and prove the CI runners"
+  ansible.builtin.include_tasks: "ci_runner/state/install.yml"
+  when: forgejo_ci_runner_state == "present"
+
+- name: "Remove the CI runners"
+  ansible.builtin.include_tasks: "ci_runner/state/uninstall.yml"
+  when: forgejo_ci_runner_state in ["absent", "teardown"]
+
+- name: "Tear down what absent keeps"
+  ansible.builtin.include_tasks: "ci_runner/state/teardown.yml"
+  when: forgejo_ci_runner_state == "teardown"

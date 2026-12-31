@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Execute Ollama configuration tasks
+  ansible.builtin.include_tasks: configure/main.yml
+
+- name: Trigger Ollama container engine stack deployment
+  ansible.builtin.import_role:
+    name: cookscodeinc.utils.container_engine
+  vars:
+    container_engine_project_src: "{{ ollama_directory.base }}"
+    container_engine_platform_type: "{{ ollama_container_engine }}"
+    container_engine_desired_state: present
+    container_engine_pull_images: "{{ ollama_pull_images }}"
+    container_engine_trigger_condition: true
+    container_engine_config_paths: "{{ ollama_mounted_configuration }}"
+
+- name: Execute Ollama post-processing configuration tasks
+  ansible.builtin.include_tasks: post_processing/main.yml
+
+- name: Keep the Ollama backend reachable at its container name from a standalone Open WebUI
+  community.docker.docker_network:
+    name: "{{ ollama_open_webui_network }}"
+    driver: "bridge"
+    appends: true
+    connected:
+      - "{{ ollama_backend_container_name }}"
+  when:
+    - not ansible_check_mode
+    - ollama_open_webui_network | length > 0
+  become: true

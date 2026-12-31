@@ -1,0 +1,240 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate the Docker MCP Gateway server selection
+  ansible.builtin.assert:
+    that:
+      - >-
+        docker_mcp_gateway_servers | length > 0 or docker_mcp_gateway_enable_freellmapi_relay | bool
+        or docker_mcp_gateway_enable_longmemory_relay | bool
+      - >-
+        docker_mcp_gateway_servers | intersect(["freellmapi-relay", "longmemory-relay"]) | length == 0
+    fail_msg: "Enable catalog servers and optional relays using their respective options."
+
+- name: Validate the FreeLLMAPI relay configuration
+  ansible.builtin.assert:
+    that:
+      - docker_mcp_gateway_shared_network | length > 0
+      - docker_mcp_gateway_directory.base is match("^/[A-Za-z0-9_./-]+$")
+      - docker_mcp_gateway_freellmapi_mcp_url is match("^https?://[^/?#@]+/mcp$")
+      - docker_mcp_gateway_freellmapi_api_key is match("^freellmapi-[0-9a-f]{48}$")
+    fail_msg: >-
+      Set a shared Docker network, the FreeLLMAPI /mcp endpoint, and its Vault-managed unified key.
+  when: docker_mcp_gateway_enable_freellmapi_relay | bool
+  no_log: true
+
+- name: Bind the local LongMemory credential on the trusted deployment host
+  ansible.builtin.include_tasks: "bind_longmemory.yml"
+  when:
+    - docker_mcp_gateway_enable_longmemory_relay | bool
+    - docker_mcp_gateway_longmemory_bind_local_key | bool
+
+- name: Validate the LongMemory relay configuration
+  ansible.builtin.assert:
+    that:
+      - docker_mcp_gateway_shared_network | length > 0
+      - docker_mcp_gateway_directory.base is match("^/[A-Za-z0-9_./-]+$")
+      - docker_mcp_gateway_longmemory_mcp_url is match("^https?://[^/?#@]+/mcp$")
+      - docker_mcp_gateway_effective_longmemory_api_key is match("^[0-9a-fA-F]{64}$")
+    fail_msg: "Set a shared network, the LongMemory /mcp endpoint, and an approved credential binding."
+  when: docker_mcp_gateway_enable_longmemory_relay | bool
+  no_log: true
+
+- name: Validate the managed catalog deployment path
+  ansible.builtin.assert:
+    that:
+      - docker_mcp_gateway_directory.base is match("^/[A-Za-z0-9_./-]+/docker-mcp-gateway$")
+      - "'..' not in docker_mcp_gateway_directory.base.split('/')"
+    fail_msg: "Use a dedicated absolute docker-mcp-gateway directory for managed catalogs."
+  when: >-
+    docker_mcp_gateway_additional_catalogs | length > 0
+    or docker_mcp_gateway_catalog_assets | length > 0
+    or docker_mcp_gateway_catalog_secrets | length > 0
+    or docker_mcp_gateway_managed_catalogs_only | bool
+
+- name: Validate managed native catalog documents
+  ansible.builtin.assert:
+    that:
+      - item.key is not search("[\\r\\n]")
+      - item.key is match("^[a-z0-9][a-z0-9-]{0,62}$")
+      - item.key != "base" or not (docker_mcp_gateway_managed_catalogs_only | bool)
+      - item.value is mapping
+      - item.value.name == item.key
+      - item.value.registry is mapping
+      - item.value.registry | length > 0
+      - item.value.registry.keys() | list | intersect(["freellmapi-relay", "longmemory-relay"]) | length == 0
+    fail_msg: "Use a named native catalog with non-reserved server IDs."
+  loop: "{{ docker_mcp_gateway_additional_catalogs | dict2items }}"
+  no_log: true
+
+- name: Validate unique managed catalog server IDs
+  ansible.builtin.assert:
+    that:
+      - managed_catalog_server_ids | length == managed_catalog_server_ids | unique | length
+      - managed_catalog_server_ids | select("search", "[\\r\\n]") | list | length == 0
+      - managed_catalog_server_ids | reject("match", "^[a-z0-9][a-z0-9-]{0,62}$") | list | length == 0
+    fail_msg: "Managed catalog server IDs must be unique, simple identifiers."
+  vars:
+    managed_catalog_server_ids: >-
+      {{ docker_mcp_gateway_additional_catalogs | dict2items
+         | map(attribute='value.registry') | map('dict2items') | flatten
+         | map(attribute='key') | list }}
+  when: docker_mcp_gateway_additional_catalogs | length > 0
+
+- name: Require explicit managed server selections in managed-only mode
+  ansible.builtin.assert:
+    that:
+      - docker_mcp_gateway_servers | difference(managed_catalog_server_ids) | length == 0
+    fail_msg: "Managed-only mode requires every selected server to be declared in a managed catalog."
+  vars:
+    managed_catalog_server_ids: >-
+      {{ docker_mcp_gateway_additional_catalogs | dict2items
+         | map(attribute='value.registry') | map('dict2items') | flatten
+         | map(attribute='key') | list }}
+  when: docker_mcp_gateway_managed_catalogs_only | bool
+
+- name: Validate managed catalog assets
+  ansible.builtin.assert:
+    that:
+      - item.key is not search("[\\r\\n]")
+      - item.key is match("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+      - "'..' not in item.key"
+      - item.value is string
+    fail_msg: "Catalog assets must be non-secret data files with safe basenames."
+  loop: "{{ docker_mcp_gateway_catalog_assets | dict2items }}"
+  no_log: true
+
+- name: Validate managed catalog secret scope
+  ansible.builtin.assert:
+    that:
+      - item.key is not search("[\\r\\n]")
+      - item.key is match("^[a-z0-9][a-z0-9-]{0,62}[.][A-Za-z0-9_.-]+$")
+      - item.key.split('.')[0] in managed_catalog_server_ids
+      - item.value is string
+      - item.value is not search("[\\r\\n]")
+      - item.value is match("^[A-Za-z0-9_~.+/=-]+$")
+    fail_msg: "Use an opaque single-line token scoped to a managed catalog server."
+  vars:
+    managed_catalog_server_ids: >-
+      {{ docker_mcp_gateway_additional_catalogs | dict2items
+         | map(attribute='value.registry') | map('dict2items') | flatten
+         | map(attribute='key') | list }}
+  loop: "{{ docker_mcp_gateway_catalog_secrets | dict2items }}"
+  no_log: true
+
+- name: Create the private Docker MCP Gateway deployment directory
+  ansible.builtin.file:
+    path: "{{ docker_mcp_gateway_directory.base }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0750"
+  become: true
+
+- name: Seed the persistent Docker MCP Gateway token
+  ansible.builtin.copy:
+    content: >-
+      MCP_GATEWAY_AUTH_TOKEN={{ lookup('ansible.builtin.password', '/dev/null length=64 chars=hexdigits') }}
+    dest: "{{ docker_mcp_gateway_file.secrets }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    force: false
+  become: true
+  no_log: true
+
+- name: Deploy the HTTP MCP relay and enabled catalogs
+  when: docker_mcp_gateway_enable_freellmapi_relay | bool or docker_mcp_gateway_enable_longmemory_relay | bool
+  become: true
+  block:
+    - name: Install the HTTP MCP relay script
+      ansible.builtin.copy:
+        src: "freellmapi_relay.py"
+        dest: "{{ docker_mcp_gateway_file.relay_script }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+
+    - name: Render the FreeLLMAPI relay catalog
+      ansible.builtin.template:
+        src: "freellmapi-relay.yaml.j2"
+        dest: "{{ docker_mcp_gateway_file.relay_catalog }}"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+      when: docker_mcp_gateway_enable_freellmapi_relay | bool
+
+    - name: Render the LongMemory relay catalog
+      ansible.builtin.template:
+        src: "longmemory-relay.yaml.j2"
+        dest: "{{ docker_mcp_gateway_file.longmemory_relay_catalog }}"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+      when: docker_mcp_gateway_enable_longmemory_relay | bool
+
+- name: Install empty local base catalog for managed-only mode
+  ansible.builtin.copy:
+    content: "{{ {'name': 'managed-base', 'registry': {}} | to_nice_yaml(indent=2, sort_keys=false) }}"
+    dest: "{{ docker_mcp_gateway_directory.base }}/managed-base.yaml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  when: docker_mcp_gateway_managed_catalogs_only | bool
+
+- name: Render managed native Docker MCP catalogs
+  ansible.builtin.copy:
+    content: "{{ item.value | to_nice_yaml(indent=2, sort_keys=false) }}"
+    dest: "{{ docker_mcp_gateway_directory.base }}/managed-{{ item.key }}.yaml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  loop: "{{ docker_mcp_gateway_additional_catalogs | dict2items }}"
+  become: true
+  no_log: true
+
+- name: Configure managed catalog data files
+  when: docker_mcp_gateway_catalog_assets | length > 0
+  become: true
+  block:
+    - name: Create dedicated read-only catalog asset directory
+      ansible.builtin.file:
+        path: "{{ docker_mcp_gateway_directory.catalog_assets }}"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: "0755"
+
+    - name: Install catalog assets
+      ansible.builtin.copy:
+        content: "{{ item.value }}"
+        dest: "{{ docker_mcp_gateway_directory.catalog_assets }}/{{ item.key }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      loop: "{{ docker_mcp_gateway_catalog_assets | dict2items }}"
+      no_log: true
+
+- name: Write the scoped MCP server credential file
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.template', 'server-secrets.env.j2') }}"
+    dest: "{{ docker_mcp_gateway_file.relay_secrets }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  no_log: true
+  when: >-
+    docker_mcp_gateway_enable_freellmapi_relay | bool or docker_mcp_gateway_enable_longmemory_relay | bool
+    or docker_mcp_gateway_catalog_secrets | length > 0
+
+- name: Render the Docker MCP Gateway Compose file
+  ansible.builtin.template:
+    src: "compose.yml.j2"
+    dest: "{{ docker_mcp_gateway_file.compose }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  no_log: true
