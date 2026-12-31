@@ -74,7 +74,7 @@ nothing is asked, and the units stay as they are.
 ## From one guest into another, by SSH
 
 Guests on guarded networks do not see each other. A relay whose upstream is the other guest's private address and port 22 is the one way
-between them: `forgejo_guest_relay_upstream: "192.168.0.98:22"`. The backend may then reach that guest and no longer the loopback
+between them: `forgejo_guest_relay_upstream: "192.168.100.98:22"`. The backend may then reach that guest and no longer the loopback
 address. It goes one way only, and the other guest still asks for a key. From the network only the relay's own guest gets in;
 programs on the host reach the listener too, as they reach the other guest's port 22 already.
 
