@@ -237,8 +237,8 @@ Nothing runs on a timer. `github_publish` asks for the Forgejo password only whe
 [docs/github-pull-requests.md](docs/github-pull-requests.md).
 `github_details` keeps the description, website, topics, visibility and settings of GitHub repositories:
 [docs/github-details.md](docs/github-details.md).
-`github_secrets` sets the Actions secrets of GitHub repositories from variables the caller holds, by name:
-[docs/github-secrets.md](docs/github-secrets.md).
+`github_secrets` sets the Actions secrets of GitHub repositories from variables the caller holds, by name, and
+their Actions variables: [docs/github-secrets.md](docs/github-secrets.md).
 
 ```yaml
 - hosts: localhost
@@ -309,7 +309,7 @@ Nothing runs on a timer. `github_publish` asks for the Forgejo password only whe
 | `forgejo_github_details_backup_dir` | `"{{ ansible_facts['user_dir'] }}/.local/state/github-details"` | Private folder for what apply replaces. |
 | `forgejo_github_details_backup_file` | `"{{ forgejo_github_details_backup_dir }}/backup-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.jsonl"` | Backup file of this run. |
 | `forgejo_github_secrets_mode` | `"plan"` | Entry point github_secrets: plan (changes nothing) or apply. |
-| `forgejo_github_secrets` | `[]` | The repositories: name (`owner/name`) and secrets, each `{name, value_from}`; `value_from` names the variable that holds the value. No value is written here. |
+| `forgejo_github_secrets` | `[]` | The repositories: name (`owner/name`) and secrets, each `{name, value_from}`; `value_from` names the variable that holds the value. No secret's value is written here. A repository may also, or instead, name variables, each `{name, value}` (an Actions variable; not secret). |
 | `forgejo_github_secrets_state_file` | `"{{ ansible_facts['user_dir'] }}/.local/state/github-secrets/state.json"` | Private file with a fingerprint (never the value) of each secret this entry point has set. |
 
 ## Organization settings (optional)

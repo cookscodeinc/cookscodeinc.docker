@@ -536,10 +536,12 @@ forgejo_github_details_backup_dir: "{{ ansible_facts['user_dir'] | default('') }
 forgejo_github_details_backup_file: >-
   {{ forgejo_github_details_backup_dir }}/backup-{{
   (ansible_facts['date_time'] | default({})).get('iso8601_basic_short', '') }}.jsonl
-# Entry point github_secrets: the Actions secrets of GitHub repositories, by name (docs/github-secrets.md).
+# Entry point github_secrets: the Actions secrets of GitHub repositories, by name, and their Actions variables
+# (docs/github-secrets.md).
 forgejo_github_secrets_mode: "plan"
 # The repositories: name (owner/name) and secrets, each {name: SECRET_NAME, value_from: a variable's name}.
-# No value is written here.
+# No secret's value is written here. A repository may also, or instead, name variables, each
+# {name: VARIABLE_NAME, value: "text"}; a variable is not secret.
 forgejo_github_secrets: []
 # Private file with a fingerprint (never the value) of each secret this entry point has set.
 forgejo_github_secrets_state_file: >-

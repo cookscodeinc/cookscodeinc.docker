@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    forgejo - entry point github_details: when ``vulnerability_alerts`` and ``automated_security_fixes`` are both
+    turned off, the automated security fixes are turned off first. GitHub refused the second step (HTTP 422) when
+    the alerts were turned off first. Turned on, the alerts still come first.
