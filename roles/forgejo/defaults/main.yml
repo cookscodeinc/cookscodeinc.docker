@@ -447,7 +447,7 @@ forgejo_admin_session_user: ""
 forgejo_admin_session_email: ""
 
 # On-demand GitHub work of one person (entry points github_publish, github_rules, github_repos, github_teams,
-# github_pull_requests, github_details, github_secrets).
+# github_pull_requests, github_details, github_secrets, github_releases).
 # Nothing runs on its own: each is included by a play, as that person, with their own gh login.
 forgejo_github_publish_state: "present"
 forgejo_github_publish_forgejo_url: "{{ forgejo_local_url | regex_replace('/$', '') }}"
@@ -546,6 +546,11 @@ forgejo_github_secrets: []
 # Private file with a fingerprint (never the value) of each secret this entry point has set.
 forgejo_github_secrets_state_file: >-
   {{ ansible_facts['user_dir'] | default('') }}/.local/state/github-secrets/state.json
+# Entry point github_releases: the releases of Forgejo repositories, passed to GitHub (docs/github-releases.md).
+forgejo_github_releases_mode: "plan"
+# The repositories: name (owner/name, the same on both sides) and tags, a list of tag patterns such as ["v*"].
+# Only a release whose tag matches a pattern is copied; a repository without a pattern is refused.
+forgejo_github_releases: []
 
 # CI runner guests: the group whose members must not share a runner name.
 forgejo_ci_runner_guest_group: "docker_forgejo_ci_runner_guests"

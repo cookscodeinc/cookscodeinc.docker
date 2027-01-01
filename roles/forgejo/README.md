@@ -230,7 +230,7 @@ key and the password. To replace the key, remove with data and install again; cl
 
 ## On-demand GitHub publishing, rules and repositories (optional)
 
-Seven entry points, run as the person's normal account (never root) with that person's own `gh auth login`.
+Eight entry points, run as the person's normal account (never root) with that person's own `gh auth login`.
 Nothing runs on a timer. `github_publish` asks for the Forgejo password only when a token is issued or revoked.
 `github_teams` keeps the teams of a GitHub organization: [docs/github-teams.md](docs/github-teams.md).
 `github_pull_requests` closes the stale pull requests of listed authors and removes their branches:
@@ -239,6 +239,8 @@ Nothing runs on a timer. `github_publish` asks for the Forgejo password only whe
 [docs/github-details.md](docs/github-details.md).
 `github_secrets` sets the Actions secrets of GitHub repositories from variables the caller holds, by name, and
 their Actions variables: [docs/github-secrets.md](docs/github-secrets.md).
+`github_releases` passes the releases of Forgejo repositories to GitHub, each tag at the same commit and with
+every attached file, and never deletes or replaces one: [docs/github-releases.md](docs/github-releases.md).
 
 ```yaml
 - hosts: localhost
@@ -247,7 +249,7 @@ their Actions variables: [docs/github-secrets.md](docs/github-secrets.md).
     - ansible.builtin.include_role:
         name: cookscodeinc.docker.forgejo
         tasks_from: github_publish   # or github_rules, github_repos, github_teams, github_pull_requests,
-                                     # github_details, github_secrets
+                                     # github_details, github_secrets, github_releases
       vars:
         forgejo_github_publish_forgejo_user: owner
         forgejo_github_publish_repositories: ["owner/example-app"]
@@ -311,6 +313,8 @@ their Actions variables: [docs/github-secrets.md](docs/github-secrets.md).
 | `forgejo_github_secrets_mode` | `"plan"` | Entry point github_secrets: plan (changes nothing) or apply. |
 | `forgejo_github_secrets` | `[]` | The repositories: name (`owner/name`) and secrets, each `{name, value_from}`; `value_from` names the variable that holds the value. No secret's value is written here. A repository may also, or instead, name variables, each `{name, value}` (an Actions variable; not secret). |
 | `forgejo_github_secrets_state_file` | `"{{ ansible_facts['user_dir'] }}/.local/state/github-secrets/state.json"` | Private file with a fingerprint (never the value) of each secret this entry point has set. |
+| `forgejo_github_releases_mode` | `"plan"` | Entry point github_releases: plan (changes nothing) or apply. |
+| `forgejo_github_releases` | `[]` | The repositories: name (`owner/name`, the same on both sides) and `tags`, a list of tag patterns such as `["v*"]`. Only a Forgejo release whose tag matches a pattern is copied to GitHub; a repository without a pattern is refused. |
 
 ## Organization settings (optional)
 
