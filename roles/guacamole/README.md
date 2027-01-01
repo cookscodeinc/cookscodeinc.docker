@@ -335,6 +335,21 @@ left.
   database, the standard password that came back, a password that cannot be set, one that was set by hand, and the
   addresses that are refused without a password.
 
+## Example
+
+```yaml
+- name: "Deploy Apache Guacamole"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.guacamole"
+```
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.guacamole -K
+ansible-playbook cookscodeinc.docker.guacamole -K -e "guacamole_state=absent"
+```
+
 ## Author Information
 
 Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.

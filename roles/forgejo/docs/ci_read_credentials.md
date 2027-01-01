@@ -45,4 +45,16 @@ forgejo_ci_read_credentials_list:
     reads: ["example/template-a", "example/template-b"]
 ```
 
+## Role Variables
+
+The settings this page does not name above:
+
+| Variable | Type | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `forgejo_ci_read_credentials_state` | str | present manages and proves the credentials; absent revokes them; teardown also deletes the Ansible administrator account. Choices: `present`, `absent`, `teardown`. | `present` |
+| `forgejo_ci_read_credentials_cli_options` | list | Options placed after each `admin user <command>` of that CLI (--work-path, --config). | `[]` |
+| `forgejo_ci_read_credentials_secret` | str | Default Actions secret name (A-Z, 0-9, _; not starting with GITHUB_, GITEA_ or FORGEJO_). | `CI_READ_TOKEN` |
+| `forgejo_ci_read_credentials_user_prefix` | str | Prefix of the per-consumer accounts (`<prefix><owner>-<name>`, lower case, at most 40 characters). | `ci-read-` |
+| `forgejo_ci_read_credentials_email_domain` | str | E-mail domain of those accounts. | `noreply.localhost` |
+
 Every option is in `meta/argument_specs.yml`.

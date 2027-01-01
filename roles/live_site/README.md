@@ -121,4 +121,48 @@ sudoedit /etc/example-live/tunnel.env   # one line: TUNNEL_TOKEN=<token from the
 
 In the dashboard, point the tunnel's public hostname at `http://127.0.0.1:<live_site_port>`.
 
+## Role Variables
+
+| Variable | Type | Description / Choices | Default |
+| :--- | :--- | :--- | :--- |
+| `live_site_state` | str | present starts the site; absent stops the tunnel and site; teardown also removes the unit and releases. Data and secrets always stay. Choices: `present`, `absent`, `teardown`. | `present` |
+| `live_site_tunnel_state` | str | Tunnel connector state when live_site_state is present. Choices: `started`, `stopped`, `unchanged`. | `unchanged` |
+| `live_site_debug` | bool | Report the derived names and paths (never a secret). | `false` |
+| `live_site_name` | str | Short name (lower-case letters, digits, dashes) for the account, directories, project and unit. | `""` |
+| `live_site_host` | str | Public host name; passed to compose as LIVE_HOST. | `""` |
+| `live_site_port` | int | Loopback port of the site; passed to compose as LIVE_PORT. | `0` |
+| `live_site_forgejo_api` | str | Repository API URL (http(s)://HOST/api/v1/repos/OWNER/REPOSITORY). | `""` |
+| `live_site_branch` | str | Branch whose current revision is served. | `main` |
+| `live_site_forgejo_user` | str | Restricted Forgejo account with read access to the repository. | `""` |
+| `live_site_forgejo_password_file` | str | Root-only file holding that account's password. | `""` |
+| `live_site_extra_artifacts` | list | Built sites of other repositories put into the release: {repository, branch, artifact, path}. Each is the named artifact (one site.zip) of the newest successful pages.yml push run on that branch, read with live_site_forgejo_user and unpacked into path (relative, outside _site) of the release. | `[]` |
+| `live_site_compose_file` | str | Compose file in the repository that runs the site. | `compose.live.yml` |
+| `live_site_prepare_services` | list | One-shot compose services run in order before the site starts. | `[]` |
+| `live_site_init_service` | str | One-shot compose service run once, while live_site_init_creates is missing. | `""` |
+| `live_site_init_creates` | str | File name in the data directory whose presence means the init service already ran. | `""` |
+| `live_site_environment` | dict | Extra non-secret environment for compose. | `{}` |
+| `live_site_data_files` | list | Files written once into the data directory when missing, as {name, content}; never secrets. | `[]` |
+| `live_site_required_files` | list | Files the owner must create before the site starts: a name in the data directory, or an absolute path. | `[]` |
+| `live_site_probe_path` | str | Path requested (with Host set to live_site_host) to check the site. | `/` |
+| `live_site_probe_status` | list | Accepted status codes of the probe. | `[200]` |
+| `live_site_isolation_service` | str | Compose service with python3 to probe for isolation after each start (empty: no check). | `""` |
+| `live_site_isolation_inside_network` | str | Compose network key of the internal network the probed service sits on. | `""` |
+| `live_site_isolation_outside_network` | str | Compose network key of the network with a way out. | `""` |
+| `live_site_isolation_blocked` | list | Addresses the probed service must not reach, each {host, port}. | `[]` |
+| `live_site_isolation_open` | list | Addresses the probed service must reach, each {host, port, expect}. | `[]` |
+| `live_site_tunnel_ip_deny` | list | systemd IPAddressDeny of the tunnel connector (empty: no limit). | `[]` |
+| `live_site_tunnel_ip_allow` | list | systemd IPAddressAllow of the tunnel connector, used with live_site_tunnel_ip_deny. | `["localhost"]` |
+| `live_site_user` | str | System account that owns the releases and data and runs the site. | `{{ live_site_name }}-live` |
+| `live_site_etc_dir` | str | Root-only directory for the tunnel token file. | `/etc/{{ live_site_name }}-live` |
+| `live_site_state_dir` | str | Private directory for releases and data. | `/var/lib/{{ live_site_name }}-live` |
+| `live_site_data_dir` | str | Private data directory bound into the site (LIVE_DATA_DIR). | `{{ live_site_state_dir }}/data` |
+| `live_site_tunnel_env` | str | Root-only 0600 file with one TUNNEL_TOKEN= line, created by the owner. | `{{ live_site_etc_dir }}/tunnel.env` |
+| `live_site_tunnel_unit` | str | systemd unit of the tunnel connector. | `{{ live_site_name }}-tunnel.service` |
+| `live_site_compose_project` | str | Compose project name. | `{{ live_site_name }}-live` |
+| `live_site_cloudflared_key_url` | str | Cloudflare package signing key. | `https://pkg.cloudflare.com/cloudflare-main.gpg` |
+| `live_site_cloudflared_keyring` | str | Where the signing key is stored. | `/usr/share/keyrings/cloudflare-main.gpg` |
+| `live_site_cloudflared_repository` | str | Cloudflare's cloudflared apt repository. | `https://pkg.cloudflare.com/cloudflared` |
+| `live_site_required_files_min_size` | int | Smallest size in bytes each required file must have (0: any). | `0` |
+| `live_site_remove_old_releases` | bool | Remove older unpacked releases after a start. | `true` |
+
 See `meta/argument_specs.yml` for every option.

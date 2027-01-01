@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Manage docker_mcp_gateway on localhost
+  hosts: localhost
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Install docker_mcp_gateway
+      ansible.builtin.include_role:
+        name: cookscodeinc.docker.docker_mcp_gateway

@@ -1,7 +1,7 @@
 # LongMemory
 
 Deploy [LongMemory](https://github.com/CaviraOSS/LongMemory) using the collection's
-`cookscodeinc.utils.container_engine` lifecycle, modeled on `freellmapi` in `feat-001`.
+`cookscodeinc.utils.container_engine` lifecycle, modeled on the `freellmapi` role.
 The role is independent of FreeLLMAPI and Ollama. It provides an authenticated
 memory REST/MCP endpoint and optional dashboard. Clients must explicitly retrieve
 and store memories; deploying this role does not inject memory into every request.
