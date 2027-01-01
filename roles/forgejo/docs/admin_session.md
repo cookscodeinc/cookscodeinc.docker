@@ -6,7 +6,8 @@ failure. `ci_read_credentials`, `pages` and `flatpak_repo` use it, and a role
 of yours can too: hand it the password and never let it open a session itself (see
 [architecture.md](architecture.md), "The interface other programs use").
 
-- `present` (open): runs the Forgejo CLI (`forgejo_admin_session_cli`, with `become`) to create the dedicated
+- `present` (open): runs the Forgejo CLI (`forgejo_admin_session_cli`, with `become`; `forgejo_admin_session_cli_options`
+  are options placed after each `admin user <command>`, for example `--work-path` and `--config`) to create the dedicated
   administrator account `forgejo_admin_session_user` when it is missing, or to give it a fresh random password.
   The password exists only in memory for this run, as the fact `forgejo_admin_session_password`, and is never
   logged (`no_log`). The run fails unless the session signs in to the API as that administrator.

@@ -106,4 +106,36 @@ would only try to connect with a registration that is gone. State `present` refu
           - name: ci-runner-1
 ```
 
+## Role Variables
+
+The settings this page does not name above:
+
+| Variable | Type | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `forgejo_ci_runner_labels` | list | Labels every runner declares (name or name:docker://image), unless a runner sets its own. | `[]` |
+| `forgejo_ci_runner_server_url` | str | Forgejo's URL as the guest reaches it (the relay), ending in /. | `""` |
+| `forgejo_ci_runner_connection` | str | Name of the server connection in each runner's configuration. | `forgejo` |
+| `forgejo_ci_runner_timeout` | str | Longest a job may run. | `3h` |
+| `forgejo_ci_runner_log_level` | str | Runner log level. | `info` |
+| `forgejo_ci_runner_job_env` | dict | Environment variables handed to every job (runner.envs), for site values such as Forgejo's URL as jobs reach it, the package proxy or a CLA account map, so workflow files carry no address or account of their own. Names are capitals, digits and underscores; values are strings. Empty: runner.envs is left out of the configuration. A change on an existing runner needs runner.envs in forgejo_ci_runner_change_guard. | `{}` |
+| `forgejo_ci_runner_user` | str | Account the runners run as (no login). | `forgejo-runner` |
+| `forgejo_ci_runner_group` | str | Group of that account; it may read the runner configurations. | `forgejo-runner` |
+| `forgejo_ci_runner_container_group` | str | Group that may use the container engine (supplementary group of the runner account). | `docker` |
+| `forgejo_ci_runner_container_service` | str | Container engine unit the runners need. | `docker.service` |
+| `forgejo_ci_runner_docker_host` | str | Container engine socket the runners use. | `unix:///var/run/docker.sock` |
+| `forgejo_ci_runner_binary_path` | str | Where the runner binary is installed. | `/usr/local/bin/forgejo-runner` |
+| `forgejo_ci_runner_binary_url` | str | HTTPS URL of the runner binary, downloaded on the controller only when the guest's copy is missing or different. | `""` |
+| `forgejo_ci_runner_binary_checksum` | str | `sha256:<hex>` of the runner binary; the run stops when the installed binary differs and cannot be replaced. | `""` |
+| `forgejo_ci_runner_online_retries` | int | Attempts (2 s apart) to see every present runner online in Forgejo. | `30` |
+| `forgejo_ci_runner_cleanup_docker_cli` | str | Docker CLI the cleanup service runs. | `/usr/bin/docker` |
+| `forgejo_ci_runner_cleanup_fstrim_cli` | str | fstrim the cleanup service runs. | `/usr/sbin/fstrim` |
+| `forgejo_ci_runner_unit_dir` | str | Directory of the clean-up timer's unit files on the guest. Only the tests change it. | `/etc/systemd/system` |
+| `forgejo_ci_runner_forgejo_url` | str | Forgejo's URL on that host (for example http://127.0.0.1:3000). | `""` |
+| `forgejo_ci_runner_admin_cli` | list | Command that runs the Forgejo CLI on that host (with become), for the administrator session. | `[]` |
+| `forgejo_ci_runner_admin_cli_options` | list | Options passed to the Forgejo CLI. | `[]` |
+| `forgejo_ci_runner_admin_user` | str | Forgejo account reserved for Ansible (entry point admin_session). | `""` |
+| `forgejo_ci_runner_admin_email` | str | E-mail address of that account. | `""` |
+| `forgejo_ci_runner_render_dir` | str | Entry point render: absolute controller directory the files are written to. | `""` |
+| `forgejo_ci_runner_render_connection` | dict | Entry point render: placeholder uuid and token written instead of a registration. | `{"uuid": "00000000-0000-0000-0000-000000000000", "token": "render-placeholder"}` |
+
 Every option is in `meta/argument_specs.yml`.

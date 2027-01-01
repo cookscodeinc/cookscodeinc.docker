@@ -414,3 +414,17 @@ and two tagged rules in the network's guard. Entry point (`tasks_from`): `guest_
 | `forgejo_guest_relays` | list | `name`, `bridge`, `guard_table`, `listen_address`, `client` (/32) and `port`. | `[]` |
 | `forgejo_guest_relay_upstream` | str | Forgejo's loopback front, or the SSH of another guest (its address, port 22). | `forgejo_bind_ip:forgejo_http_port` |
 | `forgejo_guest_relay_upstream_container` | str | The Docker container that publishes the upstream's port itself. | `""` |
+
+## Client libraries (optional)
+
+Installs this role's Forgejo libraries where a program of yours loads them: `forgejo_client.py` (the local Forgejo
+client and the branch protection) and `integration_cla.py` (the CLA check). One copy of each, kept here; the caller
+names the directory and the files' owner, group and mode. Entry point (`tasks_from`): `client`. Guide:
+[docs/architecture.md](docs/architecture.md), "The interface other programs use".
+
+| Variable | Type | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `forgejo_client_dir` | str | Existing directory to install forgejo_client.py (the Forgejo client) and integration_cla.py (the CLA check) in. | `""` |
+| `forgejo_client_owner` | str | Owner of the installed files. | `"root"` |
+| `forgejo_client_group` | str | Group of the installed files. | `"root"` |
+| `forgejo_client_mode` | str | Mode of the installed files. | `"0644"` |
