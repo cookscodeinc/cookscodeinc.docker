@@ -446,7 +446,8 @@ forgejo_admin_session_cli_options: []
 forgejo_admin_session_user: ""
 forgejo_admin_session_email: ""
 
-# On-demand GitHub work of one person (entry points github_publish, github_rules, github_repos, github_teams).
+# On-demand GitHub work of one person (entry points github_publish, github_rules, github_repos, github_teams,
+# github_pull_requests).
 # Nothing runs on its own: each is included by a play, as that person, with their own gh login.
 forgejo_github_publish_state: "present"
 forgejo_github_publish_forgejo_url: "{{ forgejo_local_url | regex_replace('/$', '') }}"
@@ -509,6 +510,17 @@ forgejo_github_teams_backup_dir: "{{ ansible_facts['user_dir'] | default('') }}/
 forgejo_github_teams_backup_file: >-
   {{ forgejo_github_teams_backup_dir }}/backup-{{
   (ansible_facts['date_time'] | default({})).get('iso8601_basic_short', '') }}.jsonl
+# Entry point github_pull_requests: close the stale pull requests of listed authors and remove their branches.
+forgejo_github_pull_requests_mode: "plan"
+forgejo_github_pull_requests_organization: ""
+# Repository names in that organization. Empty: nothing is looked at.
+forgejo_github_pull_requests_repositories: []
+# Only pull requests opened by one of these logins are ever closed.
+forgejo_github_pull_requests_authors: ["dependabot[bot]"]
+# Only branches of the repository itself that start with one of these are ever removed.
+forgejo_github_pull_requests_branch_prefixes: ["dependabot/"]
+# Only pull requests opened before this UTC moment (YYYY-MM-DDTHH:MM:SSZ) are stale. Empty: the run refuses.
+forgejo_github_pull_requests_opened_before: ""
 
 # CI runner guests: the group whose members must not share a runner name.
 forgejo_ci_runner_guest_group: "docker_forgejo_ci_runner_guests"

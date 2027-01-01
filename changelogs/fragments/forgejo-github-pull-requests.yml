@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point github_pull_requests: closes the stale pull requests of listed authors on GitHub
+    and removes their branches (``forgejo_github_pull_requests*``). A pull request is stale only when it is open,
+    was opened by a listed author, has its branch in the same repository under a listed prefix and was opened
+    before ``forgejo_github_pull_requests_opened_before``. The plan changes nothing; every other pull request is
+    left as it is.

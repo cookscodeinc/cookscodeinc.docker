@@ -52,6 +52,7 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | `github_sync` (`_remove`) | Optional timed GitHub publish and contribution sync (off by default) | `cookscodeinc-forgejo-github-sync` | [github-sync.md](github-sync.md) |
 | — (`files/github_repos.py`) | Owner-run: make GitHub's repositories match the Forgejo list | run by the caller | [github-sync.md](github-sync.md) |
 | `github_teams` | Owner-run: the teams of a GitHub organization, their members and the repositories each sees | GitHub settings only | [github-teams.md](github-teams.md) |
+| `github_pull_requests` | Owner-run: close the stale pull requests of listed authors and remove their branches | GitHub pull requests and branches only | [github-pull-requests.md](github-pull-requests.md) |
 
 ## The interface other programs use
 
