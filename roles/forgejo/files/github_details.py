@@ -33,6 +33,9 @@ what each change replaces to backup_file and then makes it.
 A repository's visibility is changed only in a direction that `visibility_changes` names ("to_public",
 "to_private"); otherwise the line is printed with "skipped" and nothing is changed. It is changed last, after
 the other details of that repository.
+GitHub refuses a change of automated_security_fixes while vulnerability_alerts is off. So vulnerability_alerts
+is turned on before automated_security_fixes, and automated_security_fixes is turned off before
+vulnerability_alerts.
 GitHub refuses most changes to an archived repository. So `archived: false` is made first and alone, before the
 other changes of that repository, and `archived: true` last and alone, after all of them (after the visibility
 too). While a repository is archived on GitHub and the settings do not un-archive it, every other difference of
@@ -231,14 +234,15 @@ def repository_actions(call: Call, name: str, want: dict[str, Any]) -> list[dict
         elif shown != want["has_sponsorships"]:
             actions.append({"action": "set_sponsorships", "repository": name, "from": shown,
                             "to": want["has_sponsorships"], "node": now["node_id"]})
+    first = len(actions)
     for key in ALERTS:
         if key in want:
             on = alerts(call, name, key)
             if on is None:
                 actions.append({"action": "error", "repository": name, "reason": f"cannot read {key}"})
             elif on != want[key]:
-                actions.append({"action": "set_alerts", "repository": name, "detail": key, "from": on,
-                                "to": want[key]})
+                change = {"action": "set_alerts", "repository": name, "detail": key, "from": on, "to": want[key]}
+                actions.insert(len(actions) if want[key] else first, change)
     for key in SCANNING:
         if key in want:
             held = ((now.get("security_and_analysis") or {}).get(key) or {}).get("status")
