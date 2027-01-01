@@ -107,7 +107,7 @@ With `paperclip_model_socket_dir` a small Nginx container joins Paperclip's own 
 | `paperclip_tool_signing_secret` | str | Independent initial signing secret, generated when empty. | `""` |
 | `paperclip_bind_ip` | str | Host loopback binding. | `127.0.0.1` |
 | `paperclip_external_port` | int | Host port. | `3100` |
-| `paperclip_server_names` | list | `[]` | Names a TLS proxy passes to the front; the front proxy tells the app the request came by https. See below. |
+| `paperclip_server_names` | list | Names a TLS proxy passes to the front; the front proxy tells the app the request came by https. See below. | `[]` |
 | `paperclip_public_url` | str | Canonical browser origin. | `http://localhost:3100` |
 | `paperclip_allowed_hostnames` | list | Additional accepted hostnames. | `[]` |
 | `paperclip_shared_network` | str | Optional existing trusted proxy network. | `""` |
@@ -126,12 +126,21 @@ With `paperclip_model_socket_dir` a small Nginx container joins Paperclip's own 
 | `paperclip_memory_limit` | str | Container memory ceiling. | `4g` |
 | `paperclip_cpu_limit` | str | Container CPU ceiling. | `2.0` |
 | `paperclip_pids_limit` | int | Container process ceiling. | `512` |
+| `paperclip_backup_dir` | path | Folder of the backups, root only. | `/var/backups/cookscodeinc-paperclip` |
+| `paperclip_backup_mount_point` | str | Mount point of the backup disk; empty turns the check off. | `""` |
+| `paperclip_backup_min_free_gib` | int | GiB that must stay free on the backup disk. | `20` |
+| `paperclip_backup_longest_stop_minutes` | int | Longest time a backup may keep Paperclip stopped. | `30` |
+| `paperclip_backup_accepted_links` | list | Links out of the backup that are accepted as a gap (full paths). | `[]` |
 
 ## Daily backup
 
 Off by default (`paperclip_backup_state`). `tasks_from: backup` installs it, `tasks_from: backup_accept` proves it, and
 [docs/backup.md](docs/backup.md) says what is in it, what is not, and how to restore. It needs
 `cookscodeinc.utils.container_app_backup` with PostgreSQL data folders.
+
+`tasks_from: restore` puts a backup back: `paperclip_restore_backup` names it, a folder's name in
+`paperclip_backup_dir`. `paperclip_secrets_master_key` is the key stored secrets are encrypted with; it is not in the
+backup, so keep it in a vault.
 
 ## Security and lifecycle
 
