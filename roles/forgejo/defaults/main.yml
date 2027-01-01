@@ -525,8 +525,12 @@ forgejo_github_pull_requests_opened_before: ""
 forgejo_github_details_mode: "plan"
 # What is the same in every listed repository, for example {has_wiki: false, delete_branch_on_merge: true}.
 forgejo_github_details_every: {}
-# The repositories: name (owner/name) and what differs there (description, homepage, topics, a switch).
+# The repositories: name (owner/name) and what differs there (description, homepage, topics, visibility, a
+# switch).
 forgejo_github_details: []
+# The directions in which apply may change a repository's visibility: to_public, to_private. Empty: a
+# visibility that differs is shown and never changed.
+forgejo_github_details_visibility_changes: []
 forgejo_github_details_backup_dir: "{{ ansible_facts['user_dir'] | default('') }}/.local/state/github-details"
 forgejo_github_details_backup_file: >-
   {{ forgejo_github_details_backup_dir }}/backup-{{

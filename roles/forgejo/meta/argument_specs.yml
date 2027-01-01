@@ -1313,7 +1313,16 @@ argument_specs:
         type: "list"
         elements: "dict"
         description: >-
-          The repositories: name (owner/name) and what differs there (description, homepage, topics, a switch).
+          The repositories: name (owner/name) and what differs there (description, homepage, topics,
+          visibility, a switch).
+        default: []
+      forgejo_github_details_visibility_changes:
+        type: "list"
+        elements: "str"
+        choices: ["to_public", "to_private"]
+        description: >-
+          The directions in which apply may change a repository's visibility. Empty: a visibility that differs
+          is shown and never changed.
         default: []
       forgejo_github_details_backup_dir:
         type: "str"

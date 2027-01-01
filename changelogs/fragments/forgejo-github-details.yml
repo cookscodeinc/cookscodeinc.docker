@@ -1,7 +1,9 @@
 ---
 minor_changes:
   - >-
-    forgejo - new entry point github_details: the description, website, topics, shown features and merge
-    settings of GitHub repositories, kept in the settings (``forgejo_github_details*``). The plan changes
-    nothing; apply writes what it replaces to a backup file first. It refuses a detail it does not set (the
-    visibility, the name, the default branch) and never creates, archives or deletes a repository.
+    forgejo - new entry point github_details: the description, website, topics, visibility, shown features,
+    merge settings and security settings of GitHub repositories, kept in the settings
+    (``forgejo_github_details*``). The plan changes nothing; apply writes what it replaces to a backup file
+    first. A visibility is changed only in a direction ``forgejo_github_details_visibility_changes`` names. It
+    refuses what it does not set (the name, the owner, the default branch) and never creates, archives or
+    deletes a repository.

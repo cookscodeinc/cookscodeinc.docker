@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# The details and settings of GitHub repositories (description, website, topics, the shown features, the merge
-# settings), run as one person's normal account (GitHub is changed with that person's own `gh auth login`).
+# The details and settings of GitHub repositories (description, website, topics, visibility, the shown features,
+# the merge and security settings), run as one person's normal account (GitHub is changed with that person's own `gh auth login`).
 #   plan:  show every difference between the settings and GitHub; changes nothing.
 #   apply: make the plan, after what each change replaces was written to a backup file.
 - name: "Require the owner's normal account and a known mode"
@@ -38,6 +38,7 @@
       ansible.builtin.copy:
         content: >-
           {{ {"every": forgejo_github_details_every, "repositories": forgejo_github_details,
+              "visibility_changes": forgejo_github_details_visibility_changes,
               "backup_file": forgejo_github_details_backup_file} | to_nice_json }}
         dest: "{{ forgejo_github_details_tmp.path }}/settings.json"
         mode: "0600"
