@@ -526,7 +526,8 @@ forgejo_github_details_mode: "plan"
 # What is the same in every listed repository, for example {has_wiki: false, delete_branch_on_merge: true}.
 forgejo_github_details_every: {}
 # The repositories: name (owner/name) and what differs there (description, homepage, topics, visibility, a
-# switch).
+# switch, archived). `archived: true` archives a repository (read-only, nothing is deleted); `archived: false`
+# brings it back. The plan prints what GitHub holds and is not named here, to be copied in.
 forgejo_github_details: []
 # The directions in which apply may change a repository's visibility: to_public, to_private. Empty: a
 # visibility that differs is shown and never changed.

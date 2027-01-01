@@ -17,21 +17,30 @@ wins. What can be named:
   COMMIT_MESSAGES, BLANK), merge_commit_title (PR_TITLE, MERGE_MESSAGE), merge_commit_message (PR_BODY, PR_TITLE,
   BLANK);
   vulnerability_alerts, automated_security_fixes, secret_scanning, secret_scanning_push_protection (true or
-  false).
+  false);
+  archived (true or false).
 What is not named is left as GitHub has it.
 
 One JSON line is printed per difference: "set_details" (the plain details of one repository, with what each was
-and becomes), "set_topics", "set_sponsorships", "set_alerts", "set_scanning" and "set_visibility". A repository
-without a difference prints "ok". A description, homepage or topic list that GitHub has and the settings do not
-name is printed as "unnamed" and never changed. The plan changes nothing. --apply appends what each change
-replaces to backup_file and then makes it.
+and becomes), "set_topics", "set_sponsorships", "set_alerts", "set_scanning", "set_visibility" and
+"set_archived". A repository without a line prints "ok". Everything above that GitHub holds and the settings do
+not name is printed as "unnamed", one line per detail with GitHub's value, always in the same order (a text or a
+topic list only when it is not empty; a switch or a choice also when it is false). These lines are what a person
+copies into the settings, so that a repository made again gets everything back. An unnamed detail is never
+changed, and one that cannot be read is left out without an error. The plan changes nothing. --apply appends
+what each change replaces to backup_file and then makes it.
 A repository's visibility is changed only in a direction that `visibility_changes` names ("to_public",
 "to_private"); otherwise the line is printed with "skipped" and nothing is changed. It is changed last, after
 the other details of that repository.
+GitHub refuses most changes to an archived repository. So `archived: false` is made first and alone, before the
+other changes of that repository, and `archived: true` last and alone, after all of them (after the visibility
+too). While a repository is archived on GitHub and the settings do not un-archive it, every other difference of
+it is printed with "skipped": "archived" and not made; that is not a failure. Archiving deletes nothing and is
+undone by `archived: false`.
 Nothing is changed at all, and the run fails, when the settings name something this program does not set (for
-example the name, the owner, the default branch or whether a repository is archived), give the wrong kind of
-value, or name a topic GitHub would refuse. A repository that cannot be read is an error; the others go on.
-Never changed: a repository's name, owner, default branch, branches, teams, secrets, or whether it is archived.
+example the name, the owner or the default branch), give the wrong kind of value, or name a topic GitHub would
+refuse. A repository that cannot be read is an error; the others go on.
+Never changed: a repository's name, owner, default branch, branches, teams or secrets.
 No repository is created or deleted.
 The GitHub token comes from GH_TOKEN (the owner's `gh auth token`); it is never printed.
 """
@@ -64,7 +73,7 @@ ALERTS = {"vulnerability_alerts": "/vulnerability-alerts", "automated_security_f
 SCANNING = ("secret_scanning", "secret_scanning_push_protection")
 VISIBILITY = ("public", "private")
 DIRECTIONS = ("to_public", "to_private")
-KNOWN = (*PLAIN, "topics", "visibility", "has_sponsorships", *ALERTS, *SCANNING)
+KNOWN = (*PLAIN, "topics", "visibility", "has_sponsorships", *ALERTS, *SCANNING, "archived")
 TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,49}")
 MOST_TOPICS = 20
 DONE = (200, 204)
@@ -177,6 +186,30 @@ def plain_value(now: dict[str, Any], key: str) -> Any:
     return (now.get(key) or "") if key in TEXTS else now.get(key)
 
 
+def unnamed(call: Call, name: str, now: dict[str, Any], want: dict[str, Any]) -> list[dict[str, Any]]:
+    """What GitHub holds and the settings do not name, in the order of KNOWN; what cannot be read is left out."""
+    found = []
+    for key in KNOWN:
+        if key in want:
+            continue
+        if key in TEXTS:
+            has = now.get(key) or None
+        elif key == "topics":
+            has = sorted(now.get("topics") or []) or None
+        elif key == "has_sponsorships":
+            has = sponsorships(call, str(now.get("node_id") or ""))
+        elif key in ALERTS:
+            has = alerts(call, name, key)
+        elif key in SCANNING:
+            held = ((now.get("security_and_analysis") or {}).get(key) or {}).get("status")
+            has = held == "enabled" if held in ("enabled", "disabled") else None
+        else:
+            has = now.get(key)
+        if has is not None:
+            found.append({"action": "unnamed", "repository": name, "detail": key, "github": has})
+    return found
+
+
 def repository_actions(call: Call, name: str, want: dict[str, Any]) -> list[dict[str, Any]]:
     status, now = call("GET", path_of(name), None)
     if status != 200 or not isinstance(now, dict):
@@ -215,10 +248,15 @@ def repository_actions(call: Call, name: str, want: dict[str, Any]) -> list[dict
     if "visibility" in want and now.get("visibility") != want["visibility"]:
         actions.append({"action": "set_visibility", "repository": name, "from": now.get("visibility"),
                         "to": want["visibility"]})
-    for key, has in (("description", now.get("description") or ""), ("homepage", now.get("homepage") or ""),
-                     ("topics", topics)):
-        if key not in want and has:
-            actions.append({"action": "unnamed", "repository": name, "detail": key, "github": has})
+    archived = bool(now.get("archived"))
+    if "archived" in want and want["archived"] != archived:
+        change = {"action": "set_archived", "repository": name, "from": archived, "to": want["archived"]}
+        actions.insert(0 if archived else len(actions), change)
+    elif archived:
+        for action in actions:
+            if action["action"].startswith("set_"):
+                action["skipped"] = "archived"
+    actions += unnamed(call, name, now, want)
     return actions or [{"action": "ok", "repository": name}]
 
 
@@ -242,6 +280,8 @@ def apply(call: Call, action: dict[str, Any]) -> tuple[int, Any]:
         return call("PATCH", base, {"security_and_analysis": {action["detail"]: {"status": status}}})
     if kind == "set_visibility":
         return call("PATCH", base, {"visibility": action["to"]})
+    if kind == "set_archived":
+        return call("PATCH", base, {"archived": action["to"]})
     status, answer = call("POST", "/graphql", {"query": SET_SPONSORSHIPS,
                                                 "variables": {"id": action["node"], "on": action["to"]}})
     if status == 200 and isinstance(answer, dict) and answer.get("errors"):
@@ -264,6 +304,8 @@ def run(
         kind = action["action"]
         if kind in ("refuse", "error"):
             failures += 1
+        elif "skipped" in action:
+            pass  # a repository that stays archived: printed, not made
         elif kind == "set_visibility" and f"to_{action['to']}" not in allowed:
             record["skipped"] = f"visibility_changes does not name to_{action['to']}"
         elif do_apply and kind.startswith("set_"):

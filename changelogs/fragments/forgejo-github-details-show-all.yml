@@ -1,0 +1,12 @@
+---
+minor_changes:
+  - >-
+    forgejo - entry point github_details: the plan prints every known setting that GitHub holds and the settings
+    do not name as ``unnamed`` (the switches, the choices, the visibility, sponsorships, the security settings
+    and ``archived``, not only the description, website and topics), so the lines can be copied into
+    ``forgejo_github_details`` and a repository that is made again gets everything back. An unnamed setting is
+    never changed, and one that cannot be read is left out without an error.
+  - >-
+    forgejo - entry point github_details: ``archived`` (true or false) is a setting. Un-archiving is made first
+    and alone, archiving last and alone; the other differences of a repository that stays archived are printed
+    as skipped and not made. Archiving is reversible and nothing is deleted.

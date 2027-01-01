@@ -34,6 +34,7 @@ class FakeGitHub:
             "allow_merge_commit": True, "allow_rebase_merge": True, "allow_auto_merge": False,
             "delete_branch_on_merge": False, "allow_update_branch": False, "is_template": False,
             "allow_forking": True, "web_commit_signoff_required": False, "visibility": "private",
+            "archived": False,
             "squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES",
             "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
             "security_and_analysis": {"secret_scanning": {"status": "disabled"},
@@ -50,7 +51,7 @@ class FakeGitHub:
                 return 200, {"errors": [{"message": "no such node"}]}
             if body["query"].startswith("mutation"):
                 self.writes.append((method, path, body["variables"]))
-                if self.refuse:
+                if self.refuse or self.repositories[node.removeprefix("node-")]["archived"]:
                     return 200, {"errors": [{"message": "refused"}]}
                 self.sponsorships[node] = body["variables"]["on"]
             return 200, {"data": {"node": {"hasSponsorshipsEnabled": self.sponsorships[node]}}}
@@ -60,12 +61,16 @@ class FakeGitHub:
         tail = "/" + path.split("/")[4] if len(path.split("/")) > 4 else ""
         if method == "GET" and tail in self.alerts[name]:
             on = self.alerts[name][tail]
+            if on is None:
+                return 403, {"message": "refused"}
             return (404, None) if not on else (204, None) if tail == "/vulnerability-alerts" else (200, {"enabled": True})
         if method == "GET":
             return 200, json.loads(json.dumps(self.repositories[name]))
         self.writes.append((method, path, body))
         if self.refuse:
             return self.refuse, {"message": "refused"}
+        if self.repositories[name]["archived"] and body != {"archived": False}:
+            return 403, {"message": "Repository was archived so is read-only."}
         if tail in self.alerts[name]:
             self.alerts[name][tail] = method == "PUT"
             return 204, None
@@ -90,13 +95,22 @@ def lines(github: FakeGitHub, wanted: dict[str, Any], do_apply: bool = False) ->
     return PROGRAM["run"](github, wanted, do_apply, out.append, saved.append), out, saved
 
 
+def changes(out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The lines without those for what the settings do not name."""
+    return [line for line in out if line["action"] != "unnamed"]
+
+
+def unnamed(out: list[dict[str, Any]]) -> dict[str, Any]:
+    return {line["detail"]: line["github"] for line in out if line["action"] == "unnamed"}
+
+
 def test_the_plan_names_every_difference_and_changes_nothing() -> None:
     github = FakeGitHub().repository(APP, topics=["old"])
     wanted = settings([{"name": APP, "description": "An example application", "topics": ["example", "application"],
                         "has_sponsorships": True}], every={"has_wiki": False, "has_issues": True})
     failures, out, saved = lines(github, wanted)
     assert failures == 0 and github.writes == [] and saved == []
-    assert out == [
+    assert changes(out) == [
         {"action": "set_details", "repository": APP, "changes": {
             "description": {"from": "", "to": "An example application"}, "has_wiki": {"from": True, "to": False}}},
         {"action": "set_topics", "repository": APP, "from": ["old"], "to": ["application", "example"]},
@@ -109,7 +123,7 @@ def test_apply_backs_up_what_it_replaces_and_a_second_plan_is_clean() -> None:
     wanted = settings([{"name": APP, "description": "New words", "homepage": "https://example.org",
                         "topics": ["example"], "has_sponsorships": True, "delete_branch_on_merge": True}])
     failures, out, saved = lines(github, wanted, do_apply=True)
-    assert failures == 0 and [line["status"] for line in out] == [200, 200, 200]
+    assert failures == 0 and [line["status"] for line in changes(out)] == [200, 200, 200]
     assert saved[0]["changes"]["description"] == {"from": "Old words", "to": "New words"}
     assert saved[1]["from"] == ["old"] and saved[2]["from"] is False
     assert github.writes == [
@@ -118,14 +132,14 @@ def test_apply_backs_up_what_it_replaces_and_a_second_plan_is_clean() -> None:
         ("PUT", "/repos/example-org/example-app/topics", {"names": ["example"]}),
         ("POST", "/graphql", {"id": f"node-{APP}", "on": True}),
     ]
-    assert lines(github, wanted)[1] == [{"action": "ok", "repository": APP}]
+    assert changes(lines(github, wanted)[1]) == []
 
 
 def test_a_repository_s_own_entry_wins_over_every_and_the_rest_is_left() -> None:
     github = FakeGitHub().repository(APP).repository(LIBRARY)
     wanted = settings([{"name": APP, "has_wiki": True}, {"name": LIBRARY}], every={"has_wiki": False})
     _failures, out, _saved = lines(github, wanted, do_apply=True)
-    assert [line["action"] for line in out] == ["ok", "set_details"]
+    assert [(line["action"], line["repository"]) for line in changes(out)] == [("set_details", LIBRARY)]
     assert github.repositories[APP]["has_wiki"] is True and github.repositories[LIBRARY]["has_wiki"] is False
     assert github.repositories[LIBRARY]["has_issues"] is True  # not named, so left as GitHub has it
 
@@ -133,13 +147,123 @@ def test_a_repository_s_own_entry_wins_over_every_and_the_rest_is_left() -> None
 def test_what_github_has_and_the_settings_do_not_name_is_reported_and_kept() -> None:
     github = FakeGitHub().repository(APP, description="Typed by hand", homepage="https://example.org",
                                      topics=["hand"])
-    failures, out, _saved = lines(github, settings([{"name": APP}]), do_apply=True)
+    failures, out, _saved = lines(github, settings([{"name": APP, "has_issues": True, "archived": False}]),
+                                  do_apply=True)
     assert failures == 0 and github.writes == []
-    assert out == [
+    assert out[:2] == [
         {"action": "unnamed", "repository": APP, "detail": "description", "github": "Typed by hand"},
         {"action": "unnamed", "repository": APP, "detail": "homepage", "github": "https://example.org"},
-        {"action": "unnamed", "repository": APP, "detail": "topics", "github": ["hand"]},
     ]
+    assert {"action": "unnamed", "repository": APP, "detail": "topics", "github": ["hand"]} in out
+    assert changes(out) == [] and "has_issues" not in unnamed(out) and "archived" not in unnamed(out)
+
+
+def test_every_setting_github_holds_and_the_settings_do_not_name_is_printed_in_order_and_kept() -> None:
+    github = FakeGitHub().repository(
+        APP, sponsorships=True, description="Typed by hand", topics=["hand"], has_wiki=False,
+        security_and_analysis={"secret_scanning": {"status": "enabled"},
+                               "secret_scanning_push_protection": {"status": "disabled"}})
+    github.alerts[APP]["/vulnerability-alerts"] = True
+    failures, out, saved = lines(github, settings([{"name": APP}]), do_apply=True)
+    assert failures == 0 and github.writes == [] and saved == []
+    assert {line["action"] for line in out} == {"unnamed"} and {line["repository"] for line in out} == {APP}
+    assert [(line["detail"], line["github"]) for line in out] == [
+        ("description", "Typed by hand"),  # the homepage is empty, so it is not printed
+        ("has_issues", True), ("has_projects", True), ("has_wiki", False), ("has_discussions", False),
+        ("is_template", False), ("allow_forking", True), ("web_commit_signoff_required", False),
+        ("allow_squash_merge", True), ("allow_merge_commit", True), ("allow_rebase_merge", True),
+        ("allow_auto_merge", False), ("allow_update_branch", False), ("delete_branch_on_merge", False),
+        ("squash_merge_commit_title", "COMMIT_OR_PR_TITLE"), ("squash_merge_commit_message", "COMMIT_MESSAGES"),
+        ("merge_commit_title", "MERGE_MESSAGE"), ("merge_commit_message", "PR_TITLE"),
+        ("topics", ["hand"]), ("visibility", "private"), ("has_sponsorships", True),
+        ("vulnerability_alerts", True), ("automated_security_fixes", False),
+        ("secret_scanning", True), ("secret_scanning_push_protection", False), ("archived", False),
+    ]
+    known = list(PROGRAM["KNOWN"])
+    assert [line["detail"] for line in out] == [key for key in known if key != "homepage"]
+    # What was printed can be copied into the settings as it is: nothing differs then, and nothing is unnamed.
+    copied = settings([{"name": APP, "homepage": "", **unnamed(out)}])
+    assert lines(github, copied, do_apply=True)[1] == [{"action": "ok", "repository": APP}]
+    assert github.writes == []
+
+
+def test_an_unnamed_setting_that_cannot_be_read_is_left_out_without_an_error() -> None:
+    github = FakeGitHub().repository(APP, security_and_analysis=None)
+    del github.sponsorships[f"node-{APP}"]
+    del github.repositories[APP]["allow_update_branch"]
+    github.repositories[APP]["merge_commit_title"] = None
+    github.alerts[APP] = {"/vulnerability-alerts": None, "/automated-security-fixes": None}
+    failures, out, _saved = lines(github, settings([{"name": APP}]), do_apply=True)
+    assert failures == 0 and github.writes == [] and {line["action"] for line in out} == {"unnamed"}
+    left_out = {"description", "homepage", "topics", "allow_update_branch", "merge_commit_title",
+                "has_sponsorships", "vulnerability_alerts", "automated_security_fixes", "secret_scanning",
+                "secret_scanning_push_protection"}
+    assert set(unnamed(out)) == set(PROGRAM["KNOWN"]) - left_out
+    # Named, the same settings are errors, as before.
+    named = settings([{"name": APP, "has_sponsorships": True, "vulnerability_alerts": True, "secret_scanning": True}])
+    failures, out, _saved = lines(github, named)
+    assert failures == 3 and [line["reason"] for line in changes(out)] == [
+        "cannot read the sponsorships switch", "cannot read vulnerability_alerts", "cannot read secret_scanning"]
+
+
+def test_a_named_setting_is_not_printed_as_unnamed_and_apply_changes_only_what_is_named() -> None:
+    github = FakeGitHub().repository(APP, description="Typed by hand", topics=["hand"])
+    named = {"has_wiki": False, "merge_commit_title": "MERGE_MESSAGE", "visibility": "private",
+             "has_sponsorships": False, "vulnerability_alerts": False, "secret_scanning": False, "archived": False}
+    before = json.loads(json.dumps(github.repositories[APP]))
+    failures, out, _saved = lines(github, settings([{"name": APP, **named}]), do_apply=True)
+    assert failures == 0 and not set(named) & set(unnamed(out))
+    assert set(unnamed(out)) == set(PROGRAM["KNOWN"]) - set(named) - {"homepage"}
+    assert github.writes == [("PATCH", "/repos/example-org/example-app", {"has_wiki": False})]
+    assert github.repositories[APP] == {**before, "has_wiki": False}
+    assert github.alerts[APP] == {"/vulnerability-alerts": False, "/automated-security-fixes": False}
+
+
+def test_archiving_is_the_last_change_of_a_repository_and_alone() -> None:
+    github = FakeGitHub().repository(APP)
+    wanted = settings([{"name": APP, "archived": True, "description": "An example application",
+                        "topics": ["example"], "has_sponsorships": True, "vulnerability_alerts": True,
+                        "secret_scanning": True, "visibility": "public"}], visibility_changes=("to_public",))
+    failures, out, _saved = lines(github, wanted)
+    assert failures == 0 and github.writes == [] and github.repositories[APP]["archived"] is False
+    assert changes(out)[-1] == {"action": "set_archived", "repository": APP, "from": False, "to": True}
+    failures, out, saved = lines(github, wanted, do_apply=True)
+    assert failures == 0 and all(line["status"] in (200, 204) for line in changes(out))
+    assert [line["action"] for line in changes(out)] == [
+        "set_details", "set_topics", "set_sponsorships", "set_alerts", "set_scanning", "set_visibility",
+        "set_archived"]
+    assert github.writes[-1] == ("PATCH", "/repos/example-org/example-app", {"archived": True})
+    assert [write for write in github.writes if "archived" in (write[2] or {})] == [github.writes[-1]]
+    assert saved[-1]["action"] == "set_archived" and saved[-1]["from"] is False and len(saved) == 7
+    assert github.repositories[APP]["archived"] is True and github.repositories[APP]["visibility"] == "public"
+    assert changes(lines(github, wanted, do_apply=True)[1]) == [] and len(github.writes) == 7
+
+
+def test_un_archiving_is_the_first_change_of_a_repository_and_alone() -> None:
+    github = FakeGitHub().repository(APP, archived=True, description="Old words")
+    wanted = settings([{"name": APP, "archived": False, "description": "New words", "topics": ["example"],
+                        "has_sponsorships": True}])
+    failures, out, _saved = lines(github, wanted, do_apply=True)
+    assert failures == 0 and [(line["action"], line["status"]) for line in changes(out)] == [
+        ("set_archived", 200), ("set_details", 200), ("set_topics", 200), ("set_sponsorships", 200)]
+    assert github.writes[0] == ("PATCH", "/repos/example-org/example-app", {"archived": False})
+    assert github.writes[1] == ("PATCH", "/repos/example-org/example-app", {"description": "New words"})
+    assert github.repositories[APP]["archived"] is False and github.repositories[APP]["description"] == "New words"
+
+
+@pytest.mark.parametrize("named", [{}, {"archived": True}])
+def test_other_changes_of_a_repository_that_stays_archived_are_skipped_and_not_made(named: dict[str, Any]) -> None:
+    github = FakeGitHub().repository(APP, archived=True, description="Old words")
+    wanted = settings([{"name": APP, **named, "description": "New words", "topics": ["example"],
+                        "has_sponsorships": True, "vulnerability_alerts": True, "secret_scanning": True,
+                        "visibility": "public"}], visibility_changes=("to_public",))
+    failures, out, saved = lines(github, wanted, do_apply=True)
+    assert failures == 0 and github.writes == [] and saved == []
+    assert [(line["action"], line["skipped"], "status" in line) for line in changes(out)] == [
+        (kind, "archived", False) for kind in ("set_details", "set_topics", "set_sponsorships", "set_alerts",
+                                               "set_scanning", "set_visibility")]
+    assert github.repositories[APP]["description"] == "Old words" and github.repositories[APP]["archived"] is True
+    assert ("archived" in unnamed(out)) is (not named)
 
 
 def test_an_empty_description_clears_the_one_on_github() -> None:
@@ -152,7 +276,9 @@ def test_an_empty_description_clears_the_one_on_github() -> None:
     ("entry", "every", "word"),
     [
         ({"name": APP, "default_branch": "main"}, {}, "default_branch is not something this program sets"),
-        ({"name": APP}, {"archived": True}, "every: archived is not something this program sets"),
+        ({"name": APP}, {"archived": 1}, "every: archived must be true or false"),
+        ({"name": APP, "archived": "yes"}, {}, "archived must be true or false"),
+        ({"name": APP}, {"deleted": True}, "every: deleted is not something this program sets"),
         ({"name": APP, "private": False}, {}, "private is not something this program sets"),
         ({"name": APP, "visibility": "internal"}, {}, "visibility must be public or private"),
         ({"name": APP, "merge_commit_title": "ANYTHING"}, {}, "must be one of PR_TITLE, MERGE_MESSAGE"),
@@ -185,7 +311,7 @@ def test_the_general_merge_and_security_settings_are_set_and_a_second_plan_is_cl
         "secret_scanning": True, "secret_scanning_push_protection": True})
     failures, out, saved = lines(github, wanted, do_apply=True)
     assert failures == 0 and len(saved) == 5
-    assert [(line["action"], line.get("detail"), line["status"]) for line in out] == [
+    assert [(line["action"], line.get("detail"), line["status"]) for line in changes(out)] == [
         ("set_details", None, 200), ("set_alerts", "vulnerability_alerts", 204),
         ("set_alerts", "automated_security_fixes", 204), ("set_scanning", "secret_scanning", 200),
         ("set_scanning", "secret_scanning_push_protection", 200)]
@@ -193,7 +319,7 @@ def test_the_general_merge_and_security_settings_are_set_and_a_second_plan_is_cl
                                   ("PUT", "/repos/example-org/example-app/automated-security-fixes", None)]
     assert github.writes[3] == ("PATCH", "/repos/example-org/example-app",
                                 {"security_and_analysis": {"secret_scanning": {"status": "enabled"}}})
-    assert lines(github, wanted)[1] == [{"action": "ok", "repository": APP}]
+    assert changes(lines(github, wanted)[1]) == []
     off = settings([{"name": APP, "vulnerability_alerts": False}])
     assert lines(github, off, do_apply=True)[1][0]["status"] == 204
     assert github.writes[-1] == ("DELETE", "/repos/example-org/example-app/vulnerability-alerts", None)
@@ -203,7 +329,7 @@ def test_a_security_setting_github_does_not_show_is_an_error() -> None:
     github = FakeGitHub().repository(APP, security_and_analysis=None)
     failures, out, _saved = lines(github, settings([{"name": APP, "secret_scanning": True}]), do_apply=True)
     assert failures == 1 and github.writes == []
-    assert out == [{"action": "error", "repository": APP, "reason": "cannot read secret_scanning"}]
+    assert changes(out) == [{"action": "error", "repository": APP, "reason": "cannot read secret_scanning"}]
 
 
 @pytest.mark.parametrize(("have", "want", "direction"), [("private", "public", "to_public"),
@@ -216,7 +342,7 @@ def test_a_visibility_is_changed_only_in_a_direction_that_is_switched_on(have: s
         failures, out, saved = lines(github, settings([{"name": APP, "visibility": want}],
                                                       visibility_changes=allowed), do_apply=True)
         assert failures == 0 and github.writes == [] and saved == []
-        assert out == [{"action": "set_visibility", "repository": APP, "from": have, "to": want,
+        assert changes(out) == [{"action": "set_visibility", "repository": APP, "from": have, "to": want,
                         "skipped": f"visibility_changes does not name {direction}"}]
     failures, out, saved = lines(github, settings([{"name": APP, "visibility": want}],
                                                   visibility_changes=(direction,)), do_apply=True)
@@ -230,7 +356,7 @@ def test_a_visibility_is_changed_after_the_other_details() -> None:
     wanted = settings([{"name": APP, "visibility": "public", "description": "An example application"}],
                       visibility_changes=("to_public",))
     _failures, out, _saved = lines(github, wanted, do_apply=True)
-    assert [line["action"] for line in out] == ["set_details", "set_visibility"]
+    assert [line["action"] for line in changes(out)] == ["set_details", "set_visibility"]
 
 
 def test_an_unknown_direction_is_refused() -> None:
@@ -247,14 +373,15 @@ def test_a_repository_that_cannot_be_read_fails_and_the_others_go_on() -> None:
     github = FakeGitHub().repository(APP)
     failures, out, _saved = lines(github, settings([{"name": "example-org/example-missing"}, {"name": APP}]))
     assert failures == 1
-    assert out[0]["action"] == "error" and out[1] == {"action": "ok", "repository": APP}
+    assert out[0]["action"] == "error" and out[0]["repository"] == "example-org/example-missing"
+    assert out[1:] and all(line["action"] == "unnamed" and line["repository"] == APP for line in out[1:])
 
 
 def test_a_refused_change_is_a_failure_with_github_s_words() -> None:
     github = FakeGitHub(refuse=403).repository(APP)
     wanted = settings([{"name": APP, "description": "New words", "has_sponsorships": True}])
     failures, out, _saved = lines(github, wanted, do_apply=True)
-    assert failures == 2 and [line["error"] for line in out] == ["refused", "refused"]
+    assert failures == 2 and [line["error"] for line in changes(out)] == ["refused", "refused"]
 
 
 def test_the_command_line_needs_a_token_writes_the_backup_and_prints_the_summary(tmp_path: Path, monkeypatch,

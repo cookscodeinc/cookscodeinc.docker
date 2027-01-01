@@ -304,7 +304,7 @@ Nothing runs on a timer. `github_publish` asks for the Forgejo password only whe
 | `forgejo_github_pull_requests_opened_before` | `""` | Only pull requests opened before this UTC moment (`YYYY-MM-DDTHH:MM:SSZ`) are stale. Empty: the run refuses. |
 | `forgejo_github_details_mode` | `"plan"` | Entry point github_details: plan (changes nothing) or apply. |
 | `forgejo_github_details_every` | `{}` | What is the same in every listed repository, for example `{has_wiki: false}`. |
-| `forgejo_github_details` | `[]` | The repositories: name (`owner/name`) and what differs there (description, homepage, topics, visibility, a switch). |
+| `forgejo_github_details` | `[]` | The repositories: name (`owner/name`) and what differs there (description, homepage, topics, visibility, a switch, `archived`). |
 | `forgejo_github_details_visibility_changes` | `[]` | The directions in which apply may change a repository's visibility (`to_public`, `to_private`). Empty: a visibility that differs is shown and never changed. |
 | `forgejo_github_details_backup_dir` | `"{{ ansible_facts['user_dir'] }}/.local/state/github-details"` | Private folder for what apply replaces. |
 | `forgejo_github_details_backup_file` | `"{{ forgejo_github_details_backup_dir }}/backup-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.jsonl"` | Backup file of this run. |

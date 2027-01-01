@@ -1314,7 +1314,8 @@ argument_specs:
         elements: "dict"
         description: >-
           The repositories: name (owner/name) and what differs there (description, homepage, topics,
-          visibility, a switch).
+          visibility, a switch, archived: true or false). The program refuses a detail it does not know and a
+          value of the wrong kind (docs/github-details.md names the details).
         default: []
       forgejo_github_details_visibility_changes:
         type: "list"
