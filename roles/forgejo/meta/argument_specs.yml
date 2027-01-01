@@ -1272,6 +1272,80 @@ argument_specs:
       forgejo_github_teams_backup_file:
         type: "str"
         description: "Backup file of this run. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_pull_requests_mode:
+        type: "str"
+        description: "Entry point github_pull_requests: plan (changes nothing) or apply."
+        default: "plan"
+      forgejo_github_pull_requests_organization:
+        type: "str"
+        description: "The GitHub organization whose stale pull requests are closed."
+        default: ""
+      forgejo_github_pull_requests_repositories:
+        type: "list"
+        elements: "str"
+        description: "Repository names in that organization. Empty: nothing is looked at."
+        default: []
+      forgejo_github_pull_requests_authors:
+        type: "list"
+        elements: "str"
+        description: "Only pull requests opened by one of these logins are ever closed."
+        default: ["dependabot[bot]"]
+      forgejo_github_pull_requests_branch_prefixes:
+        type: "list"
+        elements: "str"
+        description: "Only branches of the repository itself that start with one of these are ever removed."
+        default: ["dependabot/"]
+      forgejo_github_pull_requests_opened_before:
+        type: "str"
+        description: >-
+          Only pull requests opened before this UTC moment (YYYY-MM-DDTHH:MM:SSZ) are stale. Empty: the run
+          refuses.
+        default: ""
+      forgejo_github_details_mode:
+        type: "str"
+        description: "Entry point github_details: plan (changes nothing) or apply."
+        default: "plan"
+      forgejo_github_details_every:
+        type: "dict"
+        description: "What is the same in every listed repository (docs/github-details.md names the details)."
+        default: {}
+      forgejo_github_details:
+        type: "list"
+        elements: "dict"
+        description: >-
+          The repositories: name (owner/name) and what differs there (description, homepage, topics,
+          visibility, a switch).
+        default: []
+      forgejo_github_details_visibility_changes:
+        type: "list"
+        elements: "str"
+        choices: ["to_public", "to_private"]
+        description: >-
+          The directions in which apply may change a repository's visibility. Empty: a visibility that differs
+          is shown and never changed.
+        default: []
+      forgejo_github_details_backup_dir:
+        type: "str"
+        description: "Private folder for what apply replaces. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_details_backup_file:
+        type: "str"
+        description: "Backup file of this run. Default: in that folder (defaults/main.yml)."
+      forgejo_github_secrets_mode:
+        type: "str"
+        description: "Entry point github_secrets: plan (changes nothing) or apply."
+        default: "plan"
+      forgejo_github_secrets:
+        type: "list"
+        elements: "dict"
+        description: >-
+          The repositories: name (owner/name) and secrets, each with name (the secret) and value_from (the name
+          of the variable that holds its value). No value is written here.
+        default: []
+      forgejo_github_secrets_state_file:
+        type: "str"
+        description: >-
+          Private file with a fingerprint (never the value) of each secret this entry point has set. Default: in
+          the person's home folder (defaults/main.yml).
       forgejo_ci_runner_guest_group:
         type: "str"
         description: >-
@@ -1366,6 +1440,15 @@ argument_specs:
     options: *forgejo_options
   github_teams:
     short_description: "Plan or make the teams of a GitHub organization and the repositories each one sees."
+    options: *forgejo_options
+  github_pull_requests:
+    short_description: "Plan or close the stale pull requests of listed authors on GitHub and remove their branches."
+    options: *forgejo_options
+  github_details:
+    short_description: "Plan or set the details and settings of GitHub repositories."
+    options: *forgejo_options
+  github_secrets:
+    short_description: "Plan or set the Actions secrets of GitHub repositories from variables the caller holds."
     options: *forgejo_options
   ci_runner/guest_checks:
     short_description: >-
