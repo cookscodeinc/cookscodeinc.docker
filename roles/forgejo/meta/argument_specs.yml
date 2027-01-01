@@ -1301,6 +1301,26 @@ argument_specs:
           Only pull requests opened before this UTC moment (YYYY-MM-DDTHH:MM:SSZ) are stale. Empty: the run
           refuses.
         default: ""
+      forgejo_github_details_mode:
+        type: "str"
+        description: "Entry point github_details: plan (changes nothing) or apply."
+        default: "plan"
+      forgejo_github_details_every:
+        type: "dict"
+        description: "What is the same in every listed repository (docs/github-details.md names the details)."
+        default: {}
+      forgejo_github_details:
+        type: "list"
+        elements: "dict"
+        description: >-
+          The repositories: name (owner/name) and what differs there (description, homepage, topics, a switch).
+        default: []
+      forgejo_github_details_backup_dir:
+        type: "str"
+        description: "Private folder for what apply replaces. Default: in the person's home folder (defaults/main.yml)."
+      forgejo_github_details_backup_file:
+        type: "str"
+        description: "Backup file of this run. Default: in that folder (defaults/main.yml)."
       forgejo_ci_runner_guest_group:
         type: "str"
         description: >-
@@ -1398,6 +1418,9 @@ argument_specs:
     options: *forgejo_options
   github_pull_requests:
     short_description: "Plan or close the stale pull requests of listed authors on GitHub and remove their branches."
+    options: *forgejo_options
+  github_details:
+    short_description: "Plan or set the details and settings of GitHub repositories."
     options: *forgejo_options
   ci_runner/guest_checks:
     short_description: >-

@@ -447,7 +447,7 @@ forgejo_admin_session_user: ""
 forgejo_admin_session_email: ""
 
 # On-demand GitHub work of one person (entry points github_publish, github_rules, github_repos, github_teams,
-# github_pull_requests).
+# github_pull_requests, github_details).
 # Nothing runs on its own: each is included by a play, as that person, with their own gh login.
 forgejo_github_publish_state: "present"
 forgejo_github_publish_forgejo_url: "{{ forgejo_local_url | regex_replace('/$', '') }}"
@@ -521,6 +521,16 @@ forgejo_github_pull_requests_authors: ["dependabot[bot]"]
 forgejo_github_pull_requests_branch_prefixes: ["dependabot/"]
 # Only pull requests opened before this UTC moment (YYYY-MM-DDTHH:MM:SSZ) are stale. Empty: the run refuses.
 forgejo_github_pull_requests_opened_before: ""
+# Entry point github_details: the details and settings of GitHub repositories (docs/github-details.md).
+forgejo_github_details_mode: "plan"
+# What is the same in every listed repository, for example {has_wiki: false, delete_branch_on_merge: true}.
+forgejo_github_details_every: {}
+# The repositories: name (owner/name) and what differs there (description, homepage, topics, a switch).
+forgejo_github_details: []
+forgejo_github_details_backup_dir: "{{ ansible_facts['user_dir'] | default('') }}/.local/state/github-details"
+forgejo_github_details_backup_file: >-
+  {{ forgejo_github_details_backup_dir }}/backup-{{
+  (ansible_facts['date_time'] | default({})).get('iso8601_basic_short', '') }}.jsonl
 
 # CI runner guests: the group whose members must not share a runner name.
 forgejo_ci_runner_guest_group: "docker_forgejo_ci_runner_guests"
