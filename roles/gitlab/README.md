@@ -20,3 +20,20 @@ Docker Compose deployment of GitLab CE. HTTP is bound to loopback by default for
 | `gitlab_ssh_port` | int | Published SSH port. | `2222` |
 
 Uninstall stops and removes the stack, preserving configuration and data. Teardown explicitly removes its managed configuration and Compose volumes. One role-managed stack per host is supported. Existing deployments using older layouts are not automatically migrated. Back up before changing image tags or invoking teardown.
+
+## Example
+
+```yaml
+- name: "Deploy GitLab CE"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.gitlab"
+```
+
+Configure hostname and external URL before deployment.
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.gitlab -K
+ansible-playbook cookscodeinc.docker.gitlab -K -e "gitlab_state=absent"
+```
