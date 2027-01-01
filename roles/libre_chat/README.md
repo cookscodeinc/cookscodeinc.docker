@@ -25,3 +25,20 @@ Core chat and MongoDB deployment, not the complete upstream optional RAG/search/
 | `libre_chat_environment` | dict | Additional API environment variables, supplied explicitly. | `{}` |
 
 Uninstall stops and removes the stack, preserving configuration and data. Teardown explicitly removes its managed configuration and Compose volumes. One role-managed stack per host is supported. Existing deployments using older layouts are not automatically migrated. Back up before changing image tags or invoking teardown.
+
+## Example
+
+```yaml
+- name: "Deploy LibreChat"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.libre_chat"
+```
+
+Supply provider credentials and API configuration through encrypted inventory.
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.libre_chat -K
+ansible-playbook cookscodeinc.docker.libre_chat -K -e "libre_chat_state=absent"
+```
