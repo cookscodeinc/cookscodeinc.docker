@@ -71,6 +71,8 @@ class FakeGitHub:
             return self.refuse, {"message": "refused"}
         if self.repositories[name]["archived"] and body != {"archived": False}:
             return 403, {"message": "Repository was archived so is read-only."}
+        if tail == "/automated-security-fixes" and not self.alerts[name]["/vulnerability-alerts"]:
+            return 422, {"message": "Vulnerability alerts must be enabled to configure automated security fixes."}
         if tail in self.alerts[name]:
             self.alerts[name][tail] = method == "PUT"
             return 204, None
@@ -325,6 +327,30 @@ def test_the_general_merge_and_security_settings_are_set_and_a_second_plan_is_cl
     off = settings([{"name": APP, "vulnerability_alerts": False}])
     assert lines(github, off, do_apply=True)[1][0]["status"] == 204
     assert github.writes[-1] == ("DELETE", "/repos/example-org/example-app/vulnerability-alerts", None)
+
+
+def test_automated_security_fixes_go_on_after_the_alerts_and_off_before_them() -> None:
+    # GitHub refuses a change of the automated security fixes while the vulnerability alerts are off.
+    github = FakeGitHub().repository(APP)
+    both = ("vulnerability_alerts", "automated_security_fixes")
+    on = settings([{"name": APP, "vulnerability_alerts": True, "automated_security_fixes": True}])
+    assert [line["detail"] for line in changes(lines(github, on)[1])] == list(both)
+    failures, out, _saved = lines(github, on, do_apply=True)
+    assert failures == 0 and [(line["detail"], line["status"]) for line in changes(out)] == [
+        (detail, 204) for detail in both]
+    assert github.writes == [("PUT", "/repos/example-org/example-app/vulnerability-alerts", None),
+                             ("PUT", "/repos/example-org/example-app/automated-security-fixes", None)]
+    off = settings([{"name": APP, "vulnerability_alerts": False, "automated_security_fixes": False}])
+    planned = changes(lines(github, off)[1])
+    assert [(line["action"], line["detail"], line["to"]) for line in planned] == [
+        ("set_alerts", detail, False) for detail in reversed(both)]
+    failures, out, _saved = lines(github, off, do_apply=True)
+    assert failures == 0 and [(line["detail"], line["status"]) for line in changes(out)] == [
+        (detail, 204) for detail in reversed(both)]
+    assert github.writes[2:] == [("DELETE", "/repos/example-org/example-app/automated-security-fixes", None),
+                                 ("DELETE", "/repos/example-org/example-app/vulnerability-alerts", None)]
+    assert github.alerts[APP] == {"/vulnerability-alerts": False, "/automated-security-fixes": False}
+    assert changes(lines(github, off)[1]) == []
 
 
 def test_a_security_setting_github_does_not_show_is_an_error() -> None:

@@ -53,6 +53,9 @@ is read with `gh auth token` and never logged. The role does not install `gh`. N
 `forgejo_github_details_every` holds what is the same in every listed repository. A repository's own entry adds
 to it and wins. What is named nowhere is left as GitHub has it.
 
+GitHub refuses a change of `automated_security_fixes` while `vulnerability_alerts` is off, so the alerts are
+turned on before the automated security fixes, and the automated security fixes are turned off before the alerts.
+
 ## Public or private
 
 `visibility` is shown in every plan when it differs. `apply` changes it only in a direction that
