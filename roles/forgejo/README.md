@@ -230,9 +230,15 @@ key and the password. To replace the key, remove with data and install again; cl
 
 ## On-demand GitHub publishing, rules and repositories (optional)
 
-Four entry points, run as the person's normal account (never root) with that person's own `gh auth login`.
+Seven entry points, run as the person's normal account (never root) with that person's own `gh auth login`.
 Nothing runs on a timer. `github_publish` asks for the Forgejo password only when a token is issued or revoked.
 `github_teams` keeps the teams of a GitHub organization: [docs/github-teams.md](docs/github-teams.md).
+`github_pull_requests` closes the stale pull requests of listed authors and removes their branches:
+[docs/github-pull-requests.md](docs/github-pull-requests.md).
+`github_details` keeps the description, website, topics, visibility and settings of GitHub repositories:
+[docs/github-details.md](docs/github-details.md).
+`github_secrets` sets the Actions secrets of GitHub repositories from variables the caller holds, by name:
+[docs/github-secrets.md](docs/github-secrets.md).
 
 ```yaml
 - hosts: localhost
@@ -240,7 +246,8 @@ Nothing runs on a timer. `github_publish` asks for the Forgejo password only whe
   tasks:
     - ansible.builtin.include_role:
         name: cookscodeinc.docker.forgejo
-        tasks_from: github_publish   # or github_rules, github_repos, github_teams
+        tasks_from: github_publish   # or github_rules, github_repos, github_teams, github_pull_requests,
+                                     # github_details, github_secrets
       vars:
         forgejo_github_publish_forgejo_user: owner
         forgejo_github_publish_repositories: ["owner/example-app"]
@@ -289,6 +296,21 @@ Nothing runs on a timer. `github_publish` asks for the Forgejo password only whe
 | `forgejo_github_teams_prune` | `false` | Only when true does apply remove what the settings do not name (a member, a repository, a team). |
 | `forgejo_github_teams_backup_dir` | `"{{ ansible_facts['user_dir'] }}/.local/state/github-teams"` | Private folder for what apply replaces. |
 | `forgejo_github_teams_backup_file` | `"{{ forgejo_github_teams_backup_dir }}/backup-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.jsonl"` | Backup file of this run. |
+| `forgejo_github_pull_requests_mode` | `"plan"` | Entry point github_pull_requests: plan (changes nothing) or apply. |
+| `forgejo_github_pull_requests_organization` | `""` | The GitHub organization whose stale pull requests are closed. |
+| `forgejo_github_pull_requests_repositories` | `[]` | Repository names in that organization. Empty: nothing is looked at. |
+| `forgejo_github_pull_requests_authors` | `["dependabot[bot]"]` | Only pull requests opened by one of these logins are ever closed. |
+| `forgejo_github_pull_requests_branch_prefixes` | `["dependabot/"]` | Only branches of the repository itself that start with one of these are ever removed. |
+| `forgejo_github_pull_requests_opened_before` | `""` | Only pull requests opened before this UTC moment (`YYYY-MM-DDTHH:MM:SSZ`) are stale. Empty: the run refuses. |
+| `forgejo_github_details_mode` | `"plan"` | Entry point github_details: plan (changes nothing) or apply. |
+| `forgejo_github_details_every` | `{}` | What is the same in every listed repository, for example `{has_wiki: false}`. |
+| `forgejo_github_details` | `[]` | The repositories: name (`owner/name`) and what differs there (description, homepage, topics, visibility, a switch). |
+| `forgejo_github_details_visibility_changes` | `[]` | The directions in which apply may change a repository's visibility (`to_public`, `to_private`). Empty: a visibility that differs is shown and never changed. |
+| `forgejo_github_details_backup_dir` | `"{{ ansible_facts['user_dir'] }}/.local/state/github-details"` | Private folder for what apply replaces. |
+| `forgejo_github_details_backup_file` | `"{{ forgejo_github_details_backup_dir }}/backup-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.jsonl"` | Backup file of this run. |
+| `forgejo_github_secrets_mode` | `"plan"` | Entry point github_secrets: plan (changes nothing) or apply. |
+| `forgejo_github_secrets` | `[]` | The repositories: name (`owner/name`) and secrets, each `{name, value_from}`; `value_from` names the variable that holds the value. No value is written here. |
+| `forgejo_github_secrets_state_file` | `"{{ ansible_facts['user_dir'] }}/.local/state/github-secrets/state.json"` | Private file with a fingerprint (never the value) of each secret this entry point has set. |
 
 ## Organization settings (optional)
 

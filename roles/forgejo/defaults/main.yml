@@ -446,7 +446,8 @@ forgejo_admin_session_cli_options: []
 forgejo_admin_session_user: ""
 forgejo_admin_session_email: ""
 
-# On-demand GitHub work of one person (entry points github_publish, github_rules, github_repos, github_teams).
+# On-demand GitHub work of one person (entry points github_publish, github_rules, github_repos, github_teams,
+# github_pull_requests, github_details, github_secrets).
 # Nothing runs on its own: each is included by a play, as that person, with their own gh login.
 forgejo_github_publish_state: "present"
 forgejo_github_publish_forgejo_url: "{{ forgejo_local_url | regex_replace('/$', '') }}"
@@ -509,6 +510,39 @@ forgejo_github_teams_backup_dir: "{{ ansible_facts['user_dir'] | default('') }}/
 forgejo_github_teams_backup_file: >-
   {{ forgejo_github_teams_backup_dir }}/backup-{{
   (ansible_facts['date_time'] | default({})).get('iso8601_basic_short', '') }}.jsonl
+# Entry point github_pull_requests: close the stale pull requests of listed authors and remove their branches.
+forgejo_github_pull_requests_mode: "plan"
+forgejo_github_pull_requests_organization: ""
+# Repository names in that organization. Empty: nothing is looked at.
+forgejo_github_pull_requests_repositories: []
+# Only pull requests opened by one of these logins are ever closed.
+forgejo_github_pull_requests_authors: ["dependabot[bot]"]
+# Only branches of the repository itself that start with one of these are ever removed.
+forgejo_github_pull_requests_branch_prefixes: ["dependabot/"]
+# Only pull requests opened before this UTC moment (YYYY-MM-DDTHH:MM:SSZ) are stale. Empty: the run refuses.
+forgejo_github_pull_requests_opened_before: ""
+# Entry point github_details: the details and settings of GitHub repositories (docs/github-details.md).
+forgejo_github_details_mode: "plan"
+# What is the same in every listed repository, for example {has_wiki: false, delete_branch_on_merge: true}.
+forgejo_github_details_every: {}
+# The repositories: name (owner/name) and what differs there (description, homepage, topics, visibility, a
+# switch).
+forgejo_github_details: []
+# The directions in which apply may change a repository's visibility: to_public, to_private. Empty: a
+# visibility that differs is shown and never changed.
+forgejo_github_details_visibility_changes: []
+forgejo_github_details_backup_dir: "{{ ansible_facts['user_dir'] | default('') }}/.local/state/github-details"
+forgejo_github_details_backup_file: >-
+  {{ forgejo_github_details_backup_dir }}/backup-{{
+  (ansible_facts['date_time'] | default({})).get('iso8601_basic_short', '') }}.jsonl
+# Entry point github_secrets: the Actions secrets of GitHub repositories, by name (docs/github-secrets.md).
+forgejo_github_secrets_mode: "plan"
+# The repositories: name (owner/name) and secrets, each {name: SECRET_NAME, value_from: a variable's name}.
+# No value is written here.
+forgejo_github_secrets: []
+# Private file with a fingerprint (never the value) of each secret this entry point has set.
+forgejo_github_secrets_state_file: >-
+  {{ ansible_facts['user_dir'] | default('') }}/.local/state/github-secrets/state.json
 
 # CI runner guests: the group whose members must not share a runner name.
 forgejo_ci_runner_guest_group: "docker_forgejo_ci_runner_guests"

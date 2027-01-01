@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The details and settings of GitHub repositories (description, website, topics, visibility, the shown features,
+# the merge and security settings), run as one person's normal account (GitHub is changed with that person's own `gh auth login`).
+#   plan:  show every difference between the settings and GitHub; changes nothing.
+#   apply: make the plan, after what each change replaces was written to a backup file.
+- name: "Require the owner's normal account and a known mode"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["user_id"] != "root"
+      - forgejo_github_details_mode in ["plan", "apply"]
+    fail_msg: "Run as your normal user, without sudo, with forgejo_github_details_mode plan or apply."
+
+- name: "Read the owner's GitHub token from gh"
+  ansible.builtin.command:
+    argv: ["gh", "auth", "token"]
+  register: forgejo_github_details_gh
+  changed_when: false
+  no_log: true
+
+- name: "Create the private backup directory for what apply replaces"
+  ansible.builtin.file:
+    path: "{{ forgejo_github_details_backup_dir }}"
+    state: "directory"
+    mode: "0700"
+  when: forgejo_github_details_mode == "apply"
+
+- name: "Create a private working directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "github-details-"
+  register: forgejo_github_details_tmp
+
+- name: "Run and always clean up"
+  block:
+    - name: "Write the settings for the details program"
+      ansible.builtin.copy:
+        content: >-
+          {{ {"every": forgejo_github_details_every, "repositories": forgejo_github_details,
+              "visibility_changes": forgejo_github_details_visibility_changes,
+              "backup_file": forgejo_github_details_backup_file} | to_nice_json }}
+        dest: "{{ forgejo_github_details_tmp.path }}/settings.json"
+        mode: "0600"
+
+    - name: "{{ 'Apply' if forgejo_github_details_mode == 'apply' else 'Plan' }} the GitHub repository details"
+      ansible.builtin.command:
+        argv: >-
+          {{ ["/usr/bin/python3", "-I", role_path ~ "/files/github_details.py",
+              forgejo_github_details_tmp.path ~ "/settings.json"]
+             + (["--apply"] if forgejo_github_details_mode == "apply" else []) }}
+      environment:
+        GH_TOKEN: "{{ forgejo_github_details_gh.stdout }}"
+      register: forgejo_github_details_run
+      changed_when: forgejo_github_details_mode == "apply"
+      failed_when: false
+
+    - name: "Report every difference"
+      ansible.builtin.debug:
+        msg: "{{ forgejo_github_details_run.stdout_lines + forgejo_github_details_run.stderr_lines }}"
+
+    - name: "Fail when the settings were refused or GitHub could not be read or changed"
+      ansible.builtin.assert:
+        that:
+          - forgejo_github_details_run.rc == 0
+        fail_msg: "Nothing or not everything was done; see the report above."
+  always:
+    - name: "Remove the working directory"
+      ansible.builtin.file:
+        path: "{{ forgejo_github_details_tmp.path }}"
+        state: "absent"

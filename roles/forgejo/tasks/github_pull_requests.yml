@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The stale pull requests of listed authors on GitHub (for example a bot's, opened before a stated moment), run as
+# one person's normal account (GitHub is changed with that person's own `gh auth login`).
+#   plan:  show every open pull request and what would happen to it; changes nothing.
+#   apply: close each stale pull request and remove its branch; every other pull request is left as it is.
+- name: "Require the owner's normal account and a known mode"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["user_id"] != "root"
+      - forgejo_github_pull_requests_mode in ["plan", "apply"]
+    fail_msg: "Run as your normal user, without sudo, with forgejo_github_pull_requests_mode plan or apply."
+
+- name: "Read the owner's GitHub token from gh"
+  ansible.builtin.command:
+    argv: ["gh", "auth", "token"]
+  register: forgejo_github_pull_requests_gh
+  changed_when: false
+  no_log: true
+
+- name: "Create a private working directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "github-pull-requests-"
+  register: forgejo_github_pull_requests_tmp
+
+- name: "Run and always clean up"
+  block:
+    - name: "Write the settings for the pull requests program"
+      ansible.builtin.copy:
+        content: >-
+          {{ {"organization": forgejo_github_pull_requests_organization,
+              "repositories": forgejo_github_pull_requests_repositories,
+              "authors": forgejo_github_pull_requests_authors,
+              "branch_prefixes": forgejo_github_pull_requests_branch_prefixes,
+              "opened_before": forgejo_github_pull_requests_opened_before} | to_nice_json }}
+        dest: "{{ forgejo_github_pull_requests_tmp.path }}/settings.json"
+        mode: "0600"
+
+    - name: "{{ 'Apply' if forgejo_github_pull_requests_mode == 'apply' else 'Plan' }} the stale pull requests"
+      ansible.builtin.command:
+        argv: >-
+          {{ ["/usr/bin/python3", "-I", role_path ~ "/files/github_pull_requests.py",
+              forgejo_github_pull_requests_tmp.path ~ "/settings.json"]
+             + (["--apply"] if forgejo_github_pull_requests_mode == "apply" else []) }}
+      environment:
+        GH_TOKEN: "{{ forgejo_github_pull_requests_gh.stdout }}"
+      register: forgejo_github_pull_requests_run
+      changed_when: forgejo_github_pull_requests_mode == "apply"
+      failed_when: false
+
+    - name: "Report every pull request"
+      ansible.builtin.debug:
+        msg: "{{ forgejo_github_pull_requests_run.stdout_lines + forgejo_github_pull_requests_run.stderr_lines }}"
+
+    - name: "Fail when the settings were refused or GitHub could not be read or changed"
+      ansible.builtin.assert:
+        that:
+          - forgejo_github_pull_requests_run.rc == 0
+        fail_msg: "Nothing or not everything was done; see the report above."
+  always:
+    - name: "Remove the working directory"
+      ansible.builtin.file:
+        path: "{{ forgejo_github_pull_requests_tmp.path }}"
+        state: "absent"
