@@ -29,6 +29,21 @@ This Ansible role deploys and manages a containerized ROS 2 development environm
 | `ros2_extra_volumes` | list[string] | Additional volume or directory mappings mounted into the container. | `[]` |
 | `ros2_extra_environment` | dictionary | Additional environment variables passed into the container. | `{}` |
 
+## Example
+
+```yaml
+- name: "Deploy ROS 2"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.ros2"
+```
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.ros2 -K
+ansible-playbook cookscodeinc.docker.ros2 -K -e "ros2_state=absent"
+```
+
 ## Helpful Links
 
 1. [Docker Docs](https://docs.docker.com/guides/ros2/)
