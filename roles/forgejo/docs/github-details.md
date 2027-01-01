@@ -81,27 +81,23 @@ failure.
 ```json
 {"action": "set_details", "repository": "example-org/example-app", "changes": {"description": {"from": "", "to": "An example application"}}}
 {"action": "set_topics", "repository": "example-org/example-app", "from": [], "to": ["application", "example"]}
-{"action": "unnamed", "repository": "example-org/example-app", "detail": "has_projects", "github": true}
-{"action": "unnamed", "repository": "example-org/example-app", "detail": "allow_auto_merge", "github": false}
-{"action": "unnamed", "repository": "example-org/example-app", "detail": "merge_commit_title", "github": "MERGE_MESSAGE"}
-{"action": "unnamed", "repository": "example-org/example-app", "detail": "has_sponsorships", "github": false}
-{"action": "unnamed", "repository": "example-org/example-app", "detail": "archived", "github": false}
-{"action": "unnamed", "repository": "example-org/example-library", "detail": "topics", "github": ["library"]}
-{"action": "unnamed", "repository": "example-org/example-library", "detail": "visibility", "github": "private"}
+{"action": "unnamed", "repository": "example-org/example-app", "github": {"has_projects": true, "allow_auto_merge": false, "merge_commit_title": "MERGE_MESSAGE", "has_sponsorships": false, "archived": false}}
+{"action": "unnamed", "repository": "example-org/example-library", "github": {"topics": ["library"], "visibility": "private"}}
 {"action": "done", "applied": false, "failures": 0}
 ```
 
-(The example is shortened: a real plan prints one `unnamed` line for each detail that is not named. A
-repository with no line of its own prints `{"action": "ok", ...}`.)
+(The example is shortened: a real `unnamed` line holds every detail that is not named. A repository with no
+line of its own prints `{"action": "ok", ...}`.)
 
-`unnamed` is every detail of the table above that GitHub holds and the settings do not name, one line per detail
-with GitHub's value in `github`, always in the same order: the texts, the switches, the choices for merge
-messages, then `topics`, `visibility`, `has_sponsorships`, the security settings and `archived`. A text or a topic list is printed only when it is not empty; a
-switch or a choice is printed also when it is `false`. These lines are what a person copies into
-`forgejo_github_details` (or, when all repositories agree, into `forgejo_github_details_every`), so that a
-repository that is made again gets everything back. When every detail is named, no `unnamed` line is left. An
-unnamed detail is never changed, and one that GitHub does not show (for example a security setting the account
-may not read) is left out without an error; the same detail, once named, is an error when it cannot be read.
+`unnamed` is one line per repository. Its `github` holds every detail of the table above that GitHub holds and
+the settings do not name, with GitHub's value, always in the same order: the texts, the switches, the choices
+for merge messages, then `topics`, `visibility`, `has_sponsorships`, the security settings and `archived`. A
+text or a topic list is there only when it is not empty; a switch or a choice is there also when it is `false`.
+What `github` holds is what a person copies into that repository's entry of `forgejo_github_details` (or, when
+all repositories agree, into `forgejo_github_details_every`), so that a repository that is made again gets
+everything back. When every detail is named, there is no `unnamed` line. An unnamed detail is never changed,
+and one that GitHub does not show (for example a security setting the account may not read) is left out
+without an error; the same detail, once named, is an error when it cannot be read.
 
 `apply` appends what each change replaces to `forgejo_github_details_backup_file` and then makes it.
 

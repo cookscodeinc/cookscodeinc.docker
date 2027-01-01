@@ -24,10 +24,11 @@ What is not named is left as GitHub has it.
 One JSON line is printed per difference: "set_details" (the plain details of one repository, with what each was
 and becomes), "set_topics", "set_sponsorships", "set_alerts", "set_scanning", "set_visibility" and
 "set_archived". A repository without a line prints "ok". Everything above that GitHub holds and the settings do
-not name is printed as "unnamed", one line per detail with GitHub's value, always in the same order (a text or a
-topic list only when it is not empty; a switch or a choice also when it is false). These lines are what a person
-copies into the settings, so that a repository made again gets everything back. An unnamed detail is never
-changed, and one that cannot be read is left out without an error. The plan changes nothing. --apply appends
+not name is printed as "unnamed": one line per repository, whose "github" holds each such detail with GitHub's
+value, always in the same order (a text or a topic list only when it is not empty; a switch or a choice also
+when it is false). That is what a person copies into the settings of that repository, so that a repository
+made again gets everything back. An unnamed detail is never changed, and one that cannot be read is left out
+without an error. The plan changes nothing. --apply appends
 what each change replaces to backup_file and then makes it.
 A repository's visibility is changed only in a direction that `visibility_changes` names ("to_public",
 "to_private"); otherwise the line is printed with "skipped" and nothing is changed. It is changed last, after
@@ -187,8 +188,9 @@ def plain_value(now: dict[str, Any], key: str) -> Any:
 
 
 def unnamed(call: Call, name: str, now: dict[str, Any], want: dict[str, Any]) -> list[dict[str, Any]]:
-    """What GitHub holds and the settings do not name, in the order of KNOWN; what cannot be read is left out."""
-    found = []
+    """One line with what GitHub holds and the settings do not name, in the order of KNOWN; what cannot be read
+    is left out, and there is no line when nothing is left."""
+    found: dict[str, Any] = {}
     for key in KNOWN:
         if key in want:
             continue
@@ -206,8 +208,8 @@ def unnamed(call: Call, name: str, now: dict[str, Any], want: dict[str, Any]) ->
         else:
             has = now.get(key)
         if has is not None:
-            found.append({"action": "unnamed", "repository": name, "detail": key, "github": has})
-    return found
+            found[key] = has
+    return [{"action": "unnamed", "repository": name, "github": found}] if found else []
 
 
 def repository_actions(call: Call, name: str, want: dict[str, Any]) -> list[dict[str, Any]]:

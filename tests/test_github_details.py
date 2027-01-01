@@ -101,7 +101,10 @@ def changes(out: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def unnamed(out: list[dict[str, Any]]) -> dict[str, Any]:
-    return {line["detail"]: line["github"] for line in out if line["action"] == "unnamed"}
+    """What the one "unnamed" line of the repository holds (nothing when there is no such line)."""
+    found = [line["github"] for line in out if line["action"] == "unnamed"]
+    assert len(found) <= 1
+    return found[0] if found else {}
 
 
 def test_the_plan_names_every_difference_and_changes_nothing() -> None:
@@ -150,11 +153,9 @@ def test_what_github_has_and_the_settings_do_not_name_is_reported_and_kept() -> 
     failures, out, _saved = lines(github, settings([{"name": APP, "has_issues": True, "archived": False}]),
                                   do_apply=True)
     assert failures == 0 and github.writes == []
-    assert out[:2] == [
-        {"action": "unnamed", "repository": APP, "detail": "description", "github": "Typed by hand"},
-        {"action": "unnamed", "repository": APP, "detail": "homepage", "github": "https://example.org"},
-    ]
-    assert {"action": "unnamed", "repository": APP, "detail": "topics", "github": ["hand"]} in out
+    assert [line["action"] for line in out] == ["unnamed"] and out[0]["repository"] == APP
+    assert list(unnamed(out).items())[:2] == [("description", "Typed by hand"), ("homepage", "https://example.org")]
+    assert unnamed(out)["topics"] == ["hand"]
     assert changes(out) == [] and "has_issues" not in unnamed(out) and "archived" not in unnamed(out)
 
 
@@ -166,8 +167,9 @@ def test_every_setting_github_holds_and_the_settings_do_not_name_is_printed_in_o
     github.alerts[APP]["/vulnerability-alerts"] = True
     failures, out, saved = lines(github, settings([{"name": APP}]), do_apply=True)
     assert failures == 0 and github.writes == [] and saved == []
-    assert {line["action"] for line in out} == {"unnamed"} and {line["repository"] for line in out} == {APP}
-    assert [(line["detail"], line["github"]) for line in out] == [
+    assert [(line["action"], line["repository"]) for line in out] == [("unnamed", APP)]  # one line, not one each
+    assert set(out[0]) == {"action", "repository", "github"}
+    assert list(out[0]["github"].items()) == [
         ("description", "Typed by hand"),  # the homepage is empty, so it is not printed
         ("has_issues", True), ("has_projects", True), ("has_wiki", False), ("has_discussions", False),
         ("is_template", False), ("allow_forking", True), ("web_commit_signoff_required", False),
@@ -180,7 +182,7 @@ def test_every_setting_github_holds_and_the_settings_do_not_name_is_printed_in_o
         ("secret_scanning", True), ("secret_scanning_push_protection", False), ("archived", False),
     ]
     known = list(PROGRAM["KNOWN"])
-    assert [line["detail"] for line in out] == [key for key in known if key != "homepage"]
+    assert list(out[0]["github"]) == [key for key in known if key != "homepage"]
     # What was printed can be copied into the settings as it is: nothing differs then, and nothing is unnamed.
     copied = settings([{"name": APP, "homepage": "", **unnamed(out)}])
     assert lines(github, copied, do_apply=True)[1] == [{"action": "ok", "repository": APP}]
