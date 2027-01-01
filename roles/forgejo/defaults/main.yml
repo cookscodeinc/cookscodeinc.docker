@@ -447,7 +447,7 @@ forgejo_admin_session_user: ""
 forgejo_admin_session_email: ""
 
 # On-demand GitHub work of one person (entry points github_publish, github_rules, github_repos, github_teams,
-# github_pull_requests, github_details).
+# github_pull_requests, github_details, github_secrets).
 # Nothing runs on its own: each is included by a play, as that person, with their own gh login.
 forgejo_github_publish_state: "present"
 forgejo_github_publish_forgejo_url: "{{ forgejo_local_url | regex_replace('/$', '') }}"
@@ -531,6 +531,14 @@ forgejo_github_details_backup_dir: "{{ ansible_facts['user_dir'] | default('') }
 forgejo_github_details_backup_file: >-
   {{ forgejo_github_details_backup_dir }}/backup-{{
   (ansible_facts['date_time'] | default({})).get('iso8601_basic_short', '') }}.jsonl
+# Entry point github_secrets: the Actions secrets of GitHub repositories, by name (docs/github-secrets.md).
+forgejo_github_secrets_mode: "plan"
+# The repositories: name (owner/name) and secrets, each {name: SECRET_NAME, value_from: a variable's name}.
+# No value is written here.
+forgejo_github_secrets: []
+# Private file with a fingerprint (never the value) of each secret this entry point has set.
+forgejo_github_secrets_state_file: >-
+  {{ ansible_facts['user_dir'] | default('') }}/.local/state/github-secrets/state.json
 
 # CI runner guests: the group whose members must not share a runner name.
 forgejo_ci_runner_guest_group: "docker_forgejo_ci_runner_guests"

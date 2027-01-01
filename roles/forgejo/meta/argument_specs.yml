@@ -1321,6 +1321,22 @@ argument_specs:
       forgejo_github_details_backup_file:
         type: "str"
         description: "Backup file of this run. Default: in that folder (defaults/main.yml)."
+      forgejo_github_secrets_mode:
+        type: "str"
+        description: "Entry point github_secrets: plan (changes nothing) or apply."
+        default: "plan"
+      forgejo_github_secrets:
+        type: "list"
+        elements: "dict"
+        description: >-
+          The repositories: name (owner/name) and secrets, each with name (the secret) and value_from (the name
+          of the variable that holds its value). No value is written here.
+        default: []
+      forgejo_github_secrets_state_file:
+        type: "str"
+        description: >-
+          Private file with a fingerprint (never the value) of each secret this entry point has set. Default: in
+          the person's home folder (defaults/main.yml).
       forgejo_ci_runner_guest_group:
         type: "str"
         description: >-
@@ -1421,6 +1437,9 @@ argument_specs:
     options: *forgejo_options
   github_details:
     short_description: "Plan or set the details and settings of GitHub repositories."
+    options: *forgejo_options
+  github_secrets:
+    short_description: "Plan or set the Actions secrets of GitHub repositories from variables the caller holds."
     options: *forgejo_options
   ci_runner/guest_checks:
     short_description: >-
