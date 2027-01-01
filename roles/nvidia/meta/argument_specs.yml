@@ -3,11 +3,11 @@
 ---
 argument_specs:
   main:
-    short_description: Install and configure the NVIDIA Container Runtime
+    short_description: Check NVIDIA GPU access from a Docker container
     description:
-      - Install and configure NVIDIA Container Toolkit integration
-        with the selected container engine.
-      - Optionally remove the NVIDIA Container Toolkit configuration.
+      - Run a one-off CUDA container with nvidia-smi through the NVIDIA
+        runtime of Docker and show its output.
+      - Optionally remove the image of that check from the local cache.
     author:
       - Jared W. Cook
     options:
@@ -22,7 +22,8 @@ argument_specs:
         type: str
         default: present
         description:
-          - Whether the NVIDIA Container Toolkit should be installed or removed.
+          - Whether the GPU check runs (present) or its image is removed from
+            the local cache (absent, teardown).
         choices: ["present", "absent", "teardown"]
 
       nvidia_debug_mode:
