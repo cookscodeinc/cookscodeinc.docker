@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install live_site server
+    - name: Install live_site
       ansible.builtin.include_role:
         name: cookscodeinc.docker.live_site

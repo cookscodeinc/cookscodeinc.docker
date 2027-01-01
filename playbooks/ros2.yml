@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install ros2 server
+    - name: Install ros2
       ansible.builtin.include_role:
         name: cookscodeinc.docker.ros2

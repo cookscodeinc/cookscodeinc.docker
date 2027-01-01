@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install mcp_inspector server
+    - name: Install mcp_inspector
       ansible.builtin.include_role:
         name: cookscodeinc.docker.mcp_inspector

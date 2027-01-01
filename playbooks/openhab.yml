@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install openhab server
+    - name: Install openhab
       ansible.builtin.include_role:
         name: cookscodeinc.docker.openhab

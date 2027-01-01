@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install freellmapi server
+    - name: Install freellmapi
       ansible.builtin.include_role:
         name: cookscodeinc.docker.freellmapi

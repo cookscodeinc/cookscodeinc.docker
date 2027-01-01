@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install longmemory server
+    - name: Install longmemory
       ansible.builtin.include_role:
         name: cookscodeinc.docker.longmemory

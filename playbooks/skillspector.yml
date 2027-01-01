@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install skillspector server
+    - name: Install skillspector
       ansible.builtin.include_role:
         name: cookscodeinc.docker.skillspector

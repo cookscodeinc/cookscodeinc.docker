@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install searxng server
+    - name: Install searxng
       ansible.builtin.include_role:
         name: cookscodeinc.docker.searxng

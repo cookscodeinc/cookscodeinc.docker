@@ -6,6 +6,6 @@
   gather_facts: true
   become: true
   tasks:
-    - name: Install n8n server
+    - name: Install n8n
       ansible.builtin.include_role:
         name: cookscodeinc.docker.n8n
