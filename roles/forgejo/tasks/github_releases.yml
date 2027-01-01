@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The releases of Forgejo repositories, passed to GitHub (the tag at the same commit, title, notes, pre-release
+# mark and every attached file), run as one person's normal account (GitHub is changed with that person's own
+# `gh auth login`; Forgejo is read with the publisher's token, which entry point github_publish issued).
+#   plan:  show, per release and per attached file, what GitHub has, lacks or holds differently; changes nothing.
+#   apply: make the missing releases and send the missing files. Nothing is ever deleted or replaced.
+- name: "Require the owner's normal account and a known mode"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["user_id"] != "root"
+      - forgejo_github_releases_mode in ["plan", "apply"]
+    fail_msg: "Run as your normal user, without sudo, with forgejo_github_releases_mode plan or apply."
+
+- name: "Read the owner's GitHub token from gh"
+  ansible.builtin.command:
+    argv: ["gh", "auth", "token"]
+  register: forgejo_github_releases_gh
+  changed_when: false
+  no_log: true
+
+- name: "Create a private working directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "github-releases-"
+  register: forgejo_github_releases_tmp
+
+- name: "Run and always clean up"
+  block:
+    - name: "Write the settings for the releases program"
+      ansible.builtin.copy:
+        content: >-
+          {{ {"repositories": forgejo_github_releases,
+              "config": forgejo_github_publish_config_dir ~ "/config.json"} | to_nice_json }}
+        dest: "{{ forgejo_github_releases_tmp.path }}/settings.json"
+        mode: "0600"
+
+    - name: "{{ 'Apply' if forgejo_github_releases_mode == 'apply' else 'Plan' }} the GitHub releases"
+      ansible.builtin.command:
+        argv: >-
+          {{ ["/usr/bin/python3", "-I", role_path ~ "/files/github_releases.py",
+              forgejo_github_releases_tmp.path ~ "/settings.json"]
+             + (["--apply"] if forgejo_github_releases_mode == "apply" else []) }}
+      environment:
+        GH_TOKEN: "{{ forgejo_github_releases_gh.stdout }}"
+        TMPDIR: "{{ forgejo_github_releases_tmp.path }}"
+      register: forgejo_github_releases_run
+      changed_when: forgejo_github_releases_mode == "apply"
+      failed_when: false
+
+    - name: "Report every release and every attached file"
+      ansible.builtin.debug:
+        msg: "{{ forgejo_github_releases_run.stdout_lines + forgejo_github_releases_run.stderr_lines }}"
+
+    - name: "Fail when the settings were refused, a side could not be read or something differs"
+      ansible.builtin.assert:
+        that:
+          - forgejo_github_releases_run.rc == 0
+        fail_msg: "Nothing or not everything was done; see the report above."
+  always:
+    - name: "Remove the working directory"
+      ansible.builtin.file:
+        path: "{{ forgejo_github_releases_tmp.path }}"
+        state: "absent"

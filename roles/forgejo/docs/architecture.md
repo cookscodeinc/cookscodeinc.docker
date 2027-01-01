@@ -55,6 +55,7 @@ options in `meta/argument_specs.yml`; the ones with a lifecycle take `present`, 
 | `github_pull_requests` | Owner-run: close the stale pull requests of listed authors and remove their branches | GitHub pull requests and branches only | [github-pull-requests.md](github-pull-requests.md) |
 | `github_details` | Owner-run: the description, website, topics, visibility and settings of GitHub repositories | GitHub repository settings only | [github-details.md](github-details.md) |
 | `github_secrets` | Owner-run: the Actions secrets of GitHub repositories, set from variables the caller holds, and their Actions variables | GitHub Actions secrets and variables only; a private fingerprint file | [github-secrets.md](github-secrets.md) |
+| `github_releases` | Owner-run: the releases of Forgejo repositories, passed to GitHub with their attached files (nothing is deleted or replaced) | GitHub releases, their tags and files only; Forgejo is read with the publisher's token | [github-releases.md](github-releases.md) |
 
 ## The interface other programs use
 

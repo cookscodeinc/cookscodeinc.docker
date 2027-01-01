@@ -1349,6 +1349,18 @@ argument_specs:
         description: >-
           Private file with a fingerprint (never the value) of each secret this entry point has set. Default: in
           the person's home folder (defaults/main.yml).
+      forgejo_github_releases_mode:
+        type: "str"
+        description: "Entry point github_releases: plan (changes nothing) or apply."
+        default: "plan"
+      forgejo_github_releases:
+        type: "list"
+        elements: "dict"
+        description: >-
+          The repositories: name (owner/name, the same on both sides) and tags, a list of tag patterns such as
+          v*. Only a Forgejo release whose tag matches a pattern is copied to GitHub; a repository without a
+          pattern is refused.
+        default: []
       forgejo_ci_runner_guest_group:
         type: "str"
         description: >-
@@ -1454,6 +1466,9 @@ argument_specs:
     short_description: >-
       Plan or set the Actions secrets of GitHub repositories from variables the caller holds, and their Actions
       variables.
+    options: *forgejo_options
+  github_releases:
+    short_description: "Plan or pass the releases of Forgejo repositories, with their attached files, to GitHub."
     options: *forgejo_options
   ci_runner/guest_checks:
     short_description: >-
