@@ -172,3 +172,20 @@ solidinvoice_ingress_extra_networks:
 ```
 
 Empty (the default) changes nothing.
+
+## Example
+
+```yaml
+- name: "Prepare SolidInvoice"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.solidinvoice"
+```
+
+Normal operations require explicit approval: set `solidinvoice_deployment_approved` in the inventory first.
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.solidinvoice -K
+ansible-playbook cookscodeinc.docker.solidinvoice -K -e "solidinvoice_state=absent"
+```
