@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    forgejo - new entry point github_releases: passes the releases of Forgejo repositories to GitHub
+    (``forgejo_github_releases*``). Only a release whose tag matches a listed pattern is copied: the same tag at
+    the same commit, the same title, notes and pre-release mark, and every attached file, proven by size and by
+    SHA-256 where GitHub reports a digest. The plan changes nothing. Nothing is ever deleted or replaced, and
+    no tag is made at a commit GitHub does not have. Forgejo is read with the publisher's token.
