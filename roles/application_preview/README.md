@@ -87,3 +87,22 @@ This role does not make the guest, its network or a timer that sends it every gr
 whatever makes the machine.
 
 `tests/test_app_preview.py` tests the build program, `tests/test_application_preview.py` the runtime manager.
+
+## Example
+
+```yaml
+- name: "Deploy an application preview"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.application_preview"
+```
+
+Set `application_preview_approved`, `application_preview_guest_uuid` and `application_preview_alias` in the
+inventory first: the role deploys an already loaded image on a dedicated approved KVM guest and stops on any
+other machine.
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.application_preview -K
+ansible-playbook cookscodeinc.docker.application_preview -K -e "application_preview_state=absent"
+```

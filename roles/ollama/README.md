@@ -625,6 +625,21 @@ file. MCP Inspector adds `ollama_directory.mcp_inspector`,
 
 No generated secrets are stored in the Ansible repository.
 
+## Example
+
+```yaml
+- name: "Deploy Ollama"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.ollama"
+```
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.ollama -K
+ansible-playbook cookscodeinc.docker.ollama -K -e "ollama_state=absent"
+```
+
 ## Author Information
 
 Maintained by **Jared W. Cook** as part of the core infrastructure and

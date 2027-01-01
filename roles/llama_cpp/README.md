@@ -128,3 +128,20 @@ Upstream: https://github.com/ggml-org/llama.cpp
 Each source build replaces the previous one. Once the service runs the current build, every other tag of
 `local/llama-cpp` (an older revision, CUDA version or GPU architecture) is removed (`tasks/configure/superseded.yml`),
 so old builds never pile up on the disk.
+
+## Example
+
+```yaml
+- name: "Deploy llama.cpp"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.llama_cpp"
+```
+
+Provision the model file before applying the role, and configure its verified SHA-256.
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.llama_cpp -K
+ansible-playbook cookscodeinc.docker.llama_cpp -K -e "llama_cpp_state=absent"
+```

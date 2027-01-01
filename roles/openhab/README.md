@@ -22,3 +22,18 @@ Bridge networking is the default. Set host_network only when LAN discovery is re
 | `openhab_timezone` | str | Container timezone. | `"UTC"` |
 
 Uninstall stops and removes the stack, preserving configuration and data. Teardown explicitly removes its managed configuration and Compose volumes. One role-managed stack per host is supported. Existing deployments using older layouts are not automatically migrated. Back up before changing image tags or invoking teardown.
+
+## Example
+
+```yaml
+- name: "Deploy openHAB"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.docker.openhab"
+```
+
+The collection ships a play for this role. Run it, and remove the role's work again:
+
+```shell
+ansible-playbook cookscodeinc.docker.openhab -K
+ansible-playbook cookscodeinc.docker.openhab -K -e "openhab_state=absent"
+```

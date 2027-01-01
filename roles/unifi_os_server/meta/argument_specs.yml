@@ -20,6 +20,10 @@ argument_specs:
         choices: ["present", "absent", "teardown"]
         description: >-
           The target installation or cleanup baseline enforcement configuration layer profile state indicator.
+      unifi_os_server_debug:
+        type: bool
+        default: false
+        description: "Debug switch. No task of the role reads it yet."
       unifi_os_server_image:
         type: str
         default: "jacobalberty/unifi"

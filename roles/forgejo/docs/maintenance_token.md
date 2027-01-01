@@ -32,4 +32,7 @@ forgejo_maintenance_token_file: "/var/lib/example-app/token"
 forgejo_maintenance_token_owner: "owner"
 ```
 
+`forgejo_maintenance_token_cli_options` (default `[]`): options placed after each `admin user <command>` of that CLI
+(`--work-path`, `--config`).
+
 Every option is in `meta/argument_specs.yml`.

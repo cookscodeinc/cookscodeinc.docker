@@ -3,9 +3,8 @@
 Deploy [Vikunja](https://vikunja.io), the self-hosted task and project board app, through the collection's
 shared container engine. Docker Engine, Compose v2, `community.docker`, and `cookscodeinc.utils` are required.
 
-Cook's Code, Inc. uses it for the company project boards that replace the work tracker spreadsheets: the owner works in
-the browser (list, table, Kanban and Gantt views) and tools work through its API with their own tokens. Design:
-"Project Boards: Design (Draft)" in the company Drive.
+It suits project boards that replace work tracker spreadsheets: people work in the browser (list, table, Kanban and
+Gantt views) and tools work through its API with their own tokens.
 
 The default address is `http://127.0.0.1:3456/`, local to the host like Forgejo. Nothing is published beyond the
 bind address. Data is SQLite plus uploaded files, both inside `vikunja_base_dir`; the role can back that directory up
@@ -115,7 +114,7 @@ one scoped API token each. Nothing is done by hand:
    replaced by another unknown one at the end, like the forgejo role's `admin_session`.
 3. The token: a saved one (`<vikunja_base_dir>/service-tokens/<username>.json`, root, 0600) that still works and is
    more than `vikunja_service_token_renew_days` from its end is kept, so a re-run changes nothing. Otherwise a new one
-   is made (`vikunja_service_token_days` long), saved, and the account's older tokens of the same title are removed. A record an earlier setup left in
+   is made (`vikunja_service_token_days` long), saved, and the account's older tokens of the same title (`vikunja_service_token_title`) are removed. A record an earlier setup left in
    `<vikunja_base_dir>/agent-tokens/` is taken over once (the same token stays in use) and the old file removed.
 4. Permissions: every permission Vikunja offers (`/api/v1/routes`) in the groups starting with
    `vikunja_service_token_group_prefixes` (projects, tasks, labels), minus `vikunja_service_token_denied`: the accounts never
@@ -131,8 +130,8 @@ one scoped API token each. Nothing is done by hand:
     tasks_from: "service_accounts"
   vars:
     vikunja_service_accounts:
-      - {username: "cookscodeinc-board-mirror", email: "cookscodeinc-board-mirror@noreply.localhost", access: "read"}
-# the token is then in vikunja_service_tokens['cookscodeinc-board-mirror']
+      - {username: "example-board-mirror", email: "example-board-mirror@noreply.localhost", access: "read"}
+# the token is then in vikunja_service_tokens['example-board-mirror']
 ```
 
 The Vikunja command line receives the one-run password as an argument inside the container for a moment; it is
@@ -161,9 +160,9 @@ team and sets the fact `vikunja_team_id`.
     tasks_from: "team"
   vars:
     vikunja_team:
-      name: "Cook's Code, Inc."
+      name: "Example Org"
       admins: ["admin"]
-      members: ["cookscodeinc-board-mirror"]
+      members: ["example-board-mirror"]
     vikunja_team_optional_members: ["example-later-account"]
 ```
 
@@ -179,8 +178,9 @@ cards in one place. The layout comes from a list, so adding a project is one lin
 - A **group** (for example `Ansible`) is a board. Each listed **project** is a board under it. A card lives on exactly
   one project board.
 - Every board has the same columns (`vikunja_board_columns`). New cards start in the first one; `Done` marks a card
-  done.
-- The group is shared with the company team, so its project boards are too.
+  done (`vikunja_board_done_column`).
+- The group is shared with the company team, so its project boards are too. `vikunja_board_team_right` says what the
+  team may do on a group's boards: 0 read, 1 read and write (the default), 2 admin.
 - The **main board** is a saved filter over the group's boards, shown as a board with the same columns. It holds no
   cards of its own. An existing board with a group's name is kept and becomes the group; its cards stay where they are.
 - Nothing is ever deleted: the program has no delete call. A board that is no longer listed stays as it is.
@@ -190,13 +190,13 @@ cards in one place. The layout comes from a list, so adding a project is one lin
     name: "cookscodeinc.docker.vikunja"
     tasks_from: "boards"
   vars:
-    vikunja_team: {name: "Cook's Code, Inc."}
+    vikunja_team: {name: "Example Org"}
     vikunja_board_groups:
       - title: "Ansible"
         mode: "watch"
         projects:
-          - {title: "cookscodeinc.docker"}
-          - {title: "cookscodeinc.pkgs"}
+          - {title: "example-app"}
+          - {title: "example-library"}
 ```
 
 `-e vikunja_board_plan=true` changes nothing and lists what a run would do.

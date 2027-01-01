@@ -1,0 +1,17 @@
+---
+minor_changes:
+  - >-
+    playbooks - every role has a basic play of its own name (``cookscodeinc.docker.<role>``): 23 new plays in the
+    form of the existing ones, on localhost, with no setting passed.
+  - "unifi_os_server - the argument specs name ``unifi_os_server_debug``."
+trivial:
+  - >-
+    documentation - the collection README lists every role with its purpose and its play, says how to run a play
+    and choose the state, and names the requirements and the installation of this collection.
+  - >-
+    documentation - role READMEs: a usage example in every one; every setting of the defaults is named (forgejo,
+    live_site, paperclip, unifi_os_server, vikunja); plain descriptions (timesketch, unifi_os_server); teardown in
+    the state rows (nvidia, unifi_os_server); nvidia's argument specs say what the role does, a GPU check.
+  - >-
+    tests - tests/test_docs_and_playbooks.py keeps the plays, the README's table of roles and the role documents in
+    step with the roles.
