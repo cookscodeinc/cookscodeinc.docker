@@ -21,21 +21,46 @@ WANTED = [{"name": APP, "secrets": [{"name": "EXAMPLE_API_KEY", "value_from": "v
 
 
 class FakeGitHub:
-    """Made-up repositories with the names of their secrets; `set` is the made-up gh."""
+    """Made-up repositories with the names of their secrets and with their variables; `set` is the made-up gh."""
 
-    def __init__(self, held: list[str]) -> None:
+    def __init__(self, held: list[str], variables: dict[str, str] | None = None) -> None:
         self.secrets = {APP: list(held)}
+        self.variables = {APP: dict(variables or {})}
         self.sets: list[tuple[str, str, str]] = []
+        self.writes: list[tuple[str, str, Any]] = []
         self.refuse = ""
 
-    def __call__(self, method: str, path: str, _body: dict[str, Any] | None = None) -> tuple[int, Any]:
-        assert method == "GET", "the program writes through gh only"
+    def __call__(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
         name = "/".join(path.split("/")[2:4])
         if name not in self.secrets:
             return 404, {"message": "Not Found"}
+        if "/actions/variables" in path:
+            return self.variable(method, path, name, body)
+        assert method == "GET", "the program writes secrets through gh only"
         page = int(path.rsplit("page=", 1)[1])
         held = sorted(self.secrets[name])[(page - 1) * 100:page * 100]
         return 200, {"total_count": len(self.secrets[name]), "secrets": [{"name": item} for item in held]}
+
+    def variable(self, method: str, path: str, name: str, body: dict[str, Any] | None) -> tuple[int, Any]:
+        held = self.variables[name]
+        if method == "GET":
+            page = int(path.rsplit("page=", 1)[1])
+            shown = sorted(held)[(page - 1) * 30:page * 30]
+            return 200, {"total_count": len(held), "variables": [{"name": item, "value": held[item]}
+                                                                 for item in shown]}
+        self.writes.append((method, path, body))
+        assert body is not None
+        if self.refuse:
+            return 403, {"message": self.refuse}
+        if method == "POST":
+            assert path.endswith("/actions/variables")
+            if body["name"] in held:
+                return 409, {"message": "Already exists"}
+            held[body["name"]] = body["value"]
+            return 201, None
+        assert method == "PATCH" and path.rsplit("/", 1)[1] in held
+        held[path.rsplit("/", 1)[1]] = body["value"]
+        return 204, None
 
     def set(self, repository: str, name: str, value: str) -> tuple[int, str]:
         self.sets.append((repository, name, value))
@@ -174,6 +199,117 @@ def test_more_than_one_page_of_secrets_is_read() -> None:
     github = FakeGitHub([f"SECRET_{n:03d}" for n in range(150)])
     _failures, out, _saved = run(github, {}, wanted=[{"name": APP, "secrets": []}])
     assert len(out) == 150
+
+
+FLAGS = [{"name": APP, "secrets": [], "variables": [{"name": "EXAMPLE_FLAG", "value": "true"},
+                                                    {"name": "example_channel", "value": "stable"}]}]
+VARIABLES = "/repos/example-org/example-app/actions/variables"
+
+
+def test_the_plan_prints_each_variable_with_its_value_and_changes_nothing() -> None:
+    github = FakeGitHub([], {"EXAMPLE_FLAG": "false", "OLD_FLAG": "1"})
+    failures, out, saved = run(github, {}, wanted=FLAGS)
+    assert failures == 0 and github.writes == [] and github.sets == [] and saved == []
+    assert out == [
+        {"action": "set_variable", "repository": APP, "variable": "EXAMPLE_FLAG", "reason": "differs",
+         "from": "false", "to": "true"},
+        {"action": "set_variable", "repository": APP, "variable": "EXAMPLE_CHANNEL", "reason": "missing",
+         "to": "stable"},
+        {"action": "unnamed", "repository": APP, "variable": "OLD_FLAG"},
+    ]
+
+
+def test_apply_creates_a_missing_variable_updates_a_differing_one_and_a_second_plan_is_clean() -> None:
+    github = FakeGitHub([], {"EXAMPLE_FLAG": "false", "OLD_FLAG": "1"})
+    state: dict[str, Any] = {}
+    failures, out, saved = run(github, state, do_apply=True, wanted=FLAGS)
+    assert failures == 0 and [line.get("status") for line in out] == ["set", "set", None]
+    assert github.writes == [("PATCH", f"{VARIABLES}/EXAMPLE_FLAG", {"name": "EXAMPLE_FLAG", "value": "true"}),
+                             ("POST", VARIABLES, {"name": "EXAMPLE_CHANNEL", "value": "stable"})]
+    assert github.variables[APP] == {"EXAMPLE_FLAG": "true", "EXAMPLE_CHANNEL": "stable", "OLD_FLAG": "1"}
+    assert saved == [] and state["fingerprints"] == {}  # a variable can be read, so no fingerprint is kept
+    again = run(github, state, do_apply=True, wanted=FLAGS)
+    assert again[1] == [{"action": "ok", "repository": APP, "variable": "EXAMPLE_FLAG"},
+                        {"action": "ok", "repository": APP, "variable": "EXAMPLE_CHANNEL"},
+                        {"action": "unnamed", "repository": APP, "variable": "OLD_FLAG"}]
+    assert len(github.writes) == 2
+
+
+def test_a_variable_github_refuses_is_a_failure_with_github_s_words() -> None:
+    github = FakeGitHub([], {"EXAMPLE_FLAG": "false"})
+    github.refuse = "Resource not accessible"
+    failures, out, _saved = run(github, {}, do_apply=True, wanted=FLAGS)
+    assert failures == 2 and [(line["status"], line["error"]) for line in out] == [
+        ("failed", "Resource not accessible"), ("failed", "Resource not accessible")]
+    assert github.variables[APP] == {"EXAMPLE_FLAG": "false"}
+
+
+def test_an_entry_may_name_variables_only_or_secrets_and_variables() -> None:
+    only = [{"name": APP, "variables": [{"name": "EXAMPLE_FLAG", "value": "true"}]}]
+    github = FakeGitHub(["OLD_TOKEN"])
+    failures, out, _saved = run(github, {}, do_apply=True, wanted=only)
+    assert failures == 0 and github.sets == [] and out == [
+        {"action": "unnamed", "repository": APP, "secret": "OLD_TOKEN"},
+        {"action": "set_variable", "repository": APP, "variable": "EXAMPLE_FLAG", "reason": "missing", "to": "true",
+         "status": "set"}]
+    both = [{**WANTED[0], "variables": only[0]["variables"]}]
+    github = FakeGitHub([])
+    state: dict[str, Any] = {}
+    failures, out, _saved = run(github, state, do_apply=True, wanted=both)
+    assert failures == 0 and [(line["action"], line["status"]) for line in out] == [
+        ("set_secret", "set"), ("set_secret", "set"), ("set_variable", "set")]
+    assert len(github.sets) == 2 and github.variables[APP] == {"EXAMPLE_FLAG": "true"}
+    assert no_value_in(out, state)  # a variable's value is printed, a secret's never
+
+
+def test_an_entry_without_variables_reads_and_prints_no_variable() -> None:
+    github = FakeGitHub([], {"OLD_FLAG": "1"})
+    paths: list[str] = []
+
+    def call(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
+        paths.append(path)
+        return github(method, path, body)
+
+    out: list[dict[str, Any]] = []
+    PROGRAM["run"](call, github.set, {"repositories": WANTED, "state_file": "unused"}, VALUES, {}, True, out.append)
+    assert not any("variables" in path for path in paths) and all("secret" in line for line in out)
+
+
+def test_more_than_one_page_of_variables_is_read() -> None:
+    github = FakeGitHub([], {f"FLAG_{n:03d}": "1" for n in range(70)})
+    _failures, out, _saved = run(github, {}, wanted=[{"name": APP, "variables": []}])
+    assert len(out) == 70 and {line["action"] for line in out} == {"unnamed"}
+
+
+def test_variables_that_cannot_be_read_are_an_error() -> None:
+    github = FakeGitHub([])
+    github.variable = lambda *_args: (403, {"message": "refused"})  # type: ignore[method-assign]
+    failures, out, _saved = run(github, {}, wanted=FLAGS)
+    assert failures == 1 and out == [{"action": "error", "repository": APP,
+                                      "reason": "cannot read the variables (HTTP 403)"}]
+
+
+@pytest.mark.parametrize(
+    ("entry", "word"),
+    [
+        ({"name": APP}, "names neither secrets nor variables"),
+        ({"name": APP, "variables": [{"name": "1BAD", "value": "true"}]}, "is not a name GitHub accepts"),
+        ({"name": APP, "variables": [{"name": "github_flag", "value": "true"}]}, "is not a name GitHub accepts"),
+        ({"name": APP, "variables": [{"value": "true"}]}, "a variable is not a name GitHub accepts"),
+        ({"name": APP, "variables": [{"name": "A", "value": "1"}, {"name": "a", "value": "2"}]}, "named twice"),
+        ({"name": APP, "variables": [{"name": "A", "value": True}]}, "A must have a value that is text"),
+        ({"name": APP, "variables": [{"name": "A"}]}, "A must have a value that is text"),
+    ],
+)
+def test_unusable_variables_are_refused_before_github_is_read(entry: dict[str, Any], word: str) -> None:
+    def unreachable(*_args: Any) -> tuple[int, Any]:
+        raise AssertionError("GitHub was read")
+
+    out: list[dict[str, Any]] = []
+    failures = PROGRAM["run"](unreachable, unreachable, {"repositories": [entry], "state_file": "unused"}, VALUES,
+                              {}, True, out.append)
+    assert failures >= 1 and {line["action"] for line in out} == {"refuse"}
+    assert any(word in line["reason"] for line in out), out
 
 
 def test_the_command_line_keeps_the_fingerprints_in_a_private_file(tmp_path: Path, monkeypatch, capsys) -> None:

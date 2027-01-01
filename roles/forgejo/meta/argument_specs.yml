@@ -1340,7 +1340,9 @@ argument_specs:
         elements: "dict"
         description: >-
           The repositories: name (owner/name) and secrets, each with name (the secret) and value_from (the name
-          of the variable that holds its value). No value is written here.
+          of the variable that holds its value). No secret's value is written here. A repository may also, or
+          instead, name variables, each with name (the Actions variable) and value (text); a variable is not
+          secret.
         default: []
       forgejo_github_secrets_state_file:
         type: "str"
@@ -1449,7 +1451,9 @@ argument_specs:
     short_description: "Plan or set the details and settings of GitHub repositories."
     options: *forgejo_options
   github_secrets:
-    short_description: "Plan or set the Actions secrets of GitHub repositories from variables the caller holds."
+    short_description: >-
+      Plan or set the Actions secrets of GitHub repositories from variables the caller holds, and their Actions
+      variables.
     options: *forgejo_options
   ci_runner/guest_checks:
     short_description: >-

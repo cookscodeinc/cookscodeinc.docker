@@ -1,13 +1,15 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Set the Actions secrets of GitHub repositories from values kept elsewhere. Plan by default; --apply changes.
+"""Set the Actions secrets of GitHub repositories from values kept elsewhere, and their Actions variables. Plan
+by default; --apply changes.
 
     github_secrets.py SETTINGS.json VALUES.json [--apply]
 
 SETTINGS.json: {"repositories": [{"name": "owner/name", "secrets": [{"name": "SECRET_NAME", "value_from":
-"source_name"}]}], "state_file": ...}. VALUES.json: {"source_name": "the value"}, a private file the caller
-writes and removes; this program only reads it. A value is never printed, logged or written anywhere by this
-program.
+"source_name"}], "variables": [{"name": "VARIABLE_NAME", "value": "text"}]}], "state_file": ...}. A repository
+names `secrets`, `variables` or both. VALUES.json: {"source_name": "the value"}, a private file the caller
+writes and removes; this program only reads it. A secret's value is never printed, logged or written anywhere by
+this program.
 
 GitHub never shows a stored secret, so whether a value changed cannot be read from GitHub. After each secret it
 sets, the program therefore keeps a fingerprint of the value (a salted SHA-256, never the value) in state_file,
@@ -20,9 +22,20 @@ One JSON line is printed per secret, with names only:
   "unnamed" (GitHub has a secret the settings do not name; it is never changed or removed).
 The plan changes nothing. --apply sets each "set_secret" with `gh secret set NAME --repo owner/name`, giving the
 value on standard input, so the encryption is gh's; then it records the fingerprint.
-Nothing is changed at all, and the run fails, when a secret's name is not one GitHub accepts, a repository or
-secret is named twice, or a named value is missing or empty. A repository that cannot be read is an error; the
-others go on. No secret is ever deleted.
+
+A variable is not secret: GitHub shows its value, so it is compared directly, no fingerprint is kept and its
+value is printed. The variables of a repository are read only when its entry names `variables`. One JSON line is
+printed per variable, after the repository's secrets:
+  "set_variable" with "reason": "missing" (GitHub does not have it; "to" is the value it gets) or "differs"
+  ("from" is GitHub's value, "to" the one it gets);
+  "ok" (GitHub has it with the same value);
+  "unnamed" (GitHub has a variable the settings do not name; it is never changed or removed).
+--apply creates each missing variable and updates each differing one.
+
+Nothing is changed at all, and the run fails, when a secret's or a variable's name is not one GitHub accepts, a
+repository, secret or variable is named twice, a named value is missing or empty, a variable's value is not
+text, or a repository names neither secrets nor variables. A repository that cannot be read is an error; the
+others go on. No secret and no variable is ever deleted.
 The GitHub token comes from GH_TOKEN (the owner's `gh auth token`); it is never printed.
 """
 
@@ -44,6 +57,7 @@ API = "https://api.github.com"
 Call = Callable[[str, str, dict[str, Any] | None], tuple[int, Any]]
 Setter = Callable[[str, str, str], tuple[int, str]]
 NAME = re.compile(r"(?!GITHUB_)[A-Za-z_][A-Za-z0-9_]*")
+DONE = (201, 204)  # a variable was created, a variable was updated
 
 
 class UnreadableError(Exception):
@@ -109,6 +123,19 @@ def names_on_github(call: Call, repository: str) -> list[str]:
         page += 1
 
 
+def variables_on_github(call: Call, repository: str) -> dict[str, str]:
+    found: dict[str, str] = {}
+    page = 1
+    while True:
+        status, answer = call("GET", f"{path_of(repository)}/actions/variables?per_page=30&page={page}", None)
+        if status != 200 or not isinstance(answer, dict) or not isinstance(answer.get("variables"), list):
+            raise UnreadableError(f"cannot read the variables (HTTP {status})")
+        found.update({str(item["name"]).upper(): str(item["value"]) for item in answer["variables"]})
+        if len(answer["variables"]) < 30:
+            return dict(sorted(found.items()))
+        page += 1
+
+
 def refusals(settings: dict[str, Any], values: dict[str, Any]) -> list[str]:
     found = []
     repositories = [str(entry.get("name", "")) for entry in settings.get("repositories") or []]
@@ -128,6 +155,18 @@ def refusals(settings: dict[str, Any], values: dict[str, Any]) -> list[str]:
                 found.append(f"{entry.get('name')}: {name} does not say where its value comes from")
             elif not isinstance(values.get(source), str) or not values[source]:
                 found.append(f"{entry.get('name')}: {name} has no value ({source} is missing or empty)")
+        if "secrets" not in entry and "variables" not in entry:
+            found.append(f"{entry.get('name')}: names neither secrets nor variables")
+        seen = []
+        for variable in entry.get("variables") or []:
+            name = str(variable.get("name", ""))
+            if not NAME.fullmatch(name.upper()):
+                found.append(f"{entry.get('name')}: {name or 'a variable'} is not a name GitHub accepts")
+            if name.upper() in seen:
+                found.append(f"{entry.get('name')}: {name} is named twice")
+            seen.append(name.upper())
+            if not isinstance(variable.get("value"), str):
+                found.append(f"{entry.get('name')}: {name} must have a value that is text")
     return found
 
 
@@ -166,7 +205,37 @@ def plan(call: Call, settings: dict[str, Any], values: dict[str, Any], state: di
             actions.append({"action": "set_secret", **record, "reason": reason, "value_from": secret["value_from"]})
         actions += [{"action": "unnamed", "repository": repository, "secret": name}
                     for name in there if name not in wanted]
+        if "variables" not in entry:
+            continue
+        try:
+            held = variables_on_github(call, repository)
+        except UnreadableError as error:
+            actions.append({"action": "error", "repository": repository, "reason": str(error)})
+            continue
+        wanted = []
+        for variable in entry["variables"] or []:
+            name = str(variable["name"]).upper()  # GitHub stores variable names in capitals
+            wanted.append(name)
+            record = {"repository": repository, "variable": name}
+            if name not in held:
+                actions.append({"action": "set_variable", **record, "reason": "missing", "to": variable["value"]})
+            elif held[name] != variable["value"]:
+                actions.append({"action": "set_variable", **record, "reason": "differs", "from": held[name],
+                                "to": variable["value"]})
+            else:
+                actions.append({"action": "ok", **record})
+        actions += [{"action": "unnamed", "repository": repository, "variable": name}
+                    for name in held if name not in wanted]
     return actions
+
+
+def set_variable(call: Call, action: dict[str, Any]) -> tuple[int, Any]:
+    """Creates a missing variable, updates a differing one."""
+    base = f"{path_of(action['repository'])}/actions/variables"
+    body = {"name": action["variable"], "value": action["to"]}
+    if action["reason"] == "missing":
+        return call("POST", base, body)
+    return call("PATCH", f"{base}/{action['variable']}", body)
 
 
 def run(
@@ -179,7 +248,8 @@ def run(
     emit: Callable[[dict[str, Any]], None],
     save: Callable[[dict[str, Any]], None] = lambda state: None,
 ) -> int:
-    """Plan; with do_apply, set each secret and record its fingerprint. `state` is changed in place."""
+    """Plan; with do_apply, set each secret and record its fingerprint, and set each variable. `state` is changed
+    in place."""
     failures = 0
     state.setdefault("salt", random.token_hex(16))
     state.setdefault("fingerprints", {})
@@ -198,6 +268,12 @@ def run(
             else:
                 failures += 1
                 record["error"] = said.replace(value, "***")
+        elif do_apply and kind == "set_variable":
+            status, answer = set_variable(call, action)
+            record["status"] = "set" if status in DONE else "failed"
+            if status not in DONE:
+                failures += 1
+                record["error"] = answer.get("message", "") if isinstance(answer, dict) else f"HTTP {status}"
         emit(record)
     return failures
 
