@@ -115,7 +115,7 @@ one scoped API token each. Nothing is done by hand:
    replaced by another unknown one at the end, like the forgejo role's `admin_session`.
 3. The token: a saved one (`<vikunja_base_dir>/service-tokens/<username>.json`, root, 0600) that still works and is
    more than `vikunja_service_token_renew_days` from its end is kept, so a re-run changes nothing. Otherwise a new one
-   is made (`vikunja_service_token_days` long), saved, and the account's older tokens of the same title are removed. A record an earlier setup left in
+   is made (`vikunja_service_token_days` long), saved, and the account's older tokens of the same title (`vikunja_service_token_title`) are removed. A record an earlier setup left in
    `<vikunja_base_dir>/agent-tokens/` is taken over once (the same token stays in use) and the old file removed.
 4. Permissions: every permission Vikunja offers (`/api/v1/routes`) in the groups starting with
    `vikunja_service_token_group_prefixes` (projects, tasks, labels), minus `vikunja_service_token_denied`: the accounts never
@@ -179,8 +179,9 @@ cards in one place. The layout comes from a list, so adding a project is one lin
 - A **group** (for example `Ansible`) is a board. Each listed **project** is a board under it. A card lives on exactly
   one project board.
 - Every board has the same columns (`vikunja_board_columns`). New cards start in the first one; `Done` marks a card
-  done.
-- The group is shared with the company team, so its project boards are too.
+  done (`vikunja_board_done_column`).
+- The group is shared with the company team, so its project boards are too. `vikunja_board_team_right` says what the
+  team may do on a group's boards: 0 read, 1 read and write (the default), 2 admin.
 - The **main board** is a saved filter over the group's boards, shown as a board with the same columns. It holds no
   cards of its own. An existing board with a group's name is kept and becomes the group; its cards stay where they are.
 - Nothing is ever deleted: the program has no delete call. A board that is no longer listed stays as it is.
